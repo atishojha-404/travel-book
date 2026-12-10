@@ -12,6 +12,7 @@ your computer; none of these components send anything anywhere.
 | fflate | MIT | Builds the .zip download. |
 | idb-keyval | Apache-2.0 | Browser-side autosave. |
 | React | MIT | User interface. |
+| Lucide icons (lucide-react) | ISC (some icons from Feather: MIT) | Interface icons. |
 | Twemoji graphics | CC-BY 4.0 | Stickers. |
 | Caveat and Kalam | SIL OFL 1.1 | Handwriting fonts. |
 | Special Elite | Apache-2.0 | Stamp font. |

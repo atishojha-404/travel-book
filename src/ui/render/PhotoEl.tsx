@@ -49,7 +49,7 @@ function Picture({ photoId, crop, w, h, style }: { photoId: string; crop: Box; w
 export function PhotoEl({ el, scale }: { el: Photo; scale: number }) {
   const W = el.box.w * scale, H = el.box.h * scale
   if (el.role === 'crew-face') {
-    const b = 3 // px, white ring
+    const b = 1 * scale // 1 mm white ring, as in the PDF
     return <Picture photoId={el.photoId} crop={el.crop} w={W - 2 * b} h={H - 2 * b}
       style={{ inset: 0, borderRadius: '50%', border: `${b}px solid #fff`, boxShadow: '0 1px 3px #0003' }} />
   }

@@ -50,8 +50,7 @@ export function SpreadView({ book, spread, scale, showGuides, selection, onSelec
       renderElement={(el, content) => (
         <ElementBox el={el} pageId={page.id} scale={scale}
           selected={selection?.pageId === page.id && selection.elId === el.id}
-          onSelect={() => onSelect({ pageId: page.id, elId: el.id })}
-          onRemoved={() => onSelect(null)}>
+          onSelect={() => onSelect({ pageId: page.id, elId: el.id })}>
           {content}
         </ElementBox>
       )} />

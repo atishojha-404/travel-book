@@ -5,6 +5,10 @@ import { uid } from './model'
 export type Op = (b: Book) => Book
 
 const HISTORY_LIMIT = 200
+/** Applies sharing a mergeKey this close together collapse into one undo step (e.g. arrow nudges). */
+export const MERGE_WINDOW_MS = 500
+
+export interface ApplyOptions { mergeKey?: string }
 
 /** Apply `fn` to one page; returns the same book if the page does not exist or fn returns the same page. */
 function withPage(b: Book, pageId: string, fn: (p: Page) => Page): Book {
@@ -64,23 +68,31 @@ export class History {
   private past: Book[] = []
   private future: Book[] = []
   private cur: Book
+  private last: { key: string; at: number } | null = null
+  private readonly now: () => number
 
-  constructor(b: Book) { this.cur = b }
+  constructor(b: Book, now: () => number = Date.now) { this.cur = b; this.now = now }
 
   get current(): Book { return this.cur }
   get canUndo(): boolean { return this.past.length > 0 }
   get canRedo(): boolean { return this.future.length > 0 }
 
-  apply(op: Op): void {
+  apply(op: Op, opts: ApplyOptions = {}): void {
     const next = op(this.cur)
     if (next === this.cur) return // no-op: nothing to undo
-    this.past.push(this.cur)
-    if (this.past.length > HISTORY_LIMIT) this.past.shift()
+    const at = this.now()
+    const merge = opts.mergeKey !== undefined && this.last?.key === opts.mergeKey && at - this.last.at <= MERGE_WINDOW_MS && this.past.length > 0
+    if (!merge) {
+      this.past.push(this.cur)
+      if (this.past.length > HISTORY_LIMIT) this.past.shift()
+    }
     this.cur = next
     this.future = []
+    this.last = opts.mergeKey !== undefined ? { key: opts.mergeKey, at } : null
   }
 
   undo(): boolean {
+    this.last = null
     const prev = this.past.pop()
     if (!prev) return false
     this.future.push(this.cur)
@@ -89,6 +101,7 @@ export class History {
   }
 
   redo(): boolean {
+    this.last = null
     const next = this.future.pop()
     if (!next) return false
     this.past.push(this.cur)

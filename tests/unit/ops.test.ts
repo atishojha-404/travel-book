@@ -136,4 +136,31 @@ describe('History', () => {
     expect(n).toBe(200)
     expect(h.current.picks).toEqual(['49'])
   })
+
+  it('merges applies with the same mergeKey within the window into one undo step', () => {
+    let t = 1000
+    const h = new History(sample(), () => t)
+    h.apply(moveElement('p1', 'e1', 1, 0), { mergeKey: 'nudge:e1' })
+    t += 200
+    h.apply(moveElement('p1', 'e1', 1, 0), { mergeKey: 'nudge:e1' })
+    t += 400 // within 500 ms of the previous nudge
+    h.apply(moveElement('p1', 'e1', 0, 5), { mergeKey: 'nudge:e1' })
+    expect(h.current.pages[0].elements[0].box).toMatchObject({ x: 12, y: 25 })
+    expect(h.undo()).toBe(true)
+    expect(h.current.pages[0].elements[0].box).toMatchObject({ x: 10, y: 20 })
+    expect(h.canUndo).toBe(false)
+  })
+
+  it('does not merge across a different key, a pause, a plain apply or an undo', () => {
+    let t = 0
+    const h = new History(sample(), () => t)
+    const nudge = (k: string) => h.apply(moveElement('p1', 'e1', 1, 0), { mergeKey: k })
+    nudge('a'); t += 100; nudge('b') // different key
+    t += 600; nudge('b') // pause beyond the window
+    t += 100; h.apply(updateElement('p1', 'e1', { rotation: 2 })); t += 100; nudge('b') // plain apply between
+    t += 100; h.undo(); t += 100; nudge('b') // undo between
+    let n = 0
+    while (h.undo()) n++
+    expect(n).toBe(5)
+  })
 })

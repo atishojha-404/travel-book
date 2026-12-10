@@ -25,10 +25,12 @@ export interface AssetDeps {
   getSticker?: (folderKey: string, id: string) => Promise<Blob | null>
 }
 
+/** Extension from the MIME type (the file name is not trusted); only PNG and SVG are accepted. */
+const STICKER_EXT: Record<string, string> = { 'image/png': 'png', 'image/svg+xml': 'svg' }
 const extOf = (file: File): string => {
-  const m = /\.([a-z0-9]+)$/i.exec(file.name)
-  if (m) return m[1].toLowerCase()
-  return file.type === 'image/svg+xml' ? 'svg' : 'png'
+  const ext = STICKER_EXT[file.type]
+  if (!ext) throw new Error('Stickers must be PNG or SVG images.')
+  return ext
 }
 
 export function createAssetSource(d: AssetDeps): AssetSource {

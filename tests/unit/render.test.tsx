@@ -64,7 +64,7 @@ describe('PageView', () => {
     expect(container.querySelectorAll('[data-testid="photo-img"]')).toHaveLength(2)
     const face = container.querySelector('[data-id="c"] [data-testid="photo-img"]')!.parentElement as HTMLElement
     expect(face.style.borderRadius).toBe('50%')
-    expect(face.style.border).toContain('3px solid')
+    expect(face.style.border).toContain('2px solid') // 1 mm at 2 px/mm, as in the PDF
   })
 })
 

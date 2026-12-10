@@ -1,24 +1,27 @@
 // One editable element: select, drag to move, corner handles to resize (Shift keeps the aspect),
-// a rotate handle, Delete/Backspace to remove, arrows to nudge, double-click to edit text inline.
-// Drags preview locally and commit a single op on release, so each gesture is one undo step.
-import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+// a rotate handle, double-click to edit text inline. (Delete and arrow nudges are handled by the
+// Editor against the selection, so they work without this element having focus.)
+// Drags preview locally and commit a single op on release, so each gesture is one undo step;
+// pointer travel under DRAG_THRESHOLD_PX is a click, not a gesture.
+import { useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import type { Box, Element } from '../../core/model'
-import { moveElement, removeElement, updateElement } from '../../core/ops'
+import { moveElement, updateElement } from '../../core/ops'
 import { boxStyle } from '../render/common'
 import { POLAROID_INSET } from '../render/PhotoEl'
 import { textCss } from '../render/TextEl'
 import { useBook } from '../useBook'
 
 export const MIN_SIZE_MM = 3
+export const DRAG_THRESHOLD_PX = 3
 const HANDLE_PX = 10
 
 type Corner = 'nw' | 'ne' | 'sw' | 'se'
 const CORNER_SIGN: Record<Corner, [number, number]> = { nw: [-1, -1], ne: [1, -1], sw: [-1, 1], se: [1, 1] }
 
-type Gesture =
+type Gesture = { px: number; py: number; active: boolean } & (
   | { kind: 'move'; x0: number; y0: number }
   | { kind: 'rotate'; cx: number; cy: number }
-  | { kind: 'resize'; corner: Corner; x0: number; y0: number }
+  | { kind: 'resize'; corner: Corner; x0: number; y0: number })
 
 const rad = (d: number) => (d * Math.PI) / 180
 const round = (v: number, step: number) => Math.round(v / step) * step
@@ -52,11 +55,10 @@ interface Props {
   scale: number
   selected: boolean
   onSelect(): void
-  onRemoved(): void
   children: ReactNode
 }
 
-export function ElementBox({ el, pageId, scale, selected, onSelect, onRemoved, children }: Props) {
+export function ElementBox({ el, pageId, scale, selected, onSelect, children }: Props) {
   const { apply } = useBook()
   const root = useRef<HTMLDivElement>(null)
   const gesture = useRef<Gesture | null>(null)
@@ -75,20 +77,23 @@ export function ElementBox({ el, pageId, scale, selected, onSelect, onRemoved, c
     onSelect()
     root.current?.focus({ preventScroll: true })
     capture(e)
-    gesture.current = { kind: 'move', x0: e.clientX, y0: e.clientY }
+    gesture.current = { kind: 'move', x0: e.clientX, y0: e.clientY, px: e.clientX, py: e.clientY, active: false }
   }
 
-  function startHandle(e: PointerEvent<HTMLDivElement>, g: Gesture) {
+  type Start = { kind: 'rotate'; cx: number; cy: number } | { kind: 'resize'; corner: Corner; x0: number; y0: number }
+  function startHandle(e: PointerEvent<HTMLDivElement>, g: Start) {
     if (e.button !== 0) return
     e.stopPropagation()
     e.preventDefault()
     capture(e)
-    gesture.current = g
+    gesture.current = { ...g, px: e.clientX, py: e.clientY, active: false }
   }
 
   function next(e: PointerEvent<HTMLElement>): { box: Box; rotation: number } | null {
     const g = gesture.current
     if (!g) return null
+    if (!g.active && Math.hypot(e.clientX - g.px, e.clientY - g.py) < DRAG_THRESHOLD_PX) return null
+    g.active = true
     if (g.kind === 'move') {
       const dx = (e.clientX - g.x0) / scale, dy = (e.clientY - g.y0) / scale
       return { box: { ...el.box, x: el.box.x + dx, y: el.box.y + dy }, rotation: el.rotation }
@@ -123,19 +128,6 @@ export function ElementBox({ el, pageId, scale, selected, onSelect, onRemoved, c
     }
   }
 
-  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
-    if (e.target !== e.currentTarget || editing) return
-    if (e.key === 'Delete' || e.key === 'Backspace') {
-      e.preventDefault()
-      apply(removeElement(pageId, el.id))
-      onRemoved()
-      return
-    }
-    const step = e.shiftKey ? 5 : 1
-    const d: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }
-    if (d[e.key]) { e.preventDefault(); apply(moveElement(pageId, el.id, ...d[e.key])) }
-  }
-
   const canEditInline = el.type === 'text' || (el.type === 'photo' && el.frame === 'polaroid' && el.role !== 'crew-face')
 
   const handle = (corner: Corner) => {
@@ -158,7 +150,6 @@ export function ElementBox({ el, pageId, scale, selected, onSelect, onRemoved, c
       data-testid="el" data-id={el.id} data-type={el.type} data-selected={selected || undefined}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
       onPointerCancel={() => { gesture.current = null; setPreview(null) }}
-      onKeyDown={onKeyDown}
       onDoubleClick={(e) => { if (canEditInline) { e.stopPropagation(); setEditing(true) } }}
       style={{
         ...boxStyle(box, rotation, scale), cursor: editing ? 'text' : 'move', touchAction: 'none', outline: 'none',

@@ -144,7 +144,73 @@ describe('ElementBox', () => {
   })
 })
 
+describe('editor keyboard without element focus', () => {
+  it('Delete removes a sticker just added from the tray', () => {
+    const t = setup([])
+    fireEvent.click(t.getByRole('button', { name: 'Snow-capped mountain' }))
+    expect(t.api().book.pages[0].elements).toHaveLength(1)
+    ;(document.activeElement as HTMLElement | null)?.blur()
+    fireEvent.keyDown(document.body, { key: 'Delete' })
+    expect(t.api().book.pages[0].elements).toHaveLength(0)
+  })
+
+  it('arrow keys nudge an element just added from the toolbar', () => {
+    const t = setup([])
+    fireEvent.click(t.getByRole('button', { name: 'Add tape' }))
+    const before = t.api().book.pages[0].elements[0].box
+    fireEvent.keyDown(document.body, { key: 'ArrowLeft' })
+    expect(t.api().book.pages[0].elements[0].box.x).toBeCloseTo(before.x - 1)
+  })
+
+  it('keys typed into an inspector field do not delete or nudge the element', () => {
+    const t = setup()
+    t.select('e1')
+    const rot = t.getByLabelText('Rotation (°)')
+    fireEvent.keyDown(rot, { key: 'Backspace' })
+    fireEvent.keyDown(rot, { key: 'ArrowUp' })
+    expect(t.find('e1')!.box).toMatchObject({ x: 10, y: 20 })
+  })
+
+  it('a click that jitters under 3 px creates no undo step', () => {
+    const t = setup()
+    const e = t.el('e1')
+    fireEvent.pointerDown(e, { clientX: 100, clientY: 100, button: 0, pointerId: 1 })
+    fireEvent.pointerMove(e, { clientX: 101, clientY: 101, pointerId: 1 })
+    fireEvent.pointerUp(e, { clientX: 102, clientY: 100, pointerId: 1 })
+    expect(t.find('e1')!.box).toEqual({ x: 10, y: 20, w: 30, h: 10 })
+    expect(t.api().canUndo).toBe(false)
+    const h = t.el('e1').querySelector('[data-handle="rotate"]') as HTMLElement
+    fireEvent.pointerDown(h, { clientX: 0, clientY: -50, button: 0, pointerId: 2 })
+    fireEvent.pointerUp(h, { clientX: 2, clientY: -50, pointerId: 2 })
+    expect(t.find('e1')!.rotation).toBe(0)
+    expect(t.api().canUndo).toBe(false)
+  })
+
+  it('a burst of arrow nudges is one undo step', () => {
+    const t = setup()
+    t.select('e1')
+    for (let i = 0; i < 4; i++) fireEvent.keyDown(document.body, { key: 'ArrowRight' })
+    expect(t.find('e1')!.box.x).toBe(14)
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    expect(t.find('e1')!.box.x).toBe(10)
+    expect(t.api().canUndo).toBe(false)
+  })
+})
+
 describe('useBook', () => {
+  it('retries a failed autosave on the next flush', async () => {
+    vi.useFakeTimers()
+    const save = vi.fn().mockRejectedValueOnce(new Error('quota')).mockResolvedValue(undefined)
+    const t = setup([tape('e1')], save)
+    act(() => t.api().apply(updateElement('p1', 'e1', { rotation: 3 })))
+    await act(async () => { vi.advanceTimersByTime(1000) })
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(t.api().saveState).toBe('error')
+    await act(async () => { window.dispatchEvent(new Event('pagehide')) })
+    expect(save).toHaveBeenCalledTimes(2)
+    expect(t.api().saveState).toBe('saved')
+  })
+
   it('autosaves 1 s after the last edit', async () => {
     vi.useFakeTimers()
     const save = vi.fn(async () => {})
@@ -176,6 +242,15 @@ describe('createAssetSource.saveUserSticker', () => {
     const s = await a.saveUserSticker(file)
     expect(s.relPath).toBe(`stickers/${s.id}.png`)
     expect(f.writeFile).toHaveBeenCalledWith(s.relPath, file)
+  })
+
+  it('takes the extension from the MIME type, not the file name', async () => {
+    const f = folder(true)
+    const a = createAssetSource({ folder: f, folderKey: 'k', putSticker: async () => {}, getSticker: async () => null })
+    const s = await a.saveUserSticker(new File(['x'], 'trick.html', { type: 'image/svg+xml' }))
+    expect(s.relPath).toBe(`stickers/${s.id}.svg`)
+    await expect(a.saveUserSticker(new File(['x'], 'x.png', { type: 'text/html' }))).rejects.toThrow(/PNG or SVG/)
+    expect(f.writeFile).toHaveBeenCalledTimes(1)
   })
 
   it('keeps the sticker in IndexedDB only when the folder is read-only', async () => {

@@ -1,8 +1,11 @@
 // The book editor: sticker tray | spread | inspector, with a toolbar for spreads, undo and adding
-// elements. Keyboard: Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z (or Ctrl+Y) redo, Escape deselects.
+// elements. Keyboard (ignored while typing in a field): Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z (or
+// Ctrl+Y) redo, Escape deselects, Delete/Backspace removes the selection, arrows nudge it 1 mm
+// (Shift 5 mm; a burst of nudges is one undo step). Handled here against the selection, not
+// element focus, so they work right after adding from the tray or toolbar.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { uid, type Element } from '../../core/model'
-import { addElement, addUserSticker, removeElement, type Op } from '../../core/ops'
+import { addElement, addUserSticker, moveElement, removeElement, type Op } from '../../core/ops'
 import { pageSide } from '../../core/layout/spreads'
 import { safeBox } from '../../core/units'
 import { AssetContext, type AssetSource } from '../assets'
@@ -14,6 +17,7 @@ import { SpreadView, spreadCount, spreadPages, type Selection } from './SpreadVi
 import { StickerTray } from './StickerTray'
 
 export const STICKER_SIZE_MM = 24
+const NUDGE: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 
 interface Props {
   assets: AssetSource
@@ -66,10 +70,19 @@ export function Editor({ assets, scale: fixedScale, stickers: given }: Props) {
       if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo() }
       else if (mod && k === 'y') { e.preventDefault(); redo() }
       else if (e.key === 'Escape') setSelection(null)
+      else if (selected && !mod && !e.altKey && (e.key === 'Delete' || e.key === 'Backspace')) {
+        e.preventDefault()
+        apply(removeElement(selected.pageId, selected.elId))
+        setSelection(null)
+      } else if (selected && !mod && !e.altKey && Object.hasOwn(NUDGE, e.key)) {
+        e.preventDefault()
+        const [dx, dy] = NUDGE[e.key].map((v) => v * (e.shiftKey ? 5 : 1))
+        apply(moveElement(selected.pageId, selected.elId, dx, dy), { mergeKey: `nudge:${selected.pageId}:${selected.elId}` })
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [undo, redo])
+  }, [undo, redo, apply, selected])
 
   /** The page new things go on: the selected element's page if visible, else the right-hand page. */
   const targetPage = useCallback(() => {

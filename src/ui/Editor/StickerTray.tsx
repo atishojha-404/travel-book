@@ -39,7 +39,7 @@ export function StickerTray({ stickers, userStickers, onAdd, onUpload }: Props) 
     const file = input.files?.[0]
     if (!file) return
     setError(null)
-    if (!/^image\/(png|svg\+xml)$/.test(file.type) && !/\.(png|svg)$/i.test(file.name)) { setError('Stickers must be PNG or SVG.'); input.value = ''; return }
+    if (!/^image\/(png|svg\+xml)$/.test(file.type)) { setError('Stickers must be PNG or SVG.'); input.value = ''; return }
     setBusy(true)
     try { await onUpload(file) } catch (err) { setError(`Could not save the sticker: ${err instanceof Error ? err.message : String(err)}`) } finally { setBusy(false); input.value = '' }
   }

@@ -2,7 +2,7 @@
 // 1 s after the last edit.
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Book } from '../core/model'
-import { History, type Op } from '../core/ops'
+import { History, type ApplyOptions, type Op } from '../core/ops'
 import { autosave } from '../platform/store'
 
 export const AUTOSAVE_DELAY_MS = 1000
@@ -11,7 +11,7 @@ export type SaveState = 'saved' | 'pending' | 'saving' | 'error'
 
 export interface BookApi {
   book: Book
-  apply(op: Op): void
+  apply(op: Op, opts?: ApplyOptions): void
   undo(): void
   redo(): void
   canUndo: boolean
@@ -43,7 +43,7 @@ export function BookProvider({ initial, folderKey, save = autosave, children }: 
   const book = h.current
 
   const bump = useCallback(() => setTick((t) => t + 1), [])
-  const apply = useCallback((op: Op) => { h.apply(op); bump() }, [h, bump])
+  const apply = useCallback((op: Op, opts?: ApplyOptions) => { h.apply(op, opts); bump() }, [h, bump])
   const undo = useCallback(() => { if (h.undo()) bump() }, [h, bump])
   const redo = useCallback(() => { if (h.redo()) bump() }, [h, bump])
 
@@ -54,11 +54,16 @@ export function BookProvider({ initial, folderKey, save = autosave, children }: 
   const flush = useCallback(() => {
     const { book: b, folderKey: k, save: s } = latest.current
     if (b === saved.current) return
+    const prev = saved.current
     saved.current = b
     setSaveState('saving')
     s(k, b).then(
       () => setSaveState(latest.current.book === b ? 'saved' : 'pending'),
-      () => setSaveState('error'),
+      () => {
+        // Forget the failed write so the next flush (debounce, pagehide, unmount) retries it.
+        if (saved.current === b) saved.current = prev
+        setSaveState('error')
+      },
     )
   }, [])
   useEffect(() => {

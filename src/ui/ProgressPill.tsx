@@ -1,8 +1,7 @@
 // The compact form of the opening progress, shown on the resume prompt and in the workspace while thumbnails
 // are still being made: a slim bar for the current phase and "Thumbnails 512 / 1,021".
-import type { OpenProgress } from '../core/progress'
+import { count, type OpenProgress } from '../core/progress'
 import { ProgressBar } from './kit'
-import { count } from './OpeningView'
 
 export function ProgressPill({ progress }: { progress: OpenProgress }) {
   const { done, total } = progress

@@ -96,7 +96,7 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
     setTab('edit')
   }
 
-  const steps = [
+  const steps: { id: Tab; label: string; disabled?: boolean }[] = [
     { id: 'pick', label: 'Pick' },
     { id: 'crew', label: 'Crew' },
     { id: 'edit', label: 'Edit', disabled: !hasPages },
@@ -109,9 +109,15 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
         <header className="tb-header">
           <div className="tb-header__brand">
             <span className="tb-wordmark">Travel Book</span>
-            {folder?.name && <span className="tb-header__trip" title={folder.name}>{folder.name}</span>}
+            {folder?.name && (
+              <>
+                {/* The CSS ellipsis and title only help a mouse; the full name is always in the text for everyone else. */}
+                <span className="tb-header__trip" title={folder.name} aria-hidden="true">{folder.name}</span>
+                <span className="tb-sr-only">{folder.name}</span>
+              </>
+            )}
           </div>
-          <nav aria-label="Book steps"><Stepper steps={steps} current={tab} onSelect={(id) => setTab(id as Tab)} /></nav>
+          <nav aria-label="Book steps"><Stepper<Tab> steps={steps} current={tab} onSelect={setTab} /></nav>
           <div className="tb-header__actions">
             {status}
             <UndoRedo />

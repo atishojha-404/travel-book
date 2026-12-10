@@ -215,13 +215,16 @@ export function App() {
     </ul>
   )
   // The one status element: the opening view, then the compact pill while thumbnails are made, then
-  // a quiet summary and the failures (if any). Its text always carries "N / M thumbnails" (screen-reader only while
-  // a progress view shows the same numbers).
+  // a quiet "N photos" summary and the failures (if any). While loading its text carries "N / M thumbnails" (screen-reader
+  // only, as a progress view shows the same numbers).
   const status = folder && (
     <div data-testid="status" data-phase={phase} className="tb-status">
       <span className={phase === 'done' ? 'tb-status__summary' : 'tb-sr-only'}>
         {phase === 'done' && !error && !failures.length && <Check className="tb-icon" aria-hidden="true" />}
-        {folder.name}: {thumbCount} / {items.length} thumbnails{failures.length ? `, ${failures.length} failed` : ''}
+        {phase === 'done'
+          ? `${items.length.toLocaleString()} ${items.length === 1 ? 'photo' : 'photos'}`
+          : `${folder.name}: ${thumbCount} / ${items.length} thumbnails`}
+        {failures.length ? `, ${failures.length} failed` : ''}
         {phase === 'scanning' ? ' (reading photo info…)' : ''}
       </span>
       {opening && progress

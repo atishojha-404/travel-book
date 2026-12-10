@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import type { ReactNode } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MediaItem } from '../../src/core/media'
@@ -24,7 +25,7 @@ const features = new Map<string, Features>(items.map((it, i) => [it.id, {
 }]))
 const assets: AssetSource = { photoUrl: async () => 'data:image/png;base64,AAAA', userStickerUrl: async () => null, saveUserSticker: async () => ({ id: 'x', relPath: 'x' }) }
 
-function setup(opts: { book?: Book; phase?: 'thumbnails' | 'done'; autoPick?: boolean } = {}) {
+function setup(opts: { book?: Book; phase?: 'thumbnails' | 'done'; autoPick?: boolean; status?: ReactNode; folder?: { name: string; canWrite: boolean } } = {}) {
   const book = opts.book ?? { ...newBook('Goa', 'Atish'), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })) }
   let api!: ReturnType<typeof useBook>
   function Probe() { api = useBook(); return null }
@@ -32,7 +33,8 @@ function setup(opts: { book?: Book; phase?: 'thumbnails' | 'done'; autoPick?: bo
   const view = (phase: 'thumbnails' | 'done') => (
     <BookProvider initial={book} folderKey="k" save={async () => {}}>
       <Probe />
-      <Workspace assets={assets} items={items} videos={[]} features={features} phase={phase} autoPick={opts.autoPick ?? false} onChangeFolder={onChangeFolder} status={null} />
+      <Workspace assets={assets} items={items} videos={[]} features={features} phase={phase} autoPick={opts.autoPick ?? false} onChangeFolder={onChangeFolder}
+        status={opts.status ?? null} folder={opts.folder as never} />
     </BookProvider>
   )
   const r = render(view(opts.phase ?? 'done'))
@@ -58,17 +60,18 @@ describe('Workspace', () => {
   })
 
   it('shows the trip folder name and exactly one status node in the header', () => {
-    const book = { ...newBook('Goa', 'Atish'), photos: [] }
-    render(
-      <BookProvider initial={book} folderKey="k" save={async () => {}}>
-        <Workspace assets={assets} items={items} videos={[]} features={features} phase="done" autoPick={false} onChangeFolder={() => {}}
-          status={<div data-testid="status">3 days</div>} folder={{ name: 'Goa trip', canWrite: false } as never} />
-      </BookProvider>,
-    )
+    setup({ status: <div data-testid="status">3 photos</div>, folder: { name: 'Goa trip', canWrite: false } })
     const header = screen.getByRole('banner')
     expect(header.textContent).toContain('Goa trip')
     expect(screen.getAllByTestId('status')).toHaveLength(1)
     expect(header.contains(screen.getByTestId('status'))).toBe(true)
+  })
+
+  it('keeps the full trip name in the text, not only in a hover title', () => {
+    setup({ folder: { name: 'A very long trip folder name that gets cut off', canWrite: false } })
+    const full = screen.getByRole('banner').querySelector('.tb-sr-only')
+    expect(full?.textContent).toBe('A very long trip folder name that gets cut off')
+    expect(screen.getByRole('banner').querySelector('.tb-header__trip')?.getAttribute('aria-hidden')).toBe('true')
   })
 
   it('auto-picks once the thumbnails are done (not while they are still arriving)', async () => {

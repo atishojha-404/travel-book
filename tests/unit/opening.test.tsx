@@ -20,6 +20,13 @@ describe('OpeningView', () => {
     expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe(String(Math.round(overallPercent(progress)!)))
   })
 
+  it('announces the phase title politely, once per phase', () => {
+    render(<OpeningView folderName="Goa" progress={p({ phase: 'reading', done: 1, total: 10 })} now={1000} failures={null} />)
+    const live = screen.getByRole('heading', { name: 'Reading dates and cameras' })
+    expect(live.getAttribute('aria-live')).toBe('polite')
+    expect(screen.getAllByRole('heading').filter((h) => h.hasAttribute('aria-live'))).toHaveLength(1)
+  })
+
   it('listing is indeterminate', () => {
     const { container } = render(<OpeningView folderName="Goa" progress={p({ phase: 'listing', done: 12, total: null })} now={1000} failures={null} />)
     expect(screen.getByRole('progressbar').hasAttribute('aria-valuenow')).toBe(false)

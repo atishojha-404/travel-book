@@ -2,7 +2,7 @@
 // overall percent and, once there is enough to go on, a time-left estimate for the current phase.
 import type { ReactNode } from 'react'
 import { Check } from 'lucide-react'
-import { formatTimeLeft, overallPercent, timeLeft, type OpenPhase, type OpenProgress } from '../core/progress'
+import { count, countText, formatTimeLeft, overallPercent, timeLeft, type OpenPhase, type OpenProgress } from '../core/progress'
 import { Card, ProgressBar } from './kit'
 
 export const PHASE_TITLES: Record<Exclude<OpenPhase, 'done'>, string> = {
@@ -12,13 +12,6 @@ export const PHASE_TITLES: Record<Exclude<OpenPhase, 'done'>, string> = {
 }
 
 const STEPS = ['listing', 'reading', 'thumbnails'] as const
-
-export const count = (n: number): string => n.toLocaleString()
-
-/** "12 found" while the total is unknown, otherwise "40 / 100". */
-export function countText(p: OpenProgress): string {
-  return p.total === null ? `${count(p.done)} found` : `${count(p.done)} / ${count(p.total)}`
-}
 
 interface Props {
   folderName: string
@@ -49,7 +42,7 @@ export function OpeningView({ folderName, progress, now, failures }: Props) {
           </li>
         ))}
       </ol>
-      <h2 className="tb-opening__phase">{title}</h2>
+      <h2 className="tb-opening__phase" aria-live="polite">{title}</h2>
       <ProgressBar value={pct} label={`Opening ${folderName}`}
         valueText={pct === null ? `${title}: ${counted}` : `${Math.round(pct)}%, ${title.toLowerCase()}: ${counted}`} />
       <p className="tb-opening__meta">

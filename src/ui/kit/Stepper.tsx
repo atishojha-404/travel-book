@@ -1,9 +1,9 @@
-export interface Step { id: string; label: string; disabled?: boolean }
+export interface Step<Id extends string = string> { id: Id; label: string; disabled?: boolean }
 
-export interface StepperProps { steps: Step[]; current: string; onSelect(id: string): void }
+export interface StepperProps<Id extends string = string> { steps: Step<Id>[]; current: Id; onSelect(id: Id): void }
 
 /** The Pick / Crew / Edit / Export steps. Each button's accessible name is exactly its label (the number is aria-hidden). */
-export function Stepper({ steps, current, onSelect }: StepperProps) {
+export function Stepper<Id extends string = string>({ steps, current, onSelect }: StepperProps<Id>) {
   return (
     <ol className="tb-stepper">
       {steps.map((s, i) => (

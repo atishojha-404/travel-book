@@ -35,6 +35,13 @@ export function timeLeft(p: OpenProgress, now: number): number | null {
   return Math.max(0, (p.total - p.done) / rate / 1000)
 }
 
+export const count = (n: number): string => n.toLocaleString()
+
+/** "12 found" while the total is unknown, otherwise "40 / 100". */
+export function countText(p: OpenProgress): string {
+  return p.total === null ? `${count(p.done)} found` : `${count(p.done)} / ${count(p.total)}`
+}
+
 export function formatTimeLeft(seconds: number): string {
   if (seconds < 60) return 'less than a minute'
   if (seconds < 90) return 'about 1 min'

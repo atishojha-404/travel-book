@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { Button } from './kit'
 
 const dir = `${import.meta.env.BASE_URL}licenses/`
 
@@ -8,7 +9,7 @@ export function CreditsLink() {
   const opener = useRef<HTMLButtonElement>(null)
   return (
     <>
-      <button type="button" ref={opener} onClick={() => setOpen(true)} style={{ fontSize: 14 }}>Credits &amp; licences</button>
+      <Button variant="ghost" size="sm" ref={opener} onClick={() => setOpen(true)}>Credits &amp; licences</Button>
       {open && <CreditsDialog onClose={() => { setOpen(false); opener.current?.focus() }} />}
     </>
   )
@@ -35,20 +36,18 @@ function CreditsDialog({ onClose }: { onClose(): void }) {
     else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus() }
   }
   return (
-    <div style={{ position: 'fixed', inset: 0, background: '#0006', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 10 }}
-      onKeyDown={onKey} onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div ref={box} role="dialog" aria-modal="true" aria-labelledby="credits-title" data-testid="credits-dialog"
-        style={{ background: 'var(--bg)', color: 'var(--text-h)', padding: 20, borderRadius: 8, width: 'min(720px, 92vw)', maxHeight: '85vh', display: 'flex', flexDirection: 'column', boxShadow: '0 8px 30px #0006' }}>
-        <h2 id="credits-title" style={{ margin: '0 0 8px', fontSize: 18 }}>Credits &amp; licences</h2>
-        <pre data-testid="credits-text" style={{ margin: 0, overflow: 'auto', whiteSpace: 'pre-wrap', fontSize: 13, textAlign: 'left', flex: 1 }}>
+    <div className="tb-dialog-backdrop" onKeyDown={onKey} onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
+      <div ref={box} role="dialog" aria-modal="true" aria-labelledby="credits-title" data-testid="credits-dialog" className="tb-dialog tb-credits">
+        <h2 id="credits-title">Credits &amp; licences</h2>
+        <pre data-testid="credits-text" className="tb-credits__text">
           {failed ? 'Could not load the credits.' : text ?? 'Loading…'}
         </pre>
-        <p style={{ margin: '12px 0', fontSize: 14 }}>
+        <p className="tb-credits__links">
           <a href={`${dir}LGPL-3.0.txt`} target="_blank" rel="noreferrer">LGPL-3.0 licence text</a>{' · '}
           <a href={`${dir}SOURCES.txt`} target="_blank" rel="noreferrer">libheif / libde265 source</a>{' · '}
           <a href={`${dir}NPM-LICENSES.txt`} target="_blank" rel="noreferrer">npm package licence notices</a>
         </p>
-        <div style={{ textAlign: 'right' }}><button type="button" onClick={onClose}>Close</button></div>
+        <div className="tb-dialog-actions"><Button onClick={onClose}>Close</Button></div>
       </div>
     </div>
   )

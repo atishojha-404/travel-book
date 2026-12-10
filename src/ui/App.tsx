@@ -2,8 +2,10 @@
 // Reopening a folder that has a saved book (travelbook.json and/or the browser's autosave) offers to continue
 // it (the newer copy by default) or start fresh. Photos that were renamed or moved are relinked on open.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { Check, FileUp, FolderOpen, Images, Printer, ShieldCheck, Users } from 'lucide-react'
 import type { MediaItem } from '../core/media'
 import { newBook, type Book } from '../core/model'
+import { throttled, type OpenProgress } from '../core/progress'
 import type { Features } from '../core/score'
 import { relink, sharesPhotos, startChoice, withPhotos, type Candidate } from '../core/serialize'
 import { hasFolderWriteAccess, pickFolder, type TripFolder } from '../platform/folder'
@@ -16,6 +18,9 @@ import { ConfirmDialog } from './ConfirmDialog'
 import type { RelinkInfo } from './RelinkSummary'
 import { ResumePrompt } from './ResumePrompt'
 import { CreditsLink } from './CreditsLink'
+import { Button, Callout, Card } from './kit'
+import { OpeningView } from './OpeningView'
+import { ProgressPill } from './ProgressPill'
 import { BookProvider } from './useBook'
 import { Workspace } from './Workspace'
 
@@ -52,6 +57,11 @@ export function App() {
   const [error, setError] = useState<string | null>(null)
   const [resumeError, setResumeError] = useState<string | null>(null)
   const [thumbCount, setThumbCount] = useState(0)
+  // Listing and reading progress, while the scan runs; the thumbnail phase is derived from thumbCount below.
+  const [scanProgress, setScanProgress] = useState<OpenProgress | null>(null)
+  const [thumbsStartedAt, setThumbsStartedAt] = useState(0)
+  // A ticking clock for the time-left estimate, so it moves on even while the counts pause.
+  const [now, setNow] = useState(() => Date.now())
   const [key, setKey] = useState<string | null>(null)
   const [resume, setResume] = useState<Resume | null>(null)
   const [initial, setInitial] = useState<{ book: Book; auto: boolean; savedProject: Book | null } | null>(null)
@@ -64,7 +74,7 @@ export function App() {
   const queue = useRef<ThumbnailQueue | null>(null)
   const run = useRef(0)
   const counted = useRef(0)
-  const flushScheduled = useRef(false)
+  const thumbSink = useRef<{ push(n: number): void; flush(): void } | null>(null)
   // Per photo: settles once its thumbnail is cached, so screens can wait for it.
   const ready = useRef(new Map<string, Promise<unknown>>())
   const features = useRef(new Map<string, Features>())
@@ -88,13 +98,11 @@ export function App() {
     return where
   }, [folder, key])
 
-  // Thumbnails stream in by the hundred; the counter re-renders at most once per frame.
+  // Thumbnails stream in by the hundred; the counter re-renders at most once per 100 ms.
   function thumbDone(t: Thumb) {
     features.current.set(t.id, t.features)
     counted.current++
-    if (flushScheduled.current) return
-    flushScheduled.current = true
-    requestAnimationFrame(() => { flushScheduled.current = false; setThumbCount(counted.current) })
+    thumbSink.current?.push(counted.current)
   }
 
   async function open() {
@@ -115,14 +123,28 @@ export function App() {
     const pickedFile = chosen
     setChosen(null)
     counted.current = 0
+    // Progress updates are throttled; a value still pending from an older open is dropped.
+    const thumbs = (thumbSink.current = throttled<number>((n) => { if (live()) setThumbCount(n) }, 100))
+    const scanSink = throttled<OpenProgress>((p) => { if (live()) setScanProgress(p) }, 100)
+    let last: OpenProgress = { phase: 'listing', done: 0, total: null, phaseStartedAt: Date.now(), failures: 0 }
+    setScanProgress(last); setNow(Date.now())
+    const onProgress = (ph: 'listing' | 'reading', done: number, total: number | null) => {
+      if (ph !== last.phase) scanSink.flush() // the phase that ended shows its final count
+      last = { phase: ph, done, total, phaseStartedAt: ph === last.phase ? last.phaseStartedAt : Date.now(), failures: 0 }
+      scanSink.push(last)
+      if (total !== null && done >= total) scanSink.flush()
+    }
     ready.current = new Map(); features.current = new Map(); thumbKeys.current = new Map()
 
     let scan: ScanResult
-    try { scan = await scanFolder(f) } catch (e) {
+    try { scan = await scanFolder(f, undefined, onProgress) } catch (e) {
+      scanSink.flush()
       if (live()) { setError(`Could not read the folder: ${errorText(e)}`); setPhase('done') }
       return
     }
+    scanSink.flush()
     if (!live()) return
+    setThumbsStartedAt(Date.now())
     setItems(scan.items)
     setVideos(scan.videos)
     setFailures(scan.failures)
@@ -160,6 +182,7 @@ export function App() {
       autosaveKey: saved?.key ?? null, skipped: project.kind === 'ok' ? project.project.skipped : [] })
 
     await Promise.all(jobs)
+    thumbs.flush()
     if (live()) setPhase('done')
   }
 
@@ -174,24 +197,51 @@ export function App() {
     setResume(null)
   }
 
+  // The opening view replaces the start card until the resume prompt or the workspace is ready to show.
+  const opening = !!folder && !resume && !initial && (phase === 'scanning' || phase === 'thumbnails')
+  useEffect(() => {
+    if (!opening) return
+    setNow(Date.now())
+    const tick = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(tick)
+  }, [opening])
+
+  const progress: OpenProgress | null = phase === 'scanning' && scanProgress ? { ...scanProgress, failures: failures.length }
+    : phase === 'thumbnails' ? { phase: 'thumbnails', done: thumbCount, total: items.length, phaseStartedAt: thumbsStartedAt, failures: failures.length }
+      : null
+  const failureList = failures.length > 0 && (
+    <ul className="tb-failures__list">
+      {failures.map((f) => <li key={f.id} data-testid="thumb-error" data-kind={f.kind}>{f.id}: {f.error}</li>)}
+    </ul>
+  )
+  // The one status element: the opening view, then the compact pill while thumbnails are made, then
+  // a quiet summary and the failures (if any). Its text always carries "N / M thumbnails" (screen-reader only while
+  // a progress view shows the same numbers).
   const status = folder && (
-    <div>
-      <p data-testid="status" data-phase={phase} style={{ margin: 0, fontSize: 14 }}>
+    <div data-testid="status" data-phase={phase} className="tb-status">
+      <span className={phase === 'done' ? 'tb-status__summary' : 'tb-sr-only'}>
+        {phase === 'done' && !error && !failures.length && <Check className="tb-icon" aria-hidden="true" />}
         {folder.name}: {thumbCount} / {items.length} thumbnails{failures.length ? `, ${failures.length} failed` : ''}
         {phase === 'scanning' ? ' (reading photo info…)' : ''}
-      </p>
-      {failures.length > 0 && (
-        <ul style={{ margin: '4px 0', fontSize: 13 }}>
-          {failures.map((f) => <li key={f.id} data-testid="thumb-error" data-kind={f.kind}>{f.id}: {f.error}</li>)}
-        </ul>
-      )}
+      </span>
+      {opening && progress
+        ? <OpeningView folderName={folder.name} progress={progress} now={Math.max(now, progress.phaseStartedAt)} failures={failureList} />
+        : <>
+          {phase === 'thumbnails' && progress && <ProgressPill progress={progress} />}
+          {failureList && (
+            <details className="tb-failures">
+              <summary>{failures.length} {failures.length === 1 ? 'file' : 'files'} could not be read</summary>
+              {failureList}
+            </details>
+          )}
+        </>}
     </div>
   )
 
   if (resume && folder && key) {
     const { choice } = resume
     return (
-      <ResumePrompt tripName={folder.name} source={choice?.primary.source} savedAt={choice?.primary.savedAt} problem={resume.problem}
+      <ResumePrompt tripName={folder.name} status={status} source={choice?.primary.source} savedAt={choice?.primary.savedAt} problem={resume.problem}
         onContinue={choice ? () => begin(choice.primary, resume) : undefined}
         alternate={choice?.alternate ? { source: choice.alternate.source, savedAt: choice.alternate.savedAt, onChoose: () => begin(choice.alternate!, resume) } : null}
         error={resumeError}
@@ -229,26 +279,41 @@ export function App() {
   }
 
   return (
-    <main style={{ padding: 24, maxWidth: 1126, margin: '0 auto', width: '100%', boxSizing: 'border-box' }}>
-      <h1>Travel Book</h1>
-      <button type="button" onClick={open}>Open trip folder</button> <CreditsLink />
-      {!hasFolderWriteAccess() && (
-        <>
-          <p>This browser opens folders read-only; the book will be downloaded instead of saved into the folder.</p>
-          <p>
-            <label>Continuing a book you downloaded earlier? Choose its travelbook.json before opening the folder:{' '}
-              <input type="file" accept=".json,application/json" data-testid="project-input"
-                onChange={async (e) => {
-                  const file = e.target.files?.[0]
-                  setChosen(file ? { name: file.name, text: await file.text() } : null)
-                }} />
-            </label>
-            {chosen && <> Using {chosen.name}.</>}
-          </p>
-        </>
+    <main className="tb-start">
+      {opening ? status : (
+        <Card className="tb-start__card">
+          <h1 className="tb-wordmark tb-start__wordmark">Travel Book</h1>
+          <p className="tb-start__tagline">Turn a trip folder into a printable diary book</p>
+          <Button variant="primary" size="lg" icon={<FolderOpen />} onClick={open} className="tb-start__open">Open trip folder</Button>
+          <ol className="tb-start__steps">
+            <li><span className="tb-start__step-icon" aria-hidden="true"><Images /></span>Pick the best photos</li>
+            <li><span className="tb-start__step-icon" aria-hidden="true"><Users /></span>Add your crew</li>
+            <li><span className="tb-start__step-icon" aria-hidden="true"><Printer /></span>Print the book</li>
+          </ol>
+          <p className="tb-start__privacy"><ShieldCheck className="tb-icon" aria-hidden="true" /> Your photos never leave this computer.</p>
+          {!hasFolderWriteAccess() && (
+            <Callout tone="info">
+              <p>This browser opens folders read-only; the book will be downloaded instead of saved into the folder.</p>
+              <p className="tb-start__choose">Continuing a book you downloaded earlier? Choose its travelbook.json before opening the folder.</p>
+              <div className="tb-row tb-start__callout-row">
+                <label className="tb-btn tb-btn--secondary tb-btn--sm tb-filebtn">
+                  <FileUp className="tb-icon" aria-hidden="true" />
+                  {chosen ? 'Choose another file' : 'Choose travelbook.json'}
+                  <input type="file" accept=".json,application/json" data-testid="project-input" className="tb-filebtn__input"
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0]
+                      setChosen(file ? { name: file.name, text: await file.text() } : null)
+                    }} />
+                </label>
+                {chosen && <span className="tb-filebtn__name">Using {chosen.name}.</span>}
+              </div>
+            </Callout>
+          )}
+          {error && <Callout tone="error">{error}</Callout>}
+          {folder && status}
+        </Card>
       )}
-      {error && <p role="alert">{error}</p>}
-      {status}
+      <footer className="tb-start__footer"><CreditsLink /></footer>
     </main>
   )
 }

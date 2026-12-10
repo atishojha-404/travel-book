@@ -707,6 +707,404 @@ input[type='radio'] {
   margin-top: var(--tb-space-5);
 }
 
+/* ---------- Utilities ---------- */
+
+/* Read by screen readers (and tests), not shown. */
+.tb-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------- Start, opening and resume screens ---------- */
+
+.tb-start {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--tb-space-4);
+  padding: var(--tb-space-6) var(--tb-space-4) var(--tb-space-4);
+  box-sizing: border-box;
+  text-align: start;
+}
+
+.tb-start > .tb-card,
+.tb-start > .tb-status {
+  width: min(560px, 100%);
+  box-sizing: border-box;
+}
+
+.tb-start__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tb-space-4);
+  padding: var(--tb-space-6);
+  /* A journal page's top edge: a terracotta band like a notebook's cloth spine. */
+  border-top: 4px solid var(--tb-accent);
+}
+
+.tb-start__wordmark {
+  font-size: var(--tb-fs-2xl);
+  text-align: center;
+}
+
+.tb-start__tagline {
+  margin-top: calc(-1 * var(--tb-space-3));
+  text-align: center;
+  color: var(--tb-muted);
+  font-size: var(--tb-fs-md);
+}
+
+.tb-start__open {
+  align-self: center;
+  margin-block: var(--tb-space-2);
+}
+
+.tb-start__steps {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--tb-space-3);
+  margin: 0;
+  padding: var(--tb-space-4) 0 0;
+  list-style: none;
+  border-top: 1px dashed var(--tb-border-strong);
+  counter-reset: tb-step;
+}
+
+.tb-start__steps li {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--tb-space-2);
+  text-align: center;
+  font-size: var(--tb-fs-sm);
+  font-weight: 600;
+}
+
+.tb-start__step-icon {
+  display: inline-grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--tb-accent-tint);
+  color: var(--tb-accent-ink);
+}
+
+.tb-start__step-icon svg {
+  width: 20px;
+  height: 20px;
+}
+
+.tb-start__privacy {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--tb-space-2);
+  color: var(--tb-success-ink);
+  font-size: var(--tb-fs-sm);
+}
+
+.tb-start__choose {
+  margin-top: var(--tb-space-2);
+}
+
+.tb-start__callout-row {
+  margin-top: var(--tb-space-2);
+}
+
+.tb-start__footer {
+  display: flex;
+  justify-content: center;
+}
+
+@media (max-width: 480px) {
+  .tb-start__card {
+    padding: var(--tb-space-5) var(--tb-space-4);
+  }
+
+  .tb-start__steps {
+    grid-template-columns: 1fr;
+  }
+
+  .tb-start__steps li {
+    flex-direction: row;
+    text-align: start;
+  }
+}
+
+/* A file input dressed as a secondary button: the input stays focusable and the label shows its ring. */
+.tb-filebtn {
+  position: relative;
+}
+
+.tb-filebtn__input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  overflow: hidden;
+}
+
+.tb-filebtn:focus-within {
+  outline: 2px solid var(--tb-focus);
+  outline-offset: 2px;
+}
+
+.tb-filebtn__name {
+  color: var(--tb-muted);
+  overflow-wrap: anywhere;
+}
+
+.tb-opening {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tb-space-3);
+  padding: var(--tb-space-6);
+}
+
+.tb-opening__eyebrow {
+  color: var(--tb-muted);
+  font-size: var(--tb-fs-xs);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.tb-opening__folder,
+.tb-resume__title {
+  margin: calc(-1 * var(--tb-space-2)) 0 0;
+  overflow-wrap: anywhere;
+}
+
+.tb-opening__steps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tb-space-2) var(--tb-space-4);
+  margin: var(--tb-space-2) 0 0;
+  padding: 0;
+  list-style: none;
+  font-size: var(--tb-fs-xs);
+  color: var(--tb-muted);
+}
+
+.tb-opening__step {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.tb-opening__step[data-state='current'] {
+  color: var(--tb-ink);
+  font-weight: 600;
+}
+
+.tb-opening__dot {
+  display: inline-grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 1px solid var(--tb-border-strong);
+  background: var(--tb-surface);
+  font-size: 11px;
+}
+
+.tb-opening__dot svg {
+  width: 12px;
+  height: 12px;
+}
+
+.tb-opening__step[data-state='current'] .tb-opening__dot {
+  background: var(--tb-accent);
+  border-color: var(--tb-accent);
+  color: var(--tb-on-accent);
+}
+
+.tb-opening__step[data-state='done'] .tb-opening__dot {
+  background: var(--tb-success-tint);
+  border-color: transparent;
+  color: var(--tb-success-ink);
+}
+
+.tb-opening__phase {
+  margin: var(--tb-space-2) 0 0;
+  font-size: var(--tb-fs-lg);
+}
+
+.tb-opening__meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tb-space-1) var(--tb-space-4);
+  color: var(--tb-muted);
+  font-size: var(--tb-fs-sm);
+  font-variant-numeric: tabular-nums;
+}
+
+.tb-opening__count {
+  color: var(--tb-ink);
+  font-weight: 600;
+}
+
+.tb-resume {
+  gap: var(--tb-space-3);
+}
+
+.tb-resume__intro {
+  color: var(--tb-ink);
+}
+
+.tb-resume__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tb-space-2);
+  margin-top: var(--tb-space-2);
+}
+
+.tb-resume .tb-status {
+  padding-top: var(--tb-space-3);
+  border-top: 1px dashed var(--tb-border-strong);
+}
+
+.tb-status__summary {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tb-space-1);
+  color: var(--tb-muted);
+  font-size: var(--tb-fs-xs);
+}
+
+.tb-status__summary .tb-icon {
+  color: var(--tb-success-ink);
+}
+
+/* The compact progress pill (resume prompt and workspace header). */
+.tb-pill-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tb-space-2);
+  padding: 4px var(--tb-space-3);
+  border: 1px solid var(--tb-border);
+  border-radius: var(--tb-radius-pill);
+  background: var(--tb-surface);
+  font-size: var(--tb-fs-xs);
+  color: var(--tb-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tb-pill-progress strong {
+  color: var(--tb-ink);
+  font-weight: 600;
+}
+
+.tb-pill-progress__bar {
+  display: inline-block;
+  width: 72px;
+}
+
+.tb-failures {
+  font-size: var(--tb-fs-sm);
+  color: var(--tb-danger-ink);
+}
+
+.tb-failures summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.tb-failures__list {
+  margin: var(--tb-space-1) 0 0;
+  padding-inline-start: var(--tb-space-5);
+  max-height: 200px;
+  overflow: auto;
+  color: var(--tb-ink);
+  font-size: var(--tb-fs-xs);
+  overflow-wrap: anywhere;
+}
+
+/* ---------- Relink summary banner ---------- */
+
+.tb-relink {
+  padding: var(--tb-space-2) var(--tb-space-4);
+  background: var(--tb-warning-tint);
+  color: var(--tb-warning-ink);
+  border-bottom: 1px solid var(--tb-warning-border);
+  font-size: var(--tb-fs-sm);
+}
+
+.tb-relink__head {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--tb-space-2);
+}
+
+.tb-relink__icon {
+  margin-top: 2px;
+}
+
+.tb-relink__text {
+  flex: 1 1 auto;
+  padding-top: 1px;
+}
+
+.tb-relink__dismiss {
+  --tb-btn-fg: var(--tb-warning-ink);
+  margin-top: -4px;
+}
+
+.tb-relink__details {
+  margin-inline-start: 26px;
+}
+
+.tb-relink__details summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.tb-relink__details ul {
+  margin: 2px 0;
+}
+
+/* ---------- Credits dialog ---------- */
+
+.tb-dialog.tb-credits {
+  width: min(720px, 100%);
+  display: flex;
+  flex-direction: column;
+  max-height: 85svh;
+}
+
+.tb-credits__text {
+  flex: 1 1 auto;
+  margin: 0;
+  padding: var(--tb-space-3);
+  overflow: auto;
+  white-space: pre-wrap;
+  font-size: var(--tb-fs-xs);
+  background: var(--tb-surface-2);
+  border: 1px solid var(--tb-border);
+  border-radius: var(--tb-radius-control);
+}
+
+.tb-credits__links {
+  margin-top: var(--tb-space-3);
+  font-size: var(--tb-fs-sm);
+}
+
+.tb-credits .tb-dialog-actions {
+  margin-top: var(--tb-space-3);
+}
+
 /* ---------- Motion ---------- */
 
 @media (prefers-reduced-motion: reduce) {

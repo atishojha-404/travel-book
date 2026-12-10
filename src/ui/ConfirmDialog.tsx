@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { Button } from './kit'
 
 interface Props {
   title: string
@@ -8,7 +9,7 @@ interface Props {
   onCancel(): void
 }
 
-/** A small modal question. Cancel is focused first so Enter never confirms a destructive action by accident. */
+/** A small modal question; every use confirms a destructive step, so the confirm button is styled as danger. Cancel is focused first so Enter never confirms a destructive action by accident. */
 export function ConfirmDialog({ title, message, confirmLabel, onConfirm, onCancel }: Props) {
   const cancel = useRef<HTMLButtonElement>(null)
   useEffect(() => { cancel.current?.focus() }, [])
@@ -18,14 +19,13 @@ export function ConfirmDialog({ title, message, confirmLabel, onConfirm, onCance
     return () => window.removeEventListener('keydown', onKey)
   }, [onCancel])
   return (
-    <div style={{ position: 'fixed', inset: 0, background: '#0006', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 10 }}>
-      <div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-msg"
-        style={{ background: 'var(--bg)', color: 'var(--text-h)', padding: 20, borderRadius: 8, maxWidth: 420, boxShadow: '0 8px 30px #0006' }}>
-        <h2 id="confirm-title" style={{ margin: '0 0 8px', fontSize: 18 }}>{title}</h2>
-        <p id="confirm-msg" style={{ margin: '0 0 16px', fontSize: 15 }}>{message}</p>
-        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button type="button" ref={cancel} onClick={onCancel}>Cancel</button>
-          <button type="button" onClick={onConfirm}>{confirmLabel}</button>
+    <div className="tb-dialog-backdrop">
+      <div role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-msg" className="tb-dialog">
+        <h2 id="confirm-title">{title}</h2>
+        <p id="confirm-msg">{message}</p>
+        <div className="tb-dialog-actions">
+          <Button ref={cancel} onClick={onCancel}>Cancel</Button>
+          <Button variant="danger" onClick={onConfirm}>{confirmLabel}</Button>
         </div>
       </div>
     </div>

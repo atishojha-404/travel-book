@@ -1,17 +1,16 @@
 // Properties of the selected element. Typed fields commit on blur / Enter (not per keystroke),
 // so each edit is one undo step.
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { Crop, MousePointerClick, Replace, Trash2 } from 'lucide-react'
+import { useEffect, useRef, useState } from 'react'
 import type { Box, Element, FontId } from '../../core/model'
 import { setCrop, updateElement } from '../../core/ops'
 import { pictureWindow } from '../../core/style'
 import { LIMITS } from '../../core/serialize'
 import { FONT_LABEL } from '../render/fonts'
+import { Button, cx } from '../kit'
 import { useBook } from '../useBook'
 import { CropTool } from './CropTool'
 import type { Selection } from './SpreadView'
-
-const row: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 2, marginBottom: 10, fontSize: 13 }
-const inputCss: CSSProperties = { font: '14px system-ui, sans-serif', padding: '3px 5px', boxSizing: 'border-box', width: '100%' }
 
 interface FieldProps {
   label: string
@@ -40,12 +39,12 @@ function Field({ label, value, onCommit, multiline, type = 'text', min, max, ste
     onBlur: () => { focused.current = false; commit() },
   }
   return (
-    <label style={row}>
+    <label className="tb-editor__field">
       <span>{label}</span>
       {multiline
-        ? <textarea {...common} rows={3} style={inputCss} onChange={(e) => change(e.target.value)}
+        ? <textarea {...common} rows={3} className="tb-input" onChange={(e) => change(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commit() } }} />
-        : <input {...common} type={type} min={min} max={max} step={step} style={type === 'color' ? { ...inputCss, height: 28 } : inputCss}
+        : <input {...common} type={type} min={min} max={max} step={step} className={cx('tb-input', type === 'color' && 'tb-editor__colour')}
             onChange={(e) => change(e.target.value)}
             onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit() } }} />}
     </label>
@@ -54,9 +53,9 @@ function Field({ label, value, onCommit, multiline, type = 'text', min, max, ste
 
 function Select<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange(v: T): void }) {
   return (
-    <label style={row}>
+    <label className="tb-editor__field">
       <span>{label}</span>
-      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as T)} style={inputCss}>
+      <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as T)} className="tb-select">
         {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
       </select>
     </label>
@@ -73,10 +72,13 @@ export function Inspector({ selection, onDelete, onReplacePhoto }: { selection: 
   const el = selection ? book.pages.find((p) => p.id === selection.pageId)?.elements.find((e) => e.id === selection.elId) : undefined
 
   return (
-    <aside aria-label="Inspector" style={{ width: 240, flex: 'none', overflowY: 'auto', textAlign: 'left', padding: '8px 12px', borderLeft: '1px solid var(--border)' }}>
-      <h2 style={{ fontSize: 16, margin: '4px 0 10px' }}>{el ? label(el) : 'Nothing selected'}</h2>
+    <aside aria-label="Inspector" className="tb-editor__panel tb-editor__panel--inspector">
+      <h2 className="tb-editor__title">{el ? label(el) : 'Nothing selected'}</h2>
       {!el || !selection
-        ? <p style={{ fontSize: 13 }}>Click an element on the page to edit it. Double-click text to type in place.</p>
+        ? <div className="tb-editor__empty">
+            <MousePointerClick aria-hidden="true" className="tb-editor__empty-icon" />
+            <p className="tb-hint">Click an element on the page to edit it. Double-click text to type in place.</p>
+          </div>
         : <Fields key={el.id} el={el} patch={(p) => apply(updateElement(selection.pageId, el.id, p))} onDelete={onDelete}
             onReplacePhoto={onReplacePhoto} onCrop={(crop) => apply(setCrop(selection.pageId, el.id, crop))} />}
     </aside>
@@ -112,9 +114,9 @@ function Fields({ el, patch, onDelete, onReplacePhoto, onCrop }: FieldsProps) {
           )}
           {el.role !== 'crew-face' && (
             // A crew face is chosen (and cropped) on the Crew screen.
-            <div style={{ display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'wrap' }}>
-              {onReplacePhoto && <button type="button" onClick={onReplacePhoto}>Replace photo</button>}
-              <button type="button" aria-expanded={cropping} onClick={() => setCropping((c) => !c)}>Adjust crop</button>
+            <div className="tb-editor__actions">
+              {onReplacePhoto && <Button size="sm" icon={<Replace />} onClick={onReplacePhoto}>Replace photo</Button>}
+              <Button size="sm" icon={<Crop />} aria-expanded={cropping} onClick={() => setCropping((c) => !c)}>Adjust crop</Button>
             </div>
           )}
           {cropping && el.role !== 'crew-face' && <CropTool key={el.photoId} photoId={el.photoId} crop={el.crop} win={pictureWindow(el)} onCommit={onCrop} />}
@@ -130,7 +132,9 @@ function Fields({ el, patch, onDelete, onReplacePhoto, onCrop }: FieldsProps) {
       {el.type === 'tape' && <Field label="Colour" type="color" value={el.color} onCommit={(color) => patch({ color })} />}
       <Field label="Rotation (°)" type="number" min={-180} max={180} step={0.5} value={String(el.rotation)}
         onCommit={(v) => { const n = num(v, -180, 180); if (n !== null) patch({ rotation: n }) }} />
-      <button type="button" onClick={onDelete} style={{ marginTop: 6 }}>Delete element</button>
+      <div className="tb-editor__foot">
+        <Button size="sm" variant="ghost" icon={<Trash2 />} className="tb-editor__delete" onClick={onDelete}>Delete element</Button>
+      </div>
     </div>
   )
 }

@@ -1,9 +1,11 @@
 // Adjust which part of a photo its frame shows: drag to pan, slider to zoom. Works on a draft and writes the
 // crop (fractions of the image) once at the end of each gesture, so a drag or a slider pull is one undo step.
+import { RotateCcw } from 'lucide-react'
 import { useRef, useState, type PointerEvent } from 'react'
 import type { Box } from '../../core/model'
 import { coverFit, cropFromView, cropView, type CropView } from '../../core/style'
 import { usePhotoUrl } from '../assets'
+import { Button } from '../kit'
 
 const FRAME_PX = 200 // longest edge of the preview frame
 export const MAX_CROP_ZOOM = 6
@@ -50,24 +52,24 @@ export function CropTool({ photoId, crop, win, onCommit }: Props) {
     commit()
   }
 
-  if (src.state === 'missing') return <p style={{ fontSize: 13 }}>Photo missing: nothing to crop.</p>
+  if (src.state === 'missing') return <p className="tb-hint">Photo missing: nothing to crop.</p>
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 10 }}>
-      <div data-testid="crop-frame" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
-        style={{ position: 'relative', width: fw, height: fh, overflow: 'hidden', background: '#0002', cursor: 'move', touchAction: 'none', userSelect: 'none', outline: '1px solid var(--border)' }}>
+    <div className="tb-editor__crop">
+      <div data-testid="crop-frame" className="tb-editor__crop-frame" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up}
+        style={{ width: fw, height: fh }}>
         {src.state === 'ready' && (
-          <img data-testid="crop-image" src={src.value} alt="" draggable={false}
+          <img data-testid="crop-image" className="tb-editor__crop-img" src={src.value} alt="" draggable={false}
             onLoad={(e) => setNat({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
-            style={{ position: 'absolute', maxWidth: 'none', pointerEvents: 'none', visibility: fit ? 'visible' : 'hidden', ...(fit ?? {}) }} />
+            style={{ visibility: fit ? 'visible' : 'hidden', ...(fit ?? {}) }} />
         )}
       </div>
-      <label style={{ display: 'flex', gap: 6, alignItems: 'center', fontSize: 13 }}>
+      <label className="tb-editor__zoom">
         Zoom
-        <input type="range" aria-label="Crop zoom" min={1} max={MAX_CROP_ZOOM} step={0.05} value={view?.zoom ?? 1} disabled={!view}
+        <input type="range" className="tb-range" aria-label="Crop zoom" min={1} max={MAX_CROP_ZOOM} step={0.05} value={view?.zoom ?? 1} disabled={!view}
           onChange={(e) => { if (view) setDraft({ ...view, zoom: Number(e.target.value) }) }}
           onPointerUp={commit} onKeyUp={commit} onBlur={commit} />
       </label>
-      <button type="button" disabled={!nat} onClick={() => onCommit({ x: 0, y: 0, w: 1, h: 1 })}>Reset crop</button>
+      <Button size="sm" variant="ghost" icon={<RotateCcw />} disabled={!nat} onClick={() => onCommit({ x: 0, y: 0, w: 1, h: 1 })}>Reset crop</Button>
     </div>
   )
 }

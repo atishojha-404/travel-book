@@ -37,7 +37,7 @@ export function SpreadView({ book, spread, scale, showGuides, selection, active 
 
   const view = (page: Page) => (
     <PageView key={page.id} page={page} book={book} scale={scale} showGuides={showGuides} data-active={active === page.id || undefined}
-      style={{ boxShadow: '0 4px 18px #0004', outline: active === page.id ? '2px solid #2f6fd6aa' : undefined }}
+      style={{ boxShadow: 'var(--tb-spread-shadow)', outline: active === page.id ? '2px solid #2f6fd6aa' : undefined }}
       onPointerDown={(e) => { if (e.button === 0) { onSelect(null); onPageDown?.(page.id) } }}
       onDragOver={(e: DragEvent) => {
         if (e.dataTransfer?.types && Array.from(e.dataTransfer.types).includes(STICKER_MIME)) {

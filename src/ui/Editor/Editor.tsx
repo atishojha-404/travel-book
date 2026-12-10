@@ -2,6 +2,7 @@
 // elements. Keyboard (ignored while typing in a field; undo/redo live in the Workspace nav): Escape deselects, Delete/Backspace removes the selection, arrows nudge it 1 mm
 // (Shift 5 mm; a burst of nudges is one undo step). Handled here against the selection, not
 // element focus, so they work right after adding from the tray or toolbar.
+import { Bandage, Check, ChevronLeft, ChevronRight, FileMinus2, FilePlus2, ImagePlus, Ruler, Stamp, TriangleAlert, Type } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { uid, type Element } from '../../core/model'
 import { addElement, addUserSticker, canDeletePage, deletePage, insertPageAfter, moveElement, removeElement, setPhoto, type Op } from '../../core/ops'
@@ -14,6 +15,7 @@ import { installFonts } from '../render/fonts'
 import { useStickerManifest, type StickerDef } from '../stickers'
 import { useBook } from '../useBook'
 import { ConfirmDialog } from '../ConfirmDialog'
+import { Button, IconButton } from '../kit'
 import { dialogOpen, isTyping } from '../keys'
 import { Inspector } from './Inspector'
 import { PhotoPicker } from './PhotoPicker'
@@ -154,7 +156,6 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
 
   const [l, r] = spreadPages(book.pages.length, cur)
   const label = [l, r].filter((x) => x !== null).map((x) => x! + 1).join('–')
-  const btn = { padding: '3px 10px', fontSize: 14 }
   const target = targetPage()
   const targetNo = target ? book.pages.indexOf(target) + 1 : 0
   const fixed = !target || !canDeletePage(book, target.id)
@@ -162,37 +163,46 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
 
   return (
     <AssetContext.Provider value={assets}>
-      <div data-testid="editor" data-pages={book.pages.length} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
-        <div role="toolbar" aria-label="Editor" style={{ display: 'flex', gap: 6, alignItems: 'center', padding: '6px 10px', borderBottom: '1px solid var(--border)', flexWrap: 'wrap', fontSize: 14 }}>
-          <button type="button" style={btn} onClick={() => go(cur - 1)} disabled={cur === 0} aria-label="Previous spread">‹ Prev</button>
-          <span data-testid="spread-label" style={{ minWidth: 110 }}>Pages {label} · {cur + 1}/{count}</span>
-          <button type="button" style={btn} onClick={() => go(cur + 1)} disabled={cur >= count - 1} aria-label="Next spread">Next ›</button>
-          <span style={{ width: 12 }} />
-          <button type="button" style={btn} onClick={() => addCentred((cx, cy, w) => {
-            const bw = Math.min(80, w)
-            return { id: uid(), type: 'text', box: { x: cx - bw / 2, y: cy - 6, w: bw, h: 12 }, rotation: 0, text: 'Dear diary…', font: 'caveat', sizePt: 22, color: INK_BLUE, align: 'center' }
-          })}>Add text</button>
-          <button type="button" style={btn} onClick={() => addCentred((cx, cy) =>
-            ({ id: uid(), type: 'stamp', box: { x: cx - 18, y: cy - 8, w: 36, h: 16 }, rotation: -4, lines: ['VISITED', new Date().getFullYear().toString()], color: STAMP_RED }))}>Add stamp</button>
-          <button type="button" style={btn} onClick={() => addCentred((cx, cy) =>
-            ({ id: uid(), type: 'tape', box: { x: cx - 18, y: cy - 3.5, w: 36, h: 7 }, rotation: -6, color: TAPE_YELLOW }))}>Add tape</button>
-          <button type="button" style={btn} onClick={() => setPicker('add')} disabled={!target}
-            title={target ? `Add a photo to page ${targetNo}` : undefined}>Add photo</button>
-          <span style={{ width: 12 }} />
-          <button type="button" style={btn} onClick={addPage} title="Add a blank page after these pages">Add page</button>
-          <button type="button" style={btn} disabled={fixed} onClick={() => target && setConfirmDelete({ id: target.id, number: targetNo })}
-            title={!fixed ? `Delete page ${targetNo} (click a page to choose it)` : target?.kind === 'notes'
-              ? 'Blank notes pages at the end keep the book a multiple of 4 pages' : 'The cover, crew, dedication and back pages stay in the book'}>Delete page</button>
-          <label style={{ display: 'flex', gap: 4, alignItems: 'center', marginLeft: 8 }}>
-            <input type="checkbox" checked={showGuides} onChange={(e) => setShowGuides(e.target.checked)} /> Guides
-          </label>
-          <span data-testid="save-status" data-state={saveState} style={{ marginLeft: 'auto', opacity: 0.7 }}>
-            {saveState === 'saved' ? 'All changes saved' : saveState === 'error' ? 'Autosave failed' : 'Saving…'}
+      <div data-testid="editor" data-pages={book.pages.length} className="tb-editor">
+        <div role="toolbar" aria-label="Editor" className="tb-editor__bar">
+          <div role="group" aria-label="Spreads" className="tb-editor__group">
+            <IconButton size="sm" label="Previous spread" icon={<ChevronLeft />} onClick={() => go(cur - 1)} disabled={cur === 0} />
+            <span data-testid="spread-label" className="tb-editor__spread">Pages {label} <span className="tb-muted">· {cur + 1}/{count}</span></span>
+            <IconButton size="sm" label="Next spread" icon={<ChevronRight />} onClick={() => go(cur + 1)} disabled={cur >= count - 1} />
+          </div>
+          <div role="group" aria-label="Add to the page" className="tb-editor__group">
+            <Button size="sm" variant="ghost" icon={<Type />} onClick={() => addCentred((cx, cy, w) => {
+              const bw = Math.min(80, w)
+              return { id: uid(), type: 'text', box: { x: cx - bw / 2, y: cy - 6, w: bw, h: 12 }, rotation: 0, text: 'Dear diary…', font: 'caveat', sizePt: 22, color: INK_BLUE, align: 'center' }
+            })}>Add text</Button>
+            <Button size="sm" variant="ghost" icon={<Stamp />} onClick={() => addCentred((cx, cy) =>
+              ({ id: uid(), type: 'stamp', box: { x: cx - 18, y: cy - 8, w: 36, h: 16 }, rotation: -4, lines: ['VISITED', new Date().getFullYear().toString()], color: STAMP_RED }))}>Add stamp</Button>
+            <Button size="sm" variant="ghost" icon={<Bandage />} onClick={() => addCentred((cx, cy) =>
+              ({ id: uid(), type: 'tape', box: { x: cx - 18, y: cy - 3.5, w: 36, h: 7 }, rotation: -6, color: TAPE_YELLOW }))}>Add tape</Button>
+            <Button size="sm" variant="ghost" icon={<ImagePlus />} onClick={() => setPicker('add')} disabled={!target}
+              title={target ? `Add a photo to page ${targetNo}` : undefined}>Add photo</Button>
+          </div>
+          <div role="group" aria-label="Pages" className="tb-editor__group">
+            <Button size="sm" variant="ghost" icon={<FilePlus2 />} onClick={addPage} title="Add a blank page after these pages">Add page</Button>
+            <Button size="sm" variant="ghost" icon={<FileMinus2 />} disabled={fixed} onClick={() => target && setConfirmDelete({ id: target.id, number: targetNo })}
+              title={!fixed ? `Delete page ${targetNo} (click a page to choose it)` : target?.kind === 'notes'
+                ? 'Blank notes pages at the end keep the book a multiple of 4 pages' : 'The cover, crew, dedication and back pages stay in the book'}>Delete page</Button>
+          </div>
+          <div className="tb-editor__group">
+            <label className="tb-editor__toggle">
+              <input type="checkbox" checked={showGuides} onChange={(e) => setShowGuides(e.target.checked)} />
+              <Ruler aria-hidden="true" className="tb-icon" /> Guides
+            </label>
+          </div>
+          <span data-testid="save-status" data-state={saveState} className="tb-editor__save">
+            {saveState === 'saved' ? <><Check aria-hidden="true" className="tb-icon" />All changes saved</>
+              : saveState === 'error' ? <><TriangleAlert aria-hidden="true" className="tb-icon" />Autosave failed</>
+              : 'Saving…'}
           </span>
         </div>
-        <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
+        <div className="tb-editor__body">
           <StickerTray stickers={stickers} userStickers={book.userStickers} onAdd={(id) => addSticker(id)} onUpload={upload} />
-          <div ref={stage} style={{ flex: 1, minWidth: 0, overflow: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, boxSizing: 'border-box', background: '#8a8378' }}>
+          <div ref={stage} className="tb-editor__stage">
             <SpreadView book={book} spread={cur} scale={scale} showGuides={showGuides} selection={selected} active={target?.id ?? null}
               onSelect={(s) => { setSelection(s); if (s) setActivePage(s.pageId) }} onPageDown={setActivePage}
               onDropSticker={(pageId, id, x, y) => add(pageId, stickerAt(id, x, y))} />

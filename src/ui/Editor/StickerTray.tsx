@@ -1,5 +1,6 @@
 // Bundled stickers by category, the book's uploaded stickers, and the upload button.
 // Click a sticker to add it to the current page, or drag it onto a page.
+import { Upload } from 'lucide-react'
 import { useState, type ChangeEvent } from 'react'
 import type { Book } from '../../core/model'
 import { useStickerUrl } from '../assets'
@@ -12,17 +13,15 @@ interface Props {
   onUpload(file: File): Promise<void>
 }
 
-const cell = { width: 40, height: 40, padding: 4, border: '1px solid transparent', borderRadius: 6, background: 'none', cursor: 'grab' } as const
-
 function StickerImg({ id, url }: { id: string; url: string | null }) {
-  return url ? <img src={url} alt="" draggable={false} loading="lazy" style={{ width: '100%', height: '100%', pointerEvents: 'none' }} /> : <span title={id}>?</span>
+  return url ? <img src={url} alt="" draggable={false} loading="lazy" className="tb-editor__sticker-img" /> : <span title={id}>?</span>
 }
 
 function UserSticker({ id, userStickers, onAdd }: { id: string; userStickers: Book['userStickers']; onAdd(id: string): void }) {
   const sid = `user:${id}`
   const url = useStickerUrl(sid, userStickers)
   return (
-    <button type="button" aria-label="Uploaded sticker" title="Uploaded sticker" draggable style={cell}
+    <button type="button" aria-label="Uploaded sticker" title="Uploaded sticker" draggable className="tb-editor__sticker"
       onDragStart={(e) => { e.dataTransfer.setData(STICKER_MIME, sid); e.dataTransfer.effectAllowed = 'copy' }}
       onClick={() => onAdd(sid)}>
       <StickerImg id={sid} url={url.state === 'ready' ? url.value : null} />
@@ -46,18 +45,19 @@ export function StickerTray({ stickers, userStickers, onAdd, onUpload }: Props) 
 
   const cats = [...STICKER_CATEGORIES, ...new Set(stickers.map((s) => s.category).filter((c) => !(STICKER_CATEGORIES as readonly string[]).includes(c)))]
   return (
-    <aside aria-label="Stickers" style={{ width: 220, flex: 'none', overflowY: 'auto', textAlign: 'left', padding: '8px 10px', borderRight: '1px solid var(--border)' }}>
-      <h2 style={{ fontSize: 16, margin: '4px 0 8px' }}>Stickers</h2>
-      <label style={{ display: 'inline-block', padding: '4px 10px', border: '1px solid var(--border)', borderRadius: 6, cursor: 'pointer', fontSize: 14 }}>
+    <aside aria-label="Stickers" className="tb-editor__panel tb-editor__panel--tray">
+      <h2 className="tb-editor__title">Stickers</h2>
+      <p className="tb-hint">Click to add, or drag onto a page.</p>
+      <label className="tb-btn tb-btn--secondary tb-btn--sm tb-filebtn tb-editor__upload">
+        <Upload aria-hidden="true" className="tb-icon" />
         {busy ? 'Saving…' : 'Upload sticker'}
-        <input type="file" accept="image/png,image/svg+xml,.png,.svg" aria-label="Upload sticker" onChange={upload}
-          style={{ position: 'absolute', width: 1, height: 1, opacity: 0, overflow: 'hidden' }} />
+        <input type="file" accept="image/png,image/svg+xml,.png,.svg" aria-label="Upload sticker" onChange={upload} className="tb-filebtn__input" />
       </label>
-      {error && <p role="alert" style={{ color: '#b5452f', fontSize: 13 }}>{error}</p>}
+      {error && <p role="alert" className="tb-editor__error">{error}</p>}
       {userStickers.length > 0 && (
         <section>
-          <h3 style={{ fontSize: 13, margin: '10px 0 4px', textTransform: 'capitalize' }}>Yours</h3>
-          <div style={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
+          <h3 className="tb-editor__section">Yours</h3>
+          <div className="tb-editor__stickers">
             {userStickers.map((u) => <UserSticker key={u.id} id={u.id} userStickers={userStickers} onAdd={onAdd} />)}
           </div>
         </section>
@@ -67,10 +67,10 @@ export function StickerTray({ stickers, userStickers, onAdd, onUpload }: Props) 
         if (!list.length) return null
         return (
           <section key={c}>
-            <h3 style={{ fontSize: 13, margin: '10px 0 4px', textTransform: 'capitalize' }}>{c}</h3>
-            <div style={{ display: 'flex', flexWrap: 'wrap', gap: 2 }}>
+            <h3 className="tb-editor__section">{c}</h3>
+            <div className="tb-editor__stickers">
               {list.map((s) => (
-                <button key={s.id} type="button" aria-label={s.label} title={s.label} draggable style={cell}
+                <button key={s.id} type="button" aria-label={s.label} title={s.label} draggable className="tb-editor__sticker"
                   onDragStart={(e) => { e.dataTransfer.setData(STICKER_MIME, s.id); e.dataTransfer.effectAllowed = 'copy' }}
                   onClick={() => onAdd(s.id)}>
                   <StickerImg id={s.id} url={bundledStickerUrl(s.id)} />

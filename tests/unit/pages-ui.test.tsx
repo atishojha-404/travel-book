@@ -68,6 +68,25 @@ describe('Replace photo', () => {
     expect(t.e1().photoId).toBe('a.jpg')
     expect(t.api().canUndo).toBe(false)
   })
+
+  it('is a modal: focus moves into it, Tab stays inside, and focus returns to the opener on close', () => {
+    const t = setup()
+    t.select('e1')
+    const opener = t.getByRole('button', { name: 'Replace photo' })
+    opener.focus()
+    fireEvent.click(opener)
+    const dialog = t.getByRole('dialog', { name: 'Choose a photo' })
+    expect(document.activeElement).toBe(dialog)
+    const buttons = within(dialog).getAllByRole('button')
+    buttons[buttons.length - 1].focus()
+    fireEvent.keyDown(document.activeElement!, { key: 'Tab' })
+    expect(document.activeElement).toBe(buttons[0])
+    fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey: true })
+    expect(document.activeElement).toBe(buttons[buttons.length - 1])
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(t.queryByRole('dialog', { name: 'Choose a photo' })).toBeNull()
+    expect(document.activeElement).toBe(opener)
+  })
 })
 
 describe('Adjust crop', () => {

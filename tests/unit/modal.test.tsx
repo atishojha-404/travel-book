@@ -133,4 +133,18 @@ describe('Modal', () => {
     expect(inner).toHaveBeenCalledTimes(1)
     expect(outer).not.toHaveBeenCalled()
   })
+
+  it('leaves Escape to another modal dialog that holds focus above it', () => {
+    const onClose = vi.fn()
+    render(
+      <>
+        <Modal label="Picker" onClose={onClose}><button type="button">Inside</button></Modal>
+        <div role="alertdialog" aria-modal="true" aria-label="Confirm"><button type="button">Keep</button></div>
+      </>,
+    )
+    const keep = screen.getByRole('button', { name: 'Keep' })
+    keep.focus()
+    fireEvent.keyDown(keep, { key: 'Escape' })
+    expect(onClose).not.toHaveBeenCalled()
+  })
 })

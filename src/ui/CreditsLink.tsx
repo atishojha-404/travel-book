@@ -30,7 +30,7 @@ function CreditsDialog({ opener, onClose }: { opener: RefObject<HTMLButtonElemen
   return (
     <Modal labelledBy="credits-title" data-testid="credits-dialog" className="tb-credits" onClose={onClose} returnFocusTo={opener}>
       <h2 id="credits-title">Credits &amp; licences</h2>
-      <pre data-testid="credits-text" className="tb-credits__text" tabIndex={0} aria-label="Licence text">
+      <pre data-testid="credits-text" className="tb-credits__text" tabIndex={0} role="region" aria-label="Licence text">
         {failed ? 'Could not load the credits.' : text ?? 'Loading…'}
       </pre>
       <p className="tb-credits__links">

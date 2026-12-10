@@ -3,7 +3,10 @@ import { cx } from './cx'
 
 const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]'
 
-/** The open modals, innermost last: only the top one answers Escape. */
+/**
+ * The open modals, innermost last: only the top one answers Escape. A nested Modal must open after its parent
+ * (on a later interaction); one mounted in the same commit as its parent registers first and ends up underneath.
+ */
 const open: symbol[] = []
 
 export interface ModalProps {
@@ -45,6 +48,9 @@ export function Modal({ label, labelledBy, className, onClose, returnFocusTo, ch
     open.push(me)
     const onKey = (e: globalThis.KeyboardEvent) => {
       if (e.key !== 'Escape' || e.isComposing || open[open.length - 1] !== me) return
+      // Another modal dialog that is not a Modal (ConfirmDialog) holds focus: its Escape is its own.
+      const active = document.activeElement
+      if (active && box.current && !box.current.contains(active) && active.closest('[aria-modal="true"]')) return
       e.stopPropagation()
       close.current()
     }

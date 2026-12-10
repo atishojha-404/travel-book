@@ -85,6 +85,6 @@ describe('throttled', () => {
 test('doneSummary pins the finished status text', () => {
   expect(doneSummary(8, 0)).toBe('8 files read')
   expect(doneSummary(1, 0)).toBe('1 file read')
-  expect(doneSummary(8, 2)).toBe('8 files read, 2 unreadable')
+  expect(doneSummary(8, 2)).toBe('8 files, 2 could not be read')
   expect(doneSummary(1021, 0)).toBe('1,021 files read')
 })

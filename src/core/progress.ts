@@ -44,7 +44,7 @@ export function countText(p: OpenProgress): string {
 
 /** The finished header status, for screen readers (sighted users see a check): "8 files read, 2 unreadable". */
 export function doneSummary(files: number, unreadable: number): string {
-  return `${count(files)} ${files === 1 ? 'file' : 'files'} read${unreadable ? `, ${count(unreadable)} unreadable` : ''}`
+  return `${count(files)} ${files === 1 ? 'file' : 'files'}${unreadable ? `, ${count(unreadable)} could not be read` : ' read'}`
 }
 
 export function formatTimeLeft(seconds: number): string {

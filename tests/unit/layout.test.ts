@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { newBook, type Book, type CrewMember, type Element, type Page } from '../../src/core/model'
 import type { MediaItem } from '../../src/core/media'
 import { safeBox } from '../../src/core/units'
-import { autoLayout, layoutCrewPage, layoutDedicationPage, rotatedBounds } from '../../src/core/layout/diary'
+import { DEDICATION_NOTE_MAX, autoLayout, estimateTextHeightMm, layoutCrewPage, layoutDedicationPage, rotatedBounds } from '../../src/core/layout/diary'
 import { padToMultipleOf4, pageSide } from '../../src/core/layout/spreads'
 
 const p2 = (n: number) => String(n).padStart(2, '0')
@@ -187,14 +187,27 @@ describe('layoutDedicationPage', () => {
       expect(Math.abs((top + bottom) / 2 - (s.y + s.h / 2))).toBeLessThanOrEqual(1)
     }
   })
-  test('400-char note shrinks (min 10pt) and stays inside', () => {
-    const note = 'x'.repeat(400)
-    for (const trim of [{ w: 203.2, h: 203.2, preset: '8in' }, { w: 148, h: 210, preset: 'A5' }]) {
-      const book = { ...bookWith(1), trim }
-      const n = layoutDedicationPage(book, member(1, { note })).elements.find((e) => e.type === 'text' && e.role === 'dedication-note')
-      expect(n && n.type === 'text' && n.sizePt).toBeGreaterThanOrEqual(10)
-      expect(n && n.type === 'text' && n.sizePt).toBeLessThanOrEqual(16)
-      expect(inside(n!.box, safeBox(book, 'right'))).toBe(true)
+  test('estimateTextHeightMm: one word is one line, a forced wrap is two', () => {
+    const em = 12 * 0.3528, lh = em * 1.3
+    expect(estimateTextHeightMm('Hello', 12, 100)).toBeCloseTo(lh)
+    const cpl = Math.floor(30 / (em * 0.5))
+    expect(estimateTextHeightMm('a'.repeat(cpl), 12, 30)).toBeCloseTo(lh)
+    expect(estimateTextHeightMm('a'.repeat(cpl - 2) + ' bbb', 12, 30)).toBeCloseTo(2 * lh)
+    expect(estimateTextHeightMm('a'.repeat(cpl + 1), 12, 30)).toBeCloseTo(2 * lh)
+  })
+  test('DEDICATION_NOTE_MAX-char note shrinks (10-16pt) so its estimated height fits the box', () => {
+    expect(DEDICATION_NOTE_MAX).toBe(400)
+    const words = 'Lorem ipsum dolor sit amet consectetur. '.repeat(15).slice(0, DEDICATION_NOTE_MAX)
+    for (const note of [words, 'x'.repeat(DEDICATION_NOTE_MAX)]) {
+      for (const trim of [{ w: 203.2, h: 203.2, preset: '8in' }, { w: 148, h: 210, preset: 'A5' }, { w: 297, h: 210, preset: 'A4-landscape' }]) {
+        const book = { ...bookWith(1), trim }
+        const n = layoutDedicationPage(book, member(1, { note })).elements.find((e) => e.type === 'text' && e.role === 'dedication-note')
+        if (!n || n.type !== 'text') throw new Error('no note')
+        expect(n.sizePt).toBeGreaterThanOrEqual(10)
+        expect(n.sizePt).toBeLessThanOrEqual(16)
+        expect(estimateTextHeightMm(note, n.sizePt, n.box.w), trim.preset).toBeLessThanOrEqual(n.box.h)
+        expect(inside(n.box, safeBox(book, 'right'))).toBe(true)
+      }
     }
   })
   test('inside right safe box', () => {

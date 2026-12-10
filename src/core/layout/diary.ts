@@ -161,6 +161,33 @@ export function layoutCrewPage(book: Book): Page {
   return page('crew', 'lined', els)
 }
 
+export const DEDICATION_NOTE_MAX = 400
+
+/**
+ * Rough height of text wrapped to a width: greedy word wrap on spaces, average
+ * glyph width 0.5 em, line height 1.3 em. Over-long words are split across lines.
+ */
+export function estimateTextHeightMm(text: string, sizePt: number, widthMm: number): number {
+  const em = sizePt * 0.3528
+  const cpl = Math.max(1, Math.floor(widthMm / (em * 0.5)))
+  let lines = 0
+  for (const para of text.split('\n')) {
+    let len = 0, n = 1
+    for (const word of para.split(' ').filter(Boolean)) {
+      let w = word.length
+      while (w > cpl) { // split a word longer than a line
+        if (len > 0) { n++; len = 0 }
+        w -= cpl; n++
+      }
+      if (len === 0) len = w
+      else if (len + 1 + w <= cpl) len += 1 + w
+      else { n++; len = w }
+    }
+    lines += n
+  }
+  return lines * em * 1.3
+}
+
 export function layoutDedicationPage(book: Book, member: CrewMember | null): Page {
   const s = safeBox(book, 'right')
   const els: Element[] = []
@@ -170,9 +197,8 @@ export function layoutDedicationPage(book: Book, member: CrewMember | null): Pag
   let noteH = 0
   if (note) {
     noteH = Math.min(40, s.h * 0.25)
-    // Rough fit: avg glyph width ~0.5 em, line height ~1.3 em; shrink to 10 pt minimum.
-    const lines = (pt: number) => Math.ceil(note.length / Math.max(1, Math.floor(s.w / (pt * 0.3528 * 0.5)))) * pt * 0.3528 * 1.3
-    while (noteSize > 10 && lines(noteSize) > noteH) noteSize--
+    // Shrink to fit, 10 pt minimum; DEDICATION_NOTE_MAX keeps even that within the box.
+    while (noteSize > 10 && estimateTextHeightMm(note, noteSize, s.w) > noteH) noteSize--
   }
   const total = member
     ? labelH + nameH + gap + (note ? noteH + gap : 0) + sigH

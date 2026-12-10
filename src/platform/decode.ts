@@ -32,9 +32,12 @@ function orient(src: ImageBitmap, o: number): ImageBitmap {
     7: [0, -1, -1, 0, h, w],
     8: [0, -1, 1, 0, 0, w],
   }
-  ctx.setTransform(...t[o])
-  ctx.drawImage(src, 0, 0)
-  src.close()
+  try {
+    ctx.setTransform(...t[o])
+    ctx.drawImage(src, 0, 0)
+  } finally {
+    src.close()
+  }
   return c.transferToImageBitmap()
 }
 
@@ -47,9 +50,11 @@ function fit(w: number, h: number, maxEdge?: number): [number, number] | null {
 async function shrink(full: ImageBitmap, maxEdge?: number): Promise<ImageBitmap> {
   const size = fit(full.width, full.height, maxEdge)
   if (!size) return full
-  const small = await createImageBitmap(full, { resizeWidth: size[0], resizeHeight: size[1], resizeQuality: 'high' })
-  full.close()
-  return small
+  try {
+    return await createImageBitmap(full, { resizeWidth: size[0], resizeHeight: size[1], resizeQuality: 'high' })
+  } finally {
+    full.close()
+  }
 }
 
 export async function decodeOriented(file: Blob, kind: MediaItem['kind'], maxEdgePx?: number): Promise<Decoded> {

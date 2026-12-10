@@ -15,7 +15,8 @@ export type ThumbRunner = (item: MediaItem, file: File) => Promise<Thumb>
 
 export class ThumbnailQueue {
   private active = 0
-  private waiting: (() => void)[] = []
+  private waiting: { resolve: () => void; reject: (e: Error) => void }[] = []
+  private disposed = false
   private pool: WorkerPool | null = null
   private readonly run: ThumbRunner
   private readonly concurrency: number
@@ -26,21 +27,33 @@ export class ThumbnailQueue {
   }
 
   async enqueue(item: MediaItem, file: () => Promise<File>): Promise<Thumb> {
-    if (this.active >= this.concurrency) await new Promise<void>((r) => this.waiting.push(r))
-    else this.active++
+    if (this.disposed) throw new QueueDisposed()
+    if (this.active >= this.concurrency) {
+      await new Promise<void>((resolve, reject) => this.waiting.push({ resolve, reject }))
+    } else this.active++
     try {
+      if (this.disposed) throw new QueueDisposed()
       return await this.run(item, await file())
     } finally {
       const next = this.waiting.shift()
-      if (next) next() // hand the slot straight over
+      if (next) next.resolve() // hand the slot straight over
       else this.active--
     }
   }
 
-  /** Terminates the workers; pending jobs reject. */
+  /** Terminates the workers; running and queued jobs reject, later enqueues reject. */
   dispose(): void {
+    this.disposed = true
+    for (const w of this.waiting.splice(0)) w.reject(new QueueDisposed())
     this.pool?.dispose()
     this.pool = null
+  }
+}
+
+export class QueueDisposed extends Error {
+  constructor() {
+    super('thumbnail queue disposed')
+    this.name = 'QueueDisposed'
   }
 }
 

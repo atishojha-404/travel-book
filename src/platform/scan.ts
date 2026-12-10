@@ -1,0 +1,42 @@
+// Scans a trip folder: lists every file, keeps the photos and reads their EXIF.
+// A file that cannot be read is skipped and reported, never aborting the scan.
+import { isMediaPath, kindFromPath, readExif, type ExifInfo, type MediaItem } from '../core/media'
+import { folderKey, type TripFile, type TripFolder } from './folder'
+
+export interface ScanFailure { id: string; kind: MediaItem['kind']; error: string }
+
+export interface ScanResult {
+  key: string // folderKey over all files
+  items: MediaItem[] // sorted by relPath
+  files: Map<string, TripFile> // relPath -> file, for the photos in items
+  failures: ScanFailure[]
+}
+
+const EXIF_CONCURRENCY = 8
+
+export const errorText = (e: unknown): string => (e instanceof Error ? `${e.name}: ${e.message}` : String(e))
+
+export async function scanFolder(folder: TripFolder, exif: (b: Blob) => Promise<ExifInfo> = readExif): Promise<ScanResult> {
+  const all: TripFile[] = []
+  for await (const e of folder.list()) all.push(e)
+  const media = all.filter((e) => isMediaPath(e.relPath))
+
+  const items: MediaItem[] = []
+  const failures: ScanFailure[] = []
+  let i = 0
+  await Promise.all(Array.from({ length: Math.min(EXIF_CONCURRENCY, media.length) }, async () => {
+    while (i < media.length) {
+      const e = media[i++]
+      const kind = kindFromPath(e.relPath)
+      let file: File
+      try { file = await e.file() } catch (err) { failures.push({ id: e.relPath, kind, error: errorText(err) }); continue }
+      const info = await exif(file).catch(() => null) // missing EXIF is normal; keep the photo
+      items.push({ id: e.relPath, relPath: e.relPath, size: e.size, kind, takenAt: null, camera: null, orientation: 1, width: 0, height: 0, ...info })
+    }
+  }))
+  items.sort((a, b) => a.relPath.localeCompare(b.relPath))
+  failures.sort((a, b) => a.id.localeCompare(b.id))
+  const ok = new Set(items.map((it) => it.id))
+  const files = new Map(media.filter((e) => ok.has(e.relPath)).map((e) => [e.relPath, e]))
+  return { key: folderKey(folder.name, all), items, files, failures }
+}

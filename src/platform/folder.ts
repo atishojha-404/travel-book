@@ -38,8 +38,11 @@ export function folderFromHandle(root: FileSystemDirectoryHandle, canWrite: bool
       if (h.kind === 'directory') yield* walk(h as DirHandle, rel + '/')
       else {
         const fh = h as FileSystemFileHandle
-        const f = await fh.getFile()
-        yield { relPath: rel, size: f.size, file: () => fh.getFile() }
+        // An unreadable entry must not abort the listing: it is listed with size 0 and its
+        // file() rejects, so the caller can report it.
+        let size = 0
+        try { size = (await fh.getFile()).size } catch { /* surfaced by file() */ }
+        yield { relPath: rel, size, file: () => fh.getFile() }
       }
     }
   }

@@ -28,7 +28,10 @@ export async function makeThumb(item: MediaItem, file: Blob): Promise<Thumb> {
   const { bitmap, width, height } = await decodeOriented(file, item.kind, THUMB_EDGE)
   try {
     const c = new OffscreenCanvas(bitmap.width, bitmap.height)
-    c.getContext('2d')!.drawImage(bitmap, 0, 0)
+    const ctx = c.getContext('2d')!
+    ctx.fillStyle = '#fff' // JPEG has no alpha: transparent PNG areas become white, not black
+    ctx.fillRect(0, 0, c.width, c.height)
+    ctx.drawImage(bitmap, 0, 0)
     const dataUrl = await blobToDataUrl(await c.convertToBlob({ type: 'image/jpeg', quality: THUMB_QUALITY }))
 
     const s = Math.min(1, FEATURE_EDGE / Math.max(bitmap.width, bitmap.height))
@@ -37,6 +40,8 @@ export async function makeThumb(item: MediaItem, file: Blob): Promise<Thumb> {
     const g = new OffscreenCanvas(gw, gh)
     const gctx = g.getContext('2d', { willReadFrequently: true })!
     gctx.imageSmoothingQuality = 'high'
+    gctx.fillStyle = '#fff'
+    gctx.fillRect(0, 0, gw, gh)
     gctx.drawImage(bitmap, 0, 0, gw, gh)
     const rgba = gctx.getImageData(0, 0, gw, gh).data
     const grey = new Uint8ClampedArray(gw * gh)

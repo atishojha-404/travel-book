@@ -19,16 +19,22 @@ class FakeBitmap {
 }
 
 const bitmapCalls: { src: unknown; opts?: ImageBitmapOptions }[] = []
+const made: FakeBitmap[] = []
+let failResize = false
 const canvases: FakeCanvas[] = []
 
 class FakeCanvas {
   width: number
   height: number
   constructor(width: number, height: number) { this.width = width; this.height = height; canvases.push(this) }
+  ops: string[] = []
   getContext() {
+    const ops = this.ops
     return {
       imageSmoothingQuality: 'low',
-      drawImage() {},
+      fillStyle: '',
+      fillRect() { ops.push(`fill:${this.fillStyle}`) },
+      drawImage() { ops.push('draw') },
       setTransform() {},
       getImageData: (_x: number, _y: number, w: number, h: number) => ({ data: new Uint8ClampedArray(w * h * 4).fill(128), width: w, height: h }),
     }
@@ -50,14 +56,19 @@ async function fakeCreateImageBitmap(src: unknown, opts?: ImageBitmapOptions): P
     const s = src as FakeBitmap
     w = s.width; h = s.height
   }
+  if (opts?.resizeWidth && failResize) throw new DOMException('resize failed', 'InvalidStateError')
   if (opts?.resizeWidth) w = opts.resizeWidth
   if (opts?.resizeHeight) h = opts.resizeHeight
-  return new FakeBitmap(w, h)
+  const b = new FakeBitmap(w, h)
+  made.push(b)
+  return b
 }
 
 beforeEach(() => {
   bitmapCalls.length = 0
   canvases.length = 0
+  made.length = 0
+  failResize = false
   vi.stubGlobal('createImageBitmap', fakeCreateImageBitmap)
   vi.stubGlobal('OffscreenCanvas', FakeCanvas)
 })
@@ -111,6 +122,24 @@ describe('ThumbnailQueue', () => {
     expect(res.filter((r) => r.status === 'rejected')).toHaveLength(2) // p3, p13
     expect(res.filter((r) => r.status === 'fulfilled')).toHaveLength(18)
   })
+
+  test('dispose rejects queued jobs and never starts the runner again', async () => {
+    const started: string[] = []
+    let release!: () => void
+    const gate = new Promise<void>((r) => { release = r })
+    const runner = async (it: MediaItem): Promise<Thumb> => { started.push(it.id); await gate; return { id: it.id } as Thumb }
+    const q = new ThumbnailQueue(2, runner)
+    const ps = Array.from({ length: 6 }, (_, i) => q.enqueue(item(`p${i}`), async () => new File([], 'x')))
+    await new Promise((r) => setTimeout(r, 0))
+    expect(started).toEqual(['p0', 'p1'])
+    q.dispose()
+    release()
+    const res = await Promise.allSettled(ps)
+    expect(started).toEqual(['p0', 'p1']) // no waiter woke into a fresh run
+    expect(res.slice(2).every((r) => r.status === 'rejected')).toBe(true)
+    await expect(q.enqueue(item('late'), async () => new File([], 'x'))).rejects.toThrow(/disposed/)
+    expect(started).toEqual(['p0', 'p1'])
+  })
 })
 
 // ---- decode + thumbnail --------------------------------------------------------------------------
@@ -137,6 +166,21 @@ describe('makeThumb', () => {
     expect([jpegCanvas.width, jpegCanvas.height]).toEqual([512, 256])
     const grey = canvases[1]
     expect(Math.max(grey.width, grey.height)).toBe(256)
+  })
+})
+
+describe('bitmap hygiene', () => {
+  test('paints white under the image before JPEG-encoding (transparent PNGs)', async () => {
+    const png = new Uint8Array(await sharp({ create: { width: 40, height: 20, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).png().toBuffer())
+    await makeThumb(item('t', { kind: 'png', relPath: 't.png' }), fileOf(png, 't.png', 'image/png'))
+    for (const c of canvases) expect(c.ops.slice(0, 2)).toEqual(['fill:#fff', 'draw'])
+  })
+
+  test('closes the full-size bitmap when the resize throws', async () => {
+    failResize = true
+    await expect(decodeImage(fileOf(await jpeg(2000, 1000), 'big.jpg', 'image/jpeg'), 'jpg', 512)).rejects.toThrow(/resize failed/)
+    expect(made).toHaveLength(1)
+    expect(made[0].closed).toBe(true)
   })
 })
 

@@ -21,10 +21,12 @@ test('opens a trip folder through the <input webkitdirectory> fallback and shows
   await expect(page.getByTestId('status')).toHaveAttribute('data-phase', 'done')
   await expect(page.getByTestId('thumb-error')).toHaveCount(0)
 
-  const size = (id: string) => page.locator(`[data-id="${id}"]`).evaluate((img: HTMLImageElement) => [img.naturalWidth, img.naturalHeight])
-  expect(await size('IMG_0001.JPG')).toEqual([512, 384])
-  expect(await size('IMG_0003.JPG')).toEqual([384, 512]) // EXIF orientation 6 applied
-  expect(await size('pillow-heif-RGB_8__128x128.heic')).toEqual([128, 128]) // decoded by libheif WASM
-  expect(await size('RAW_0007.DNG')).toEqual([512, 384]) // embedded JPEG preview
+  // Poll until each image has actually loaded, so natural sizes are never read as 0x0.
+  const size = (id: string) => page.locator(`[data-id="${id}"]`).evaluate((img: HTMLImageElement) =>
+    img.complete && img.naturalWidth > 0 ? [img.naturalWidth, img.naturalHeight] : null)
+  await expect.poll(() => size('IMG_0001.JPG')).toEqual([512, 384])
+  await expect.poll(() => size('IMG_0003.JPG')).toEqual([384, 512]) // EXIF orientation 6 applied
+  await expect.poll(() => size('pillow-heif-RGB_8__128x128.heic')).toEqual([128, 128]) // decoded by libheif WASM
+  await expect.poll(() => size('RAW_0007.DNG')).toEqual([512, 384]) // embedded JPEG preview
   expect(errors).toEqual([])
 })

@@ -1,18 +1,12 @@
 // Interim Open screen: pick a trip folder and stream its thumbnails. Task 7 builds the real UI on top.
 import { useEffect, useRef, useState } from 'react'
-import { isMediaPath, kindFromPath, readExif, type MediaItem } from '../core/media'
-import { folderKey, hasFolderWriteAccess, pickFolder, type TripFile, type TripFolder } from '../platform/folder'
+import type { MediaItem } from '../core/media'
+import { hasFolderWriteAccess, pickFolder, type TripFolder } from '../platform/folder'
+import { errorText, scanFolder, type ScanFailure, type ScanResult } from '../platform/scan'
 import { cacheThumb, getThumb } from '../platform/store'
 import { ThumbnailQueue, type Thumb } from '../platform/thumbs'
 
-interface Failure { id: string; kind: MediaItem['kind']; error: string }
-
-const EXIF_CONCURRENCY = 8
-
-async function mapLimit<T>(xs: T[], limit: number, fn: (x: T) => Promise<void>): Promise<void> {
-  let i = 0
-  await Promise.all(Array.from({ length: Math.min(limit, xs.length) }, async () => { while (i < xs.length) await fn(xs[i++]) }))
-}
+type Failure = ScanFailure
 
 export function App() {
   const [folder, setFolder] = useState<TripFolder | null>(null)
@@ -24,8 +18,9 @@ export function App() {
   const queue = useRef<ThumbnailQueue | null>(null)
   const pending = useRef<Thumb[]>([])
   const flushScheduled = useRef(false)
+  const run = useRef(0)
 
-  useEffect(() => () => queue.current?.dispose(), [])
+  useEffect(() => () => { run.current++; queue.current?.dispose() }, [])
 
   // Batch thumbnail arrivals into one render per frame.
   function addThumb(t: Thumb) {
@@ -46,40 +41,37 @@ export function App() {
       if (!(e instanceof DOMException && e.name === 'AbortError')) setError(String(e))
       return
     }
+    // Each open gets a token; results from an older open (still settling) are dropped.
+    const token = ++run.current
+    const live = () => run.current === token
     queue.current?.dispose()
     const q = (queue.current = new ThumbnailQueue())
+    pending.current = []
     setFolder(f); setItems([]); setThumbs(new Map()); setFailures([]); setPhase('scanning')
 
-    const all: TripFile[] = []
-    for await (const e of f.list()) all.push(e)
-    const key = folderKey(f.name, all)
-    const media = all.filter((e) => isMediaPath(e.relPath)).sort((a, b) => a.relPath.localeCompare(b.relPath))
-
-    const found: MediaItem[] = []
-    await mapLimit(media, EXIF_CONCURRENCY, async (e) => {
-      const file = await e.file()
-      const exif = await readExif(file).catch(() => null)
-      found.push({ id: e.relPath, relPath: e.relPath, size: e.size, kind: kindFromPath(e.relPath), takenAt: null, camera: null, orientation: 1, width: 0, height: 0, ...exif })
-    })
-    found.sort((a, b) => a.relPath.localeCompare(b.relPath))
-    setItems(found)
+    let scan: ScanResult
+    try { scan = await scanFolder(f) } catch (e) {
+      if (live()) { setError(`Could not read the folder: ${errorText(e)}`); setPhase('done') }
+      return
+    }
+    if (!live()) return
+    setItems(scan.items)
+    setFailures(scan.failures)
     setPhase('thumbnails')
 
-    const byPath = new Map(media.map((e) => [e.relPath, e]))
-    await Promise.all(found.map(async (item) => {
+    await Promise.all(scan.items.map(async (item) => {
       try {
-        let t = await getThumb(key, item.id).catch(() => null)
+        let t = await getThumb(scan.key, item.id).catch(() => null)
         if (!t) {
-          t = await q.enqueue(item, () => byPath.get(item.relPath)!.file())
-          await cacheThumb(key, item.id, t).catch(() => {})
+          t = await q.enqueue(item, () => scan.files.get(item.id)!.file())
+          await cacheThumb(scan.key, item.id, t).catch(() => {})
         }
-        addThumb(t)
+        if (live()) addThumb(t) // pending was reset by open(), so batches only hold live results
       } catch (err) {
-        const x = err instanceof Error ? err : new Error(String(err))
-        setFailures((fs) => [...fs, { id: item.id, kind: item.kind, error: `${x.name}: ${x.message}` }])
+        if (live()) setFailures((fs) => [...fs, { id: item.id, kind: item.kind, error: errorText(err) }])
       }
     }))
-    setPhase('done')
+    if (live()) setPhase('done')
   }
 
   return (

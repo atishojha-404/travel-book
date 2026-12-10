@@ -1,6 +1,6 @@
 // HEIC/HEIF decoding through libheif-js (LGPL-3.0). Loaded lazily by decode.ts: the JS glue and
 // the ~1.4 MB WASM binary are separate files that are only fetched when the first HEIC appears.
-import factory, { type LibHeif } from 'libheif-js/libheif-wasm/libheif.js'
+import factory, { type HeifImage, type LibHeif } from 'libheif-js/libheif-wasm/libheif.js'
 import wasmUrl from 'libheif-js/libheif-wasm/libheif.wasm?url'
 
 let lib: Promise<LibHeif> | null = null
@@ -28,8 +28,9 @@ function load(): Promise<LibHeif> {
 export async function decodeHeic(buf: ArrayBuffer): Promise<ImageData> {
   const heif = await load()
   const decoder = new heif.HeifDecoder()
-  const images = decoder.decode(new Uint8Array(buf))
+  let images: HeifImage[] = []
   try {
+    images = decoder.decode(new Uint8Array(buf))
     const img = images.find((i) => i.is_primary()) ?? images[0]
     if (!img) throw new Error('HEIC: no image found')
     const width = img.get_width()

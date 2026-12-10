@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest'
-import { folderFromFiles, folderKey, ReadOnlyFolder } from '../../src/platform/folder'
+import { folderFromFiles, folderFromHandle, folderKey, ReadOnlyFolder } from '../../src/platform/folder'
+import { scanFolder } from '../../src/platform/scan'
 
 function dirFile(path: string, body = 'x'): File {
   const f = new File([body], path.split('/').pop()!)
@@ -32,4 +33,52 @@ describe('folderFromFiles (<input webkitdirectory> fallback)', () => {
 
 test('folderKey = name + file count + total bytes', () => {
   expect(folderKey('Langtang', [{ size: 10 }, { size: 5 }])).toBe('Langtang|2|15')
+})
+
+// ---- File System Access path with fake handles -----------------------------------------------------
+
+type FakeEntry = { kind: 'file'; name: string; getFile(): Promise<File> } | FakeDir
+interface FakeDir { kind: 'directory'; name: string; values(): AsyncIterable<FakeEntry> }
+
+function fdir(name: string, entries: FakeEntry[]): FakeDir {
+  return { kind: 'directory', name, async *values() { yield* entries } }
+}
+function ffile(name: string, body: string | Error): FakeEntry {
+  return { kind: 'file', name, getFile: async () => { if (body instanceof Error) throw body; return new File([body], name) } }
+}
+
+describe('folderFromHandle', () => {
+  test('a listing where one entry getFile() throws still yields the other entries', async () => {
+    const root = fdir('Trip', [ffile('a.jpg', 'aa'), ffile('bad.jpg', new DOMException('gone', 'NotReadableError')), fdir('d', [ffile('c.heic', 'ccc')])])
+    const f = folderFromHandle(root as unknown as FileSystemDirectoryHandle, true)
+    const listed: [string, number][] = []
+    const failed: string[] = []
+    for await (const e of f.list()) {
+      listed.push([e.relPath, e.size])
+      await e.file().catch(() => failed.push(e.relPath))
+    }
+    expect(listed).toEqual([['a.jpg', 2], ['bad.jpg', 0], ['d/c.heic', 3]])
+    expect(failed).toEqual(['bad.jpg']) // the bad entry surfaces as a failure when read
+  })
+})
+
+describe('scanFolder', () => {
+  test('skips a file whose file() rejects and records it as a failure', async () => {
+    const root = fdir('Trip', [ffile('IMG_1.JPG', 'x'), ffile('IMG_2.HEIC', new DOMException('gone', 'NotReadableError')), ffile('IMG_3.dng', 'y'), ffile('clip.MOV', 'z')])
+    const folder = folderFromHandle(root as unknown as FileSystemDirectoryHandle, true)
+    const fakeExif = async () => ({ takenAt: '2024-11-02T08:00:00', camera: 'Cam', orientation: 1, width: 4, height: 3 })
+    const r = await scanFolder(folder, fakeExif)
+    expect(r.items.map((i) => [i.id, i.kind])).toEqual([['IMG_1.JPG', 'jpg'], ['IMG_3.dng', 'dng']])
+    expect(r.items[0].takenAt).toBe('2024-11-02T08:00:00')
+    expect(r.failures).toEqual([{ id: 'IMG_2.HEIC', kind: 'heic', error: 'NotReadableError: gone' }])
+    expect(r.key).toBe('Trip|4|3')
+    expect(r.files.get('IMG_1.JPG')?.relPath).toBe('IMG_1.JPG')
+  })
+
+  test('a photo whose EXIF cannot be read is kept with empty metadata', async () => {
+    const folder = folderFromFiles([dirFile('T/a.jpg', 'x')])
+    const r = await scanFolder(folder, async () => { throw new Error('bad exif') })
+    expect(r.items).toMatchObject([{ id: 'a.jpg', takenAt: null, width: 0 }])
+    expect(r.failures).toEqual([])
+  })
 })

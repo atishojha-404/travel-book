@@ -8,16 +8,24 @@ export interface Features {
   clipped: number // fraction of pixels < 5 or > 250
   dhash: string // 64-bit difference hash, 16 hex chars
   isScreenshot: boolean
+  /** Smaller than MIN_EDGE_PX on its long edge (thumbnails, chat previews); absent in features cached before. */
+  isTiny?: boolean
 }
 
-// Tunable constants (rejection rules and near-duplicate windows).
-// PROVISIONAL: the reject thresholds are pinned by the brief but unvalidated against real bad
-// shots (only 58 curated JPGs measured; real sharpness p10 ~900-1500). Revisit once HEIC
-// photos can be scored (Task 4).
-export const MIN_SHARPNESS = 60
-export const MIN_LUMA = 35
-export const MAX_LUMA = 225
-export const MAX_CLIPPED = 0.35
+// Reject thresholds: floors for clearly failed frames, not quality targets (ranking already prefers sharp,
+// well-exposed shots, and burst dedupe keeps the best frame). Measured on real trips with the app's pipeline
+// (512 px decode -> 256 px Rec.709 grey): Langtang (1,021 photos, mostly HEIC) sharpness p1/p5/p50 =
+// 185/546/2179, meanLuma p5-p95 = 86-132, clipped p95 = 0.06; Besisahar (14 JPG) sharpness p5 = 831.
+// Validated with scripts/pick-report.ts and the reject contact sheets (see the final fix report): snow, fog
+// and sky stay; what goes is missed focus, motion blur and under- or over-exposed frames.
+// 250 (the review's proposal, ~p1-p2) rejected 27 Langtang photos as blurry and most of them were good fog,
+// snow, sky and sunrise shots (contact sheet in the fix report), so per the review's fallback it is 200. Even 200
+// still catches some low-texture scenes: the variance of the Laplacian cannot tell fog from missed focus.
+export const MIN_SHARPNESS = 200
+export const MIN_LUMA = 45 // about -4 sigma: genuinely underexposed; dusk and campfire (55-80) stay
+export const MAX_LUMA = 200 // snow under auto-exposure sits at 150-190; a mean above 200 is a blown frame
+export const MAX_CLIPPED = 0.25 // a quarter of the pixels crushed or blown; a bright snow sky is ~0.1-0.2
+export const MIN_EDGE_PX = 400
 export const DUP_HAMMING_ANY_TIME = 4
 export const DUP_HAMMING_BURST = 8
 export const DUP_BURST_SECONDS = 10
@@ -92,6 +100,7 @@ export function computeFeatures(grey: Uint8ClampedArray, w: number, h: number, i
     clipped: n ? clip / n : 0,
     dhash: dHash(grey, w, h),
     isScreenshot: isScreenshotItem(item),
+    isTiny: item.width > 0 && item.height > 0 && Math.max(item.width, item.height) < MIN_EDGE_PX,
   }
 }
 
@@ -118,7 +127,7 @@ export function qualityScore(f: Features): number {
 }
 
 export function isRejected(f: Features): boolean {
-  return f.sharpness < MIN_SHARPNESS || f.meanLuma < MIN_LUMA || f.meanLuma > MAX_LUMA || f.clipped > MAX_CLIPPED || f.isScreenshot
+  return f.sharpness < MIN_SHARPNESS || f.meanLuma < MIN_LUMA || f.meanLuma > MAX_LUMA || f.clipped > MAX_CLIPPED || f.isScreenshot || !!f.isTiny
 }
 
 interface Cand { id: string; t: number; f: Features; q: number }

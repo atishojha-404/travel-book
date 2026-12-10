@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { MediaItem } from '../../src/core/media'
-import { computeFeatures, hamming, pickPhotos, qualityScore, type Features } from '../../src/core/score'
+import { computeFeatures, hamming, isRejected, MAX_CLIPPED, MAX_LUMA, MIN_LUMA, MIN_SHARPNESS, pickPhotos, qualityScore, type Features } from '../../src/core/score'
 
 const W = 256
 const H = 192
@@ -69,6 +69,14 @@ describe('computeFeatures', () => {
     const b = computeFeatures(grad.map((v) => v * 0.8 + 10), W, H, it0).dhash
     expect(a).toMatch(/^[0-9a-f]{16}$/)
     expect(hamming(a, b)).toBeLessThanOrEqual(2)
+  })
+  test('tiny images (thumbnails, stickers, chat previews) are rejected; real photos are not', () => {
+    const g = checker()
+    const f = (o: Partial<MediaItem>) => computeFeatures(g, W, H, item('t', '2024-01-01T10:00:00', o))
+    expect(isRejected(f({ width: 320, height: 240 }))).toBe(true)
+    expect(isRejected(f({ width: 399, height: 399 }))).toBe(true)
+    expect(isRejected(f({ width: 400, height: 300 }))).toBe(false)
+    expect(isRejected(f({ width: 0, height: 0 }))).toBe(false) // size unknown: not judged
   })
   test('screenshot detection', () => {
     const g = checker()
@@ -145,7 +153,7 @@ describe('pickPhotos', () => {
   })
   test('spreads picks across the day', () => {
     const items = [...Array.from({ length: 10 }, (_, i) => item(`m${i}`, `${day}08:${String(i * 5).padStart(2, '0')}:00`)), item('eve', day + '17:00:00')]
-    const feats = new Map(items.map((it, i) => [it.id, feat({ sharpness: it.id === 'eve' ? 100 : 800 + i, dhash: far(i) })]))
+    const feats = new Map(items.map((it, i) => [it.id, feat({ sharpness: it.id === 'eve' ? 300 : 800 + i, dhash: far(i) })]))
     const picks = pickPhotos(items, feats, {}, 3)
     expect(picks).toHaveLength(3)
     expect(picks).toContain('eve')
@@ -169,10 +177,45 @@ describe('pickPhotos', () => {
     const big = mk(80)
     expect(pickPhotos(big.items, big.feats, {}, 8)).toHaveLength(8)
   })
-  test('items without features are skipped; offsets move photos across days', () => {
-    const items = [item('a', '2024-05-01T23:30:00'), item('b', '2024-05-01T10:00:00'), item('nofeat', day + '12:00:00')]
+  test('items without features are skipped', () => {
+    const items = [item('a', day + '09:00:00'), item('b', day + '10:00:00'), item('nofeat', day + '12:00:00')]
     const feats = new Map([['a', feat({ dhash: far(0) })], ['b', feat({ dhash: far(1) })]])
-    const picks = pickPhotos(items, feats, { Cam: 60 })
-    expect(picks.sort()).toEqual(['a', 'b'])
+    expect(pickPhotos(items, feats, {}).sort()).toEqual(['a', 'b'])
+  })
+  test('camera offsets move a photo to another day (and out of its near-duplicate check)', () => {
+    // Same picture twice: on one day they are near-duplicates and only one is kept; the camera offset moves
+    // 'a' past midnight onto its own day, where it is kept too.
+    const items = [item('a', '2024-05-01T23:30:00', { camera: 'Late' }), item('b', '2024-05-01T10:00:00')]
+    const feats = new Map([['a', feat({ dhash: far(0) })], ['b', feat({ dhash: far(0), sharpness: 900 })]])
+    expect(pickPhotos(items, feats, {})).toEqual(['b'])
+    expect(pickPhotos(items, feats, { Late: 60 }).sort()).toEqual(['a', 'b'])
+  })
+})
+
+describe('reject thresholds (validated on Langtang and Besisahar)', () => {
+  test('the constants', () => {
+    expect([MIN_SHARPNESS, MIN_LUMA, MAX_LUMA, MAX_CLIPPED]).toEqual([200, 45, 200, 0.25])
+  })
+  test.each([
+    ['sharpness 199', { sharpness: 199 }, true], ['sharpness 200', { sharpness: 200 }, false],
+    ['luma 44', { meanLuma: 44 }, true], ['luma 45', { meanLuma: 45 }, false],
+    ['luma 200', { meanLuma: 200 }, false], ['luma 201', { meanLuma: 201 }, true],
+    ['clipped 0.25', { clipped: 0.25 }, false], ['clipped 0.26', { clipped: 0.26 }, true],
+  ] as [string, Partial<Features>, boolean][])('%s → rejected: %s', (_n, over, rejected) => {
+    expect(isRejected(feat(over))).toBe(rejected)
+  })
+  test('computeFeatures → pickPhotos: blurred, dark and blown frames are never picked', () => {
+    const day1 = '2024-03-03T'
+    const imgs: [string, Uint8ClampedArray][] = [
+      ['sharp1', checker(4)], ['sharp2', checker(6)], ['sharp3', checker(8)],
+      ['blurred', boxBlur(checker(), 3, 3)], ['dark', scale(checker(), 0.15)], ['blown', checker().map((v) => (v > 100 ? 255 : 230))],
+    ]
+    const items = imgs.map(([id], i) => item(id, `${day1}${10 + i}:00:00`))
+    const feats = new Map(imgs.map(([id, g], i) => [id, computeFeatures(g, W, H, items[i])]))
+    for (const id of ['blurred', 'dark', 'blown']) expect(isRejected(feats.get(id)!), id).toBe(true)
+    for (const id of ['sharp1', 'sharp2', 'sharp3']) expect(isRejected(feats.get(id)!), id).toBe(false)
+    const picks = pickPhotos(items, feats, {}, 8)
+    expect(picks.length).toBeGreaterThan(0)
+    for (const id of picks) expect(id).toMatch(/^sharp/)
   })
 })

@@ -23,7 +23,11 @@ export class ThumbnailQueue {
 
   constructor(concurrency = 4, runner?: ThumbRunner) {
     this.concurrency = concurrency
-    this.run = runner ?? ((item, file) => (this.pool ??= new WorkerPool(this.concurrency)).run(item, file))
+    this.run = runner ?? ((item, file) => {
+      // Never (re)create workers for a disposed queue: nothing would terminate them.
+      if (this.disposed) return Promise.reject(new QueueDisposed())
+      return (this.pool ??= new WorkerPool(this.concurrency)).run(item, file)
+    })
   }
 
   async enqueue(item: MediaItem, file: () => Promise<File>): Promise<Thumb> {
@@ -33,7 +37,9 @@ export class ThumbnailQueue {
     } else this.active++
     try {
       if (this.disposed) throw new QueueDisposed()
-      return await this.run(item, await file())
+      const f = await file()
+      if (this.disposed) throw new QueueDisposed() // disposed while the file was being opened
+      return await this.run(item, f)
     } finally {
       const next = this.waiting.shift()
       if (next) next.resolve() // hand the slot straight over

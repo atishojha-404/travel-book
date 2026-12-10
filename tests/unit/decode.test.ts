@@ -5,7 +5,7 @@ import { readExif, type MediaItem } from '../../src/core/media'
 import { decodeImage, UnsupportedImage } from '../../src/platform/decode'
 import { findDngPreview } from '../../src/platform/dng'
 import { makeThumb } from '../../src/platform/thumbnail'
-import { ThumbnailQueue, type Thumb } from '../../src/platform/thumbs'
+import { QueueDisposed, ThumbnailQueue, type Thumb } from '../../src/platform/thumbs'
 import { jpegPreviewPart, makeDng, rawPart, rgbThumbPart } from '../fixtures/dng'
 
 // ---- fakes: happy-dom has no createImageBitmap / OffscreenCanvas -------------------------------
@@ -121,6 +121,32 @@ describe('ThumbnailQueue', () => {
     expect(peak).toBe(2)
     expect(res.filter((r) => r.status === 'rejected')).toHaveLength(2) // p3, p13
     expect(res.filter((r) => r.status === 'fulfilled')).toHaveLength(18)
+  })
+
+  test('a job awaiting file() when dispose() runs rejects and never reaches the runner', async () => {
+    let calls = 0
+    const runner = async (it: MediaItem): Promise<Thumb> => { calls++; return { id: it.id } as Thumb }
+    const q = new ThumbnailQueue(2, runner)
+    let resolveFile!: (f: File) => void
+    const p = q.enqueue(item('slow'), () => new Promise<File>((r) => { resolveFile = r }))
+    await new Promise((r) => setTimeout(r, 0)) // job holds a slot and is awaiting file()
+    q.dispose()
+    resolveFile(new File([], 'slow.jpg'))
+    await expect(p).rejects.toBeInstanceOf(QueueDisposed)
+    expect(calls).toBe(0)
+  })
+
+  test('the default worker pool is never created for a job that resumes after dispose()', async () => {
+    let workers = 0
+    vi.stubGlobal('Worker', class { constructor() { workers++ } postMessage() {} terminate() {} })
+    const q = new ThumbnailQueue() // default runner: lazily creates the WorkerPool
+    let resolveFile!: (f: File) => void
+    const p = q.enqueue(item('slow'), () => new Promise<File>((r) => { resolveFile = r }))
+    await new Promise((r) => setTimeout(r, 0))
+    q.dispose()
+    resolveFile(new File([], 'slow.jpg'))
+    await expect(p).rejects.toBeInstanceOf(QueueDisposed)
+    expect(workers).toBe(0)
   })
 
   test('dispose rejects queued jobs and never starts the runner again', async () => {

@@ -1,7 +1,7 @@
 // I6: editing which photos and pages are in a built book.
 import { describe, expect, it } from 'vitest'
 import { photoForPage } from '../../src/core/layout/diary'
-import { repad } from '../../src/core/layout/spreads'
+import { pageSide, repad } from '../../src/core/layout/spreads'
 import type { Book, Element, Page, PageKind } from '../../src/core/model'
 import { newBook } from '../../src/core/model'
 import { History, addElement, deletePage, insertPageAfter, setCrop, setPhoto } from '../../src/core/ops'
@@ -144,6 +144,35 @@ describe('deletePage', () => {
     expect(h.current.pages.some((p) => p.id === 'c2')).toBe(false)
     expect(h.undo()).toBe(true)
     expect(h.current).toEqual(sample())
+  })
+})
+
+describe('pages keep their contents clear of the binding when they change side', () => {
+  /** Each element's x inside its page's safe box, by element id. */
+  const insideSafe = (b: Book) => new Map(b.pages.flatMap((p, i) => p.elements.map((e) => [e.id, e.box.x - safeBox(b, pageSide(i)).x] as const)))
+  const shift = (b: Book) => b.gutterSafe - b.safe
+
+  it('inserting a page: every later page that flips side moves by the gutter difference, so it looks the same', () => {
+    const s = sample()
+    const b = insertPageAfter(1)(s) // after crew: ded, c1, c2, c3 each move one page on
+    expect(insideSafe(b)).toEqual(insideSafe(s))
+    const at = (bk: Book, id: string) => bk.pages.find((p) => p.id === id)!
+    expect(at(b, 'c1').elements[0].box.x).toBe(at(s, 'c1').elements[0].box.x + shift(s)) // left -> right
+    expect(at(b, 'c2').elements[0].box.x).toBe(at(s, 'c2').elements[0].box.x - shift(s)) // right -> left
+    expect(at(b, 'c1').elements[0].box.y).toBe(at(s, 'c1').elements[0].box.y)
+    expect(at(b, 'crew')).toBe(at(s, 'crew')) // before the insert: untouched
+  })
+
+  it('deleting a page: the pages after it keep their place in the safe area too', () => {
+    const s = sample()
+    const b = deletePage('c1')(s)
+    expect(insideSafe(b)).toEqual(new Map([...insideSafe(s)].filter(([id]) => id !== 'e1')))
+  })
+
+  it('a page that keeps its side is the same object', () => {
+    const s = sample()
+    const b = insertPageAfter(5)(s) // after c3: only notes pages shift
+    for (const id of ['c1', 'c2', 'c3']) expect(b.pages.find((p) => p.id === id)).toBe(s.pages.find((p) => p.id === id))
   })
 })
 

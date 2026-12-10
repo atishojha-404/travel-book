@@ -1,4 +1,4 @@
-import { repad } from './layout/spreads'
+import { pageSide, repad } from './layout/spreads'
 import type { Book, Box, Element, Page, PageKind } from './model'
 import { uid } from './model'
 import { PRINT_MARGIN_LIMITS } from './units'
@@ -54,20 +54,38 @@ export const moveElement = (pageId: string, elId: string, dx: number, dy: number
 /** Pages the book always has, which the editor never deletes. */
 export const FIXED_PAGE_KINDS: readonly PageKind[] = ['cover', 'crew', 'dedication', 'back']
 
+/**
+ * After pages were inserted or deleted, every page that changed side (left <-> right) has its contents shifted by
+ * the gutter difference, so each item keeps its place relative to the safe area: nothing that sat by the outer
+ * edge ends up in the binding, and the page looks the same.
+ */
+function keepSides(b: Book, before: Page[], after: Page[]): Page[] {
+  const shift = b.gutterSafe - b.safe
+  if (!shift) return after
+  const was = new Map(before.map((p, i) => [p.id, pageSide(i)]))
+  return after.map((p, i) => {
+    const old = was.get(p.id)
+    const now = pageSide(i)
+    if (!old || old === now || !p.elements.length) return p
+    const dx = now === 'right' ? shift : -shift
+    return { ...p, elements: p.elements.map(e => ({ ...e, box: { ...e.box, x: e.box.x + dx } })) }
+  })
+}
+
 /** A blank lined content page after `afterIndex` (never before the cover or after the back page), then re-padded. */
 export const insertPageAfter = (afterIndex: number): Op => b => {
   const n = b.pages.length
   const backAt = n && b.pages[n - 1].kind === 'back' ? n - 1 : n
   const at = Math.min(Math.max(afterIndex + 1, n ? 1 : 0), backAt)
   const page: Page = { id: uid(), kind: 'content', background: 'lined', elements: [] }
-  return { ...b, pages: repad([...b.pages.slice(0, at), page, ...b.pages.slice(at)]) }
+  return { ...b, pages: keepSides(b, b.pages, repad([...b.pages.slice(0, at), page, ...b.pages.slice(at)])) }
 }
 
-/** Deletes a page (not the cover, crew, dedication or back page) and re-pads to a multiple of 4. */
+/** Deletes a page (not the cover, crew, dedication or back page) and re-pads to a multiple of 4; see keepSides. */
 export const deletePage = (pageId: string): Op => b => {
   const p = b.pages.find(x => x.id === pageId)
   if (!p || FIXED_PAGE_KINDS.includes(p.kind)) return b
-  return { ...b, pages: repad(b.pages.filter(x => x.id !== pageId)) }
+  return { ...b, pages: keepSides(b, b.pages, repad(b.pages.filter(x => x.id !== pageId))) }
 }
 
 const FULL_CROP: Box = { x: 0, y: 0, w: 1, h: 1 }

@@ -1,0 +1,392 @@
+[
+ {
+  "id": "tw:2708",
+  "label": "Airplane",
+  "category": "travel",
+  "file": "2708.svg"
+ },
+ {
+  "id": "tw:1f682",
+  "label": "Steam train",
+  "category": "travel",
+  "file": "1f682.svg"
+ },
+ {
+  "id": "tw:1f68c",
+  "label": "Bus",
+  "category": "travel",
+  "file": "1f68c.svg"
+ },
+ {
+  "id": "tw:1f697",
+  "label": "Car",
+  "category": "travel",
+  "file": "1f697.svg"
+ },
+ {
+  "id": "tw:1f6b2",
+  "label": "Bicycle",
+  "category": "travel",
+  "file": "1f6b2.svg"
+ },
+ {
+  "id": "tw:26f5",
+  "label": "Sailboat",
+  "category": "travel",
+  "file": "26f5.svg"
+ },
+ {
+  "id": "tw:1f6a2",
+  "label": "Ship",
+  "category": "travel",
+  "file": "1f6a2.svg"
+ },
+ {
+  "id": "tw:1f5fa",
+  "label": "World map",
+  "category": "travel",
+  "file": "1f5fa.svg"
+ },
+ {
+  "id": "tw:1f9f3",
+  "label": "Luggage",
+  "category": "travel",
+  "file": "1f9f3.svg"
+ },
+ {
+  "id": "tw:1f392",
+  "label": "Backpack",
+  "category": "travel",
+  "file": "1f392.svg"
+ },
+ {
+  "id": "tw:1f4f7",
+  "label": "Camera",
+  "category": "travel",
+  "file": "1f4f7.svg"
+ },
+ {
+  "id": "tw:1f3e8",
+  "label": "Hotel",
+  "category": "travel",
+  "file": "1f3e8.svg"
+ },
+ {
+  "id": "tw:1f3ab",
+  "label": "Ticket",
+  "category": "travel",
+  "file": "1f3ab.svg"
+ },
+ {
+  "id": "tw:1f9ed",
+  "label": "Compass",
+  "category": "travel",
+  "file": "1f9ed.svg"
+ },
+ {
+  "id": "tw:1f6d5",
+  "label": "Temple",
+  "category": "travel",
+  "file": "1f6d5.svg"
+ },
+ {
+  "id": "tw:26e9",
+  "label": "Shrine",
+  "category": "travel",
+  "file": "26e9.svg"
+ },
+ {
+  "id": "tw:1f3f0",
+  "label": "Castle",
+  "category": "travel",
+  "file": "1f3f0.svg"
+ },
+ {
+  "id": "tw:1f5fd",
+  "label": "Statue of Liberty",
+  "category": "travel",
+  "file": "1f5fd.svg"
+ },
+ {
+  "id": "tw:1f681",
+  "label": "Helicopter",
+  "category": "travel",
+  "file": "1f681.svg"
+ },
+ {
+  "id": "tw:1f4cd",
+  "label": "Pin",
+  "category": "travel",
+  "file": "1f4cd.svg"
+ },
+ {
+  "id": "tw:1f3d4",
+  "label": "Snow-capped mountain",
+  "category": "outdoors",
+  "file": "1f3d4.svg"
+ },
+ {
+  "id": "tw:26f0",
+  "label": "Mountain",
+  "category": "outdoors",
+  "file": "26f0.svg"
+ },
+ {
+  "id": "tw:1f3d5",
+  "label": "Camping",
+  "category": "outdoors",
+  "file": "1f3d5.svg"
+ },
+ {
+  "id": "tw:26fa",
+  "label": "Tent",
+  "category": "outdoors",
+  "file": "26fa.svg"
+ },
+ {
+  "id": "tw:1f3d6",
+  "label": "Beach",
+  "category": "outdoors",
+  "file": "1f3d6.svg"
+ },
+ {
+  "id": "tw:1f30b",
+  "label": "Volcano",
+  "category": "outdoors",
+  "file": "1f30b.svg"
+ },
+ {
+  "id": "tw:1f332",
+  "label": "Evergreen tree",
+  "category": "outdoors",
+  "file": "1f332.svg"
+ },
+ {
+  "id": "tw:1f334",
+  "label": "Palm tree",
+  "category": "outdoors",
+  "file": "1f334.svg"
+ },
+ {
+  "id": "tw:1f338",
+  "label": "Cherry blossom",
+  "category": "outdoors",
+  "file": "1f338.svg"
+ },
+ {
+  "id": "tw:1f33b",
+  "label": "Sunflower",
+  "category": "outdoors",
+  "file": "1f33b.svg"
+ },
+ {
+  "id": "tw:2600",
+  "label": "Sun",
+  "category": "outdoors",
+  "file": "2600.svg"
+ },
+ {
+  "id": "tw:1f308",
+  "label": "Rainbow",
+  "category": "outdoors",
+  "file": "1f308.svg"
+ },
+ {
+  "id": "tw:2744",
+  "label": "Snowflake",
+  "category": "outdoors",
+  "file": "2744.svg"
+ },
+ {
+  "id": "tw:1f30a",
+  "label": "Wave",
+  "category": "outdoors",
+  "file": "1f30a.svg"
+ },
+ {
+  "id": "tw:1f319",
+  "label": "Crescent moon",
+  "category": "outdoors",
+  "file": "1f319.svg"
+ },
+ {
+  "id": "tw:2b50",
+  "label": "Star",
+  "category": "outdoors",
+  "file": "2b50.svg"
+ },
+ {
+  "id": "tw:2615",
+  "label": "Coffee",
+  "category": "food",
+  "file": "2615.svg"
+ },
+ {
+  "id": "tw:1f35c",
+  "label": "Noodles",
+  "category": "food",
+  "file": "1f35c.svg"
+ },
+ {
+  "id": "tw:1f355",
+  "label": "Pizza",
+  "category": "food",
+  "file": "1f355.svg"
+ },
+ {
+  "id": "tw:1f366",
+  "label": "Ice cream",
+  "category": "food",
+  "file": "1f366.svg"
+ },
+ {
+  "id": "tw:1f95f",
+  "label": "Dumpling",
+  "category": "food",
+  "file": "1f95f.svg"
+ },
+ {
+  "id": "tw:1f35b",
+  "label": "Curry rice",
+  "category": "food",
+  "file": "1f35b.svg"
+ },
+ {
+  "id": "tw:1f37a",
+  "label": "Beer",
+  "category": "food",
+  "file": "1f37a.svg"
+ },
+ {
+  "id": "tw:1f375",
+  "label": "Tea",
+  "category": "food",
+  "file": "1f375.svg"
+ },
+ {
+  "id": "tw:1f950",
+  "label": "Croissant",
+  "category": "food",
+  "file": "1f950.svg"
+ },
+ {
+  "id": "tw:1f34e",
+  "label": "Apple",
+  "category": "food",
+  "file": "1f34e.svg"
+ },
+ {
+  "id": "tw:1f600",
+  "label": "Grinning face",
+  "category": "emotions",
+  "file": "1f600.svg"
+ },
+ {
+  "id": "tw:1f602",
+  "label": "Tears of joy",
+  "category": "emotions",
+  "file": "1f602.svg"
+ },
+ {
+  "id": "tw:1f60d",
+  "label": "Heart eyes",
+  "category": "emotions",
+  "file": "1f60d.svg"
+ },
+ {
+  "id": "tw:1f60e",
+  "label": "Sunglasses",
+  "category": "emotions",
+  "file": "1f60e.svg"
+ },
+ {
+  "id": "tw:1f973",
+  "label": "Party face",
+  "category": "emotions",
+  "file": "1f973.svg"
+ },
+ {
+  "id": "tw:1f634",
+  "label": "Sleeping face",
+  "category": "emotions",
+  "file": "1f634.svg"
+ },
+ {
+  "id": "tw:1f929",
+  "label": "Star-struck",
+  "category": "emotions",
+  "file": "1f929.svg"
+ },
+ {
+  "id": "tw:1f976",
+  "label": "Cold face",
+  "category": "emotions",
+  "file": "1f976.svg"
+ },
+ {
+  "id": "tw:2764",
+  "label": "Red heart",
+  "category": "emotions",
+  "file": "2764.svg"
+ },
+ {
+  "id": "tw:1f44d",
+  "label": "Thumbs up",
+  "category": "emotions",
+  "file": "1f44d.svg"
+ },
+ {
+  "id": "tw:1f64f",
+  "label": "Folded hands",
+  "category": "emotions",
+  "file": "1f64f.svg"
+ },
+ {
+  "id": "tw:1f1f3-1f1f5",
+  "label": "Nepal",
+  "category": "flags",
+  "file": "1f1f3-1f1f5.svg"
+ },
+ {
+  "id": "tw:1f1ee-1f1f3",
+  "label": "India",
+  "category": "flags",
+  "file": "1f1ee-1f1f3.svg"
+ },
+ {
+  "id": "tw:1f1ec-1f1e7",
+  "label": "United Kingdom",
+  "category": "flags",
+  "file": "1f1ec-1f1e7.svg"
+ },
+ {
+  "id": "tw:1f1fa-1f1f8",
+  "label": "United States",
+  "category": "flags",
+  "file": "1f1fa-1f1f8.svg"
+ },
+ {
+  "id": "tw:1f1ef-1f1f5",
+  "label": "Japan",
+  "category": "flags",
+  "file": "1f1ef-1f1f5.svg"
+ },
+ {
+  "id": "tw:1f1eb-1f1f7",
+  "label": "France",
+  "category": "flags",
+  "file": "1f1eb-1f1f7.svg"
+ },
+ {
+  "id": "tw:1f1ee-1f1f9",
+  "label": "Italy",
+  "category": "flags",
+  "file": "1f1ee-1f1f9.svg"
+ },
+ {
+  "id": "tw:1f3c1",
+  "label": "Chequered flag",
+  "category": "flags",
+  "file": "1f3c1.svg"
+ }
+]

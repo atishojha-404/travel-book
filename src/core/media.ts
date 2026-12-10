@@ -1,0 +1,142 @@
+import exifr from 'exifr'
+
+// Runtime-agnostic: no DOM or Node APIs, safe in a Web Worker.
+
+export interface MediaItem {
+  id: string
+  relPath: string
+  size: number
+  kind: 'jpg' | 'png' | 'heic' | 'dng'
+  takenAt: string | null // local wall-clock, YYYY-MM-DDTHH:mm:ss, no timezone
+  camera: string | null
+  orientation: number
+  width: number
+  height: number
+  gps?: [number, number]
+}
+
+export type ExifInfo = Pick<MediaItem, 'takenAt' | 'camera' | 'orientation' | 'width' | 'height' | 'gps'>
+
+const MEDIA_EXT = /\.(jpe?g|png|heic|heif|dng)$/i
+
+export function isMediaPath(path: string): boolean {
+  const name = path.split('/').pop() ?? path
+  if (name.startsWith('._')) return false
+  return MEDIA_EXT.test(name)
+}
+
+/** 'YYYY:MM:DD HH:mm:ss' -> 'YYYY-MM-DDTHH:mm:ss'; undefined if malformed. */
+function exifDate(v: unknown): string | undefined {
+  if (typeof v !== 'string') return undefined
+  const m = /^(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/.exec(v.trim())
+  if (!m || m[1] === '0000') return undefined
+  return `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}`
+}
+
+function cameraName(make: unknown, model: unknown): string | null {
+  const mk = typeof make === 'string' ? make.trim() : ''
+  const md = typeof model === 'string' ? model.trim() : ''
+  if (!mk && !md) return null
+  if (!mk) return md
+  if (!md) return mk
+  return md.toLowerCase().startsWith(mk.toLowerCase()) ? md : `${mk} ${md}`
+}
+
+/** Pixel size from JPEG SOF or PNG IHDR; fallback when EXIF has no dimensions. */
+function sniffSize(b: Uint8Array): [number, number] | null {
+  if (b[0] === 0x89 && b[1] === 0x50 && b.length >= 24) {
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength)
+    return [dv.getUint32(16), dv.getUint32(20)]
+  }
+  if (b[0] === 0xff && b[1] === 0xd8) {
+    const dv = new DataView(b.buffer, b.byteOffset, b.byteLength)
+    let p = 2
+    while (p + 9 < b.length) {
+      if (b[p] !== 0xff) { p++; continue }
+      const marker = b[p + 1]
+      if (marker === 0xff) { p++; continue }
+      if (marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7) || marker === 0x01) { p += 2; continue }
+      const len = dv.getUint16(p + 2)
+      if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
+        return [dv.getUint16(p + 7), dv.getUint16(p + 5)]
+      }
+      p += 2 + len
+    }
+  }
+  return null
+}
+
+const HEAD_BYTES = 2 << 20
+
+async function parseTags(buf: ArrayBuffer): Promise<Record<string, unknown>> {
+  // reviveValues:false keeps dates as raw strings so no timezone conversion happens.
+  return ((await exifr.parse(buf, {
+    tiff: true, exif: true, gps: true, xmp: false, icc: false, iptc: false,
+    reviveValues: false, translateValues: false, mergeOutput: true,
+  })) ?? {}) as Record<string, unknown>
+}
+
+export async function readExif(blob: Blob): Promise<ExifInfo> {
+  // ArrayBuffers work in browsers, workers and Node alike (exifr's Node build rejects Blob).
+  // EXIF almost always sits in the first couple of MB; fall back to the whole file otherwise.
+  let tags: Record<string, unknown> = {}
+  try { tags = await parseTags(await blob.slice(0, HEAD_BYTES).arrayBuffer()) } catch { /* try full */ }
+  if (!tags.DateTimeOriginal && blob.size > HEAD_BYTES) {
+    try { tags = await parseTags(await blob.arrayBuffer()) } catch { /* no metadata */ }
+  }
+
+  const takenAt = exifDate(tags.DateTimeOriginal) ?? exifDate(tags.CreateDate) ?? exifDate(tags.DateTimeDigitized) ?? exifDate(tags.ModifyDate) ?? exifDate(tags.DateTime) ?? null
+  const orientation = typeof tags.Orientation === 'number' ? tags.Orientation : 1
+
+  let width = Number(tags.ExifImageWidth ?? tags.ImageWidth ?? 0)
+  let height = Number(tags.ExifImageHeight ?? tags.ImageHeight ?? 0)
+  if (!width || !height) {
+    const head = new Uint8Array(await blob.slice(0, 1 << 20).arrayBuffer())
+    const s = sniffSize(head)
+    if (s) [width, height] = s
+  }
+
+  const out: ExifInfo = { takenAt, camera: cameraName(tags.Make, tags.Model), orientation, width: width || 0, height: height || 0 }
+  const lat = tags.latitude
+  const lon = tags.longitude
+  if (typeof lat === 'number' && typeof lon === 'number' && Number.isFinite(lat) && Number.isFinite(lon)) out.gps = [lat, lon]
+  return out
+}
+
+function parseLocal(s: string): Date {
+  const [d, t] = s.split('T')
+  const [y, mo, da] = d.split('-').map(Number)
+  const [h, mi, se] = t.split(':').map(Number)
+  return new Date(y, mo - 1, da, h, mi, se)
+}
+
+export function correctedTime(item: MediaItem, offsets: Record<string, number>): Date | null {
+  if (!item.takenAt) return null
+  const off = (item.camera && offsets[item.camera]) || 0
+  const d = parseLocal(item.takenAt)
+  d.setMinutes(d.getMinutes() + off)
+  return d
+}
+
+const p2 = (n: number) => String(n).padStart(2, '0')
+const dateKey = (d: Date) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`
+
+export function groupByDay(items: MediaItem[], offsets: Record<string, number>): { day: number; date: string | 'undated'; items: MediaItem[] }[] {
+  const dated = new Map<string, { t: number; item: MediaItem }[]>()
+  const undated: MediaItem[] = []
+  for (const item of items) {
+    const t = correctedTime(item, offsets)
+    if (!t) { undated.push(item); continue }
+    const k = dateKey(t)
+    const arr = dated.get(k) ?? []
+    arr.push({ t: t.getTime(), item })
+    dated.set(k, arr)
+  }
+  const days = [...dated.keys()].sort().map((date, i) => ({
+    day: i + 1,
+    date,
+    items: dated.get(date)!.sort((a, b) => a.t - b.t).map((x) => x.item),
+  }))
+  if (undated.length) days.push({ day: days.length + 1, date: 'undated', items: undated })
+  return days
+}

@@ -5,6 +5,7 @@ import { Zip, ZipPassThrough } from 'fflate'
 import { PDFDocument } from 'pdf-lib'
 import type { Book, CrewMember, ExportSettings } from '../model'
 import { mmToPt } from '../units'
+import { downloadBlob } from '../../platform/download'
 import type { TripFolder } from '../../platform/folder'
 import { drawBackground, drawElement, newAssetCache, type AssetCache, type ExportDeps } from './draw'
 import { fileNameFor, pagesForCopy, plannedCopies, type ExportProgress, type ExportResult } from './plan'
@@ -43,18 +44,6 @@ export async function buildPdf(book: Book, s: ExportSettings, deps: ExportDeps, 
   }
   if (run.signal?.aborted) throw abortError()
   return doc.save()
-}
-
-export function downloadBlob(name: string, blob: Blob) {
-  const url = URL.createObjectURL(blob)
-  const a = document.createElement('a')
-  a.href = url
-  a.download = name
-  a.style.display = 'none'
-  document.body.append(a)
-  a.click()
-  a.remove()
-  setTimeout(() => URL.revokeObjectURL(url), 60_000)
 }
 
 /**

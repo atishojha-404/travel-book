@@ -4,7 +4,7 @@ import { useState, type PointerEvent } from 'react'
 import { defaultFaceCrop, faceSquare } from '../core/crew'
 import type { Box } from '../core/model'
 import { usePhotoUrl } from './assets'
-import { coverFit } from './render/PhotoEl'
+import { coverFit } from '../core/style'
 
 const STAGE = 280 // longest displayed edge, px
 const PREVIEW = 72

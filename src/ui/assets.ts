@@ -41,11 +41,6 @@ export function createAssetSource(d: AssetDeps): AssetSource {
   const get = d.getSticker ?? getUserSticker
   const stickerUrls = new Map<string, Promise<string | null>>()
 
-  async function fromFolder(relPath: string): Promise<Blob | null> {
-    if (!d.folder) return null
-    for await (const f of d.folder.list()) if (f.relPath === relPath) return f.file()
-    return null
-  }
 
   return {
     async photoUrl(photoId) {
@@ -63,7 +58,7 @@ export function createAssetSource(d: AssetDeps): AssetSource {
       if (!p) {
         // A handful of small images at most, so the object URLs live as long as the editor.
         p = (async () => {
-          const blob = (await get(d.folderKey, id).catch(() => null)) ?? (await fromFolder(relPath).catch(() => null))
+          const blob = (await get(d.folderKey, id).catch(() => null)) ?? (await d.folder?.getFile(relPath).catch(() => null) ?? null)
           return blob ? URL.createObjectURL(blob) : null
         })()
         stickerUrls.set(id, p)

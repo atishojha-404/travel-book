@@ -192,6 +192,7 @@ function memFolder(canWrite: boolean) {
     name: 'trip', canWrite,
     async *list() { /* nothing */ },
     readText: async () => null,
+    getFile: async () => null,
     writeFile: async (rel, data) => { if (!canWrite) throw new Error('read-only'); written.set(rel, data) },
   }
   return { folder, written }
@@ -323,7 +324,8 @@ describe('stickers', () => {
     const fileBlob = new Blob([(await pngBytes()) as BlobPart], { type: 'image/png' })
     const folder: TripFolder = {
       name: 'trip', canWrite: false,
-      async *list() { yield { relPath: 'stickers/u1.png', size: fileBlob.size, file: async () => fileBlob as File } },
+      async *list() { throw new Error('the export must not list the whole folder') },
+      getFile: async (rel) => (rel === 'stickers/u1.png' ? fileBlob as File : null),
       readText: async () => null, writeFile: async () => {},
     }
     const getSticker = vi.fn(async (_k: string, id: string) => id === 'u2' ? new Blob(['<svg viewBox="0 0 1 1"/>'], { type: 'image/svg+xml' }) : null)

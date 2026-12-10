@@ -29,7 +29,7 @@ function setup(run: RunExport, b = book(), persist?: (b: Book) => Promise<'folde
   return { api: () => api }
 }
 
-const writable: TripFolder = { name: 'Langtang', canWrite: true, async *list() {}, readText: async () => null, writeFile: async () => {} }
+const writable: TripFolder = { name: 'Langtang', canWrite: true, async *list() {}, readText: async () => null, writeFile: async () => {}, getFile: async () => null }
 
 const result: ExportResult = {
   files: [{ name: 'Langtang - Sita.pdf', size: 2_500_000, pages: 8 }, { name: 'Langtang - Ram.pdf', size: 2_400_000, pages: 8 }, { name: 'Langtang.pdf', size: 2_400_000, pages: 8 }],

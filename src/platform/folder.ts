@@ -12,6 +12,8 @@ export interface TripFolder {
   canWrite: boolean
   list(): AsyncIterable<TripFile>
   readText(rel: string): Promise<string | null>
+  /** One file by relative path, without listing the folder; null if it is not there. */
+  getFile(rel: string): Promise<File | null>
   /** Throws if !canWrite. Creates intermediate folders. */
   writeFile(rel: string, data: Blob | string): Promise<void>
 }
@@ -66,10 +68,14 @@ export function folderFromHandle(root: FileSystemDirectoryHandle, canWrite: bool
     canWrite,
     list: () => walk(root as DirHandle, ''),
     async readText(rel) {
+      return (await this.getFile(rel))?.text() ?? null
+    },
+    async getFile(rel) {
       const segs = parts(rel)
+      if (!segs.length) return null
       try {
         const dir = await dirOf(segs.slice(0, -1), false)
-        return await (await (await dir.getFileHandle(segs[segs.length - 1])).getFile()).text()
+        return await (await dir.getFileHandle(segs[segs.length - 1])).getFile()
       } catch (e) {
         if (e instanceof DOMException && (e.name === 'NotFoundError' || e.name === 'TypeMismatchError')) return null
         throw e
@@ -107,6 +113,9 @@ export function folderFromFiles(files: ArrayLike<File>): TripFolder {
     async readText(rel) {
       const f = byPath.get(parts(rel).join('/'))
       return f ? f.text() : null
+    },
+    async getFile(rel) {
+      return byPath.get(parts(rel).join('/')) ?? null
     },
     async writeFile() {
       throw new ReadOnlyFolder()

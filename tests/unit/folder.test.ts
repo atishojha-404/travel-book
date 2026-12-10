@@ -26,6 +26,12 @@ describe('folderFromFiles (<input webkitdirectory> fallback)', () => {
     expect(await f.readText('nope.json')).toBeNull()
   })
 
+  test('getFile finds one file by relative path without listing the folder, null when missing', async () => {
+    const f = folderFromFiles(files)
+    expect(await (await f.getFile('day2/IMG_2.JPG'))!.text()).toBe('de')
+    expect(await f.getFile('nope.jpg')).toBeNull()
+  })
+
   test('writeFile throws because the fallback is read-only', async () => {
     await expect(folderFromFiles(files).writeFile('a.txt', 'x')).rejects.toBeInstanceOf(ReadOnlyFolder)
   })
@@ -48,6 +54,22 @@ function ffile(name: string, body: string | Error): FakeEntry {
 }
 
 describe('folderFromHandle', () => {
+  test('getFile walks the handles straight to the file; null when it is not there', async () => {
+    const lookups: string[] = []
+    const dir = (name: string, entries: Record<string, FakeEntry>): any => ({
+      kind: 'directory', name,
+      async *values() { throw new Error('getFile must not list the folder') },
+      async getDirectoryHandle(n: string) { lookups.push(n); const e = entries[n]; if (!e || e.kind !== 'directory') throw new DOMException('x', 'NotFoundError'); return e },
+      async getFileHandle(n: string) { lookups.push(n); const e = entries[n]; if (!e || e.kind !== 'file') throw new DOMException('x', 'NotFoundError'); return e },
+    })
+    const root = dir('Trip', { stickers: dir('stickers', { 'u.png': ffile('u.png', 'png') }) })
+    const f = folderFromHandle(root, true)
+    expect(await (await f.getFile('stickers/u.png'))!.text()).toBe('png')
+    expect(lookups).toEqual(['stickers', 'u.png'])
+    expect(await f.getFile('stickers/none.png')).toBeNull()
+    expect(await f.getFile('nodir/x.png')).toBeNull()
+  })
+
   test('a listing where one entry getFile() throws still yields the other entries', async () => {
     const root = fdir('Trip', [ffile('a.jpg', 'aa'), ffile('bad.jpg', new DOMException('gone', 'NotReadableError')), fdir('d', [ffile('c.heic', 'ccc')])])
     const f = folderFromHandle(root as unknown as FileSystemDirectoryHandle, true)

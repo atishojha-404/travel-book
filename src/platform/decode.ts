@@ -81,7 +81,3 @@ export async function decodeOriented(file: Blob, kind: MediaItem['kind'], maxEdg
   }
   throw new UnsupportedImage(`unsupported kind ${String(kind)}`)
 }
-
-export async function decodeImage(file: File, kind: MediaItem['kind'], maxEdgePx?: number): Promise<ImageBitmap> {
-  return (await decodeOriented(file, kind, maxEdgePx)).bitmap
-}

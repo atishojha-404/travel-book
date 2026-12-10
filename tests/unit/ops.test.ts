@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest'
 import type { Book, Element, Page } from '../../src/core/model'
 import { newBook } from '../../src/core/model'
 import {
-  History, addElement, addPage, moveElement, removeElement, removePage,
-  setCrew, setPicks, setTrim, updateElement,
+  History, addElement, deletePage, insertPageAfter, moveElement, removeElement,
+  setPicks, setTrim, updateElement,
 } from '../../src/core/ops'
 
 function deepFreeze<T>(o: T): T {
@@ -30,10 +30,9 @@ describe('ops', () => {
     h.apply(addElement('p2', tape('e3')))
     h.apply(removeElement('p1', 'e2'))
     h.apply(moveElement('p1', 'e1', 1, 2))
-    h.apply(addPage(0, 'content'))
-    h.apply(removePage('p3'))
+    h.apply(insertPageAfter(0))
+    h.apply(deletePage('p3'))
     h.apply(setPicks(['a']))
-    h.apply(setCrew([{ id: 'c', name: 'N' }]))
     expect(b).toEqual(snap)
     expect(h.current).not.toBe(b)
   })
@@ -63,29 +62,11 @@ describe('ops', () => {
     expect(removeElement('p1', 'nope')(b)).toBe(b)
     expect(moveElement('nope', 'e1', 1, 1)(b)).toBe(b)
     expect(moveElement('p1', 'nope', 1, 1)(b)).toBe(b)
-    expect(removePage('nope')(b)).toBe(b)
+    expect(deletePage('nope')(b)).toBe(b)
   })
 
-  it('addPage inserts after index with right background', () => {
-    const b = sample()
-    const mid = addPage(0, 'content')(b)
-    expect(mid.pages.length).toBe(4)
-    expect(mid.pages[1]).toMatchObject({ kind: 'content', background: 'lined', elements: [] })
-    expect(mid.pages[1].id).not.toBe('p2')
-    expect(addPage(-1, 'cover')(b).pages[0]).toMatchObject({ kind: 'cover', background: 'kraft' })
-    expect(addPage(-1, 'notes')(b).pages[0].background).toBe('lined')
-    expect(addPage(2, 'back')(b).pages[3].kind).toBe('back')
-  })
-
-  it('removePage removes only that page', () => {
-    const r = removePage('p2')(sample())
-    expect(r.pages.map(p => p.id)).toEqual(['p1', 'p3'])
-  })
-
-  it('setPicks and setCrew', () => {
-    const b = sample()
-    expect(setPicks(['x', 'y'])(b).picks).toEqual(['x', 'y'])
-    expect(setCrew([{ id: 'c', name: 'N' }])(b).crew).toEqual([{ id: 'c', name: 'N' }])
+  it('setPicks', () => {
+    expect(setPicks(['x', 'y'])(sample()).picks).toEqual(['x', 'y'])
   })
 })
 
@@ -124,7 +105,7 @@ describe('History', () => {
 
   it('no-op (unchanged) apply does not add history', () => {
     const h = new History(sample())
-    h.apply(removePage('nope'))
+    h.apply(deletePage('nope'))
     expect(h.canUndo).toBe(false)
   })
 

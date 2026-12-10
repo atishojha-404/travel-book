@@ -5,7 +5,8 @@ import type { Book, Element } from '../../src/core/model'
 import { newBook } from '../../src/core/model'
 import { AssetContext, type AssetSource } from '../../src/ui/assets'
 import { spreadCount, spreadPages } from '../../src/ui/Editor/SpreadView'
-import { coverFit } from '../../src/ui/render/PhotoEl'
+import { coverFit, PT_TO_MM } from '../../src/core/style'
+import { missingFontPx } from '../../src/ui/render/PhotoEl'
 import { PageView } from '../../src/ui/render/PageView'
 
 afterEach(cleanup)
@@ -61,6 +62,9 @@ describe('PageView', () => {
     expect(getByText('Summit!')).toBeTruthy()
     await waitFor(() => expect(container.querySelectorAll('[data-testid="photo-missing"]')).toHaveLength(1))
     expect(container.querySelector('[data-id="b"] [data-testid="photo-missing"]')).toBeTruthy()
+    // Lettered as in the PDF: Kalam, 7–14 pt by the window width.
+    const missing = container.querySelector('[data-testid="photo-missing"]') as HTMLElement
+    expect(missing.style.fontFamily).toContain('Kalam')
     expect(container.querySelectorAll('[data-testid="photo-img"]')).toHaveLength(2)
     const face = container.querySelector('[data-id="c"] [data-testid="photo-img"]')!.parentElement as HTMLElement
     expect(face.style.borderRadius).toBe('50%')
@@ -85,5 +89,15 @@ describe('spreads', () => {
     expect(spreadPages(8, 0)).toEqual([null, 0])
     expect(spreadPages(8, 1)).toEqual([1, 2])
     expect(spreadPages(8, 4)).toEqual([7, null])
+  })
+})
+
+describe('missingFontPx', () => {
+  it('matches the PDF: 7 pt minimum, 14 pt maximum, else a tenth of the width', () => {
+    const scale = 2
+    expect(missingFontPx(10, scale)).toBeCloseTo(7 * PT_TO_MM * scale)
+    expect(missingFontPx(2000, scale)).toBeCloseTo(14 * PT_TO_MM * scale)
+    const wMm = 35, wPt = (wMm * 72) / 25.4
+    expect(missingFontPx(wMm * scale, scale)).toBeCloseTo((wPt / 10) * PT_TO_MM * scale)
   })
 })

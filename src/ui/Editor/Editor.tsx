@@ -9,7 +9,8 @@ import { photoForPage } from '../../core/layout/diary'
 import { pageSide } from '../../core/layout/spreads'
 import { safeBox } from '../../core/units'
 import { AssetContext, type AssetSource } from '../assets'
-import { INK_BLUE, STAMP_RED, installFonts } from '../render/fonts'
+import { INK_BLUE, STAMP_RED, TAPE_YELLOW } from '../../core/style'
+import { installFonts } from '../render/fonts'
 import { useStickerManifest, type StickerDef } from '../stickers'
 import { useBook } from '../useBook'
 import { ConfirmDialog } from '../ConfirmDialog'
@@ -174,7 +175,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
           <button type="button" style={btn} onClick={() => addCentred((cx, cy) =>
             ({ id: uid(), type: 'stamp', box: { x: cx - 18, y: cy - 8, w: 36, h: 16 }, rotation: -4, lines: ['VISITED', new Date().getFullYear().toString()], color: STAMP_RED }))}>Add stamp</button>
           <button type="button" style={btn} onClick={() => addCentred((cx, cy) =>
-            ({ id: uid(), type: 'tape', box: { x: cx - 18, y: cy - 3.5, w: 36, h: 7 }, rotation: -6, color: '#f4d03f' }))}>Add tape</button>
+            ({ id: uid(), type: 'tape', box: { x: cx - 18, y: cy - 3.5, w: 36, h: 7 }, rotation: -6, color: TAPE_YELLOW }))}>Add tape</button>
           <button type="button" style={btn} onClick={() => setPicker('add')} disabled={!target}
             title={target ? `Add a photo to page ${targetNo}` : undefined}>Add photo</button>
           <span style={{ width: 12 }} />

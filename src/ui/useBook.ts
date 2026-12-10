@@ -8,6 +8,8 @@ import { autosave } from '../platform/store'
 export const AUTOSAVE_DELAY_MS = 1000
 
 export type SaveState = 'saved' | 'pending' | 'saving' | 'error'
+/** What saving travelbook.json reports: where it went, and optionally the sticker paths it used. */
+export type PersistResult = 'folder' | 'download' | { target: 'folder' | 'download'; userStickers?: Book['userStickers'] }
 /** State of travelbook.json (as opposed to the IndexedDB autosave). */
 export type ProjectState = 'saved' | 'unsaved' | 'saving' | 'error'
 
@@ -42,7 +44,7 @@ interface Props {
   folderKey: string
   save?: (folderKey: string, book: Book) => Promise<void>
   /** Writes or downloads travelbook.json; reports where it went. */
-  persist?: (book: Book) => Promise<'folder' | 'download'>
+  persist?: (book: Book) => Promise<PersistResult>
   /** The book that travelbook.json already holds (the one it was opened from), if any. */
   savedProject?: Book | null
   children?: ReactNode
@@ -108,15 +110,28 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
     setProjectBusy(true)
     const b = latest.current.book
     try {
-      const target = await p(b)
-      setProjectBook(b); setProjectError(null); setProjectTarget(target)
+      const r = await p(b)
+      const target = typeof r === 'string' ? r : r.target
+      let saved = b
+      const paths = typeof r === 'string' ? undefined : r.userStickers
+      if (paths && paths.some((s) => b.userStickers.find((u) => u.id === s.id)?.relPath !== s.relPath)) {
+        // Keep the book in memory (and its autosave) in step with the file: same sticker paths, in every snapshot.
+        const rel = new Map(paths.map((s) => [s.id, s.relPath]))
+        h.rewrite((x) => {
+          const next = x.userStickers.map((u) => (rel.has(u.id) && rel.get(u.id) !== u.relPath ? { ...u, relPath: rel.get(u.id)! } : u))
+          return next.every((u, i) => u === x.userStickers[i]) ? x : { ...x, userStickers: next }
+        })
+        if (latest.current.book === b) saved = h.current
+        setTick((t) => t + 1)
+      }
+      setProjectBook(saved); setProjectError(null); setProjectTarget(target)
     } catch (e) {
       if (!(e instanceof Error && e.name === 'SaveCancelled')) setProjectError(e instanceof Error ? e.message : String(e))
     } finally {
       busy.current = false
       setProjectBusy(false)
     }
-  }, [])
+  }, [h])
   const projectState: ProjectState = projectBusy ? 'saving' : projectError ? 'error' : book === projectBook ? 'saved' : 'unsaved'
 
   const api = useMemo<BookApi>(

@@ -1,8 +1,6 @@
 // Diary theme fonts (public/fonts/, TTF so Task 9 can hand the same files to HarfBuzz).
 import type { FontId } from '../../core/model'
 
-export { INK_BLUE, PT_TO_MM, STAMP_RED } from '../../core/style'
-
 /** CSS font stacks; Kalam is the fallback for Devanagari, which Caveat and Special Elite lack. */
 export const FONT_STACK: Record<FontId, string> = {
   caveat: "'Caveat', 'Kalam', cursive",

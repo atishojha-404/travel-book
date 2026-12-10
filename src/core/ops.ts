@@ -1,5 +1,5 @@
 import { repad } from './layout/spreads'
-import type { Book, Box, CrewMember, Element, Page, PageKind } from './model'
+import type { Book, Box, Element, Page, PageKind } from './model'
 import { uid } from './model'
 import { PRINT_MARGIN_LIMITS } from './units'
 
@@ -50,16 +50,6 @@ export const moveElement = (pageId: string, elId: string, dx: number, dy: number
     elements[i] = { ...el, box: { ...el.box, x: el.box.x + dx, y: el.box.y + dy } }
     return { ...p, elements }
   })
-
-/** Insert an empty page after `afterIndex` (-1 = at the start). Does not re-pad; padding belongs to layout. */
-export const addPage = (afterIndex: number, kind: PageKind): Op => b => {
-  const page: Page = { id: uid(), kind, background: kind === 'cover' ? 'kraft' : 'lined', elements: [] }
-  const at = Math.min(Math.max(afterIndex + 1, 0), b.pages.length)
-  return { ...b, pages: [...b.pages.slice(0, at), page, ...b.pages.slice(at)] }
-}
-
-export const removePage = (pageId: string): Op => b =>
-  b.pages.some(p => p.id === pageId) ? { ...b, pages: b.pages.filter(p => p.id !== pageId) } : b
 
 /** Pages the book always has, which the editor never deletes. */
 export const FIXED_PAGE_KINDS: readonly PageKind[] = ['cover', 'crew', 'dedication', 'back']
@@ -117,8 +107,6 @@ export const addUserSticker = (s: { id: string; relPath: string }): Op => b =>
 export const setTrim = (trim: Book['trim']): Op => b =>
   b.trim.w === trim.w && b.trim.h === trim.h && b.trim.preset === trim.preset ? b : { ...b, trim: { ...trim } }
 
-export const setCrew = (crew: CrewMember[]): Op => b => ({ ...b, crew })
-
 export class History {
   private past: Book[] = []
   private future: Book[] = []
@@ -144,6 +132,16 @@ export class History {
     this.cur = next
     this.future = []
     this.last = opts.mergeKey !== undefined ? { key: opts.mergeKey, at } : null
+  }
+
+  /**
+   * Applies `fn` to the current book and to every undo/redo snapshot, without adding an undo step: for facts that
+   * are true whatever is undone (e.g. the file name a sticker was saved under).
+   */
+  rewrite(fn: Op): void {
+    this.cur = fn(this.cur)
+    this.past = this.past.map(fn)
+    this.future = this.future.map(fn)
   }
 
   undo(): boolean {

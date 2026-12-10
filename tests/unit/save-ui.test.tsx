@@ -4,11 +4,13 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { newBook, type Book } from '../../src/core/model'
 import { setPicks } from '../../src/core/ops'
 import { SaveControls } from '../../src/ui/SaveControls'
-import { BookProvider, useBook } from '../../src/ui/useBook'
+import { BookProvider, useBook, type PersistResult } from '../../src/ui/useBook'
+import { ConfirmDialog } from '../../src/ui/ConfirmDialog'
+import { UndoRedo } from '../../src/ui/UndoRedo'
 
 afterEach(() => cleanup())
 
-function setup(opts: { persist?: (b: Book) => Promise<'folder' | 'download'>; canWrite?: boolean; base?: Book | null } = {}) {
+function setup(opts: { persist?: (b: Book) => Promise<PersistResult>; canWrite?: boolean; base?: Book | null } = {}) {
   const book = newBook('Goa', 'A')
   const persist = vi.fn(opts.persist ?? (async () => 'folder' as const))
   let api!: ReturnType<typeof useBook>
@@ -24,6 +26,43 @@ function setup(opts: { persist?: (b: Book) => Promise<'folder' | 'download'>; ca
 const status = () => screen.getByTestId('project-status').textContent
 
 describe('Save controls', () => {
+  it('a sticker saved under a new file name updates the book in memory too, without an undo step', async () => {
+    const withSticker: Book = { ...newBook('Goa', 'A'), userStickers: [{ id: 'u1', relPath: 'stickers/u1.png' }] }
+    let api!: ReturnType<typeof useBook>
+    function Probe() { api = useBook(); return null }
+    render(
+      <BookProvider initial={withSticker} folderKey="k" save={async () => {}}
+        persist={async () => ({ target: 'folder', userStickers: [{ id: 'u1', relPath: 'stickers/u1-2.png' }] })}>
+        <Probe />
+        <SaveControls canWrite />
+      </BookProvider>,
+    )
+    act(() => api.apply(setPicks(['a'])))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(status()).toBe('Saved to folder'))
+    expect(api.book.userStickers).toEqual([{ id: 'u1', relPath: 'stickers/u1-2.png' }])
+    expect(api.book.picks).toEqual(['a'])
+    act(() => api.undo()) // back to before the pick: the sticker path stays the new one
+    expect(api.book.picks).toEqual([])
+    expect(api.book.userStickers).toEqual([{ id: 'u1', relPath: 'stickers/u1-2.png' }])
+    expect(api.canUndo).toBe(false)
+  })
+
+  it('Ctrl+Z does nothing while a question is open', () => {
+    let api!: ReturnType<typeof useBook>
+    function Probe() { api = useBook(); return null }
+    render(
+      <BookProvider initial={newBook('Goa', 'A')} folderKey="k" save={async () => {}}>
+        <Probe />
+        <UndoRedo />
+        <ConfirmDialog title="Sure?" message="m" confirmLabel="Yes" onConfirm={() => {}} onCancel={() => {}} />
+      </BookProvider>,
+    )
+    act(() => api.apply(setPicks(['a'])))
+    fireEvent.keyDown(window, { key: 'z', ctrlKey: true })
+    expect(api.book.picks).toEqual(['a'])
+  })
+
   it('shows Unsaved changes, saves the current book, then says Saved to folder', async () => {
     const { persist, api } = setup()
     expect(status()).toBe('Unsaved changes')

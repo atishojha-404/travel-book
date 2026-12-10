@@ -248,6 +248,7 @@ describe('createAssetSource.saveUserSticker', () => {
     list: async function* () {},
     readText: async () => null,
     writeFile: vi.fn(async () => {}),
+    getFile: async () => null,
   })
 
   it('writes into <trip>/stickers/ when the folder is writable', async () => {

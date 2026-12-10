@@ -1,9 +1,7 @@
 // Save button, the travelbook.json status next to it, and the Ctrl/Cmd+S shortcut. Lives in the Workspace nav.
 import { useEffect } from 'react'
+import { dialogOpen, isTyping } from './keys'
 import { useBook } from './useBook'
-
-const isTyping = (t: EventTarget | null): t is HTMLElement =>
-  t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
 
 export function SaveControls({ canWrite }: { canWrite: boolean }) {
   const { projectState, projectError, projectTarget, saveProject, canSaveProject } = useBook()
@@ -13,7 +11,7 @@ export function SaveControls({ canWrite }: { canWrite: boolean }) {
     const onKey = (e: KeyboardEvent) => {
       if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.key.toLowerCase() !== 's') return
       e.preventDefault() // never the browser's own "save page" dialog
-      if (document.querySelector('[role="alertdialog"]')) return // a question is open: answer it first
+      if (dialogOpen()) return // a question is open: answer it first
       if (isTyping(e.target)) {
         // A field being edited commits on blur; do that first so the save includes the text.
         e.target.blur()

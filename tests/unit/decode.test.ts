@@ -2,7 +2,9 @@
 import sharp from 'sharp'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import { readExif, type MediaItem } from '../../src/core/media'
-import { decodeImage, UnsupportedImage } from '../../src/platform/decode'
+import { decodeOriented, UnsupportedImage } from '../../src/platform/decode'
+
+const decodeImage = async (file: File, kind: Parameters<typeof decodeOriented>[1], maxEdgePx?: number) => (await decodeOriented(file, kind, maxEdgePx)).bitmap
 import { findDngPreview } from '../../src/platform/dng'
 import { makeThumb } from '../../src/platform/thumbnail'
 import { QueueDisposed, ThumbnailQueue, type Thumb } from '../../src/platform/thumbs'

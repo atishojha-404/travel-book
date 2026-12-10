@@ -12,5 +12,6 @@ export default defineConfig({
   // itself via import.meta.url, so it is served as is in dev rather than pre-bundled.
   build: { target: 'es2022' },
   optimizeDeps: { exclude: ['harfbuzzjs'], esbuildOptions: { target: 'es2022' } },
-  test: { include: ['tests/unit/**/*.test.{ts,tsx}'] },
+  // unstubGlobals: a vi.stubGlobal in one test file never leaks into the next test.
+  test: { include: ['tests/unit/**/*.test.{ts,tsx}'], unstubGlobals: true },
 })

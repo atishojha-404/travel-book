@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MediaItem } from '../../src/core/media'
 import { newBook, type Book } from '../../src/core/model'
 import type { Features } from '../../src/core/score'
@@ -9,7 +9,8 @@ import { BookProvider, useBook } from '../../src/ui/useBook'
 import { Workspace } from '../../src/ui/Workspace'
 
 // The editor loads the sticker manifest over HTTP; give it an empty one instead of a refused connection.
-vi.stubGlobal('fetch', async () => new Response('[]'))
+// Stubbed per test: vitest restores globals after each one (unstubGlobals), so nothing leaks into other files.
+beforeEach(() => { vi.stubGlobal('fetch', async () => new Response('[]')) })
 afterEach(() => cleanup())
 
 const p2 = (n: number) => String(n).padStart(2, '0')

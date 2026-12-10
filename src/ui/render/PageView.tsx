@@ -1,7 +1,7 @@
 import { Fragment, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react'
 import type { Book, Element, Page } from '../../core/model'
 import { pageSide } from '../../core/layout/spreads'
-import { safeBox } from '../../core/units'
+import { bleedBox, safeBox } from '../../core/units'
 import { KRAFT, LINE_ALPHA, LINE_PITCH_MM, LINE_RGB, LINE_WIDTH_MM, PAPER, PLAIN_PAPER } from '../../core/style'
 import { boxStyle } from './common'
 import { PhotoEl } from './PhotoEl'
@@ -9,8 +9,6 @@ import { StampEl } from './StampEl'
 import { StickerEl } from './StickerEl'
 import { TapeEl } from './TapeEl'
 import { TextEl } from './TextEl'
-
-export { KRAFT, LINE_PITCH_MM, PAPER }
 
 export function background(bg: Page['background'], scale: number): CSSProperties {
   if (bg === 'kraft') return { background: KRAFT }
@@ -63,7 +61,7 @@ export function PageView({ page, book, scale, showGuides = false, renderElement,
       })}
       {showGuides && (
         <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>
-          {guide({ x: -book.bleed, y: -book.bleed, w: w + 2 * book.bleed, h: h + 2 * book.bleed }, '1px dashed #d0453a99', 'bleed')}
+          {guide(bleedBox(book), '1px dashed #d0453a99', 'bleed')}
           {guide({ x: 0, y: 0, w, h }, '1px solid #0006', 'trim')}
           {guide(safe, '1px dashed #3a7bd099', 'safe')}
         </div>

@@ -10,7 +10,7 @@ import { usePhotoUrl } from './assets'
 import { FaceCrop } from './FaceCrop'
 import { PhotoGrid, PhotoThumb } from './PhotoGrid'
 import { PageView } from './render/PageView'
-import { coverFit } from './render/PhotoEl'
+import { coverFit } from '../core/style'
 import { installFonts } from './render/fonts'
 import { useBook } from './useBook'
 

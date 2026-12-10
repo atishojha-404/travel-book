@@ -1,16 +1,15 @@
 // Undo / Redo buttons and the Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z and Ctrl+Y shortcuts, for every screen.
-// The single handler lives here (in the Workspace nav); it ignores keys typed into fields.
+// The single handler lives here (in the Workspace nav); it ignores keys typed into fields and waits while a
+// question or picker is open.
 import { useEffect } from 'react'
+import { dialogOpen, isTyping } from './keys'
 import { useBook } from './useBook'
-
-const isTyping = (t: EventTarget | null): boolean =>
-  t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
 
 export function UndoRedo() {
   const { undo, redo, canUndo, canRedo } = useBook()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (isTyping(e.target) || !(e.ctrlKey || e.metaKey)) return
+      if (isTyping(e.target) || !(e.ctrlKey || e.metaKey) || dialogOpen()) return
       const k = e.key.toLowerCase()
       if (k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo() }
       else if (k === 'y') { e.preventDefault(); redo() }

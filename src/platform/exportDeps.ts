@@ -6,7 +6,7 @@ import type { Book, Box, FontId } from '../core/model'
 import type { ExportDeps, StickerSource } from '../core/pdf/draw'
 import { planImage } from '../core/pdf/image'
 import { decodeOriented } from './decode'
-import type { TripFile, TripFolder } from './folder'
+import type { TripFolder } from './folder'
 import { getUserSticker } from './store'
 
 const FONT_FILES: Record<FontId, string> = {
@@ -42,15 +42,7 @@ const blobBytes = async (b: Blob) => new Uint8Array(await b.arrayBuffer())
 export async function createExportDeps(o: ExportDepsOptions): Promise<ExportDeps> {
   const fonts = o.fonts ?? await loadFonts()
   const byId = new Map(o.items.map((i) => [i.id, i]))
-  let files: Promise<Map<string, TripFile>> | null = null
-  const fileAt = async (relPath: string): Promise<TripFile | null> => {
-    files ??= (async () => {
-      const m = new Map<string, TripFile>()
-      if (o.folder) for await (const f of o.folder.list()) m.set(f.relPath, f)
-      return m
-    })()
-    return (await files).get(relPath) ?? null
-  }
+  const fileAt = async (relPath: string): Promise<File | null> => (o.folder ? o.folder.getFile(relPath) : null)
 
   return {
     fonts,
@@ -59,11 +51,11 @@ export async function createExportDeps(o: ExportDepsOptions): Promise<ExportDeps
       const item = byId.get(photoId)
       const relPath = item?.relPath ?? o.book.photos.find((p) => p.id === photoId)?.relPath
       if (!item || !relPath) return null
-      const tf = await fileAt(relPath)
-      if (!tf) return null
       let bitmap: ImageBitmap | null = null
       try {
-        const dec = await decodeOriented(await tf.file(), item.kind)
+        const file = await fileAt(relPath)
+        if (!file) return null
+        const dec = await decodeOriented(file, item.kind)
         bitmap = dec.bitmap
         const { src, out } = planImage(crop, { w: bitmap.width, h: bitmap.height }, target)
         const canvas = new OffscreenCanvas(out.w, out.h)
@@ -91,7 +83,7 @@ export async function createExportDeps(o: ExportDepsOptions): Promise<ExportDeps
       const rel = o.book.userStickers.find((u) => u.id === userId)?.relPath
       // The trip folder's copy first; read-only folders keep uploads only in IndexedDB.
       let blob: Blob | null = null
-      if (rel) { const f = await fileAt(rel).catch(() => null); blob = f ? await f.file().catch(() => null) : null }
+      if (rel) blob = await fileAt(rel).catch(() => null)
       blob ??= await (o.getSticker ?? getUserSticker)(o.folderKey, userId).catch(() => null)
       if (!blob) return null
       const isSvg = blob.type === 'image/svg+xml' || (!blob.type && !!rel?.toLowerCase().endsWith('.svg'))

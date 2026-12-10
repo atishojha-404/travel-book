@@ -5,8 +5,6 @@ import { FONT_STACK } from './fonts'
 
 type Stamp = Extract<Element, { type: 'stamp' }>
 
-export { stampFontMm }
-
 export function StampEl({ el, scale }: { el: Stamp; scale: number }) {
   return (
     <div data-testid="stamp" style={{

@@ -1,7 +1,7 @@
 import type { Element } from '../../core/model'
 import { fill } from './common'
-import { LINE_HEIGHT } from '../../core/style'
-import { FONT_STACK, PT_TO_MM } from './fonts'
+import { LINE_HEIGHT, PT_TO_MM } from '../../core/style'
+import { FONT_STACK } from './fonts'
 
 type Text = Extract<Element, { type: 'text' }>
 

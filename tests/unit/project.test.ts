@@ -10,6 +10,7 @@ function fakeFolder(canWrite: boolean, files: Record<string, string | Blob> = {}
     name: 'Trip', canWrite, written,
     async *list() { for (const [relPath, d] of Object.entries(files)) yield { relPath, size: typeof d === 'string' ? d.length : (d as Blob).size, file: async () => (typeof d === 'string' ? new File([d], relPath) : (d as File)) } },
     async readText(rel) { const d = files[rel]; return typeof d === 'string' ? d : null },
+    async getFile(rel) { const d = files[rel]; return d === undefined ? null : typeof d === 'string' ? new File([d], rel) : (d as File) },
     async writeFile(rel, data) { if (!canWrite) throw new Error('ro'); written.set(rel, data) },
   }
 }
@@ -20,7 +21,7 @@ describe('saveProject', () => {
   it('writes travelbook.json into a writable folder and copies IndexedDB-only stickers next to it', async () => {
     const f = fakeFolder(true)
     const where = await saveProject(book(), f, 'k', { getSticker: async (_k, id) => (id === 'u1' ? png : null), download: () => { throw new Error('no download') } })
-    expect(where).toBe('folder')
+    expect(where.target).toBe('folder')
     expect([...f.written.keys()].sort()).toEqual(['stickers/u1.png', PROJECT_FILE].sort())
     const text = f.written.get(PROJECT_FILE) as string
     const p = parseProject(text)
@@ -43,7 +44,7 @@ describe('saveProject', () => {
       getSticker: async (_k, id) => (id === 'u1' ? png : null),
       download: (name, blob) => blob.text().then((text) => { got = { name, text } }),
     })
-    expect(where).toBe('download')
+    expect(where.target).toBe('download')
     await new Promise((r) => setTimeout(r, 0))
     expect(got!.name).toBe(PROJECT_FILE)
     const p = parseProject(got!.text)
@@ -65,7 +66,7 @@ describe('saveProject', () => {
 
   it('downloads when there is no folder at all', async () => {
     const names: string[] = []
-    expect(await saveProject(book(), null, 'k', { getSticker: async () => null, download: (n) => { names.push(n) } })).toBe('download')
+    expect((await saveProject(book(), null, 'k', { getSticker: async () => null, download: (n) => { names.push(n) } })).target).toBe('download')
     expect(names).toEqual([PROJECT_FILE])
   })
 
@@ -133,7 +134,9 @@ describe('saveProject path safety', () => {
 
   it('writes under a suffixed name instead of replacing a different file, and records the new path', async () => {
     const f = fakeFolder(true, { 'stickers/u1.png': 'something else entirely' })
-    await saveProject(evil('stickers/u1.png'), f, 'k', { getSticker: async () => png, download: () => {} })
+    const res = await saveProject(evil('stickers/u1.png'), f, 'k', { getSticker: async () => png, download: () => {} })
+    // ...and returns it, so the book in memory (and its autosave) says the same as the file.
+    expect(res.userStickers).toEqual([{ id: 'u1', relPath: 'stickers/u1-2.png' }])
     expect([...f.written.keys()].sort()).toEqual(['stickers/u1-2.png', PROJECT_FILE].sort())
     expect(parseProject(f.written.get(PROJECT_FILE) as string).book.userStickers).toEqual([{ id: 'u1', relPath: 'stickers/u1-2.png' }])
   })

@@ -38,8 +38,10 @@ describe('PickScreen', () => {
   it('virtualises: a 2,000-photo trip renders far fewer than 200 <img>', async () => {
     const items = Array.from({ length: 2000 }, (_, i) => item(i, { takenAt: `2024-11-${p2(1 + Math.floor(i / 70))}T10:${p2(i % 60)}:00` }))
     const { r } = setup(items)
-    await waitFor(() => expect(r.container.querySelectorAll('img').length).toBeGreaterThan(0))
-    await act(async () => { await new Promise((res) => setTimeout(res, 20)) })
+    // Wait until every rendered cell has its thumbnail, so the count below is final.
+    const cells = () => r.container.querySelectorAll('button[aria-pressed]').length
+    await waitFor(() => expect(r.container.querySelectorAll('img').length).toBe(cells()))
+    await waitFor(() => expect(cells()).toBeGreaterThan(0))
     const imgs = r.container.querySelectorAll('img').length
     expect(imgs).toBeGreaterThan(0)
     expect(imgs).toBeLessThan(200)

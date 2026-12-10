@@ -46,8 +46,11 @@ test('build a book, edit a caption and add a sticker; autosave restores them aft
   await expect(hero.getByTestId('caption')).toHaveText('Base camp at last')
 
   // Add the mountain sticker to the page.
+  // The cover already carries one mountain sticker (the draft's cover stickers); this adds a second.
+  const mountains = pages.first().locator('img[data-sticker-id="tw:1f3d4"]')
+  await expect(mountains).toHaveCount(1)
   await page.getByRole('button', { name: 'Snow-capped mountain' }).click()
-  await expect(pages.first().locator('img[data-sticker-id="tw:1f3d4"]')).toBeVisible()
+  await expect(mountains).toHaveCount(2)
 
   // Bundled fonts load from public/fonts.
   expect(await page.evaluate(() => Promise.all(["20px 'Caveat'", "20px 'Special Elite'", "20px 'Kalam'", "bold 20px 'Kalam'"]
@@ -72,6 +75,6 @@ test('build a book, edit a caption and add a sticker; autosave restores them aft
   await expect(editor).toBeVisible({ timeout: 20_000 })
   await expect(pages.first()).toHaveAttribute('data-index', '0')
   await expect(pages.first().locator('[data-testid="el"][data-type="photo"]').getByTestId('caption')).toHaveText('Base camp at last')
-  await expect(pages.first().locator('img[data-sticker-id="tw:1f3d4"]')).toBeVisible()
+  await expect(pages.first().locator('img[data-sticker-id="tw:1f3d4"]')).toHaveCount(2)
   expect(errors).toEqual([])
 })

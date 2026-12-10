@@ -24,12 +24,19 @@ async function fullJourney(page: Page, tag: string) {
   mkdirSync(LOCAL, { recursive: true })
   const errors: string[] = []
   page.on('pageerror', (e) => errors.push(e.message))
+  // The build ships a Content-Security-Policy; anything it blocks (a fetch, a worker, the WASM) is a failure.
+  const cspViolations: string[] = []
+  page.on('console', (m) => { if (/Content Security Policy/i.test(m.text())) cspViolations.push(m.text()) })
   await page.addInitScript(() => {
     delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker
     ;(window as { __tbTrace?: unknown[] }).__tbTrace = []
   })
   await page.setViewportSize({ width: 1600, height: 900 })
   await page.goto('./') // relative to baseURL, so it also works under the /travel-book/ sub-path project
+  await page.evaluate(() => document.addEventListener('securitypolicyviolation', (e) => console.error(`Content Security Policy violation: ${e.violatedDirective} ${e.blockedURI}`)))
+  const csp = await page.evaluate(() => document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content') ?? null)
+  expect(csp).toContain("connect-src 'self' data: blob:")
+  expect(csp).toContain("script-src 'self' 'wasm-unsafe-eval'")
 
   // Open + pick.
   await openTrip(page)
@@ -57,8 +64,11 @@ async function fullJourney(page: Page, tag: string) {
   await caption.fill('Base camp at last')
   await caption.press('Enter')
   await expect(hero.getByTestId('caption')).toHaveText('Base camp at last')
+  // The cover already carries one mountain sticker (the draft's cover stickers); this adds a second.
+  const mountains = pages.first().locator('img[data-sticker-id="tw:1f3d4"]')
+  await expect(mountains).toHaveCount(1)
   await page.getByRole('button', { name: 'Snow-capped mountain' }).click()
-  await expect(pages.first().locator('img[data-sticker-id="tw:1f3d4"]')).toBeVisible()
+  await expect(mountains).toHaveCount(2)
 
   // Ctrl+S: no browser save dialog; the book is downloaded as travelbook.json.
   const download = page.waitForEvent('download')
@@ -84,7 +94,7 @@ async function fullJourney(page: Page, tag: string) {
   await page.getByRole('button', { name: 'Continue where you left off' }).click()
   await expect(editor).toBeVisible({ timeout: 20_000 })
   await expect(pages.first().locator('[data-testid="el"][data-type="photo"]').getByTestId('caption')).toHaveText('Base camp at last')
-  await expect(pages.first().locator('img[data-sticker-id="tw:1f3d4"]')).toBeVisible()
+  await expect(pages.first().locator('img[data-sticker-id="tw:1f3d4"]')).toHaveCount(2)
   await page.getByRole('button', { name: 'Crew', exact: true }).click()
   await expect(page.getByTestId('crew-member')).toHaveCount(2)
 
@@ -138,8 +148,9 @@ async function fullJourney(page: Page, tag: string) {
   expect(texts[0]).not.toContain('धन्यवाद')
   expect(texts[2]).not.toContain('धन्यवाद') // the plain copy has no personal dedication
   expect(texts[0]).toContain('Base camp at last')
-  expect(copies[0].some((e) => e.type === 'sticker' && (e as { id?: string }).id === 'tw:1f3d4')).toBe(true)
+  expect(copies[0].filter((e) => e.type === 'sticker' && (e as { id?: string }).id === 'tw:1f3d4')).toHaveLength(2) // cover's + added
   expect(errors).toEqual([])
+  expect(cspViolations).toEqual([])
 }
 
 test('full journey: open → pick → crew → edit → save → reload → continue → export 3 PDFs', async ({ page }) => {

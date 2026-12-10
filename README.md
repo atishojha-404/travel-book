@@ -7,8 +7,10 @@ It is a static website that runs entirely in your browser.
 
 ## Privacy
 
-Your photos never leave your computer. The app is just files served by a web page; once it has
-loaded, it makes no network requests of its own, and nothing is uploaded anywhere. The book is
+Your photos never leave your computer. The app is just files served by a web page, and it only
+ever fetches its own files (fonts, stickers, the HEIC and text-shaping WebAssembly), never anything
+from another site, and nothing is uploaded anywhere. The built site carries a Content-Security-Policy
+that makes the browser enforce this. The book is
 saved as `travelbook.json` in your trip folder (and, as a backup, in your browser's own storage).
 
 ## Browser support
@@ -44,6 +46,18 @@ saved as `travelbook.json` in your trip folder (and, as a backup, in your browse
   sharing on a phone, not for printing. PDFs are sRGB.
 - Send the print shop the PDF as is. Text is drawn as vector outlines, so no fonts need to be
   embedded and Devanagari and other scripts print correctly.
+
+### Screen and PDF
+
+The editor and the PDF use the same fonts, sizes and positions, but a few things differ:
+
+- Drop shadows under photos and the gloss on tape are drawn on screen only; the PDF is flat.
+- Line breaks: the screen may also break a long caption after a hyphen, while the PDF breaks only
+  at spaces (or inside a word too long for the line), so a hyphenated caption can wrap differently.
+- Vertical text position can differ by a fraction of a millimetre in Chrome on Windows, which uses
+  different font metrics from the PDF.
+
+Check the exported PDF before you send it to the printer.
 
 ## Editing later
 

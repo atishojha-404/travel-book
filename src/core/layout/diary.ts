@@ -165,14 +165,24 @@ export function layoutDedicationPage(book: Book, member: CrewMember | null): Pag
   const s = safeBox(book, 'right')
   const els: Element[] = []
   const note = member?.note?.trim()
-  const labelH = 12, nameH = 20, noteH = note ? Math.min(40, s.h * 0.25) : 0, sigH = 12, gap = 6
-  const total = labelH + nameH + (note ? noteH + gap : 0) + sigH + gap * 2
+  const labelH = 12, nameH = 20, sigH = 12, gap = 6
+  let noteSize = 16
+  let noteH = 0
+  if (note) {
+    noteH = Math.min(40, s.h * 0.25)
+    // Rough fit: avg glyph width ~0.5 em, line height ~1.3 em; shrink to 10 pt minimum.
+    const lines = (pt: number) => Math.ceil(note.length / Math.max(1, Math.floor(s.w / (pt * 0.3528 * 0.5)))) * pt * 0.3528 * 1.3
+    while (noteSize > 10 && lines(noteSize) > noteH) noteSize--
+  }
+  const total = member
+    ? labelH + nameH + gap + (note ? noteH + gap : 0) + sigH
+    : nameH + gap + sigH
   let y = s.y + Math.max(0, (s.h - total) / 2)
   const row = (h: number): Box => ({ x: s.x, y, w: s.w, h })
   if (member) {
     els.push(text(row(labelH), 'This copy belongs to', 'caveat', 22)); y += labelH
     els.push(text(row(nameH), member.name, 'caveat', 40, { role: 'dedication-name' })); y += nameH + gap
-    if (note) { els.push(text(row(noteH), note, 'kalam', 16, { role: 'dedication-note' })); y += noteH + gap }
+    if (note) { els.push(text(row(noteH), note, 'kalam', noteSize, { role: 'dedication-note' })); y += noteH + gap }
   } else {
     els.push(text(row(nameH), 'This book belongs to the crew', 'caveat', 34, { role: 'dedication-name' })); y += nameH + gap
   }

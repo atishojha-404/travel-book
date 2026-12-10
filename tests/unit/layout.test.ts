@@ -52,15 +52,31 @@ describe('autoLayout', () => {
     const k = autoLayout(bookWith(30), items(30)).pages.map((p) => p.kind)
     expect(k.slice(0, 3)).toEqual(['cover', 'crew', 'dedication']); expect(k.at(-1)).toBe('back')
   })
-  test('all elements inside safe box (rotated bounds)', () => {
-    for (const preset of ['8in', 'A5']) {
-      const book = autoLayout(bookWith(30, preset), items(30))
-      book.pages.forEach((p, i) => {
-        if (p.kind !== 'content') return
-        const s = safeBox(book, pageSide(i))
-        for (const e of p.elements) expect(inside(rotatedBounds(e.box, e.rotation), s), `${preset} page ${i} ${e.type}`).toBe(true)
-      })
+  test('all elements on every page kind inside safe box (rotated bounds)', () => {
+    const presets: Record<string, Book['trim']> = {
+      '8in': { w: 203.2, h: 203.2, preset: '8in' }, A5: { w: 148, h: 210, preset: 'A5' }, 'A4-landscape': { w: 297, h: 210, preset: 'A4-landscape' },
     }
+    const long = 'Lorem ipsum dolor sit amet. '.repeat(15).slice(0, 400)
+    const kinds = new Set<string>()
+    for (const [name, trim] of Object.entries(presets)) {
+      const base = { ...bookWith(30), trim }
+      const check = (label: string, book: Book, pg: Page, i: number) => {
+        const s = safeBox(book, pageSide(i))
+        for (const e of pg.elements) expect(inside(rotatedBounds(e.box, e.rotation), s), `${name} ${label} ${e.type}`).toBe(true)
+      }
+      const laid = autoLayout(base, items(30))
+      laid.pages.forEach((pg, i) => { kinds.add(pg.kind); check(`page ${i} ${pg.kind}`, laid, pg, i) })
+      for (const n of [1, 7, 16, 20]) {
+        const b = { ...base, crew: Array.from({ length: n }, (_, i) => member(i)) }
+        check(`crew ${n}`, b, layoutCrewPage(b), 1)
+        const full = autoLayout(b, items(30))
+        full.pages.forEach((pg, i) => check(`crew ${n} full page ${i}`, full, pg, i))
+      }
+      check('dedication null', base, layoutDedicationPage(base, null), 2)
+      check('dedication member', base, layoutDedicationPage(base, member(1)), 2)
+      check('dedication long note', base, layoutDedicationPage(base, member(1, { note: long })), 2)
+    }
+    expect([...kinds].sort()).toEqual(['back', 'content', 'cover', 'crew', 'dedication', 'notes'])
   })
   test('day heading text', () => {
     const book = autoLayout(bookWith(10), items(10))
@@ -162,6 +178,24 @@ describe('layoutDedicationPage', () => {
     const t = texts(layoutDedicationPage(bookWith(1), null))
     expect(t.find((e) => e.role === 'dedication-name')?.text).toBe('This book belongs to the crew')
     expect(t.some((e) => e.role === 'dedication-signature')).toBe(true)
+  })
+  test('block is vertically centred within 1 mm', () => {
+    const book = bookWith(1), s = safeBox(book, 'right')
+    for (const m of [null, member(1), member(1, { note: 'Thanks for everything!' })]) {
+      const els = layoutDedicationPage(book, m).elements
+      const top = Math.min(...els.map((e) => e.box.y)), bottom = Math.max(...els.map((e) => e.box.y + e.box.h))
+      expect(Math.abs((top + bottom) / 2 - (s.y + s.h / 2))).toBeLessThanOrEqual(1)
+    }
+  })
+  test('400-char note shrinks (min 10pt) and stays inside', () => {
+    const note = 'x'.repeat(400)
+    for (const trim of [{ w: 203.2, h: 203.2, preset: '8in' }, { w: 148, h: 210, preset: 'A5' }]) {
+      const book = { ...bookWith(1), trim }
+      const n = layoutDedicationPage(book, member(1, { note })).elements.find((e) => e.type === 'text' && e.role === 'dedication-note')
+      expect(n && n.type === 'text' && n.sizePt).toBeGreaterThanOrEqual(10)
+      expect(n && n.type === 'text' && n.sizePt).toBeLessThanOrEqual(16)
+      expect(inside(n!.box, safeBox(book, 'right'))).toBe(true)
+    }
   })
   test('inside right safe box', () => {
     const book = bookWith(1)

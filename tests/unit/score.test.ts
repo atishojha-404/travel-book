@@ -93,6 +93,7 @@ describe('hamming / qualityScore', () => {
     const q = (o: Partial<Features>) => qualityScore(feat(o))
     expect(q({ sharpness: 100 })).toBeLessThan(q({ sharpness: 400 }))
     expect(q({ sharpness: 400 })).toBeLessThanOrEqual(q({ sharpness: 4000 }))
+    expect(q({ sharpness: 2000 })).toBeLessThan(q({ sharpness: 4000 }))
     expect(q({ meanLuma: 60 })).toBeLessThan(q({ meanLuma: 128 }))
     expect(q({ clipped: 0.3 })).toBeLessThan(q({ clipped: 0 }))
     expect(q({ sharpness: 0 })).toBeGreaterThanOrEqual(0)

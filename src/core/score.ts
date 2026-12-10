@@ -11,6 +11,9 @@ export interface Features {
 }
 
 // Tunable constants (rejection rules and near-duplicate windows).
+// PROVISIONAL: the reject thresholds are pinned by the brief but unvalidated against real bad
+// shots (only 58 curated JPGs measured; real sharpness p10 ~900-1500). Revisit once HEIC
+// photos can be scored (Task 4).
 export const MIN_SHARPNESS = 60
 export const MIN_LUMA = 35
 export const MAX_LUMA = 225
@@ -105,7 +108,8 @@ export function hamming(a: string, b: string): number {
  *  exposure = 0.5 + 0.5 * (1 - |meanLuma - 128| / 128)   (mid-grey best, extremes halve the score)
  *  clipped  = fraction of blown/crushed pixels, subtracted linearly
  */
-const SHARP_SAT = 1500
+// Real JPG sharpness at 256 px measured p50 ~1600-2800, p90 ~2400-4900; saturate near p95.
+const SHARP_SAT = 6000
 export function qualityScore(f: Features): number {
   const sharp = Math.min(1, Math.log1p(Math.max(0, f.sharpness)) / Math.log1p(SHARP_SAT))
   const expo = 0.5 + 0.5 * (1 - Math.min(1, Math.abs(f.meanLuma - 128) / 128))

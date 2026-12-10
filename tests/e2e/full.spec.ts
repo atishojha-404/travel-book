@@ -65,7 +65,7 @@ async function fullJourney(page: Page, tag: string) {
   await page.keyboard.press('Control+s')
   expect((await download).suggestedFilename()).toBe('travelbook.json')
   await expect(page.getByTestId('project-status')).toHaveText('Downloaded travelbook.json')
-  await page.waitForTimeout(1500) // let the debounced autosave land
+  await expect(page.getByTestId('save-status')).toHaveAttribute('data-state', 'saved') // autosave has landed
 
   // Reload → reopen the folder → continue where we left off.
   await page.reload()
@@ -76,6 +76,15 @@ async function fullJourney(page: Page, tag: string) {
   await expect(pages.first().locator('img[data-sticker-id="tw:1f3d4"]')).toBeVisible()
   await page.getByRole('button', { name: 'Crew', exact: true }).click()
   await expect(page.getByTestId('crew-member')).toHaveCount(2)
+
+  // The credits link (Twemoji attribution) and the LGPL files are served from this base path.
+  const credits = page.getByRole('link', { name: 'Credits & licences' })
+  const href = await credits.getAttribute('href')
+  for (const [file, text] of [['THIRD-PARTY.md', 'Twemoji'], ['LGPL-3.0.txt', 'GNU LESSER GENERAL PUBLIC LICENSE'], ['README.md', 'libde265']]) {
+    const r = await page.request.get(new URL(href!.replace('THIRD-PARTY.md', file), page.url()).href)
+    expect(r.ok(), file).toBe(true)
+    expect(await r.text()).toContain(text)
+  }
 
   // Export: Print quality, one copy per person plus the plain copy.
   await page.getByRole('button', { name: 'Export', exact: true }).click()

@@ -1,0 +1,31 @@
+# Credits and licences
+
+Travel Book is licensed under the MIT License. It builds on the following. Photos never leave
+your computer; none of these components send anything anywhere.
+
+| Component | Licence | Notes |
+| --- | --- | --- |
+| libheif-js, with libheif and libde265 | LGPL-3.0 | Decodes HEIC photos. Loaded as separate files; licence text and source links in `LGPL-3.0.txt` and `README.md` (this folder). |
+| pdf-lib | MIT | Writes the PDFs. |
+| harfbuzzjs (HarfBuzz) | MIT (HarfBuzz: "Old MIT") | Shapes text, including Devanagari. |
+| exifr | MIT | Reads photo dates and orientation. |
+| fflate | MIT | Builds the .zip download. |
+| idb-keyval | Apache-2.0 | Browser-side autosave. |
+| React | MIT | User interface. |
+| Twemoji graphics | CC-BY 4.0 | Stickers. |
+| Caveat and Kalam | SIL OFL 1.1 | Handwriting fonts. |
+| Special Elite | Apache-2.0 | Stamp font. |
+| pillow-heif test image | BSD-3-Clause | One HEIC test fixture (development only, not shipped). |
+
+## Twemoji attribution
+
+The stickers are emoji graphics from Twemoji, copyright 2019-present Twitter, Inc. and other
+contributors, and copyright 2024-present jdecked and other contributors, licensed under
+CC-BY 4.0 (https://creativecommons.org/licenses/by/4.0/). Source: https://github.com/jdecked/twemoji .
+The files are unmodified.
+
+## Fonts
+
+Caveat, Kalam and Special Elite come from https://github.com/google/fonts, unmodified. Caveat and
+Kalam are under the SIL Open Font License 1.1, Special Elite under the Apache License 2.0; the
+licence texts are in `fonts/` (`Caveat-OFL.txt`, `Kalam-OFL.txt`, `SpecialElite-LICENSE.txt`).

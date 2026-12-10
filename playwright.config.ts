@@ -20,8 +20,9 @@ export default defineConfig({
       timeout: 120_000,
     },
     {
-      command: 'export VITE_BASE=/travel-book/ && npx vite build --outDir dist-subpath && npx vite preview --outDir dist-subpath --port 4174 --strictPort',
+      command: 'npx vite build --outDir dist-subpath && npx vite preview --outDir dist-subpath --port 4174 --strictPort',
       url: 'http://localhost:4174/travel-book/',
+      env: { VITE_BASE: '/travel-book/' },
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
     },

@@ -84,7 +84,7 @@ Travel Book is licensed under the [MIT License](LICENSE). It builds on:
 
 | Component | Licence | Notes |
 | --- | --- | --- |
-| [libheif-js](https://github.com/catdad-experiments/libheif-js), with [libheif](https://github.com/strukturag/libheif) and libde265 | LGPL-3.0 | Decodes HEIC photos. The WebAssembly is loaded as a separate, replaceable file (`assets/libheif-*.wasm`), not merged into the app's code. |
+| [libheif-js](https://github.com/catdad-experiments/libheif-js), with [libheif](https://github.com/strukturag/libheif) and libde265 | LGPL-3.0 | Decodes HEIC photos. Loaded only when a HEIC photo is opened, from separate files rather than the main app script: the WebAssembly (`assets/libheif-*.wasm`) and its JavaScript glue (`assets/heic-*.js`). Rebuild with another `libheif-js` version to replace them. Licence text and source links: [`public/licenses/LGPL-3.0.txt`](public/licenses/LGPL-3.0.txt), [`public/licenses/README.md`](public/licenses/README.md). |
 | [pdf-lib](https://github.com/Hopding/pdf-lib) | MIT | Writes the PDFs. |
 | [harfbuzzjs](https://github.com/harfbuzz/harfbuzzjs) (HarfBuzz) | MIT (HarfBuzz: "Old MIT") | Shapes text, including Devanagari. |
 | [exifr](https://github.com/MikeKovarik/exifr) | MIT | Reads photo dates and orientation. |
@@ -99,4 +99,5 @@ Travel Book is licensed under the [MIT License](LICENSE). It builds on:
 Sticker attribution: emoji graphics © 2019-present Twitter, Inc. and other contributors, and
 © 2024-present jdecked and other contributors, licensed under
 [CC-BY 4.0](https://creativecommons.org/licenses/by/4.0/); unmodified.
+The app links to the same credits (`public/licenses/THIRD-PARTY.md`) from "Credits & licences" in the corner of every screen.
 Details: `public/stickers/CREDITS.md`, `public/fonts/CREDITS.md`, `tests/fixtures/CREDITS.md`.

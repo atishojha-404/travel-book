@@ -4,8 +4,7 @@
 import type { MediaItem } from '../core/media'
 import type { Book, Box, FontId } from '../core/model'
 import type { ExportDeps, StickerSource } from '../core/pdf/draw'
-import { planImage } from '../core/pdf/image'
-import { decodeOriented } from './decode'
+import { encodeWindow, type ExportImageJob, type ExportImageResult } from './exportImage'
 import type { TripFolder } from './folder'
 import { getUserSticker } from './store'
 
@@ -43,35 +42,24 @@ export async function createExportDeps(o: ExportDepsOptions): Promise<ExportDeps
   const fonts = o.fonts ?? await loadFonts()
   const byId = new Map(o.items.map((i) => [i.id, i]))
   const fileAt = async (relPath: string): Promise<File | null> => (o.folder ? o.folder.getFile(relPath) : null)
+  const worker = typeof Worker === 'undefined' ? null : exportWorker()
 
   return {
     fonts,
-    // One photo at a time: the full-resolution bitmap is closed before the next one is decoded.
+    // One photo at a time, decoded in a worker: the full-resolution bitmap is closed before the next one.
     async loadImage(photoId: string, crop: Box, target: { w: number; h: number }, quality: number) {
       const item = byId.get(photoId)
       const relPath = item?.relPath ?? o.book.photos.find((p) => p.id === photoId)?.relPath
       if (!item || !relPath) return null
-      let bitmap: ImageBitmap | null = null
       try {
         const file = await fileAt(relPath)
         if (!file) return null
-        const dec = await decodeOriented(file, item.kind)
-        bitmap = dec.bitmap
-        const { src, out } = planImage(crop, { w: bitmap.width, h: bitmap.height }, target)
-        const canvas = new OffscreenCanvas(out.w, out.h)
-        const ctx = canvas.getContext('2d')!
-        ctx.imageSmoothingEnabled = true
-        ctx.imageSmoothingQuality = 'high'
-        ctx.drawImage(bitmap, src.x, src.y, src.w, src.h, 0, 0, out.w, out.h)
-        bitmap.close()
-        bitmap = null
-        return blobBytes(await canvas.convertToBlob({ type: 'image/jpeg', quality }))
+        return await (worker ? worker.run({ file, kind: item.kind, crop, target, quality }) : encodeWindow(file, item.kind, crop, target, quality))
       } catch {
         return null // missing or undecodable (e.g. a DNG without a preview): drawn as "Photo missing"
-      } finally {
-        bitmap?.close()
       }
     },
+    dispose() { worker?.dispose() },
     async loadSticker(id: string): Promise<StickerSource | null> {
       const tw = /^tw:([0-9a-f]+(?:-[0-9a-f]+)*)$/.exec(id)
       if (tw) {
@@ -93,6 +81,35 @@ export async function createExportDeps(o: ExportDepsOptions): Promise<ExportDeps
     // Test hook: with `window.__tbTrace = []` set beforehand (the e2e does), every text and sticker
     // drawn into a PDF is recorded there. Nothing is recorded or sent otherwise.
     trace: (e) => { (globalThis as { __tbTrace?: unknown[] }).__tbTrace?.push(e) },
+  }
+}
+
+/** The export worker, created on first use; jobs are answered by id. */
+function exportWorker() {
+  let w: Worker | null = null
+  let next = 1
+  const pending = new Map<number, { resolve(b: Uint8Array): void; reject(e: Error): void }>()
+  const failAll = (e: Error) => { for (const p of pending.values()) p.reject(e); pending.clear() }
+  return {
+    run(job: Omit<ExportImageJob, 'jobId'>): Promise<Uint8Array> {
+      if (!w) {
+        w = new Worker(new URL('./export.worker.ts', import.meta.url), { type: 'module', name: 'export' })
+        w.onmessage = (e: MessageEvent<ExportImageResult>) => {
+          const p = pending.get(e.data.jobId)
+          if (!p) return
+          pending.delete(e.data.jobId)
+          if (e.data.error !== undefined) p.reject(new Error(e.data.error))
+          else p.resolve(e.data.bytes)
+        }
+        w.onerror = (e) => { e.preventDefault?.(); failAll(new Error(`export worker failed: ${e.message}`)); w?.terminate(); w = null }
+      }
+      const jobId = next++
+      return new Promise((resolve, reject) => {
+        pending.set(jobId, { resolve, reject })
+        w!.postMessage({ jobId, ...job } satisfies ExportImageJob)
+      })
+    },
+    dispose() { w?.terminate(); w = null; failAll(new Error('export finished')) },
   }
 }
 

@@ -70,10 +70,13 @@ export async function exportAll(
   const toFolder = !!folder?.canWrite
   const download = opts.download ?? downloadBlob
   const files: ExportResult['files'] = []
-  // Finished PDFs waiting to be downloaded, as Blobs (the browser may move them out of the page's memory).
-  const kept: { name: string; blob: Blob }[] = []
+  // Several downloaded PDFs become one zip, fed as each copy finishes: only one PDF is held in memory at a time
+  // besides the zip's own (Blob) parts.
+  const zip = !toFolder && copies.length > 1 ? zipWriter() : null
+  let single: { name: string; blob: Blob } | null = null
   let done = 0
 
+  try {
   for (const [i, c] of copies.entries()) {
     onProgress({ done, total, copy: i, copies: copies.length, fileName: c.fileName })
     const bytes = await buildPdf(book, s, runDeps, c.member, {
@@ -83,18 +86,20 @@ export async function exportAll(
     if (opts.signal?.aborted) throw abortError()
     files.push({ name: c.fileName, size: bytes.byteLength, pages: pageCount })
     if (toFolder) await folder!.writeFile(`exports/${c.fileName}`, new Blob([bytes as BlobPart], { type: 'application/pdf' }))
-    else kept.push({ name: c.fileName, blob: new Blob([bytes as BlobPart], { type: 'application/pdf' }) })
+    else if (zip) zip.add(c.fileName, bytes)
+    else single = { name: c.fileName, blob: new Blob([bytes as BlobPart], { type: 'application/pdf' }) }
+  }
+  } finally {
+    deps.dispose?.()
   }
 
   let downloadName: string | undefined
-  if (!toFolder) {
-    if (kept.length === 1) {
-      downloadName = kept[0].name
-      download(downloadName, kept[0].blob)
-    } else {
-      downloadName = fileNameFor(book.title, null, 'zip')
-      download(downloadName, await zipFiles(kept))
-    }
+  if (zip) {
+    downloadName = fileNameFor(book.title, null, 'zip')
+    download(downloadName, zip.finish())
+  } else if (single) {
+    downloadName = single.name
+    download(downloadName, single.blob)
   }
   const byId = new Map(book.photos.map((p) => [p.id, p.relPath]))
   const stickerPath = new Map(book.userStickers.map((u) => [`user:${u.id}`, u.relPath]))
@@ -104,17 +109,22 @@ export async function exportAll(
     target: toFolder ? 'folder' : 'download', downloadName, ms: performance.now() - t0 }
 }
 
-/** Stored (not deflated) zip: the PDFs are mostly JPEG data already. Built one file at a time. */
-async function zipFiles(files: { name: string; blob: Blob }[]): Promise<Blob> {
+/** Stored (not deflated) zip: the PDFs are mostly JPEG data already. Files are added one at a time. */
+function zipWriter() {
   const parts: Blob[] = []
   let failed: unknown = null
   const zip = new Zip((err, chunk) => { if (err) failed = err; else parts.push(new Blob([chunk as BlobPart])) })
-  for (const f of files) {
-    const entry = new ZipPassThrough(f.name)
-    zip.add(entry)
-    entry.push(new Uint8Array(await f.blob.arrayBuffer()), true)
+  return {
+    add(name: string, bytes: Uint8Array) {
+      const entry = new ZipPassThrough(name)
+      zip.add(entry)
+      entry.push(bytes, true)
+      if (failed) throw failed
+    },
+    finish(): Blob {
+      zip.end()
+      if (failed) throw failed
+      return new Blob(parts, { type: 'application/zip' })
+    },
   }
-  zip.end()
-  if (failed) throw failed
-  return new Blob(parts, { type: 'application/zip' })
 }

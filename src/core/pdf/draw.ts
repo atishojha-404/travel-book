@@ -29,6 +29,8 @@ export interface ExportDeps {
   onMissing?(photoId: string): void
   /** A sticker that could not be loaded or drawn (left out of the page). */
   onMissingSticker?(stickerId: string): void
+  /** Frees what the deps hold (the export worker); called when the export run ends. */
+  dispose?(): void
   /** Debug hook: what was drawn on which page (0-based). */
   trace?(e: TraceEvent): void
 }

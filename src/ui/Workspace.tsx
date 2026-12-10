@@ -1,4 +1,4 @@
-// The screens of an open trip: Pick -> Crew <-> Edit -> Export, as tabs once there is a book. Lives inside a
+// The screens of an open trip: Pick -> Crew <-> Edit -> Export, as a step bar once there is a book. Lives inside a
 // BookProvider and owns what spans screens: the per-day pick target, auto-picking when the
 // thumbnails finish, and (re)building the layout.
 import { CreditsLink } from './CreditsLink'
@@ -15,6 +15,7 @@ import { CrewScreen } from './CrewScreen'
 import { Editor } from './Editor/Editor'
 import { ExportScreen } from './ExportScreen'
 import { MAX_PER_DAY, MIN_PER_DAY, PICKS_PER_DAY, PickScreen } from './PickScreen'
+import { Button, Stepper } from './kit'
 import { RelinkSummary, type RelinkInfo } from './RelinkSummary'
 import { SaveControls } from './SaveControls'
 import { UndoRedo } from './UndoRedo'
@@ -95,34 +96,34 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
     setTab('edit')
   }
 
-  const tabButton = (t: Tab, label: string, disabled = false) => (
-    <button type="button" key={t} disabled={disabled} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}
-      title={disabled ? 'Build the book first' : undefined}
-      style={{ padding: '4px 14px', fontWeight: tab === t ? 700 : 400, borderBottom: tab === t ? '3px solid var(--accent)' : '3px solid transparent', borderRadius: 0, background: 'none', border: 'none', cursor: disabled ? 'not-allowed' : 'pointer', color: 'inherit', fontSize: 15 }}>
-      {label}
-    </button>
-  )
+  const steps = [
+    { id: 'pick', label: 'Pick' },
+    { id: 'crew', label: 'Crew' },
+    { id: 'edit', label: 'Edit', disabled: !hasPages },
+    { id: 'export', label: 'Export', disabled: !hasPages },
+  ]
 
   return (
     <AssetContext.Provider value={assets}>
       <div style={{ display: 'flex', flexDirection: 'column', height: '100svh', minHeight: 480, textAlign: 'left' }}>
-        <nav aria-label="Screens" style={{ display: 'flex', alignItems: 'center', gap: 4, padding: '4px 10px', borderBottom: '1px solid var(--border)' }}>
-          <strong style={{ marginRight: 12 }}>Travel Book</strong>
-          {tabButton('pick', 'Pick')}
-          {tabButton('crew', 'Crew')}
-          {tabButton('edit', 'Edit', !hasPages)}
-          {tabButton('export', 'Export', !hasPages)}
-          <span style={{ width: 12 }} />
-          <UndoRedo />
-          <span style={{ width: 12 }} />
-          <SaveControls canWrite={!!folder?.canWrite} />
-          <button type="button" onClick={onChangeFolder} style={{ marginLeft: 'auto', fontSize: 14 }}>Change folder</button>
-          <CreditsLink />
-        </nav>
+        <header className="tb-header">
+          <div className="tb-header__brand">
+            <span className="tb-wordmark">Travel Book</span>
+            {folder?.name && <span className="tb-header__trip" title={folder.name}>{folder.name}</span>}
+          </div>
+          <nav aria-label="Book steps"><Stepper steps={steps} current={tab} onSelect={(id) => setTab(id as Tab)} /></nav>
+          <div className="tb-header__actions">
+            {status}
+            <UndoRedo />
+            <SaveControls canWrite={!!folder?.canWrite} />
+            <Button variant="ghost" size="sm" onClick={onChangeFolder}>Change folder</Button>
+            <CreditsLink />
+          </div>
+        </header>
         {relink && <RelinkSummary info={relink} />}
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           {tab === 'pick' && (
-            <PickScreen items={items} videos={videos} perDay={perDay} busy={busy} hasPages={hasPages} status={status}
+            <PickScreen items={items} videos={videos} perDay={perDay} busy={busy} hasPages={hasPages}
               onPerDay={(n) => { setPerDay(n); rePick(n, 'repick-slider') }}
               onBuild={() => (hasPages ? setConfirmRebuild(true) : build())} onTrim={changeTrim} />
           )}

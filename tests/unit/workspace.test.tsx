@@ -45,7 +45,30 @@ describe('Workspace', () => {
     setup()
     expect(screen.getByTestId('pick-screen')).toBeTruthy()
     expect(tab('Edit').disabled).toBe(true)
-    expect(tab('Pick').getAttribute('aria-current')).toBe('page')
+    expect(tab('Pick').getAttribute('aria-current')).toBe('step')
+  })
+
+  it('header uses a stepper', () => {
+    setup()
+    fireEvent.click(tab('Crew'))
+    expect(tab('Crew').getAttribute('aria-current')).toBe('step')
+    expect(tab('Edit').disabled).toBe(true)
+    expect(tab('Export').disabled).toBe(true)
+    expect(screen.getByRole('navigation', { name: 'Book steps' })).toBeTruthy()
+  })
+
+  it('shows the trip folder name and exactly one status node in the header', () => {
+    const book = { ...newBook('Goa', 'Atish'), photos: [] }
+    render(
+      <BookProvider initial={book} folderKey="k" save={async () => {}}>
+        <Workspace assets={assets} items={items} videos={[]} features={features} phase="done" autoPick={false} onChangeFolder={() => {}}
+          status={<div data-testid="status">3 days</div>} folder={{ name: 'Goa trip', canWrite: false } as never} />
+      </BookProvider>,
+    )
+    const header = screen.getByRole('banner')
+    expect(header.textContent).toContain('Goa trip')
+    expect(screen.getAllByTestId('status')).toHaveLength(1)
+    expect(header.contains(screen.getByTestId('status'))).toBe(true)
   })
 
   it('auto-picks once the thumbnails are done (not while they are still arriving)', async () => {

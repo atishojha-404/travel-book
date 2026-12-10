@@ -1,7 +1,9 @@
 // Undo / Redo buttons and the Ctrl/Cmd+Z, Ctrl/Cmd+Shift+Z and Ctrl+Y shortcuts, for every screen.
-// The single handler lives here (in the Workspace nav); it ignores keys typed into fields and waits while a
+// The single handler lives here (in the Workspace header); it ignores keys typed into fields and waits while a
 // question or picker is open.
+import { Redo2, Undo2 } from 'lucide-react'
 import { useEffect } from 'react'
+import { IconButton } from './kit'
 import { dialogOpen, isTyping } from './keys'
 import { useBook } from './useBook'
 
@@ -17,11 +19,10 @@ export function UndoRedo() {
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [undo, redo])
-  const btn = { padding: '3px 10px', fontSize: 14 }
   return (
     <>
-      <button type="button" style={btn} onClick={undo} disabled={!canUndo} title="Ctrl/Cmd+Z">Undo</button>
-      <button type="button" style={btn} onClick={redo} disabled={!canRedo} title="Ctrl/Cmd+Shift+Z">Redo</button>
+      <IconButton label="Undo" icon={<Undo2 size={18} />} onClick={undo} disabled={!canUndo} title="Undo (Ctrl/Cmd+Z)" />
+      <IconButton label="Redo" icon={<Redo2 size={18} />} onClick={redo} disabled={!canRedo} title="Redo (Ctrl/Cmd+Shift+Z)" />
     </>
   )
 }

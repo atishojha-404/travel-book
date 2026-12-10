@@ -1129,3 +1129,48 @@ input[type='radio'] {
     opacity: 0.35;
   }
 }
+
+/* ---------- Workspace header ---------- */
+.tb-header {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tb-space-2) var(--tb-space-4);
+  padding: var(--tb-space-2) var(--tb-space-4);
+  background: var(--tb-surface);
+  border-bottom: 1px solid var(--tb-border);
+  box-shadow: var(--tb-shadow-sm);
+}
+
+.tb-header__brand {
+  display: flex;
+  align-items: baseline;
+  gap: var(--tb-space-3);
+  min-width: 0;
+}
+
+.tb-header__trip {
+  max-width: 16ch;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--tb-muted);
+  font-size: var(--tb-fs-sm);
+}
+
+.tb-header__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tb-space-2);
+  margin-inline-start: auto;
+}
+
+.tb-header__error {
+  color: var(--tb-danger-ink);
+  font-size: var(--tb-fs-sm);
+}

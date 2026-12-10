@@ -1,5 +1,6 @@
-// Save button, the travelbook.json status next to it, and the Ctrl/Cmd+S shortcut. Lives in the Workspace nav.
+// Save button, the travelbook.json status next to it, and the Ctrl/Cmd+S shortcut. Lives in the Workspace header.
 import { useEffect } from 'react'
+import { Badge, Button } from './kit'
 import { dialogOpen, isTyping } from './keys'
 import { useBook } from './useBook'
 
@@ -31,12 +32,14 @@ export function SaveControls({ canWrite }: { canWrite: boolean }) {
   }[projectState]
   return (
     <>
-      <button type="button" onClick={() => void saveProject()} disabled={projectState === 'saving'} style={{ padding: '3px 10px', fontSize: 14 }}
+      <Button variant="primary" size="sm" onClick={() => void saveProject()} disabled={projectState === 'saving'}
         title={canWrite ? 'Save travelbook.json in the trip folder (Ctrl/Cmd+S)' : 'This browser cannot write to the folder: Save downloads travelbook.json (Ctrl/Cmd+S)'}>
         Save
-      </button>
-      <span data-testid="project-status" data-state={projectState} style={{ fontSize: 13, opacity: 0.8, color: projectState === 'error' ? '#b3261e' : undefined }}>{label}</span>
-      {projectError && <span role="alert" style={{ fontSize: 13, color: '#b3261e' }}>{projectError}</span>}
+      </Button>
+      <span data-testid="project-status" data-state={projectState}>
+        <Badge tone={projectState === 'error' ? 'danger' : projectState === 'saved' ? 'success' : projectState === 'unsaved' ? 'accent' : 'neutral'}>{label}</Badge>
+      </span>
+      {projectError && <span role="alert" className="tb-header__error">{projectError}</span>}
     </>
   )
 }

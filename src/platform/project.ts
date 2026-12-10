@@ -3,7 +3,7 @@
 // swap file and only replaces the real file when it is closed, so an interrupted save leaves the old
 // travelbook.json intact; no separate .tmp + rename step is needed.
 // Read-only folder (<input webkitdirectory>): the file is downloaded instead.
-import { InvalidProject, parseProject, toJson, type Project } from '../core/serialize'
+import { InvalidProject, parseProject, SAFE_ID, STICKER_DATA_URL, toJson, type Project } from '../core/serialize'
 import type { Book } from '../core/model'
 import type { TripFolder } from './folder'
 import { getUserSticker, putUserSticker } from './store'
@@ -54,6 +54,7 @@ async function toDataUrl(blob: Blob): Promise<string> {
 }
 
 function fromDataUrl(url: string): Blob | null {
+  if (!STICKER_DATA_URL.test(url)) return null
   const m = /^data:([^;,]*)(;base64)?,(.*)$/s.exec(url)
   if (!m) return null
   try {
@@ -81,6 +82,34 @@ async function stickerBlob(folder: TripFolder | null, folderKey: string, s: { id
   return null
 }
 
+const EXT: Record<string, string> = { 'image/png': 'png', 'image/svg+xml': 'svg' }
+
+/**
+ * Copies user stickers that only exist in IndexedDB into <trip>/stickers/. The file name comes from the sticker
+ * id and the image's own type, never from the project file, and an existing file is never replaced: the same
+ * size counts as already copied, anything else gets a -2, -3... suffix. Returns the book with the paths used.
+ */
+async function copyStickers(book: Book, folder: TripFolder, folderKey: string, get: NonNullable<SaveDeps['getSticker']>): Promise<Book> {
+  if (!book.userStickers.length) return book
+  const sizes = new Map<string, number>()
+  for await (const f of folder.list()) if (f.relPath.startsWith('stickers/')) sizes.set(f.relPath, f.size)
+  const out = []
+  for (const s of book.userStickers) {
+    const blob = SAFE_ID.test(s.id) ? await get(folderKey, s.id).catch(() => null) : null
+    const ext = blob && EXT[blob.type]
+    if (!blob || !ext) { out.push(s); continue }
+    let relPath = ''
+    for (let n = 1; !relPath; n++) {
+      const name = `stickers/${s.id}${n > 1 ? `-${n}` : ''}.${ext}`
+      const have = sizes.get(name)
+      if (have === undefined) { await folder.writeFile(name, blob); sizes.set(name, blob.size); relPath = name }
+      else if (have === blob.size) relPath = name
+    }
+    out.push({ id: s.id, relPath })
+  }
+  return { ...book, userStickers: out }
+}
+
 /**
  * Saves the book. Returns where it went. Writable folder: user stickers that only exist in IndexedDB are
  * copied to <trip>/stickers/ first (so the folder is self-contained), then travelbook.json is written.
@@ -90,11 +119,8 @@ export async function saveProject(book: Book, folder: TripFolder | null, folderK
   const get = deps.getSticker ?? getUserSticker
   const savedAt = new Date().toISOString()
   if (folder?.canWrite) {
-    for (const s of book.userStickers) {
-      const blob = await get(folderKey, s.id).catch(() => null)
-      if (blob) await folder.writeFile(s.relPath, blob)
-    }
-    await folder.writeFile(PROJECT_FILE, toJson(book, { savedAt }))
+    const stickers = await copyStickers(book, folder, folderKey, get)
+    await folder.writeFile(PROJECT_FILE, toJson(stickers, { savedAt }))
     return 'folder'
   }
   const userStickerData: Record<string, string> = {}

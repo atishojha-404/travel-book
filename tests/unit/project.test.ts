@@ -1,14 +1,14 @@
 import { describe, expect, it } from 'vitest'
 import { newBook, type Book } from '../../src/core/model'
 import { parseProject } from '../../src/core/serialize'
-import type { TripFolder } from '../../src/platform/folder'
+import { folderFromHandle, type TripFolder } from '../../src/platform/folder'
 import { PROJECT_FILE, readFolderProject, restoreStickers, saveProject } from '../../src/platform/project'
 
 function fakeFolder(canWrite: boolean, files: Record<string, string | Blob> = {}): TripFolder & { written: Map<string, Blob | string> } {
   const written = new Map<string, Blob | string>()
   return {
     name: 'Trip', canWrite, written,
-    async *list() { for (const [relPath, d] of Object.entries(files)) yield { relPath, size: 1, file: async () => (typeof d === 'string' ? new File([d], relPath) : (d as File)) } },
+    async *list() { for (const [relPath, d] of Object.entries(files)) yield { relPath, size: typeof d === 'string' ? d.length : (d as Blob).size, file: async () => (typeof d === 'string' ? new File([d], relPath) : (d as File)) } },
     async readText(rel) { const d = files[rel]; return typeof d === 'string' ? d : null },
     async writeFile(rel, data) { if (!canWrite) throw new Error('ro'); written.set(rel, data) },
   }
@@ -89,5 +89,62 @@ describe('readFolderProject', () => {
     const r = await readFolderProject(fakeFolder(true, { [PROJECT_FILE]: '{nope' }))
     expect(r).toMatchObject({ kind: 'bad' })
     expect((r as { message: string }).message).toMatch(/not valid JSON/)
+  })
+})
+
+describe('saveProject path safety', () => {
+  const evil = (relPath: string): Book => ({ ...newBook('Goa', 'A'), userStickers: [{ id: 'u1', relPath }] })
+
+  it('never writes where the file says: the path comes from the sticker id and image type', async () => {
+    for (const bad of ['IMG_0001.JPG', 'travelbook.json', '../x.png', 'exports/a.pdf']) {
+      const f = fakeFolder(true, { 'IMG_0001.JPG': 'real photo' })
+      await saveProject(evil(bad), f, 'k', { getSticker: async () => png, download: () => {} })
+      expect([...f.written.keys()].sort()).toEqual(['stickers/u1.png', PROJECT_FILE].sort())
+    }
+  })
+
+  it('uses .svg for SVG images and skips types it does not know', async () => {
+    const f = fakeFolder(true)
+    await saveProject(evil('x'), f, 'k', { getSticker: async () => new Blob(['<svg/>'], { type: 'image/svg+xml' }), download: () => {} })
+    expect([...f.written.keys()]).toContain('stickers/u1.svg')
+    const g = fakeFolder(true)
+    await saveProject(evil('x'), g, 'k', { getSticker: async () => new Blob(['x'], { type: 'text/html' }), download: () => {} })
+    expect([...g.written.keys()]).toEqual([PROJECT_FILE])
+  })
+
+  it('skips the write when the same file (same size) is already there', async () => {
+    const f = fakeFolder(true, { 'stickers/u1.png': new Blob([new Uint8Array(4)]) })
+    await saveProject(evil('stickers/u1.png'), f, 'k', { getSticker: async () => png, download: () => {} })
+    expect([...f.written.keys()]).toEqual([PROJECT_FILE])
+  })
+
+  it('writes under a suffixed name instead of replacing a different file, and records the new path', async () => {
+    const f = fakeFolder(true, { 'stickers/u1.png': 'something else entirely' })
+    await saveProject(evil('stickers/u1.png'), f, 'k', { getSticker: async () => png, download: () => {} })
+    expect([...f.written.keys()].sort()).toEqual(['stickers/u1-2.png', PROJECT_FILE].sort())
+    expect(parseProject(f.written.get(PROJECT_FILE) as string).book.userStickers).toEqual([{ id: 'u1', relPath: 'stickers/u1-2.png' }])
+  })
+})
+
+describe('write guard on the folder layer', () => {
+  function handleRoot() {
+    const files = new Map<string, string>()
+    const dir = (): any => ({
+      kind: 'directory', name: 'T',
+      async getDirectoryHandle() { return dir() },
+      async getFileHandle(name: string) { return { createWritable: async () => ({ write: async () => { files.set(name, 'w') }, close: async () => {} }) } },
+      async *values() {},
+    })
+    return { root: dir(), files }
+  }
+  it.each(['IMG_0001.JPG', 'sub/IMG.JPG', '../travelbook.json', 'exports/../IMG.JPG', 'exports/a/b.pdf', 'stickers/a/b.png', 'exports', 'travelbook.json/x', '', 'exports/'])('refuses to write %j', async (rel) => {
+    const { root, files } = handleRoot()
+    await expect(folderFromHandle(root, true).writeFile(rel, 'x')).rejects.toThrow(/may only write/)
+    expect(files.size).toBe(0)
+  })
+  it.each(['travelbook.json', 'exports/Goa.pdf', 'stickers/u1.png'])('allows %s', async (rel) => {
+    const { root, files } = handleRoot()
+    await folderFromHandle(root, true).writeFile(rel, 'x')
+    expect(files.size).toBe(1)
   })
 })

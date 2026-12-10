@@ -56,7 +56,9 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
   const h = history.current
   const book = h.current
 
-  const bump = useCallback(() => setTick((t) => t + 1), [])
+  const [projectError, setProjectError] = useState<string | null>(null)
+  // A failed save is old news once the book changes again.
+  const bump = useCallback(() => { setTick((t) => t + 1); setProjectError(null) }, [])
   const apply = useCallback((op: Op, opts?: ApplyOptions) => { h.apply(op, opts); bump() }, [h, bump])
   const undo = useCallback(() => { if (h.undo()) bump() }, [h, bump])
   const redo = useCallback(() => { if (h.redo()) bump() }, [h, bump])
@@ -95,7 +97,6 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
   // travelbook.json: remembers which book object was last written, so undoing back to it reads as saved.
   const [projectBook, setProjectBook] = useState<Book | null>(savedProject)
   const [projectBusy, setProjectBusy] = useState(false)
-  const [projectError, setProjectError] = useState<string | null>(null)
   const [projectTarget, setProjectTarget] = useState<'folder' | 'download' | null>(null)
   const busy = useRef(false)
   const persistRef = useRef(persist)

@@ -52,14 +52,56 @@ export function toJson(book: Book, opts: ToJsonOptions = {}): string {
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
 const isStr = (v: unknown): v is string => typeof v === 'string'
+const optStr = (v: unknown): boolean => v === undefined || isStr(v)
 const isBox = (v: unknown): boolean => isObj(v) && isNum(v.x) && isNum(v.y) && isNum(v.w) && isNum(v.h)
 
 const ELEMENT_TYPES = ['photo', 'text', 'sticker', 'tape', 'stamp']
 const PAGE_KINDS = ['cover', 'crew', 'dedication', 'content', 'notes', 'back']
 const BACKGROUNDS = ['lined', 'kraft', 'plain']
+const FONTS = ['caveat', 'kalam', 'special-elite']
+const ALIGNS = ['left', 'center', 'right']
+const TEXT_ROLES = ['title', 'dates', 'day-heading', 'crew-name', 'crew-nickname', 'dedication-name', 'dedication-note', 'dedication-signature']
+const PHOTO_ROLES = ['crew-face', 'cover-hero']
+const inList = (list: string[], v: unknown): boolean => isStr(v) && list.includes(v)
+const optIn = (list: string[], v: unknown): boolean => v === undefined || inList(list, v)
+
+/** Size limits: a project file is untrusted input. */
+export const LIMITS = { pages: 2000, elementsPerPage: 500, photos: 50_000, crew: 200, stringChars: 10_000, stickerDataChars: 50_000_000 }
+
+/** Sticker files live at stickers/<id>.<png|svg>; ids are file-name safe. */
+export const STICKER_PATH = /^stickers\/[A-Za-z0-9_-]+\.(png|svg)$/
+export const SAFE_ID = /^[A-Za-z0-9_-]+$/
+export const STICKER_DATA_URL = /^data:image\/(png|svg\+xml|jpeg|webp);base64,[A-Za-z0-9+/]*={0,2}$/
 
 function fail(what: string): never {
   throw new InvalidProject(`This file is not a usable Travel Book project: ${what}.`)
+}
+
+/** Fails on any string longer than the limit anywhere in the value. Iterative: no stack overflow on deep input. */
+function checkStrings(root: unknown): void {
+  const stack: unknown[] = [root]
+  while (stack.length) {
+    const v = stack.pop()
+    if (isStr(v)) { if (v.length > LIMITS.stringChars) fail('it contains a text that is far too long') }
+    else if (Array.isArray(v)) stack.push(...v)
+    else if (isObj(v)) stack.push(...Object.values(v))
+  }
+}
+
+function validateElement(e: unknown, where: string): void {
+  const bad = (): never => fail(`${where} is damaged`)
+  if (!isObj(e) || !isStr(e.id) || !inList(ELEMENT_TYPES, e.type) || !isBox(e.box) || !isNum(e.rotation)) return bad()
+  switch (e.type) {
+    case 'photo':
+      if (!isStr(e.photoId) || !isBox(e.crop) || !inList(['none', 'polaroid'], e.frame) || !optStr(e.caption) || !optIn(PHOTO_ROLES, e.role)) bad()
+      break
+    case 'text':
+      if (!isStr(e.text) || !inList(FONTS, e.font) || !isNum(e.sizePt) || !isStr(e.color) || !inList(ALIGNS, e.align) || !optIn(TEXT_ROLES, e.role)) bad()
+      break
+    case 'sticker': if (!isStr(e.stickerId)) bad(); break
+    case 'tape': if (!isStr(e.color)) bad(); break
+    case 'stamp': if (!Array.isArray(e.lines) || !e.lines.every(isStr) || !isStr(e.color)) bad(); break
+  }
 }
 
 function validate(o: Record<string, unknown>): void {
@@ -72,22 +114,42 @@ function validate(o: Record<string, unknown>): void {
   need(isNum(o.bleed), 'bleed')
   need(isNum(o.safe), 'safe')
   need(isNum(o.gutterSafe), 'gutterSafe')
-  need(Array.isArray(o.photos) && o.photos.every((p) => isObj(p) && isStr(p.id) && isStr(p.relPath) && isNum(p.size) && (p.takenAt === null || isStr(p.takenAt))), 'photos')
+  need(Array.isArray(o.photos) && o.photos.length <= LIMITS.photos && o.photos.every((p) => isObj(p) && isStr(p.id) && isStr(p.relPath) && isNum(p.size) && (p.takenAt === null || isStr(p.takenAt))), 'photos')
   need(Array.isArray(o.picks) && o.picks.every(isStr), 'picks')
-  need(Array.isArray(o.crew) && o.crew.every((c) => isObj(c) && isStr(c.id) && isStr(c.name)), 'crew')
-  need(Array.isArray(o.pages), 'pages')
+  need(Array.isArray(o.crew) && o.crew.length <= LIMITS.crew && o.crew.every((c) => isObj(c) && isStr(c.id) && isStr(c.name)
+    && optStr(c.nickname) && optStr(c.note) && optStr(c.facePhotoId) && (c.faceCrop === undefined || isBox(c.faceCrop))), 'crew')
+  need(Array.isArray(o.pages) && o.pages.length <= LIMITS.pages, 'pages')
   need(isObj(o.cameraOffsetsMin) && Object.values(o.cameraOffsetsMin).every(isNum), 'cameraOffsetsMin')
   need(Array.isArray(o.userStickers) && o.userStickers.every((s) => isObj(s) && isStr(s.id) && isStr(s.relPath)), 'userStickers')
   ;(o.pages as unknown[]).forEach((p, i) => {
-    if (!isObj(p) || !isStr(p.id) || !PAGE_KINDS.includes(p.kind as string) || !BACKGROUNDS.includes(p.background as string) || !Array.isArray(p.elements)) {
+    if (!isObj(p) || !isStr(p.id) || !inList(PAGE_KINDS, p.kind) || !inList(BACKGROUNDS, p.background) || !Array.isArray(p.elements) || !(p.day === undefined || isNum(p.day))) {
       fail(`page ${i + 1} is damaged`)
     }
-    p.elements.forEach((e: unknown, j: number) => {
-      if (!isObj(e) || !isStr(e.id) || !ELEMENT_TYPES.includes(e.type as string) || !isBox(e.box) || !isNum(e.rotation)) {
-        fail(`page ${i + 1}, element ${j + 1} is damaged`)
-      }
-      if (e.type === 'photo' && (!isStr(e.photoId) || !isBox(e.crop))) fail(`page ${i + 1}, element ${j + 1} (photo) is damaged`)
-    })
+    if (p.elements.length > LIMITS.elementsPerPage) fail(`page ${i + 1} has too many elements`)
+    p.elements.forEach((e: unknown, j: number) => validateElement(e, `page ${i + 1}, element ${j + 1}`))
+  })
+}
+
+/** Embedded sticker images: image data URLs only, bounded in total. */
+function readStickerData(v: unknown): Record<string, string> {
+  if (v === undefined) return {}
+  if (!isObj(v)) fail('"userStickerData" is wrong')
+  const out: Record<string, string> = {}
+  let total = 0
+  for (const [id, d] of Object.entries(v)) {
+    if (!isStr(d) || !STICKER_DATA_URL.test(d)) fail('"userStickerData" holds something that is not a PNG, SVG, JPEG or WebP image')
+    total += d.length
+    if (total > LIMITS.stickerDataChars) fail('"userStickerData" is too large')
+    out[id] = d
+  }
+  return out
+}
+
+/** Sticker paths are only ever stickers/<id>.png|svg; anything else is replaced by one derived from the id. */
+function cleanStickers(list: { id: string; relPath: string }[], data: Record<string, string>): { id: string; relPath: string }[] {
+  return list.filter((s) => SAFE_ID.test(s.id)).map((s) => {
+    if (STICKER_PATH.test(s.relPath)) return { id: s.id, relPath: s.relPath }
+    return { id: s.id, relPath: `stickers/${s.id}.${data[s.id]?.startsWith('data:image/svg') ? 'svg' : 'png'}` }
   })
 }
 
@@ -100,11 +162,15 @@ export function parseProject(text: string): Project {
     throw new InvalidProject(`This project was saved by a newer version of Travel Book (project version ${v}); this version only understands version 1. Update the app to open it.`)
   }
   if (v !== 1) fail('"version" is missing or not 1')
+  const { userStickerData } = raw
+  const { userStickerData: _omit, ...rest } = raw
+  void _omit
+  checkStrings(rest)
   validate(raw)
-  const { savedAt, userStickerData, ...book } = raw
-  const data: Record<string, string> = {}
-  if (isObj(userStickerData)) for (const [k, d] of Object.entries(userStickerData)) if (isStr(d)) data[k] = d
-  return { book: book as unknown as Book, savedAt: isStr(savedAt) ? savedAt : null, userStickerData: data }
+  const data = readStickerData(userStickerData)
+  const book = Object.fromEntries(TOP_ORDER.filter((k) => k !== 'savedAt' && k !== 'userStickerData' && k in raw).map((k) => [k, raw[k]])) as unknown as Book
+  book.userStickers = cleanStickers(book.userStickers, data)
+  return { book, savedAt: isStr(raw.savedAt) ? raw.savedAt : null, userStickerData: data }
 }
 
 export const fromJson = (text: string): Book => parseProject(text).book
@@ -113,8 +179,12 @@ export const fromJson = (text: string): Book => parseProject(text).book
 
 export interface RelinkResult {
   book: Book
-  /** relPaths of photos that are still not in the folder. */
+  /** relPaths of photos for which no file in the folder looks like a match. */
   missing: string[]
+  /** relPaths of photos that several files could be (same name + size, or same time + size): not guessed. */
+  ambiguous: string[]
+  /** relPaths found at the same path but with another size: matched, but the file was probably replaced. */
+  changed: string[]
   /** Photos found again under another path. */
   relinked: { from: string; to: string }[]
 }
@@ -122,42 +192,56 @@ export interface RelinkResult {
 const baseName = (p: string): string => p.slice(p.lastIndexOf('/') + 1).toLowerCase()
 
 /**
- * Matches the book's photos to the files now in the folder: same relPath first, then same file name + size,
- * then same takenAt + size (a rename or move keeps both). A file is claimed by at most one photo. Photos that
- * match nothing keep their id and are listed in `missing`; they render as "Photo missing".
+ * Matches the book's photos to the files now in the folder: same relPath first (any size), then same file name
+ * + size, then same takenAt + size. The last two only accept a one-to-one match: when several files fit one
+ * photo, or several photos fit one file, nothing is guessed and the photo is listed as ambiguous. A file is
+ * claimed by at most one photo. Photos that match nothing keep their id; they render as "Photo missing".
  */
 export function relink(book: Book, items: MediaItem[]): RelinkResult {
   const free = new Set(items)
   const matched = new Map<PhotoRef, MediaItem>()
-  const rules: ((p: PhotoRef, it: MediaItem) => boolean)[] = [
-    (p, it) => it.relPath === p.relPath,
+  const candidates = new Set<PhotoRef>() // had a fuzzy candidate that was not unique
+  const changed: string[] = []
+
+  for (const p of book.photos) {
+    const hit = [...free].find((it) => it.relPath === p.relPath)
+    if (!hit) continue
+    matched.set(p, hit); free.delete(hit)
+    if (hit.size !== p.size) changed.push(p.relPath)
+  }
+  const fuzzy: ((p: PhotoRef, it: MediaItem) => boolean)[] = [
     (p, it) => it.size === p.size && baseName(it.relPath) === baseName(p.relPath),
     (p, it) => it.size === p.size && p.takenAt !== null && it.takenAt === p.takenAt,
   ]
-  for (const rule of rules) {
-    for (const p of book.photos) {
-      if (matched.has(p)) continue
-      const hit = [...free].find((it) => rule(p, it))
-      if (hit) { matched.set(p, hit); free.delete(hit) }
+  for (const rule of fuzzy) {
+    const pending = book.photos.filter((p) => !matched.has(p))
+    const cands = new Map(pending.map((p) => [p, [...free].filter((it) => rule(p, it))]))
+    const uses = new Map<MediaItem, number>()
+    for (const list of cands.values()) for (const it of list) uses.set(it, (uses.get(it) ?? 0) + 1)
+    for (const [p, list] of cands) {
+      if (list.length === 1 && uses.get(list[0]) === 1) { matched.set(p, list[0]); free.delete(list[0]) }
+      else if (list.length) candidates.add(p)
     }
   }
 
   const remap = new Map<string, string>()
   const missing: string[] = []
+  const ambiguous: string[] = []
   const relinked: RelinkResult['relinked'] = []
   const photos = book.photos.map((p) => {
     const it = matched.get(p)
-    if (!it) { missing.push(p.relPath); return p }
-    if (it.relPath === p.relPath && p.id === it.id) return p
-    remap.set(p.id, it.id)
+    if (!it) { (candidates.has(p) ? ambiguous : missing).push(p.relPath); return p }
+    if (it.relPath === p.relPath && it.size === p.size && it.takenAt === p.takenAt && p.id === it.id) return p
+    if (p.id !== it.id) remap.set(p.id, it.id)
     if (it.relPath !== p.relPath) relinked.push({ from: p.relPath, to: it.relPath })
     return { id: it.id, relPath: it.relPath, size: it.size, takenAt: it.takenAt }
   })
-  if (!remap.size && photos.every((p, i) => p === book.photos[i])) return { book, missing, relinked }
+  const result = { missing, ambiguous, changed, relinked }
+  if (!remap.size && photos.every((p, i) => p === book.photos[i])) return { book, ...result }
 
   const re = (id: string) => remap.get(id) ?? id
   return {
-    missing, relinked,
+    ...result,
     book: {
       ...book,
       photos,

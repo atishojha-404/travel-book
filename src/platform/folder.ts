@@ -27,6 +27,16 @@ type DirHandle = FileSystemDirectoryHandle & {
   values(): AsyncIterable<FileSystemDirectoryHandle | FileSystemFileHandle>
 }
 
+/** The app writes exactly these: travelbook.json (and its .tmp), exports/<file>, stickers/<file>. Nothing else, ever. */
+export function assertAppWritePath(rel: string): void {
+  const segs = rel.split('/')
+  const ok = (segs.length === 1 && (segs[0] === 'travelbook.json' || segs[0] === 'travelbook.json.tmp'))
+    || (segs.length === 2 && (segs[0] === 'exports' || segs[0] === 'stickers'))
+  if (!ok || segs.some((s) => !s || s === '.' || s === '..' || s.includes('\\'))) {
+    throw new Error(`The app may only write travelbook.json, exports/<file> and stickers/<file>, not "${rel}".`)
+  }
+}
+
 const parts = (rel: string) => rel.split('/').filter((p) => p && p !== '.')
 
 // ---- File System Access implementation -----------------------------------------------------------
@@ -67,6 +77,7 @@ export function folderFromHandle(root: FileSystemDirectoryHandle, canWrite: bool
     },
     async writeFile(rel, data) {
       if (!canWrite) throw new ReadOnlyFolder()
+      assertAppWritePath(rel)
       const segs = parts(rel)
       const dir = await dirOf(segs.slice(0, -1), true)
       const w = await (await dir.getFileHandle(segs[segs.length - 1], { create: true })).createWritable()

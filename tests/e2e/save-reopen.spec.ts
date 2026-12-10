@@ -221,17 +221,15 @@ test('a damaged travelbook.json is reported, left alone, and only replaced after
     const dir = await (await navigator.storage.getDirectory()).getDirectoryHandle('opfs-bad')
     return (await (await dir.getFileHandle('travelbook.json')).getFile()).text()
   })
-  const prompts: string[] = []
-  page.on('dialog', (d) => { prompts.push(d.message()); void d.dismiss() })
   await page.getByRole('button', { name: 'Save', exact: true }).click()
-  await expect.poll(() => prompts.length).toBe(1)
-  expect(prompts[0]).toMatch(/Replace it\?/)
+  await expect(page.getByRole('alertdialog')).toContainText('Saving replaces it')
+  await page.getByRole('button', { name: 'Cancel' }).click()
   await expect(page.getByTestId('project-status')).toHaveText('Unsaved changes') // declined: no error, nothing written
+  await expect(page.getByRole('alert')).toHaveCount(0)
   expect(await read()).toBe('{"version": 1, oops')
 
-  page.removeAllListeners('dialog')
-  page.on('dialog', (d) => { void d.accept() })
   await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await page.getByRole('button', { name: 'Replace travelbook.json' }).click()
   await expect(page.getByTestId('project-status')).toHaveText('Saved to folder')
   expect(JSON.parse(await read()).version).toBe(1)
   expect(errors).toEqual([])

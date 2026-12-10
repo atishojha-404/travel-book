@@ -12,6 +12,7 @@ import { errorText, scanFolder, type ScanFailure, type ScanResult } from '../pla
 import { cacheThumb, clearAutosave, getThumb, loadAutosave } from '../platform/store'
 import { ThumbnailQueue, type Thumb } from '../platform/thumbs'
 import { createAssetSource } from './assets'
+import { ConfirmDialog } from './ConfirmDialog'
 import type { RelinkInfo } from './RelinkSummary'
 import { ResumePrompt } from './ResumePrompt'
 import { BookProvider } from './useBook'
@@ -25,10 +26,12 @@ interface Resume {
   problem: string | null
   draft: Book
   file: FolderProject['kind']
+  /** Stickers embedded in the project file; stored only once the user continues with a project. */
+  stickerData: Record<string, string>
 }
 
-const BAD_FILE_WARNING = 'The travelbook.json in this folder could not be opened. Saving replaces it with this book. Replace it?'
-const FILE_EXISTS_WARNING = 'This folder already has a travelbook.json. Saving replaces it with this new book. Replace it?'
+const BAD_FILE_WARNING = 'The travelbook.json in this folder could not be opened. Saving replaces it with this book.'
+const FILE_EXISTS_WARNING = 'This folder already has a travelbook.json. Saving replaces it with this new book.'
 
 const draftBook = (name: string, items: MediaItem[]): Book => ({
   ...newBook(name, ''),
@@ -52,6 +55,7 @@ export function App() {
   const [chosen, setChosen] = useState<{ name: string; text: string } | null>(null)
   // Set while saving would replace a travelbook.json the user has not seen or chosen: asked once before the first save.
   const overwriteWarning = useRef<string | null>(null)
+  const [ask, setAsk] = useState<{ message: string; answer(ok: boolean): void } | null>(null)
   const queue = useRef<ThumbnailQueue | null>(null)
   const run = useRef(0)
   const counted = useRef(0)
@@ -68,7 +72,10 @@ export function App() {
 
   const persist = useCallback(async (book: Book) => {
     const warning = overwriteWarning.current
-    if (warning && folder?.canWrite && !window.confirm(warning)) throw new SaveCancelled()
+    if (warning && folder?.canWrite) {
+      const ok = await new Promise<boolean>((answer) => setAsk({ message: warning, answer }))
+      if (!ok) throw new SaveCancelled()
+    }
     const where = await saveProject(book, folder, key ?? '')
     overwriteWarning.current = null
     return where
@@ -134,21 +141,21 @@ export function App() {
       ? readProjectText(pickedFile.text)
       : await readFolderProject(f).catch((e): FolderProject => ({ kind: 'bad', message: `It could not be read (${errorText(e)}).` }))
     const saved = await loadAutosave(scan.key).catch(() => null)
-    if (project.kind === 'ok') await restoreStickers(scan.key, project.project.userStickerData).catch(() => {})
     if (!live()) return
     const choice = startChoice(project.kind === 'ok' ? project.project : null, saved)
     const problem = project.kind === 'bad' ? project.message : null
     if (!choice && !problem) setInitial({ book: draft, auto: true, savedProject: null })
-    else setResume({ choice, problem, draft, file: project.kind })
+    else setResume({ choice, problem, draft, file: project.kind, stickerData: project.kind === 'ok' ? project.project.userStickerData : {} })
 
     await Promise.all(jobs)
     if (live()) setPhase('done')
   }
 
   /** Continue with a saved copy: its photos are relinked to what is in the folder now. */
-  function begin(c: Candidate, r: Resume) {
+  async function begin(c: Candidate, r: Resume) {
     const linked = relink(c.book, items)
-    setRelinkInfo({ relinked: linked.relinked, missing: linked.missing })
+    setRelinkInfo({ relinked: linked.relinked, missing: linked.missing, ambiguous: linked.ambiguous, changed: linked.changed })
+    if (key) await restoreStickers(key, r.stickerData).catch(() => {})
     if (r.file === 'bad') overwriteWarning.current = BAD_FILE_WARNING
     setInitial({ book: linked.book, auto: false, savedProject: c.source === 'file' ? c.book : null })
     setResume(null)
@@ -192,10 +199,16 @@ export function App() {
 
   if (initial && key && assets) {
     return (
+      <>
       <BookProvider key={key} initial={initial.book} folderKey={key} persist={persist} savedProject={initial.savedProject}>
         <Workspace assets={assets} items={items} videos={videos} features={features.current} phase={phase === 'idle' ? 'scanning' : phase}
           autoPick={initial.auto} onChangeFolder={open} status={status} folder={folder} folderKey={key} relink={relinkInfo} />
       </BookProvider>
+      {ask && (
+        <ConfirmDialog title="Replace travelbook.json?" confirmLabel="Replace travelbook.json"
+          message={ask.message} onCancel={() => { ask.answer(false); setAsk(null) }} onConfirm={() => { ask.answer(true); setAsk(null) }} />
+      )}
+      </>
     )
   }
 

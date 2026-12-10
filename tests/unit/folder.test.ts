@@ -95,4 +95,12 @@ describe('scanFolder key', () => {
     ]), noExif)
     expect(after.key).toBe(before.key)
   })
+
+  test('does not scan the app\'s own images (uploaded stickers, exported PNGs) as trip photos or videos', async () => {
+    const r = await scanFolder(folderFromFiles([
+      photo, dirFile('Trip/stickers/u.png', 'png'), dirFile('Trip/exports/p1.png', 'png'), dirFile('Trip/exports/clip.mov', 'mov'),
+    ]), noExif)
+    expect(r.items.map((i) => i.relPath)).toEqual(['IMG_1.JPG'])
+    expect(r.videos).toEqual([])
+  })
 })

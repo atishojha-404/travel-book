@@ -96,6 +96,15 @@ describe('Save controls', () => {
     expect(persist).toHaveBeenCalledTimes(2)
   })
 
+  it('clears a failed save once the book changes again', async () => {
+    const { api } = setup({ persist: async () => { throw new Error('disk full') } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy())
+    act(() => api().apply(setPicks(['a'])))
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(status()).toBe('Unsaved changes')
+  })
+
   it('a declined overwrite question is not shown as a failure', async () => {
     const { persist } = setup({ persist: async () => { throw Object.assign(new Error('Save cancelled'), { name: 'SaveCancelled' }) } })
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))

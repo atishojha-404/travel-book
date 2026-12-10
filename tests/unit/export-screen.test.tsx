@@ -118,6 +118,22 @@ describe('ExportScreen', () => {
     expect(screen.getByRole('button', { name: 'Export PDFs' }).hasAttribute('disabled')).toBe(false)
   })
 
+  it('shows an indeterminate bar until the first progress arrives', () => {
+    setup(vi.fn(() => new Promise<ExportResult>(() => {})))
+    fireEvent.click(screen.getByRole('button', { name: 'Export PDFs' }))
+    const bar = screen.getByRole('progressbar', { name: 'Export progress' })
+    expect(bar.hasAttribute('aria-valuenow')).toBe(false)
+    expect(bar.getAttribute('aria-valuetext')).toBe('Loading')
+  })
+
+  it('an export error is shown under role="alert" and the button is usable again', async () => {
+    setup(vi.fn(async () => { throw new Error('disk full') }))
+    fireEvent.click(screen.getByRole('button', { name: 'Export PDFs' }))
+    const alert = await screen.findByRole('alert')
+    expect(alert.textContent).toContain('Export failed: disk full')
+    expect(screen.getByRole('button', { name: 'Export PDFs' }).hasAttribute('disabled')).toBe(false)
+  })
+
   it('without crew, per-person copies are unavailable and the plain copy is made', () => {
     setup(vi.fn(), { ...book(), crew: [] })
     expect((screen.getByRole('checkbox', { name: /one copy per crew member/i }) as HTMLInputElement).disabled).toBe(true)

@@ -34,6 +34,17 @@ describe('UI kit', () => {
     expect(bar.hasAttribute('aria-valuenow')).toBe(false)
   })
 
+  it('ProgressBar clamps to 0..100 and treats NaN as indeterminate', () => {
+    const { rerender } = render(<ProgressBar value={150} label="P" />)
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('100')
+    expect((screen.getByRole('progressbar').firstChild as HTMLElement).style.width).toBe('100%')
+    rerender(<ProgressBar value={-20} label="P" />)
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuenow')).toBe('0')
+    rerender(<ProgressBar value={Number.NaN} label="P" />)
+    expect(screen.getByRole('progressbar').hasAttribute('aria-valuenow')).toBe(false)
+    expect(screen.getByRole('progressbar').className).toContain('tb-progress--indeterminate')
+  })
+
   it('Stepper marks the current step and disables steps', () => {
     const onSelect = vi.fn()
     render(
@@ -53,5 +64,17 @@ describe('UI kit', () => {
   it('Callout error is an alert', () => {
     render(<Callout tone="error">Could not save</Callout>)
     expect(screen.getByRole('alert').textContent).toContain('Could not save')
+  })
+
+  it('Callout info and warning have no role unless one is passed', () => {
+    const { container } = render(<><Callout tone="info">Fyi</Callout><Callout tone="warning">Careful</Callout></>)
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(container.querySelectorAll('[role]')).toHaveLength(0)
+    cleanup()
+    render(<Callout tone="warning" role="status">Careful</Callout>)
+    expect(screen.getByRole('status').textContent).toContain('Careful')
+    cleanup()
+    render(<Callout tone="error" role="note">Quiet</Callout>)
+    expect(screen.queryByRole('alert')).toBeNull()
   })
 })

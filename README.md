@@ -9,8 +9,11 @@ It is a static website that runs entirely in your browser.
 
 Your photos never leave your computer. The app is just files served by a web page, and it only
 ever fetches its own files (fonts, stickers, the HEIC and text-shaping WebAssembly), never anything
-from another site, and nothing is uploaded anywhere. The built site carries a Content-Security-Policy
-that makes the browser enforce this. The book is
+from another site, and nothing is uploaded anywhere. As a second line of defence, the built site's page
+carries a Content-Security-Policy that has the browser block requests to other sites. It is set in the
+page itself (GitHub Pages cannot send it as a header), so it covers the page but not the background
+workers that decode photos and build PDFs; those only ever load the app's own files. The dev server
+(`npm run dev`) leaves it out. The book is
 saved as `travelbook.json` in your trip folder (and, as a backup, in your browser's own storage).
 
 ## Browser support

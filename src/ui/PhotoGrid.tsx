@@ -71,7 +71,7 @@ export function PhotoGrid<T>({ sections, itemKey, renderItem, cellW = 132, cellH
   }
 
   return (
-    <div ref={el} onScroll={onScroll} role="group" aria-label={label} data-testid="photo-grid" style={{ flex: 1, minHeight: 0, overflowY: 'auto', position: 'relative', ...style }}>
+    <div ref={el} onScroll={onScroll} role="group" aria-label={label} data-testid="photo-grid" className="tb-grid" style={style}>
       <div style={{ height: total, position: 'relative' }}>
         {visible.map((r) => (
           <div key={r.key} style={{ position: 'absolute', top: r.top, left: 0, right: 0, height: r.h, display: 'flex', gap, alignItems: r.header ? 'flex-end' : 'flex-start' }}>
@@ -86,13 +86,10 @@ export function PhotoGrid<T>({ sections, itemKey, renderItem, cellW = 132, cellH
 /** A photo's cached thumbnail filling its cell, or the grey "Photo missing" placeholder. */
 export function PhotoThumb({ id, alt }: { id: string; alt: string }) {
   const src = usePhotoUrl(id)
-  const box: CSSProperties = { width: '100%', height: '100%', background: '#0001', display: 'flex', alignItems: 'center', justifyContent: 'center', overflow: 'hidden' }
-  if (src.state === 'missing') {
-    return <div data-testid="photo-missing" style={{ ...box, background: '#d9d4cc', color: '#6d675e', fontSize: 13, textAlign: 'center' }}>Photo missing</div>
-  }
+  if (src.state === 'missing') return <span data-testid="photo-missing" className="tb-thumb tb-thumb--missing">Photo missing</span>
   return (
-    <div style={box}>
-      {src.state === 'ready' && <img data-testid="thumb" data-id={id} src={src.value} alt={alt} draggable={false} style={{ maxWidth: '100%', maxHeight: '100%', objectFit: 'contain' }} />}
-    </div>
+    <span className="tb-thumb">
+      {src.state === 'ready' && <img data-testid="thumb" data-id={id} src={src.value} alt={alt} draggable={false} className="tb-thumb__img" />}
+    </span>
   )
 }

@@ -2,10 +2,12 @@
 // no date and videos are shown dimmed (they cannot be placed in the book). Also the per-day pick
 // target, camera clock corrections and the Build / Rebuild button.
 import { useEffect, useMemo, useState } from 'react'
+import { BookOpen, Check } from 'lucide-react'
 import { shortDate } from '../core/dates'
 import { formatOffset, groupByDay, parseOffset, type MediaItem } from '../core/media'
 import type { Book } from '../core/model'
 import { setCameraOffset, setPicks } from '../core/ops'
+import { Badge, Button } from './kit'
 import { PageSizeSetting } from './PageSizeSetting'
 import { PhotoGrid, PhotoThumb, type GridSection } from './PhotoGrid'
 import { useBook } from './useBook'
@@ -49,9 +51,9 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
       out.push({
         key: d.date, items: cells,
         header: (
-          <h3 style={{ margin: 0, fontSize: 16 }}>
-            {undated ? 'Undated' : `Day ${d.day} · ${formatDay(d.date)}`}{' '}
-            <span style={{ fontWeight: 400, opacity: 0.7 }}>{undated ? `${cells.length} not used` : `${n}/${cells.length} picked`}</span>
+          <h3 className="tb-pick__day">
+            <span className="tb-pick__day-title">{undated ? 'Undated' : `Day ${d.day} · ${formatDay(d.date)}`}</span>{' '}
+            <Badge tone={undated || n === 0 ? 'neutral' : 'success'}>{undated ? `${cells.length} not used` : `${n}/${cells.length} picked`}</Badge>
           </h3>
         ),
       })
@@ -59,7 +61,7 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
     if (videos.length) {
       out.push({
         key: 'videos', items: videos.map<Cell>((v) => ({ id: `video:${v}`, label: v, reason: VIDEO })),
-        header: <h3 style={{ margin: 0, fontSize: 16 }}>Videos <span style={{ fontWeight: 400, opacity: 0.7 }}>{videos.length} not used</span></h3>,
+        header: <h3 className="tb-pick__day"><span className="tb-pick__day-title">Videos</span> <Badge>{videos.length} not used</Badge></h3>,
       })
     }
     return out
@@ -79,44 +81,43 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
       <button type="button" aria-pressed={c.reason ? undefined : on} disabled={!!c.reason}
         aria-label={c.reason ? `${c.label} (${c.reason.split(':')[0].toLowerCase()})` : `${c.label}${on ? ', picked' : ', not picked'}`}
         title={c.reason ?? c.label} onClick={() => toggle(c.id)}
-        style={{
-          position: 'relative', width: '100%', height: '100%', padding: 0, border: 'none', background: 'none', cursor: c.reason ? 'not-allowed' : 'pointer',
-          opacity: c.reason ? 0.4 : 1, outline: on ? '4px solid #2f9e5b' : '1px solid #0002', outlineOffset: on ? -4 : -1, borderRadius: 4, overflow: 'hidden',
-        }}>
-        {c.item ? <PhotoThumb id={c.id} alt={c.label} /> : (
-          <div style={{ width: '100%', height: '100%', background: '#0002', display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, wordBreak: 'break-all', padding: 6, boxSizing: 'border-box' }}>{c.label}</div>
-        )}
-        {c.reason && <span style={{ position: 'absolute', left: 0, right: 0, bottom: 0, background: '#000a', color: '#fff', fontSize: 11, padding: '2px 4px' }}>{c.reason.split(':')[0]}</span>}
-        {on && <span aria-hidden style={{ position: 'absolute', top: 4, right: 4, background: '#2f9e5b', color: '#fff', borderRadius: '50%', width: 20, height: 20, lineHeight: '20px', fontSize: 13, textAlign: 'center' }}>✓</span>}
+        className={`tb-pick__tile${on ? ' is-picked' : ''}${c.reason ? ' is-unusable' : ''}`}>
+        <span className="tb-pick__media">
+          {c.item ? <PhotoThumb id={c.id} alt={c.label} /> : <span className="tb-pick__name">{c.label}</span>}
+        </span>
+        {c.reason && <span className="tb-pick__tag">{c.reason.split(':')[0]}</span>}
+        {on && <span aria-hidden="true" className="tb-pick__check"><Check className="tb-icon" strokeWidth={3} /></span>}
       </button>
     )
   }
 
   return (
-    <div data-testid="pick-screen" style={{ display: 'flex', flexDirection: 'column', height: '100%', minHeight: 0, padding: '12px 16px', boxSizing: 'border-box', gap: 10 }}>
-      <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap', fontSize: 15 }}>
-        <strong data-testid="pick-count">{pickedCount} of {pickable.size} photos picked</strong>
-        <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+    <div data-testid="pick-screen" className="tb-pick">
+      <div className="tb-card tb-pick__bar">
+        <Badge tone="accent"><span data-testid="pick-count">{pickedCount} of {pickable.size} photos picked</span></Badge>
+        <label className="tb-pick__perday">
           Photos per day
-          <input type="range" min={MIN_PER_DAY} max={MAX_PER_DAY} value={perDay} disabled={busy} onChange={(e) => onPerDay(Number(e.target.value))} />
+          <input type="range" className="tb-range" min={MIN_PER_DAY} max={MAX_PER_DAY} value={perDay} disabled={busy} onChange={(e) => onPerDay(Number(e.target.value))} />
           <output>{perDay}</output>
         </label>
-        <span style={{ opacity: 0.7, fontSize: 13 }}>Moving the slider re-picks the best photos of each day and replaces manual changes.</span>
-        <button type="button" onClick={onBuild} disabled={busy || pickedCount === 0} style={{ marginLeft: 'auto' }}>{hasPages ? 'Rebuild layout' : 'Build book'}</button>
+        <span className="tb-hint tb-pick__note">Moving the slider re-picks the best photos of each day and replaces manual changes.</span>
+        <Button variant="primary" icon={<BookOpen className="tb-icon" />} className="tb-pick__build" onClick={onBuild} disabled={busy || pickedCount === 0}>{hasPages ? 'Rebuild layout' : 'Build book'}</Button>
       </div>
-      {hasPages && <p style={{ margin: 0, fontSize: 13, opacity: 0.7 }}>Pick changes reach the book when you rebuild the layout, which replaces your page edits and regenerates the crew page's names and faces from the crew list.</p>}
-      <details open>
-        <summary>Book settings</summary>
-        <PageSizeSetting trim={book.trim} onChange={onTrim} />
-        {hasPages && <p style={{ margin: '4px 0', fontSize: 13, opacity: 0.7 }}>Changing the page size lays the pages out again (you are asked first).</p>}
-      </details>
-      {cameras.length > 0 && (
-        <details>
-          <summary>Camera clocks ({cameras.length})</summary>
-          <p style={{ margin: '4px 0', fontSize: 13, opacity: 0.8 }}>If a camera&apos;s clock was off, enter the correction as hours:minutes (for example +1:30 or -0:45); photos are regrouped by the corrected time.</p>
-          {cameras.map((c) => <ClockField key={c} camera={c} />)}
+      {hasPages && <p className="tb-hint tb-pick__rebuild">Pick changes reach the book when you rebuild the layout, which replaces your page edits and regenerates the crew page&apos;s names and faces from the crew list.</p>}
+      <div className="tb-pick__panels">
+        <details className="tb-card tb-pick__panel" open>
+          <summary>Book settings</summary>
+          <PageSizeSetting trim={book.trim} onChange={onTrim} />
+          {hasPages && <p className="tb-hint">Changing the page size lays the pages out again (you are asked first).</p>}
         </details>
-      )}
+        {cameras.length > 0 && (
+          <details className="tb-card tb-pick__panel">
+            <summary>Camera clocks ({cameras.length})</summary>
+            <p className="tb-hint">If a camera&apos;s clock was off, enter the correction as hours:minutes (for example +1:30 or -0:45); photos are regrouped by the corrected time.</p>
+            {cameras.map((c) => <ClockField key={c} camera={c} />)}
+          </details>
+        )}
+      </div>
       <PhotoGrid label="Trip photos" sections={sections} itemKey={(c) => c.id} renderItem={renderCell} />
     </div>
   )
@@ -136,12 +137,12 @@ function ClockField({ camera }: { camera: string }) {
     setText(formatOffset(m))
   }
   return (
-    <div style={{ display: 'flex', gap: 8, alignItems: 'center', margin: '4px 0' }}>
-      <label>{camera}{' '}
-        <input aria-label={`Clock offset for ${camera}`} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit}
-          onKeyDown={(e) => { if (e.key === 'Enter') commit() }} aria-invalid={bad} style={{ width: 70 }} />
+    <div className="tb-row tb-pick__clock">
+      <label className="tb-pick__field">{camera}{' '}
+        <input className="tb-input tb-pick__short" aria-label={`Clock offset for ${camera}`} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit}
+          onKeyDown={(e) => { if (e.key === 'Enter') commit() }} aria-invalid={bad} />
       </label>
-      {bad && <span role="alert" style={{ color: '#b3261e', fontSize: 13 }}>Use hours:minutes, like +1:30 or -0:45</span>}
+      {bad && <span role="alert" className="tb-pick__error">Use hours:minutes, like +1:30 or -0:45</span>}
     </div>
   )
 }

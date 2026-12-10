@@ -1174,3 +1174,277 @@ input[type='radio'] {
   color: var(--tb-danger-ink);
   font-size: var(--tb-fs-sm);
 }
+
+/* ---------- Photo grid and thumbnails (windowed: tile size and gaps come from PhotoGrid's cellW/cellH/gap props) ---------- */
+.tb-grid {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  position: relative;
+}
+
+.tb-thumb {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: var(--tb-surface-2);
+}
+
+.tb-thumb__img {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.tb-thumb--missing {
+  color: var(--tb-muted);
+  font-size: var(--tb-fs-sm);
+  text-align: center;
+}
+
+/* ---------- Pick screen ---------- */
+.tb-pick {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tb-space-3);
+  height: 100%;
+  min-height: 0;
+  padding: var(--tb-space-3) var(--tb-space-4);
+  box-sizing: border-box;
+}
+
+.tb-pick__bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tb-space-2) var(--tb-space-4);
+  padding: var(--tb-space-3) var(--tb-space-4);
+  flex: none;
+}
+
+.tb-pick__perday {
+  display: flex;
+  align-items: center;
+  gap: var(--tb-space-2);
+  font-size: var(--tb-fs-sm);
+  font-weight: 600;
+}
+
+.tb-pick__perday output {
+  min-width: 2ch;
+  font-variant-numeric: tabular-nums;
+  color: var(--tb-accent-ink);
+}
+
+.tb-pick__note {
+  flex: 1 1 18ch;
+  min-width: 0;
+}
+
+.tb-pick__build {
+  margin-inline-start: auto;
+}
+
+.tb-pick__rebuild {
+  margin: 0;
+}
+
+.tb-pick__panels {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--tb-space-3);
+  flex: none;
+}
+
+.tb-pick__panel {
+  flex: 1 1 320px;
+  padding: 0;
+  box-shadow: var(--tb-shadow-sm);
+}
+
+.tb-pick__panel > summary {
+  padding: var(--tb-space-2) var(--tb-space-4);
+  min-height: var(--tb-control-h);
+  box-sizing: border-box;
+  display: flex;
+  align-items: center;
+  font-size: var(--tb-fs-sm);
+  font-weight: 600;
+  cursor: pointer;
+  border-radius: var(--tb-radius-card);
+}
+
+.tb-pick__panel[open] > summary {
+  border-bottom: 1px solid var(--tb-border);
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+
+.tb-pick__panel > :not(summary) {
+  margin: var(--tb-space-2) var(--tb-space-4);
+}
+
+.tb-pick__panel > :last-child {
+  margin-bottom: var(--tb-space-3);
+}
+
+.tb-pick__setting {
+  gap: var(--tb-space-2) var(--tb-space-4);
+}
+
+.tb-pick__field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tb-space-2);
+  font-size: var(--tb-fs-sm);
+}
+
+.tb-pick__short {
+  width: 80px;
+}
+
+.tb-pick__num {
+  width: 88px;
+}
+
+.tb-pick__clock {
+  margin-block: var(--tb-space-1);
+}
+
+.tb-pick__error {
+  color: var(--tb-danger-ink);
+  font-size: var(--tb-fs-sm);
+}
+
+/* Day heading row (sits in PhotoGrid's fixed-height header row, bottom-aligned). */
+.tb-pick__day {
+  display: flex;
+  align-items: center;
+  gap: var(--tb-space-2);
+  margin: 0;
+  padding-bottom: var(--tb-space-1);
+  font-size: var(--tb-fs-md);
+  font-weight: 600;
+}
+
+.tb-pick__day-title {
+  color: var(--tb-ink);
+}
+
+/* Tiles fill PhotoGrid's cellW x cellH wrapper exactly; never size them here. */
+.tb-pick__tile {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 1px solid var(--tb-border);
+  border-radius: var(--tb-radius-control);
+  background: var(--tb-surface-2);
+  color: var(--tb-ink);
+  overflow: hidden;
+  cursor: pointer;
+  box-sizing: border-box;
+  transition:
+    transform var(--tb-duration) ease,
+    box-shadow var(--tb-duration) ease;
+}
+
+.tb-pick__tile:hover:not(:disabled) {
+  transform: translateY(-2px);
+  box-shadow: var(--tb-shadow-md);
+}
+
+.tb-pick__tile:focus-visible {
+  outline: 2px solid var(--tb-focus);
+  outline-offset: 2px;
+}
+
+.tb-pick__media {
+  display: block;
+  width: 100%;
+  height: 100%;
+  opacity: 0.55;
+  transition: opacity var(--tb-duration) ease;
+}
+
+.tb-pick__tile:hover .tb-pick__media,
+.tb-pick__tile.is-picked .tb-pick__media {
+  opacity: 1;
+}
+
+.tb-pick__tile.is-picked {
+  border-color: var(--tb-success);
+}
+
+/* The ring is drawn above the image (inset shadows paint under children). */
+.tb-pick__tile.is-picked::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 3px var(--tb-success);
+  pointer-events: none;
+}
+
+.tb-pick__tile.is-unusable {
+  cursor: not-allowed;
+}
+
+.tb-pick__tile.is-unusable .tb-pick__media {
+  opacity: 0.4;
+  filter: grayscale(1);
+}
+
+.tb-pick__name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  padding: var(--tb-space-2);
+  font-size: var(--tb-fs-xs);
+  color: var(--tb-muted);
+  word-break: break-all;
+}
+
+.tb-pick__tag {
+  position: absolute;
+  left: var(--tb-space-1);
+  bottom: var(--tb-space-1);
+  padding: 1px var(--tb-space-2);
+  border-radius: var(--tb-radius-pill);
+  background: var(--tb-surface);
+  color: var(--tb-ink);
+  border: 1px solid var(--tb-border-strong);
+  font-size: var(--tb-fs-xs);
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.tb-pick__check {
+  position: absolute;
+  top: var(--tb-space-1);
+  right: var(--tb-space-1);
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  background: var(--tb-success);
+  color: var(--tb-on-success);
+  box-shadow: var(--tb-shadow-sm);
+  font-size: 13px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tb-pick__tile:hover:not(:disabled) {
+    transform: none;
+  }
+}

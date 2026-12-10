@@ -64,6 +64,7 @@ describe('PickScreen', () => {
     fireEvent.click(b)
     expect(api().book.picks.sort()).toEqual(['p0.jpg', 'p1.jpg'])
     expect(screen.getByRole('button', { name: /p1\.jpg/ }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByRole('button', { name: /p1\.jpg/ }).classList.contains('is-picked')).toBe(true)
     fireEvent.click(screen.getByRole('button', { name: /p0\.jpg/ }))
     expect(api().book.picks).toEqual(['p1.jpg'])
     act(() => api().undo())
@@ -75,13 +76,14 @@ describe('PickScreen', () => {
     const undated = screen.getByRole('button', { name: /nodate\.jpg/ }) as HTMLButtonElement
     expect(undated.disabled).toBe(true)
     expect(undated.title).toMatch(/no date/i)
-    expect(undated.style.opacity).toBe('0.4')
+    expect(undated.classList.contains('is-unusable')).toBe(true)
+    expect(undated.textContent).toMatch(/no date/i) // labelled on the tile, not only in the tooltip
     fireEvent.click(undated)
     expect(api().book.picks).toEqual([])
     const video = screen.getByRole('button', { name: /clip\.MOV/ }) as HTMLButtonElement
     expect(video.disabled).toBe(true)
     expect(video.title).toMatch(/video/i)
-    expect(video.style.opacity).toBe('0.4')
+    expect(video.classList.contains('is-unusable')).toBe(true)
     expect(screen.getByTestId('pick-count').textContent).toMatch(/0 of 1/) // only dated photos are pickable
   })
 

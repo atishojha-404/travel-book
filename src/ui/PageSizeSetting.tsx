@@ -16,10 +16,10 @@ function selected(trim: Book['trim']): string {
 export function PageSizeSetting({ trim, onChange }: { trim: Book['trim']; onChange(t: Book['trim']): void }) {
   const value = selected(trim)
   return (
-    <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', margin: '6px 0' }}>
-      <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+    <div className="tb-row tb-pick__setting">
+      <label className="tb-pick__field">
         Page size
-        <select value={value} onChange={(e) => {
+        <select className="tb-select" value={value} onChange={(e) => {
           const v = e.target.value
           if (v === CUSTOM) onChange({ w: trim.w, h: trim.h, preset: CUSTOM })
           else onChange({ w: PAGE_PRESETS[v].w, h: PAGE_PRESETS[v].h, preset: v })
@@ -34,7 +34,7 @@ export function PageSizeSetting({ trim, onChange }: { trim: Book['trim']; onChan
           <MmField label="Height (mm)" value={trim.h} onCommit={(h) => onChange({ w: trim.w, h, preset: CUSTOM })} />
         </>
       )}
-      <span style={{ fontSize: 13, opacity: 0.7 }}>{+trim.w.toFixed(1)} × {+trim.h.toFixed(1)} mm trim</span>
+      <span className="tb-hint">{+trim.w.toFixed(1)} × {+trim.h.toFixed(1)} mm trim</span>
     </div>
   )
 }
@@ -50,11 +50,11 @@ function MmField({ label, value, onCommit }: { label: string; value: number; onC
     if (n !== value) onCommit(n)
   }
   return (
-    <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+    <label className="tb-pick__field">
       {label}
-      <input type="number" min={MIN_TRIM_MM} max={MAX_TRIM_MM} step={0.1} value={text} aria-invalid={bad} style={{ width: 80 }}
+      <input className="tb-input tb-pick__num" type="number" min={MIN_TRIM_MM} max={MAX_TRIM_MM} step={0.1} value={text} aria-invalid={bad}
         onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit() }} />
-      {bad && <span role="alert" style={{ color: '#b3261e', fontSize: 13 }}>Use a size between {MIN_TRIM_MM} and {MAX_TRIM_MM} mm</span>}
+      {bad && <span role="alert" className="tb-pick__error">Use a size between {MIN_TRIM_MM} and {MAX_TRIM_MM} mm</span>}
     </label>
   )
 }

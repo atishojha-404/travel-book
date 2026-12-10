@@ -7,7 +7,7 @@ import { decodeOriented, UnsupportedImage } from '../../src/platform/decode'
 const decodeImage = async (file: File, kind: Parameters<typeof decodeOriented>[1], maxEdgePx?: number) => (await decodeOriented(file, kind, maxEdgePx)).bitmap
 import { findDngPreview } from '../../src/platform/dng'
 import { makeThumb } from '../../src/platform/thumbnail'
-import { QueueDisposed, ThumbnailQueue, type Thumb } from '../../src/platform/thumbs'
+import { QueueDisposed, thumbConcurrency, ThumbnailQueue, type Thumb } from '../../src/platform/thumbs'
 import { jpegPreviewPart, makeDng, rawPart, rgbThumbPart } from '../fixtures/dng'
 
 // ---- fakes: happy-dom has no createImageBitmap / OffscreenCanvas -------------------------------
@@ -100,11 +100,17 @@ describe('ThumbnailQueue', () => {
       active--
       return { id: it.id, dataUrl: 'data:', features: { sharpness: 0, meanLuma: 0, clipped: 0, dhash: '0', isScreenshot: false }, width: 1, height: 1 }
     }
-    const q = new ThumbnailQueue(undefined, runner)
+    const q = new ThumbnailQueue(4, runner)
     const ids = Array.from({ length: 50 }, (_, i) => `p${i}`)
     const thumbs = await Promise.all(ids.map((id) => q.enqueue(item(id), async () => new File([], `${id}.jpg`))))
     expect(peak).toBe(4)
     expect(thumbs.map((t) => t.id)).toEqual(ids)
+  })
+
+  test('decodes in parallel: half the cores, 2 to 6, at most 3 with 4 GB of memory or less', () => {
+    expect([thumbConcurrency(12), thumbConcurrency(8), thumbConcurrency(2), thumbConcurrency(32)]).toEqual([6, 4, 2, 6])
+    expect(thumbConcurrency(undefined)).toBe(2)
+    expect([thumbConcurrency(12, 4), thumbConcurrency(12, 8), thumbConcurrency(4, 2)]).toEqual([3, 6, 2])
   })
 
   test('a failing item rejects its own promise and frees its slot', async () => {

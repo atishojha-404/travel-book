@@ -13,6 +13,21 @@ export type ThumbResult =
 
 export type ThumbRunner = (item: MediaItem, file: File) => Promise<Thumb>
 
+/**
+ * How many photos to decode at once: half the CPU cores (the other half keeps the page responsive), 2 to 6.
+ * Each decode holds a full-size image (an iPhone HEIC is ~50 MB as pixels, plus libheif's own memory), so the
+ * cap is 3 on machines that report 4 GB of memory or less (navigator.deviceMemory, Chromium only).
+ */
+export function thumbConcurrency(cores?: number, memoryGb?: number): number {
+  const n = Math.min(6, Math.max(2, Math.floor((cores || 4) / 2)))
+  return memoryGb && memoryGb <= 4 ? Math.min(3, n) : n
+}
+
+const defaultConcurrency = (): number => {
+  const nav = (typeof navigator === 'undefined' ? {} : navigator) as { hardwareConcurrency?: number; deviceMemory?: number }
+  return thumbConcurrency(nav.hardwareConcurrency, nav.deviceMemory)
+}
+
 export class ThumbnailQueue {
   private active = 0
   private waiting: { resolve: () => void; reject: (e: Error) => void }[] = []
@@ -21,7 +36,7 @@ export class ThumbnailQueue {
   private readonly run: ThumbRunner
   private readonly concurrency: number
 
-  constructor(concurrency = 4, runner?: ThumbRunner) {
+  constructor(concurrency = defaultConcurrency(), runner?: ThumbRunner) {
     this.concurrency = concurrency
     this.run = runner ?? ((item, file) => {
       // Never (re)create workers for a disposed queue: nothing would terminate them.

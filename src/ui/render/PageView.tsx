@@ -2,6 +2,7 @@ import { Fragment, type CSSProperties, type HTMLAttributes, type ReactNode } fro
 import type { Book, Element, Page } from '../../core/model'
 import { pageSide } from '../../core/layout/spreads'
 import { safeBox } from '../../core/units'
+import { KRAFT, LINE_ALPHA, LINE_PITCH_MM, LINE_RGB, LINE_WIDTH_MM, PAPER, PLAIN_PAPER } from '../../core/style'
 import { boxStyle } from './common'
 import { PhotoEl } from './PhotoEl'
 import { StampEl } from './StampEl'
@@ -9,17 +10,17 @@ import { StickerEl } from './StickerEl'
 import { TapeEl } from './TapeEl'
 import { TextEl } from './TextEl'
 
-export const PAPER = '#f3ead8'
-export const KRAFT = '#6b4a2b'
-export const LINE_PITCH_MM = 8
+export { KRAFT, LINE_PITCH_MM, PAPER }
 
 export function background(bg: Page['background'], scale: number): CSSProperties {
   if (bg === 'kraft') return { background: KRAFT }
-  if (bg === 'plain') return { background: '#fffdf8' }
+  if (bg === 'plain') return { background: PLAIN_PAPER }
   const p = LINE_PITCH_MM * scale
+  const lw = Math.max(1, LINE_WIDTH_MM * scale)
+  const ink = `rgba(${LINE_RGB.join(', ')}, ${LINE_ALPHA})`
   return {
     backgroundColor: PAPER,
-    backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${p - 1}px, rgba(70, 100, 150, 0.16) ${p - 1}px, rgba(70, 100, 150, 0.16) ${p}px)`,
+    backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${p - lw}px, ${ink} ${p - lw}px, ${ink} ${p}px)`,
   }
 }
 

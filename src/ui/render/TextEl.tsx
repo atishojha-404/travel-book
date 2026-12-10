@@ -1,5 +1,6 @@
 import type { Element } from '../../core/model'
 import { fill } from './common'
+import { LINE_HEIGHT } from '../../core/style'
 import { FONT_STACK, PT_TO_MM } from './fonts'
 
 type Text = Extract<Element, { type: 'text' }>
@@ -9,7 +10,7 @@ export const textCss = (el: Pick<Text, 'font' | 'sizePt' | 'color' | 'align'>, s
   fontSize: el.sizePt * PT_TO_MM * scale,
   color: el.color,
   textAlign: el.align,
-  lineHeight: 1.15,
+  lineHeight: LINE_HEIGHT,
   whiteSpace: 'pre-wrap' as const,
   overflowWrap: 'anywhere' as const,
 })

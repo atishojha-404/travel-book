@@ -7,7 +7,7 @@ import { useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import type { Box, Element } from '../../core/model'
 import { moveElement, updateElement } from '../../core/ops'
 import { boxStyle } from '../render/common'
-import { POLAROID_INSET } from '../render/PhotoEl'
+import { POLAROID_CAPTION_MM, POLAROID_INSET } from '../../core/style'
 import { textCss } from '../render/TextEl'
 import { useBook } from '../useBook'
 
@@ -190,7 +190,7 @@ function InlineEditor({ el, scale, onDone }: { el: Element; scale: number; onDon
   const isCaption = el.type === 'photo'
   const style = el.type === 'text'
     ? { ...textCss(el, scale), inset: 0 }
-    : { ...textCss({ font: 'caveat', sizePt: 0, color: '#2b3a67', align: 'center' }, scale), fontSize: Math.min(7, POLAROID_INSET.bottom * 0.55) * scale,
+    : { ...textCss({ font: 'caveat', sizePt: 0, color: '#2b3a67', align: 'center' }, scale), fontSize: POLAROID_CAPTION_MM * scale,
       left: POLAROID_INSET.side * scale, right: POLAROID_INSET.side * scale, bottom: 0, height: POLAROID_INSET.bottom * scale }
   return (
     <textarea autoFocus value={v} aria-label={isCaption ? 'Caption' : 'Text'}

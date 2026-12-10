@@ -7,11 +7,23 @@ export default defineConfig({
   timeout: 60_000,
   reporter: 'list',
   use: { baseURL: 'http://localhost:4173', trace: 'retain-on-failure' },
-  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
-  webServer: {
-    command: 'npm run build && npm run preview -- --port 4173 --strictPort',
-    url: 'http://localhost:4173',
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
-  },
+  projects: [
+    { name: 'chromium', testIgnore: /subpath/, use: { ...devices['Desktop Chrome'] } },
+    // The same build as GitHub Pages serves it: under /travel-book/ rather than at the root.
+    { name: 'subpath', testMatch: /full\.spec\.ts/, use: { ...devices['Desktop Chrome'], baseURL: 'http://localhost:4174/travel-book/' } },
+  ],
+  webServer: [
+    {
+      command: 'npm run build && npm run preview -- --port 4173 --strictPort',
+      url: 'http://localhost:4173',
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
+    {
+      command: 'export VITE_BASE=/travel-book/ && npx vite build --outDir dist-subpath && npx vite preview --outDir dist-subpath --port 4174 --strictPort',
+      url: 'http://localhost:4174/travel-book/',
+      reuseExistingServer: !process.env.CI,
+      timeout: 120_000,
+    },
+  ],
 })

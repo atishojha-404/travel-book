@@ -1,9 +1,10 @@
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'vitest/config'
 
-// base './' so the build works under a GitHub Pages sub-path.
+// base './' (relative) works at the site root and under a GitHub Pages sub-path alike; VITE_BASE can
+// override it (the Pages workflow sets /<repo>/) and the sub-path e2e uses it.
 export default defineConfig({
-  base: './',
+  base: process.env.VITE_BASE || './',
   plugins: [react()],
   // ES-module workers so the thumbnail worker can lazy-load the HEIC decoder (code splitting).
   worker: { format: 'es' },

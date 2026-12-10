@@ -98,6 +98,9 @@ export async function createExportDeps(o: ExportDepsOptions): Promise<ExportDeps
       return isSvg ? { kind: 'svg', text: await blob.text() } : { kind: 'png', bytes: await blobBytes(blob) }
     },
     rasterizeSvg,
+    // Test hook: with `window.__tbTrace = []` set beforehand (the e2e does), every text and sticker
+    // drawn into a PDF is recorded there. Nothing is recorded or sent otherwise.
+    trace: (e) => { (globalThis as { __tbTrace?: unknown[] }).__tbTrace?.push(e) },
   }
 }
 

@@ -17,6 +17,10 @@ your computer; none of these components send anything anywhere.
 | Special Elite | Apache-2.0 | Stamp font. |
 | pillow-heif test image | BSD-3-Clause | One HEIC test fixture (development only, not shipped). |
 
+The full copyright and permission notices of every npm package in the app (the ones above and the code
+they pull in: scheduler, pako, tslib, @pdf-lib/standard-fonts, @pdf-lib/upng) are in `NPM-LICENSES.txt`
+(this folder), generated at build time.
+
 ## Twemoji attribution
 
 The stickers are emoji graphics from Twemoji, copyright 2019-present Twitter, Inc. and other

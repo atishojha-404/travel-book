@@ -45,7 +45,8 @@ function CreditsDialog({ onClose }: { onClose(): void }) {
         </pre>
         <p style={{ margin: '12px 0', fontSize: 14 }}>
           <a href={`${dir}LGPL-3.0.txt`} target="_blank" rel="noreferrer">LGPL-3.0 licence text</a>{' · '}
-          <a href={`${dir}SOURCES.txt`} target="_blank" rel="noreferrer">libheif / libde265 source</a>
+          <a href={`${dir}SOURCES.txt`} target="_blank" rel="noreferrer">libheif / libde265 source</a>{' · '}
+          <a href={`${dir}NPM-LICENSES.txt`} target="_blank" rel="noreferrer">npm package licence notices</a>
         </p>
         <div style={{ textAlign: 'right' }}><button type="button" onClick={onClose}>Close</button></div>
       </div>

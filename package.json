@@ -5,11 +5,12 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && tsx scripts/npm-licenses.ts && vite build",
     "preview": "vite preview",
     "test": "vitest run",
     "e2e": "playwright test",
-    "check": "tsc -b && vitest run && playwright test"
+    "check": "tsc -b && vitest run && playwright test",
+    "pick-report": "tsx scripts/pick-report.ts"
   },
   "dependencies": {
     "exifr": "^7.1.3",

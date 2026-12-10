@@ -94,7 +94,7 @@ async function fullJourney(page: Page, tag: string) {
   await expect(dialog).toBeVisible()
   await expect(dialog.getByTestId('credits-text')).toContainText('Twemoji')
   await expect(dialog.getByTestId('credits-text')).toContainText('CC-BY 4.0')
-  for (const name of ['LGPL-3.0 licence text', 'libheif / libde265 source']) {
+  for (const name of ['LGPL-3.0 licence text', 'libheif / libde265 source', 'npm package licence notices']) {
     const r = await page.request.get(new URL((await dialog.getByRole('link', { name }).getAttribute('href'))!, page.url()).href)
     expect(r.ok(), name).toBe(true)
     expect(r.headers()['content-type']).toContain('text/plain')

@@ -1,0 +1,89 @@
+// @vitest-environment happy-dom
+import { cleanup, render, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it } from 'vitest'
+import type { Book, Element } from '../../src/core/model'
+import { newBook } from '../../src/core/model'
+import { AssetContext, type AssetSource } from '../../src/ui/assets'
+import { spreadCount, spreadPages } from '../../src/ui/Editor/SpreadView'
+import { coverFit } from '../../src/ui/render/PhotoEl'
+import { PageView } from '../../src/ui/render/PageView'
+
+afterEach(cleanup)
+
+const assets = (urls: Record<string, string>): AssetSource => ({
+  photoUrl: async (id) => urls[id] ?? null,
+  userStickerUrl: async () => null,
+  saveUserSticker: async () => { throw new Error('no') },
+})
+
+function bookWith(elements: Element[], background: 'lined' | 'kraft' = 'lined'): Book {
+  return { ...newBook('T', 'A'), pages: [{ id: 'p1', kind: 'content', background, elements }, { id: 'p2', kind: 'content', background, elements: [] }] }
+}
+
+describe('PageView', () => {
+  it('places elements in mm × scale and draws trim, bleed and safe guides', () => {
+    const a = bookWith([{ id: 't', type: 'tape', box: { x: 10, y: 20, w: 30, h: 8 }, rotation: 5, color: '#f4d03f' }])
+    const b = { ...a, pages: [a.pages[1], a.pages[0]] } // the tape's page is now index 1
+    const { container } = render(<PageView page={b.pages[1]} book={b} scale={2} showGuides />)
+    const page = container.querySelector('[data-testid="page"]') as HTMLElement
+    expect(page.dataset.side).toBe('left') // index 1
+    expect(page.style.width).toBe(`${203.2 * 2}px`)
+    const el = container.querySelector('[data-testid="el"]') as HTMLElement
+    expect([el.style.left, el.style.top, el.style.width, el.style.height]).toEqual(['20px', '40px', '60px', '16px'])
+    expect(el.style.transform).toBe('rotate(5deg)')
+    expect(container.querySelector('[data-guide="bleed"]')).toBeTruthy()
+    expect(container.querySelector('[data-guide="trim"]')).toBeTruthy()
+    const safe = container.querySelector('[data-guide="safe"]') as HTMLElement
+    expect(safe.style.left).toBe(`${5 * 2}px`) // left page: outer margin on the left, gutter on the right
+    expect(safe.style.width).toBe(`${(203.2 - 20) * 2}px`)
+  })
+
+  it('lined paper is cream with an 8 mm line pitch; kraft is brown', () => {
+    const lined = render(<PageView page={bookWith([]).pages[0]} book={bookWith([])} scale={3} />)
+    const p = lined.container.querySelector('[data-testid="page"]') as HTMLElement
+    expect(p.style.backgroundColor).toMatch(/#f3ead8|rgb\(243, 234, 216\)/)
+    expect(p.style.backgroundImage).toContain('24px')
+    cleanup()
+    const b = bookWith([], 'kraft')
+    const kraft = render(<PageView page={b.pages[0]} book={b} scale={3} />)
+    expect((kraft.container.querySelector('[data-testid="page"]') as HTMLElement).style.background).toMatch(/#6b4a2b|rgb\(107, 74, 43\)/)
+  })
+
+  it('shows a polaroid with its caption, and "Photo missing" when there is no thumbnail', async () => {
+    const b = bookWith([
+      { id: 'a', type: 'photo', box: { x: 10, y: 10, w: 60, h: 72 }, rotation: 3, photoId: 'have.jpg', crop: { x: 0, y: 0, w: 1, h: 1 }, frame: 'polaroid', caption: 'Summit!' },
+      { id: 'b', type: 'photo', box: { x: 80, y: 10, w: 60, h: 72 }, rotation: 0, photoId: 'gone.dng', crop: { x: 0, y: 0, w: 1, h: 1 }, frame: 'polaroid' },
+      { id: 'c', type: 'photo', box: { x: 10, y: 100, w: 30, h: 30 }, rotation: 0, photoId: 'have.jpg', crop: { x: 0, y: 0, w: 1, h: 1 }, frame: 'none', role: 'crew-face' },
+    ])
+    const { container, getByText } = render(
+      <AssetContext.Provider value={assets({ 'have.jpg': 'data:image/jpeg;base64,AAAA' })}><PageView page={b.pages[0]} book={b} scale={2} /></AssetContext.Provider>,
+    )
+    expect(getByText('Summit!')).toBeTruthy()
+    await waitFor(() => expect(container.querySelectorAll('[data-testid="photo-missing"]')).toHaveLength(1))
+    expect(container.querySelector('[data-id="b"] [data-testid="photo-missing"]')).toBeTruthy()
+    expect(container.querySelectorAll('[data-testid="photo-img"]')).toHaveLength(2)
+    const face = container.querySelector('[data-id="c"] [data-testid="photo-img"]')!.parentElement as HTMLElement
+    expect(face.style.borderRadius).toBe('50%')
+    expect(face.style.border).toContain('3px solid')
+  })
+})
+
+describe('coverFit', () => {
+  it('fills the window with the crop region, centred', () => {
+    // 400x300 image, centre-square crop, into a 100x100 window.
+    const f = coverFit({ x: 0.125, y: 0, w: 0.75, h: 1 }, { w: 400, h: 300 }, { w: 100, h: 100 })
+    expect(f.height).toBeCloseTo(100)
+    expect(f.width).toBeCloseTo(133.33, 1)
+    expect(f.left).toBeCloseTo(-16.67, 1)
+    expect(f.top).toBeCloseTo(0)
+  })
+})
+
+describe('spreads', () => {
+  it('puts page 1 alone on the right, then pairs', () => {
+    expect(spreadCount(8)).toBe(5)
+    expect(spreadPages(8, 0)).toEqual([null, 0])
+    expect(spreadPages(8, 1)).toEqual([1, 2])
+    expect(spreadPages(8, 4)).toEqual([7, null])
+  })
+})

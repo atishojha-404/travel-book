@@ -1,0 +1,66 @@
+// The visible spread: page 1 alone on the right, then (2,3), (4,5)… Only these pages render,
+// so only their photos' thumbnails are loaded.
+import type { DragEvent } from 'react'
+import type { Book, Page } from '../../core/model'
+import { PageView } from '../render/PageView'
+import { STICKER_MIME } from '../stickers'
+import { ElementBox } from './ElementBox'
+
+export interface Selection { pageId: string; elId: string }
+
+/** Page indices shown on spread `s` ([left, right], null where there is no page). */
+export function spreadPages(pageCount: number, s: number): [number | null, number | null] {
+  const left = s === 0 ? null : 2 * s - 1
+  const right = 2 * s
+  return [left !== null && left < pageCount ? left : null, right < pageCount ? right : null]
+}
+
+export const spreadCount = (pageCount: number): number => Math.floor(pageCount / 2) + 1
+
+interface Props {
+  book: Book
+  spread: number
+  scale: number
+  showGuides: boolean
+  selection: Selection | null
+  onSelect(s: Selection | null): void
+  onDropSticker(pageId: string, stickerId: string, xMm: number, yMm: number): void
+}
+
+export function SpreadView({ book, spread, scale, showGuides, selection, onSelect, onDropSticker }: Props) {
+  const [l, r] = spreadPages(book.pages.length, spread)
+  const blank = <div style={{ width: book.trim.w * scale, height: book.trim.h * scale, flex: 'none' }} />
+
+  const view = (page: Page) => (
+    <PageView key={page.id} page={page} book={book} scale={scale} showGuides={showGuides} style={{ boxShadow: '0 4px 18px #0004' }}
+      onPointerDown={(e) => { if (e.button === 0) onSelect(null) }}
+      onDragOver={(e: DragEvent) => {
+        if (e.dataTransfer?.types && Array.from(e.dataTransfer.types).includes(STICKER_MIME)) {
+          e.preventDefault()
+          e.dataTransfer.dropEffect = 'copy'
+        }
+      }}
+      onDrop={(e: DragEvent<HTMLDivElement>) => {
+        const id = e.dataTransfer?.getData(STICKER_MIME)
+        if (!id) return
+        e.preventDefault()
+        const rect = e.currentTarget.getBoundingClientRect()
+        onDropSticker(page.id, id, (e.clientX - rect.left) / scale, (e.clientY - rect.top) / scale)
+      }}
+      renderElement={(el, content) => (
+        <ElementBox el={el} pageId={page.id} scale={scale}
+          selected={selection?.pageId === page.id && selection.elId === el.id}
+          onSelect={() => onSelect({ pageId: page.id, elId: el.id })}
+          onRemoved={() => onSelect(null)}>
+          {content}
+        </ElementBox>
+      )} />
+  )
+
+  return (
+    <div data-testid="spread" data-spread={spread} style={{ display: 'flex', justifyContent: 'center', width: 'fit-content', margin: '0 auto' }}>
+      {l !== null ? view(book.pages[l]) : blank}
+      {r !== null ? view(book.pages[r]) : blank}
+    </div>
+  )
+}

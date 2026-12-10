@@ -55,6 +55,9 @@ export const removePage = (pageId: string): Op => b =>
 
 export const setPicks = (ids: string[]): Op => b => ({ ...b, picks: ids })
 
+export const addUserSticker = (s: { id: string; relPath: string }): Op => b =>
+  b.userStickers.some(u => u.id === s.id) ? b : { ...b, userStickers: [...b.userStickers, s] }
+
 export const setCrew = (crew: CrewMember[]): Op => b => ({ ...b, crew })
 
 export class History {

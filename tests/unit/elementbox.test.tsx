@@ -1,0 +1,190 @@
+// @vitest-environment happy-dom
+import { act, cleanup, createEvent, fireEvent, render, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Book, Element, Page } from '../../src/core/model'
+import { newBook } from '../../src/core/model'
+import { updateElement } from '../../src/core/ops'
+import { createAssetSource, type AssetSource } from '../../src/ui/assets'
+import { Editor } from '../../src/ui/Editor/Editor'
+import { STICKER_MIME, type StickerDef } from '../../src/ui/stickers'
+import { BookProvider, useBook } from '../../src/ui/useBook'
+
+afterEach(() => { cleanup(); vi.useRealTimers() })
+
+const STICKERS: StickerDef[] = [{ id: 'tw:1f3d4', label: 'Snow-capped mountain', category: 'outdoors', file: '1f3d4.svg' }]
+const tape = (id: string): Element => ({ id, type: 'tape', box: { x: 10, y: 20, w: 30, h: 10 }, rotation: 0, color: '#f4d03f' })
+const page = (id: string, elements: Element[] = []): Page => ({ id, kind: 'content', background: 'lined', elements })
+
+function fakeAssets(): AssetSource & { saveUserSticker: ReturnType<typeof vi.fn> } {
+  return {
+    photoUrl: async () => null,
+    userStickerUrl: async () => null,
+    saveUserSticker: vi.fn(async (f: File) => ({ id: 'u1', relPath: `stickers/u1.${f.name.split('.').pop()}` })),
+  }
+}
+
+function setup(elements: Element[] = [tape('e1')], save = vi.fn(async () => {})) {
+  const book: Book = { ...newBook('T', 'A'), pages: [page('p1', elements), page('p2'), page('p3'), page('p4')] }
+  let api!: ReturnType<typeof useBook>
+  function Probe() { api = useBook(); return null }
+  const assets = fakeAssets()
+  const r = render(
+    <BookProvider initial={book} folderKey="k" save={save}>
+      <Probe />
+      <Editor assets={assets} scale={5} stickers={STICKERS} />
+    </BookProvider>,
+  )
+  const el = (id: string) => r.container.querySelector(`[data-testid="el"][data-id="${id}"]`) as HTMLElement
+  const find = (id: string) => api.book.pages[0].elements.find((e) => e.id === id)
+  const select = (id: string) => { fireEvent.pointerDown(el(id), { clientX: 0, clientY: 0, button: 0, pointerId: 1 }); fireEvent.pointerUp(el(id), { clientX: 0, clientY: 0, pointerId: 1 }) }
+  return { ...r, api: () => api, el, find, select, assets, save }
+}
+
+describe('ElementBox', () => {
+  it('drag moves element by mm', () => {
+    const t = setup()
+    const e = t.el('e1')
+    fireEvent.pointerDown(e, { clientX: 100, clientY: 100, button: 0, pointerId: 1 })
+    fireEvent.pointerMove(e, { clientX: 150, clientY: 100, pointerId: 1 })
+    fireEvent.pointerUp(e, { clientX: 150, clientY: 100, pointerId: 1 })
+    expect(t.find('e1')!.box).toEqual({ x: 20, y: 20, w: 30, h: 10 }) // 50 px at 5 px/mm = 10 mm
+    expect(t.api().canUndo).toBe(true)
+  })
+
+  it('a click without movement does not add an undo step', () => {
+    const t = setup()
+    t.select('e1')
+    expect(t.api().canUndo).toBe(false)
+  })
+
+  it('rotate handle sets rotation', () => {
+    const t = setup()
+    t.select('e1')
+    const h = t.el('e1').querySelector('[data-handle="rotate"]') as HTMLElement
+    expect(h).toBeTruthy()
+    // happy-dom has no layout: the element's client rect centre is (0, 0).
+    fireEvent.pointerDown(h, { clientX: 0, clientY: -50, button: 0, pointerId: 2 })
+    fireEvent.pointerMove(h, { clientX: 50, clientY: 0, pointerId: 2 })
+    fireEvent.pointerUp(h, { clientX: 50, clientY: 0, pointerId: 2 })
+    expect(t.find('e1')!.rotation).toBe(90)
+  })
+
+  it('corner drag with Shift resizes keeping the aspect ratio', () => {
+    const t = setup()
+    t.select('e1')
+    const h = t.el('e1').querySelector('[data-handle="se"]') as HTMLElement
+    fireEvent.pointerDown(h, { clientX: 0, clientY: 0, button: 0, pointerId: 3 })
+    fireEvent.pointerMove(h, { clientX: 150, clientY: 0, pointerId: 3, shiftKey: true })
+    fireEvent.pointerUp(h, { clientX: 150, clientY: 0, pointerId: 3, shiftKey: true })
+    const b = t.find('e1')!.box
+    expect(b.w).toBeCloseTo(60) // +30 mm
+    expect(b.h).toBeCloseTo(20) // aspect 3:1 kept
+    expect(b.x).toBeCloseTo(10) // top-left corner stays put
+    expect(b.y).toBeCloseTo(20)
+  })
+
+  it('delete key removes selected', () => {
+    const t = setup([tape('e1'), tape('e2')])
+    t.select('e1')
+    fireEvent.keyDown(t.el('e1'), { key: 'Delete' })
+    expect(t.api().book.pages[0].elements.map((e) => e.id)).toEqual(['e2'])
+  })
+
+  it('undo after delete restores', () => {
+    const t = setup([tape('e1'), tape('e2')])
+    t.select('e1')
+    fireEvent.keyDown(t.el('e1'), { key: 'Delete' })
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    expect(t.api().book.pages[0].elements.map((e) => e.id)).toEqual(['e1', 'e2'])
+    fireEvent.keyDown(document.body, { key: 'Z', ctrlKey: true, shiftKey: true })
+    expect(t.api().book.pages[0].elements.map((e) => e.id)).toEqual(['e2'])
+  })
+
+  it('arrow keys nudge 1 mm, Shift 5 mm', () => {
+    const t = setup()
+    t.select('e1')
+    fireEvent.keyDown(t.el('e1'), { key: 'ArrowRight' })
+    fireEvent.keyDown(t.el('e1'), { key: 'ArrowDown', shiftKey: true })
+    expect(t.find('e1')!.box).toMatchObject({ x: 11, y: 25 })
+  })
+
+  it('double-click on text edits it inline', () => {
+    const txt: Element = { id: 't1', type: 'text', box: { x: 10, y: 10, w: 80, h: 12 }, rotation: 0, text: 'Day 1', font: 'caveat', sizePt: 20, color: '#2b3a67', align: 'left' }
+    const t = setup([txt])
+    fireEvent.doubleClick(t.el('t1'))
+    const ta = t.el('t1').querySelector('textarea') as HTMLTextAreaElement
+    fireEvent.change(ta, { target: { value: 'Day one' } })
+    fireEvent.blur(ta)
+    expect(t.find('t1')).toMatchObject({ text: 'Day one' })
+  })
+
+  it('sticker drop adds sticker at drop point', () => {
+    const t = setup([])
+    const pg = t.container.querySelector('[data-testid="page"][data-page-id="p1"]') as HTMLElement
+    const dataTransfer = { types: [STICKER_MIME], getData: (k: string) => (k === STICKER_MIME ? 'tw:1f3d4' : ''), dropEffect: 'copy' }
+    // happy-dom's DragEvent ignores clientX/Y in its init dict, so set them on the event.
+    const at = (ev: Event) => Object.defineProperties(ev, { clientX: { value: 100 }, clientY: { value: 75 } })
+    fireEvent(pg, at(createEvent.dragOver(pg, { dataTransfer })))
+    fireEvent(pg, at(createEvent.drop(pg, { dataTransfer })))
+    const els = t.api().book.pages[0].elements
+    expect(els).toHaveLength(1)
+    const s = els[0]
+    expect(s).toMatchObject({ type: 'sticker', stickerId: 'tw:1f3d4' })
+    expect(s.box.x + s.box.w / 2).toBeCloseTo(20) // page origin at client (0, 0) in happy-dom
+    expect(s.box.y + s.box.h / 2).toBeCloseTo(15)
+  })
+
+  it('uploaded sticker is added to userStickers', async () => {
+    const t = setup([])
+    const file = new File(['<svg xmlns="http://www.w3.org/2000/svg"/>'], 'mine.svg', { type: 'image/svg+xml' })
+    await userEvent.upload(t.getByLabelText('Upload sticker'), file)
+    await waitFor(() => expect(t.api().book.userStickers).toEqual([{ id: 'u1', relPath: 'stickers/u1.svg' }]))
+    expect(t.assets.saveUserSticker).toHaveBeenCalledWith(file)
+  })
+})
+
+describe('useBook', () => {
+  it('autosaves 1 s after the last edit', async () => {
+    vi.useFakeTimers()
+    const save = vi.fn(async () => {})
+    const t = setup([tape('e1')], save)
+    act(() => t.api().apply(updateElement('p1', 'e1', { rotation: 3 })))
+    act(() => { vi.advanceTimersByTime(600) })
+    act(() => t.api().apply(updateElement('p1', 'e1', { rotation: 4 })))
+    act(() => { vi.advanceTimersByTime(900) })
+    expect(save).not.toHaveBeenCalled()
+    await act(async () => { vi.advanceTimersByTime(200) })
+    expect(save).toHaveBeenCalledTimes(1)
+    expect(save.mock.calls[0]).toEqual(['k', t.api().book])
+  })
+})
+
+describe('createAssetSource.saveUserSticker', () => {
+  const folder = (canWrite: boolean) => ({
+    name: 'trip', canWrite,
+    list: async function* () {},
+    readText: async () => null,
+    writeFile: vi.fn(async () => {}),
+  })
+
+  it('writes into <trip>/stickers/ when the folder is writable', async () => {
+    const f = folder(true)
+    const put = vi.fn(async () => {})
+    const a = createAssetSource({ folder: f, folderKey: 'k', putSticker: put, getSticker: async () => null })
+    const file = new File(['x'], 'pic.PNG', { type: 'image/png' })
+    const s = await a.saveUserSticker(file)
+    expect(s.relPath).toBe(`stickers/${s.id}.png`)
+    expect(f.writeFile).toHaveBeenCalledWith(s.relPath, file)
+  })
+
+  it('keeps the sticker in IndexedDB only when the folder is read-only', async () => {
+    const f = folder(false)
+    const put = vi.fn(async () => {})
+    const a = createAssetSource({ folder: f, folderKey: 'k', putSticker: put, getSticker: async () => null })
+    const file = new File(['x'], 'pic.svg', { type: 'image/svg+xml' })
+    const s = await a.saveUserSticker(file)
+    expect(f.writeFile).not.toHaveBeenCalled()
+    expect(put).toHaveBeenCalledWith('k', s.id, file)
+  })
+})

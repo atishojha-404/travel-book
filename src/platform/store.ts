@@ -6,8 +6,10 @@ import type { Thumb } from './thumbnail'
 // One database per store: idb-keyval creates a single object store per database.
 let thumbs: UseStore | null = null
 let saves: UseStore | null = null
+let stickers: UseStore | null = null
 const thumbStore = () => (thumbs ??= createStore('travel-book-thumbs', 'thumbs'))
 const saveStore = () => (saves ??= createStore('travel-book-autosave', 'books'))
+const stickerStore = () => (stickers ??= createStore('travel-book-stickers', 'stickers'))
 
 export interface Autosave { savedAt: string; book: Book }
 
@@ -29,4 +31,13 @@ export async function loadAutosave(folderKey: string): Promise<Autosave | null> 
 
 export function clearAutosave(folderKey: string): Promise<void> {
   return del(folderKey, saveStore())
+}
+
+/** User-uploaded sticker image (also the only copy when the trip folder is read-only). */
+export function putUserSticker(folderKey: string, id: string, blob: Blob): Promise<void> {
+  return set(`${folderKey}/${id}`, blob, stickerStore())
+}
+
+export async function getUserSticker(folderKey: string, id: string): Promise<Blob | null> {
+  return (await get<Blob>(`${folderKey}/${id}`, stickerStore())) ?? null
 }

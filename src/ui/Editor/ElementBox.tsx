@@ -1,0 +1,217 @@
+// One editable element: select, drag to move, corner handles to resize (Shift keeps the aspect),
+// a rotate handle, Delete/Backspace to remove, arrows to nudge, double-click to edit text inline.
+// Drags preview locally and commit a single op on release, so each gesture is one undo step.
+import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import type { Box, Element } from '../../core/model'
+import { moveElement, removeElement, updateElement } from '../../core/ops'
+import { boxStyle } from '../render/common'
+import { POLAROID_INSET } from '../render/PhotoEl'
+import { textCss } from '../render/TextEl'
+import { useBook } from '../useBook'
+
+export const MIN_SIZE_MM = 3
+const HANDLE_PX = 10
+
+type Corner = 'nw' | 'ne' | 'sw' | 'se'
+const CORNER_SIGN: Record<Corner, [number, number]> = { nw: [-1, -1], ne: [1, -1], sw: [-1, 1], se: [1, 1] }
+
+type Gesture =
+  | { kind: 'move'; x0: number; y0: number }
+  | { kind: 'rotate'; cx: number; cy: number }
+  | { kind: 'resize'; corner: Corner; x0: number; y0: number }
+
+const rad = (d: number) => (d * Math.PI) / 180
+const round = (v: number, step: number) => Math.round(v / step) * step
+
+/** Box after dragging `corner` by (dx, dy) mm in page space; the opposite corner stays fixed. */
+export function resizeBox(box: Box, rotation: number, corner: Corner, dx: number, dy: number, keepAspect: boolean): Box {
+  const [sx, sy] = CORNER_SIGN[corner]
+  const c = Math.cos(rad(rotation)), s = Math.sin(rad(rotation))
+  const lx = dx * c + dy * s, ly = -dx * s + dy * c // into the element's own axes
+  let w = box.w + sx * lx, h = box.h + sy * ly
+  if (keepAspect) {
+    const f = Math.max(w / box.w, h / box.h, MIN_SIZE_MM / Math.min(box.w, box.h))
+    w = box.w * f; h = box.h * f
+  }
+  w = Math.max(MIN_SIZE_MM, w); h = Math.max(MIN_SIZE_MM, h)
+  const dcx = (sx * (w - box.w)) / 2, dcy = (sy * (h - box.h)) / 2
+  const cx = box.x + box.w / 2 + dcx * c - dcy * s
+  const cy = box.y + box.h / 2 + dcx * s + dcy * c
+  return { x: cx - w / 2, y: cy - h / 2, w, h }
+}
+
+/** Clockwise angle (degrees, -180..180] of the pointer around a centre; 0 = straight up. */
+export function pointerAngle(cx: number, cy: number, x: number, y: number): number {
+  const a = (Math.atan2(x - cx, -(y - cy)) * 180) / Math.PI
+  return a === -180 ? 180 : a
+}
+
+interface Props {
+  el: Element
+  pageId: string
+  scale: number
+  selected: boolean
+  onSelect(): void
+  onRemoved(): void
+  children: ReactNode
+}
+
+export function ElementBox({ el, pageId, scale, selected, onSelect, onRemoved, children }: Props) {
+  const { apply } = useBook()
+  const root = useRef<HTMLDivElement>(null)
+  const gesture = useRef<Gesture | null>(null)
+  const [preview, setPreview] = useState<{ box: Box; rotation: number } | null>(null)
+  const [editing, setEditing] = useState(false)
+  const box = preview?.box ?? el.box
+  const rotation = preview?.rotation ?? el.rotation
+
+  function capture(e: PointerEvent<HTMLElement>) {
+    try { e.currentTarget.setPointerCapture?.(e.pointerId) } catch { /* synthetic pointer */ }
+  }
+
+  function onPointerDown(e: PointerEvent<HTMLDivElement>) {
+    if (e.button !== 0 || editing) return
+    e.stopPropagation()
+    onSelect()
+    root.current?.focus({ preventScroll: true })
+    capture(e)
+    gesture.current = { kind: 'move', x0: e.clientX, y0: e.clientY }
+  }
+
+  function startHandle(e: PointerEvent<HTMLDivElement>, g: Gesture) {
+    if (e.button !== 0) return
+    e.stopPropagation()
+    e.preventDefault()
+    capture(e)
+    gesture.current = g
+  }
+
+  function next(e: PointerEvent<HTMLElement>): { box: Box; rotation: number } | null {
+    const g = gesture.current
+    if (!g) return null
+    if (g.kind === 'move') {
+      const dx = (e.clientX - g.x0) / scale, dy = (e.clientY - g.y0) / scale
+      return { box: { ...el.box, x: el.box.x + dx, y: el.box.y + dy }, rotation: el.rotation }
+    }
+    if (g.kind === 'rotate') {
+      let a = pointerAngle(g.cx, g.cy, e.clientX, e.clientY)
+      a = e.shiftKey ? round(a, 15) : round(a, 0.5)
+      return { box: el.box, rotation: a === -180 ? 180 : a }
+    }
+    const dx = (e.clientX - g.x0) / scale, dy = (e.clientY - g.y0) / scale
+    return { box: resizeBox(el.box, el.rotation, g.corner, dx, dy, e.shiftKey), rotation: el.rotation }
+  }
+
+  function onPointerMove(e: PointerEvent<HTMLElement>) {
+    const p = next(e)
+    if (p) setPreview(p)
+  }
+
+  function onPointerUp(e: PointerEvent<HTMLElement>) {
+    const g = gesture.current
+    const p = next(e)
+    gesture.current = null
+    setPreview(null)
+    if (!g || !p) return
+    if (g.kind === 'move') {
+      const dx = p.box.x - el.box.x, dy = p.box.y - el.box.y
+      if (dx || dy) apply(moveElement(pageId, el.id, dx, dy))
+    } else if (g.kind === 'rotate') {
+      if (p.rotation !== el.rotation) apply(updateElement(pageId, el.id, { rotation: p.rotation }))
+    } else if (p.box.w !== el.box.w || p.box.h !== el.box.h) {
+      apply(updateElement(pageId, el.id, { box: p.box }))
+    }
+  }
+
+  function onKeyDown(e: KeyboardEvent<HTMLDivElement>) {
+    if (e.target !== e.currentTarget || editing) return
+    if (e.key === 'Delete' || e.key === 'Backspace') {
+      e.preventDefault()
+      apply(removeElement(pageId, el.id))
+      onRemoved()
+      return
+    }
+    const step = e.shiftKey ? 5 : 1
+    const d: Record<string, [number, number]> = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }
+    if (d[e.key]) { e.preventDefault(); apply(moveElement(pageId, el.id, ...d[e.key])) }
+  }
+
+  const canEditInline = el.type === 'text' || (el.type === 'photo' && el.frame === 'polaroid' && el.role !== 'crew-face')
+
+  const handle = (corner: Corner) => {
+    const [sx, sy] = CORNER_SIGN[corner]
+    return (
+      <div key={corner} data-handle={corner}
+        onPointerDown={(e) => startHandle(e, { kind: 'resize', corner, x0: e.clientX, y0: e.clientY })}
+        onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+        style={{
+          position: 'absolute', width: HANDLE_PX, height: HANDLE_PX, background: '#fff', border: '1.5px solid #2f6fd6', borderRadius: 2,
+          left: sx < 0 ? -HANDLE_PX / 2 : undefined, right: sx > 0 ? -HANDLE_PX / 2 : undefined,
+          top: sy < 0 ? -HANDLE_PX / 2 : undefined, bottom: sy > 0 ? -HANDLE_PX / 2 : undefined,
+          cursor: corner === 'nw' || corner === 'se' ? 'nwse-resize' : 'nesw-resize', touchAction: 'none', boxSizing: 'border-box',
+        }} />
+    )
+  }
+
+  return (
+    <div ref={root} tabIndex={0} role="button" aria-label={`${el.type} element`} aria-pressed={selected}
+      data-testid="el" data-id={el.id} data-type={el.type} data-selected={selected || undefined}
+      onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+      onPointerCancel={() => { gesture.current = null; setPreview(null) }}
+      onKeyDown={onKeyDown}
+      onDoubleClick={(e) => { if (canEditInline) { e.stopPropagation(); setEditing(true) } }}
+      style={{
+        ...boxStyle(box, rotation, scale), cursor: editing ? 'text' : 'move', touchAction: 'none', outline: 'none',
+        boxShadow: selected ? '0 0 0 1.5px #2f6fd6' : undefined, zIndex: selected ? 1 : undefined,
+      }}>
+      {children}
+      {editing && <InlineEditor el={el} scale={scale} onDone={(v) => {
+        setEditing(false)
+        if (v === null) return
+        if (el.type === 'text' && v !== el.text) apply(updateElement(pageId, el.id, { text: v }))
+        if (el.type === 'photo' && v !== (el.caption ?? '')) apply(updateElement(pageId, el.id, { caption: v }))
+      }} />}
+      {selected && !editing && (
+        <>
+          {(['nw', 'ne', 'sw', 'se'] as Corner[]).map(handle)}
+          <div data-handle="rotate" title="Rotate (Shift snaps to 15°)"
+            onPointerDown={(e) => {
+              const r = root.current!.getBoundingClientRect()
+              startHandle(e, { kind: 'rotate', cx: r.left + r.width / 2, cy: r.top + r.height / 2 })
+            }}
+            onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+            style={{
+              position: 'absolute', left: '50%', top: -28, width: 14, height: 14, marginLeft: -7, borderRadius: '50%',
+              background: '#fff', border: '1.5px solid #2f6fd6', cursor: 'grab', touchAction: 'none', boxSizing: 'border-box',
+            }} />
+        </>
+      )}
+    </div>
+  )
+}
+
+/** Textarea over the text (or the polaroid's caption strip). Blur commits, Escape cancels. */
+function InlineEditor({ el, scale, onDone }: { el: Element; scale: number; onDone(v: string | null): void }) {
+  const initial = el.type === 'text' ? el.text : el.type === 'photo' ? el.caption ?? '' : ''
+  const [v, setV] = useState(initial)
+  const done = useRef(false)
+  const finish = (r: string | null) => { if (!done.current) { done.current = true; onDone(r) } }
+  const isCaption = el.type === 'photo'
+  const style = el.type === 'text'
+    ? { ...textCss(el, scale), inset: 0 }
+    : { ...textCss({ font: 'caveat', sizePt: 0, color: '#2b3a67', align: 'center' }, scale), fontSize: Math.min(7, POLAROID_INSET.bottom * 0.55) * scale,
+      left: POLAROID_INSET.side * scale, right: POLAROID_INSET.side * scale, bottom: 0, height: POLAROID_INSET.bottom * scale }
+  return (
+    <textarea autoFocus value={v} aria-label={isCaption ? 'Caption' : 'Text'}
+      onChange={(e) => setV(e.target.value)}
+      onBlur={() => finish(v)}
+      onPointerDown={(e) => e.stopPropagation()}
+      onDoubleClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => {
+        e.stopPropagation()
+        if (e.key === 'Escape') finish(null)
+        else if (e.key === 'Enter' && (isCaption || e.ctrlKey || e.metaKey)) { e.preventDefault(); finish(v) }
+      }}
+      style={{ ...style, position: 'absolute', margin: 0, padding: 0, border: '1px dashed #2f6fd6', background: '#fffefacc', resize: 'none', outline: 'none', boxSizing: 'border-box', overflow: 'hidden' }} />
+  )
+}

@@ -5,11 +5,11 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MediaItem } from '../core/media'
 import { newBook, type Book } from '../core/model'
 import type { Features } from '../core/score'
-import { relink, startChoice, type Candidate } from '../core/serialize'
+import { relink, sharesPhotos, startChoice, withPhotos, type Candidate } from '../core/serialize'
 import { hasFolderWriteAccess, pickFolder, type TripFolder } from '../platform/folder'
 import { readFolderProject, readProjectText, restoreStickers, saveProject, SaveCancelled, type FolderProject } from '../platform/project'
 import { errorText, scanFolder, type ScanFailure, type ScanResult } from '../platform/scan'
-import { cacheThumb, clearAutosave, getThumb, loadAutosave } from '../platform/store'
+import { cacheThumb, clearAutosave, dropLegacyThumbs, findAutosave, getThumb, thumbKey } from '../platform/store'
 import { ThumbnailQueue, type Thumb } from '../platform/thumbs'
 import { createAssetSource } from './assets'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -29,6 +29,10 @@ interface Resume {
   file: FolderProject['kind']
   /** Stickers embedded in the project file; stored only once the user continues with a project. */
   stickerData: Record<string, string>
+  /** Where the offered autosave is stored: this folder's key, or an older key of the same folder. */
+  autosaveKey: string | null
+  /** Damaged elements of travelbook.json that were left out. */
+  skipped: string[]
 }
 
 const BAD_FILE_WARNING = 'The travelbook.json in this folder could not be opened. Saving replaces it with this book.'
@@ -64,9 +68,11 @@ export function App() {
   // Per photo: settles once its thumbnail is cached, so screens can wait for it.
   const ready = useRef(new Map<string, Promise<unknown>>())
   const features = useRef(new Map<string, Features>())
+  // Per photo id: its thumbnail cache key (folder name, path, size).
+  const thumbKeys = useRef(new Map<string, string>())
 
   const assets = useMemo(() => (folder && key
-    ? createAssetSource({ folder, folderKey: key, thumbReady: (id) => ready.current.get(id) })
+    ? createAssetSource({ folder, folderKey: key, thumbKey: (id) => thumbKeys.current.get(id) ?? null, thumbReady: (id) => ready.current.get(id) })
     : null), [folder, key])
 
   useEffect(() => () => { run.current++; queue.current?.dispose() }, [])
@@ -109,7 +115,7 @@ export function App() {
     const pickedFile = chosen
     setChosen(null)
     counted.current = 0
-    ready.current = new Map(); features.current = new Map()
+    ready.current = new Map(); features.current = new Map(); thumbKeys.current = new Map()
 
     let scan: ScanResult
     try { scan = await scanFolder(f) } catch (e) {
@@ -122,13 +128,16 @@ export function App() {
     setFailures(scan.failures)
     setKey(scan.key)
     setPhase('thumbnails')
+    for (const item of scan.items) thumbKeys.current.set(item.id, thumbKey(f.name, item))
+    void dropLegacyThumbs(f.name).catch(() => {})
 
     const jobs = scan.items.map(async (item) => {
+      const tk = thumbKeys.current.get(item.id)!
       try {
-        let t = await getThumb(scan.key, item.id).catch(() => null)
+        let t = await getThumb(tk).catch(() => null)
         if (!t) {
           t = await q.enqueue(item, () => scan.files.get(item.id)!.file())
-          await cacheThumb(scan.key, item.id, t).catch(() => {})
+          await cacheThumb(tk, t).catch(() => {})
         }
         if (live()) thumbDone(t)
       } catch (err) {
@@ -141,12 +150,14 @@ export function App() {
     const project: FolderProject = pickedFile
       ? readProjectText(pickedFile.text)
       : await readFolderProject(f).catch((e): FolderProject => ({ kind: 'bad', message: `It could not be read (${errorText(e)}).` }))
-    const saved = await loadAutosave(scan.key).catch(() => null)
+    // Photos added or removed since change the folder key: the autosave of the same folder is still offered.
+    const saved = await findAutosave(f.name, scan.key, (b) => sharesPhotos(b, scan.items)).catch(() => null)
     if (!live()) return
     const choice = startChoice(project.kind === 'ok' ? project.project : null, saved)
     const problem = project.kind === 'bad' ? project.message : null
     if (!choice && !problem) setInitial({ book: draft, auto: true, savedProject: null })
-    else setResume({ choice, problem, draft, file: project.kind, stickerData: project.kind === 'ok' ? project.project.userStickerData : {} })
+    else setResume({ choice, problem, draft, file: project.kind, stickerData: project.kind === 'ok' ? project.project.userStickerData : {},
+      autosaveKey: saved?.key ?? null, skipped: project.kind === 'ok' ? project.project.skipped : [] })
 
     await Promise.all(jobs)
     if (live()) setPhase('done')
@@ -155,10 +166,11 @@ export function App() {
   /** Continue with a saved copy: its photos are relinked to what is in the folder now. */
   async function begin(c: Candidate, r: Resume) {
     const linked = relink(c.book, items)
-    setRelinkInfo({ relinked: linked.relinked, missing: linked.missing, ambiguous: linked.ambiguous, changed: linked.changed })
+    setRelinkInfo({ relinked: linked.relinked, missing: linked.missing, ambiguous: linked.ambiguous, changed: linked.changed, skipped: c.source === 'file' ? r.skipped : [] })
     if (key) await restoreStickers(key, r.stickerData).catch(() => {})
     if (r.file === 'bad') overwriteWarning.current = BAD_FILE_WARNING
-    setInitial({ book: linked.book, auto: false, savedProject: c.source === 'file' ? c.book : null })
+    // Photos added to the folder since are recorded in the book too (part of opening it, not an undo step).
+    setInitial({ book: withPhotos(linked.book, items), auto: false, savedProject: c.source === 'file' ? c.book : null })
     setResume(null)
   }
 
@@ -185,7 +197,10 @@ export function App() {
         error={resumeError}
         onStartFresh={async () => {
           // Only start fresh once the saved autosave is really gone; otherwise it would come back on the next open.
-          try { await clearAutosave(key) } catch (e) {
+          try {
+            await clearAutosave(key)
+            if (resume.autosaveKey && resume.autosaveKey !== key) await clearAutosave(resume.autosaveKey)
+          } catch (e) {
             setResumeError(`Could not discard the saved book: ${errorText(e)}`)
             return
           }

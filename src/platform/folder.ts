@@ -150,7 +150,10 @@ export async function pickFolder(): Promise<TripFolder> {
   return pickViaInput()
 }
 
-/** folderKey = name + total file count + total bytes (stable id for caches and autosave). */
+/**
+ * folderKey = name + photo count + photo bytes: the autosave's id. It changes when photos are added or
+ * removed; the autosave of a same-name folder is then still found (store.ts findAutosave).
+ */
 export function folderKey(name: string, files: { size: number }[]): string {
   return `${name}|${files.length}|${files.reduce((s, f) => s + f.size, 0)}`
 }

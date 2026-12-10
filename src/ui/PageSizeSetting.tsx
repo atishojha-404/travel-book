@@ -1,10 +1,9 @@
 // Page size select (the presets plus custom width x height in mm), used in the Pick screen's book settings.
 import { useEffect, useState } from 'react'
 import type { Book } from '../core/model'
-import { PAGE_PRESETS } from '../core/units'
+import { MAX_TRIM_MM, MIN_TRIM_MM, PAGE_PRESETS } from '../core/units'
 
-export const MIN_TRIM_MM = 60
-export const MAX_TRIM_MM = 600
+export { MAX_TRIM_MM, MIN_TRIM_MM }
 
 const CUSTOM = 'custom'
 

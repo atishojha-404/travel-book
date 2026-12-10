@@ -18,7 +18,9 @@ export interface AssetSource {
 export interface AssetDeps {
   folder: TripFolder | null
   folderKey: string
-  getThumb?: (folderKey: string, id: string) => Promise<Thumb | null>
+  /** Thumbnail cache key of a photo (null: not in the folder); default `<folderKey>|<id>`. */
+  thumbKey?: (photoId: string) => string | null
+  getThumb?: (key: string) => Promise<Thumb | null>
   /** Resolves once a thumbnail still being generated has been cached (undefined = not pending). */
   thumbReady?: (id: string) => Promise<unknown> | undefined
   putSticker?: (folderKey: string, id: string, blob: Blob) => Promise<void>
@@ -48,9 +50,11 @@ export function createAssetSource(d: AssetDeps): AssetSource {
   return {
     async photoUrl(photoId) {
       try {
-        let t = await getThumb(d.folderKey, photoId)
+        const key = d.thumbKey ? d.thumbKey(photoId) : `${d.folderKey}|${photoId}`
+        if (key === null) return null
+        let t = await getThumb(key)
         const pending = t ? undefined : d.thumbReady?.(photoId)
-        if (pending) { await pending.catch(() => {}); t = await getThumb(d.folderKey, photoId) }
+        if (pending) { await pending.catch(() => {}); t = await getThumb(key) }
         return t?.dataUrl ?? null
       } catch { return null }
     },

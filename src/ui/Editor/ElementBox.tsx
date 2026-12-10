@@ -6,6 +6,7 @@
 import { useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import type { Box, Element } from '../../core/model'
 import { moveElement, updateElement } from '../../core/ops'
+import { LIMITS } from '../../core/serialize'
 import { boxStyle } from '../render/common'
 import { POLAROID_CAPTION_MM, POLAROID_INSET } from '../../core/style'
 import { textCss } from '../render/TextEl'
@@ -191,9 +192,9 @@ function InlineEditor({ el, scale, onDone }: { el: Element; scale: number; onDon
   const style = el.type === 'text'
     ? { ...textCss(el, scale), inset: 0 }
     : { ...textCss({ font: 'caveat', sizePt: 0, color: '#2b3a67', align: 'center' }, scale), fontSize: POLAROID_CAPTION_MM * scale,
-      left: POLAROID_INSET.side * scale, right: POLAROID_INSET.side * scale, bottom: 0, height: POLAROID_INSET.bottom * scale }
+      lineHeight: 1, left: POLAROID_INSET.side * scale, right: POLAROID_INSET.side * scale, bottom: 0, height: POLAROID_INSET.bottom * scale } // as the caption
   return (
-    <textarea autoFocus value={v} aria-label={isCaption ? 'Caption' : 'Text'}
+    <textarea autoFocus value={v} aria-label={isCaption ? 'Caption' : 'Text'} maxLength={LIMITS.stringChars}
       onChange={(e) => setV(e.target.value)}
       onBlur={() => finish(v)}
       onPointerDown={(e) => e.stopPropagation()}

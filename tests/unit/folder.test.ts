@@ -71,7 +71,7 @@ describe('scanFolder', () => {
     expect(r.items.map((i) => [i.id, i.kind])).toEqual([['IMG_1.JPG', 'jpg'], ['IMG_3.dng', 'dng']])
     expect(r.items[0].takenAt).toBe('2024-11-02T08:00:00')
     expect(r.failures).toEqual([{ id: 'IMG_2.HEIC', kind: 'heic', error: 'NotReadableError: gone' }])
-    expect(r.key).toBe('Trip|4|3')
+    expect(r.key).toBe('Trip|3|2') // photos only: the .MOV is not part of the key
     expect(r.files.get('IMG_1.JPG')?.relPath).toBe('IMG_1.JPG')
   })
 
@@ -103,4 +103,15 @@ describe('scanFolder key', () => {
     expect(r.items.map((i) => i.relPath)).toEqual(['IMG_1.JPG'])
     expect(r.videos).toEqual([])
   })
+
+  test('only photos count: OS clutter, sidecars and videos never change the key', async () => {
+    const before = await scanFolder(folderFromFiles([photo]), noExif)
+    const after = await scanFolder(folderFromFiles([
+      photo, dirFile('Trip/.DS_Store', 'finder'), dirFile('Trip/Thumbs.db', 'win'), dirFile('Trip/desktop.ini', 'ini'),
+      dirFile('Trip/IMG_1.AAE', 'sidecar'), dirFile('Trip/clip.MOV', 'video'), dirFile('Trip/._IMG_1.JPG', 'appledouble'),
+      dirFile('Trip/.hidden/IMG_9.JPG', 'hidden'),
+    ]), noExif)
+    expect(after.key).toBe(before.key)
+  })
 })
+

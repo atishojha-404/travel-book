@@ -1,5 +1,8 @@
 import type { Book, CrewMember, Element, Page, PageKind } from './model'
 import { uid } from './model'
+import { PRINT_MARGIN_LIMITS } from './units'
+
+export { PRINT_MARGIN_LIMITS }
 
 /** A pure edit: returns a new Book (structurally shared), never mutates its input. */
 export type Op = (b: Book) => Book
@@ -121,7 +124,6 @@ export const setCameraOffset = (camera: string, minutes: number): Op => b => {
   return { ...b, cameraOffsetsMin: minutes ? { ...rest, [camera]: minutes } : rest }
 }
 
-export const PRINT_MARGIN_LIMITS = { bleed: [0, 10], safe: [0, 30], gutterSafe: [0, 40] } as const
 type Margins = { bleed: number; safe: number; gutterSafe: number }
 
 /** Bleed and safe-zone sizes (mm), clamped to PRINT_MARGIN_LIMITS; unchanged values keep the same book. */

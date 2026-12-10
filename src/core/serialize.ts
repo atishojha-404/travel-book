@@ -3,7 +3,8 @@
 // Book: `savedAt` (ISO time of the save, used to tell a newer autosave from the file) and `userStickerData`
 // (sticker id -> data URL, embedded when the book is downloaded from a read-only folder).
 import type { MediaItem } from './media'
-import type { Book, PhotoRef } from './model'
+import type { Book, Box, PhotoRef } from './model'
+import { MAX_TRIM_MM, MIN_TRIM_MM, PRINT_MARGIN_LIMITS, SIZE_PT_LIMITS } from './units'
 
 export class InvalidProject extends Error {
   constructor(message: string) {
@@ -12,7 +13,11 @@ export class InvalidProject extends Error {
   }
 }
 
-export interface Project { book: Book; savedAt: string | null; userStickerData: Record<string, string> }
+export interface Project {
+  book: Book; savedAt: string | null; userStickerData: Record<string, string>
+  /** Damaged elements that were left out ("page 3, element 2"), so the rest of the book still opens. */
+  skipped: string[]
+}
 export interface ToJsonOptions { savedAt?: string; userStickerData?: Record<string, string> }
 
 // ---- writing ---------------------------------------------------------------------------------------
@@ -65,13 +70,18 @@ const PHOTO_ROLES = ['crew-face', 'cover-hero']
 const inList = (list: string[], v: unknown): boolean => isStr(v) && list.includes(v)
 const optIn = (list: string[], v: unknown): boolean => v === undefined || inList(list, v)
 
-/** Size limits: a project file is untrusted input. */
-export const LIMITS = { pages: 2000, elementsPerPage: 500, photos: 50_000, crew: 200, stringChars: 10_000, stickerDataChars: 50_000_000 }
+/**
+ * Size limits: a project file is untrusted input. stringChars is also the editor's limit for one text
+ * (a long diary page is ~10k characters, so this leaves a wide margin).
+ */
+export const LIMITS = { pages: 2000, elementsPerPage: 500, photos: 50_000, crew: 200, stringChars: 200_000, stickerDataChars: 50_000_000 }
+/** Element boxes (mm, trim coordinates) are kept within this distance of the page. */
+const BOX_LIMIT_MM = 1000
 
 /** Sticker files live at stickers/<id>.<png|svg>; ids are file-name safe. */
 export const STICKER_PATH = /^stickers\/[A-Za-z0-9_-]+\.(png|svg)$/
 export const SAFE_ID = /^[A-Za-z0-9_-]+$/
-export const STICKER_DATA_URL = /^data:image\/(png|svg\+xml|jpeg|webp);base64,[A-Za-z0-9+/]*={0,2}$/
+export const STICKER_DATA_URL = /^data:image\/(png|svg\+xml);base64,[A-Za-z0-9+/]*={0,2}$/
 
 function fail(what: string): never {
   throw new InvalidProject(`This file is not a usable Travel Book project: ${what}.`)
@@ -88,20 +98,33 @@ function checkStrings(root: unknown): void {
   }
 }
 
-function validateElement(e: unknown, where: string): void {
-  const bad = (): never => fail(`${where} is damaged`)
-  if (!isObj(e) || !isStr(e.id) || !inList(ELEMENT_TYPES, e.type) || !isBox(e.box) || !isNum(e.rotation)) return bad()
+const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
+const clampBox = (b: Box, lo: number, hi: number, wHi = hi): Box =>
+  ({ x: clamp(b.x, lo, hi), y: clamp(b.y, lo, hi), w: clamp(b.w, 0, wHi), h: clamp(b.h, 0, wHi) })
+const clip = (v: string) => (v.length > LIMITS.stringChars ? v.slice(0, LIMITS.stringChars) : v)
+
+/** A usable element (geometry clamped, over-long text clipped), or null when it is damaged. */
+function readElement(e: unknown): Record<string, unknown> | null {
+  if (!isObj(e) || !isStr(e.id) || !inList(ELEMENT_TYPES, e.type) || !isBox(e.box) || !isNum(e.rotation)) return null
   switch (e.type) {
     case 'photo':
-      if (!isStr(e.photoId) || !isBox(e.crop) || !inList(['none', 'polaroid'], e.frame) || !optStr(e.caption) || !optIn(PHOTO_ROLES, e.role)) bad()
+      if (!isStr(e.photoId) || !isBox(e.crop) || !inList(['none', 'polaroid'], e.frame) || !optStr(e.caption) || !optIn(PHOTO_ROLES, e.role)) return null
       break
     case 'text':
-      if (!isStr(e.text) || !inList(FONTS, e.font) || !isNum(e.sizePt) || !isStr(e.color) || !inList(ALIGNS, e.align) || !optIn(TEXT_ROLES, e.role)) bad()
+      if (!isStr(e.text) || !inList(FONTS, e.font) || !isNum(e.sizePt) || !isStr(e.color) || !inList(ALIGNS, e.align) || !optIn(TEXT_ROLES, e.role)) return null
       break
-    case 'sticker': if (!isStr(e.stickerId)) bad(); break
-    case 'tape': if (!isStr(e.color)) bad(); break
-    case 'stamp': if (!Array.isArray(e.lines) || !e.lines.every(isStr) || !isStr(e.color)) bad(); break
+    case 'sticker': if (!isStr(e.stickerId)) return null; break
+    case 'tape': if (!isStr(e.color)) return null; break
+    case 'stamp': if (!Array.isArray(e.lines) || !e.lines.every(isStr) || !isStr(e.color)) return null; break
   }
+  const out: Record<string, unknown> = { ...e, box: clampBox(e.box as Box, -BOX_LIMIT_MM, BOX_LIMIT_MM), rotation: clamp(e.rotation as number, -360, 360) }
+  if (e.type === 'photo') out.crop = clampBox(e.crop as Box, 0, 1)
+  if (e.type === 'photo' && isStr(e.caption)) out.caption = clip(e.caption)
+  if (e.type === 'text') { out.text = clip(e.text as string); out.sizePt = clamp(e.sizePt as number, SIZE_PT_LIMITS[0], SIZE_PT_LIMITS[1]) }
+  const { text: _t, caption: _c, ...rest } = out
+  void _t; void _c
+  try { checkStrings(rest) } catch { return null } // an over-long id, colour or stamp line: not something the app writes
+  return out
 }
 
 function validate(o: Record<string, unknown>): void {
@@ -126,18 +149,29 @@ function validate(o: Record<string, unknown>): void {
       fail(`page ${i + 1} is damaged`)
     }
     if (p.elements.length > LIMITS.elementsPerPage) fail(`page ${i + 1} has too many elements`)
-    p.elements.forEach((e: unknown, j: number) => validateElement(e, `page ${i + 1}, element ${j + 1}`))
   })
 }
 
-/** Embedded sticker images: image data URLs only, bounded in total. */
+/** Pages with their damaged elements left out (listed in `skipped`) and the rest clamped. */
+function readPages(pages: Record<string, unknown>[], skipped: string[]): unknown[] {
+  return pages.map((p, i) => ({
+    ...p,
+    elements: (p.elements as unknown[]).flatMap((e, j) => {
+      const el = readElement(e)
+      if (!el) skipped.push(`page ${i + 1}, element ${j + 1}`)
+      return el ? [el] : []
+    }),
+  }))
+}
+
+/** Embedded sticker images: PNG/SVG data URLs only, bounded in total. A bad entry is skipped (the sticker shows as missing). */
 function readStickerData(v: unknown): Record<string, string> {
   if (v === undefined) return {}
   if (!isObj(v)) fail('"userStickerData" is wrong')
   const out: Record<string, string> = {}
   let total = 0
   for (const [id, d] of Object.entries(v)) {
-    if (!isStr(d) || !STICKER_DATA_URL.test(d)) fail('"userStickerData" holds something that is not a PNG, SVG, JPEG or WebP image')
+    if (!isStr(d) || !STICKER_DATA_URL.test(d)) continue
     total += d.length
     if (total > LIMITS.stickerDataChars) fail('"userStickerData" is too large')
     out[id] = d
@@ -163,14 +197,23 @@ export function parseProject(text: string): Project {
   }
   if (v !== 1) fail('"version" is missing or not 1')
   const { userStickerData } = raw
-  const { userStickerData: _omit, ...rest } = raw
-  void _omit
-  checkStrings(rest)
+  const { userStickerData: _omit, pages: _pages, ...rest } = raw
+  void _omit; void _pages
+  checkStrings(rest) // pages: per element, in readPages
   validate(raw)
   const data = readStickerData(userStickerData)
+  const skipped: string[] = []
   const book = Object.fromEntries(TOP_ORDER.filter((k) => k !== 'savedAt' && k !== 'userStickerData' && k in raw).map((k) => [k, raw[k]])) as unknown as Book
+  for (const p of raw.pages as Record<string, unknown>[]) {
+    if (isStr(p.id) && p.id.length > LIMITS.stringChars) fail('it contains a text that is far too long')
+  }
+  book.pages = readPages(raw.pages as Record<string, unknown>[], skipped) as Book['pages']
+  // Geometry within what the editor allows (a crafted trim of 1e9 mm would hang the export).
+  const t = book.trim
+  book.trim = { w: clamp(t.w, MIN_TRIM_MM, MAX_TRIM_MM), h: clamp(t.h, MIN_TRIM_MM, MAX_TRIM_MM), preset: t.preset }
+  for (const k of ['bleed', 'safe', 'gutterSafe'] as const) book[k] = clamp(book[k], PRINT_MARGIN_LIMITS[k][0], PRINT_MARGIN_LIMITS[k][1])
   book.userStickers = cleanStickers(book.userStickers, data)
-  return { book, savedAt: isStr(raw.savedAt) ? raw.savedAt : null, userStickerData: data }
+  return { book, savedAt: isStr(raw.savedAt) ? raw.savedAt : null, userStickerData: data, skipped }
 }
 
 export const fromJson = (text: string): Book => parseProject(text).book
@@ -253,6 +296,37 @@ export function relink(book: Book, items: MediaItem[]): RelinkResult {
       })),
     },
   }
+}
+
+/** Whether a saved book is about these photos at all: one of its photos is here (same path, or same name and size). */
+export function sharesPhotos(book: Book, items: MediaItem[]): boolean {
+  if (!book.photos.length) return true
+  const paths = new Set(items.map((i) => i.relPath))
+  const named = new Set(items.map((i) => `${baseName(i.relPath)}|${i.size}`))
+  return book.photos.some((p) => paths.has(p.relPath) || named.has(`${baseName(p.relPath)}|${p.size}`))
+}
+
+/**
+ * The book's photo list brought up to date with the folder: photos added since are added (so travelbook.json
+ * records their size and time, and a later rename can be relinked), known ones get their current size and time,
+ * and photos no longer in the folder stay listed. The same book when nothing changed.
+ */
+export function withPhotos(book: Book, items: MediaItem[]): Book {
+  const byId = new Map(items.map((i) => [i.id, i]))
+  let changed = false
+  const photos = book.photos.map((p) => {
+    const it = byId.get(p.id)
+    if (!it || (it.size === p.size && it.takenAt === p.takenAt && it.relPath === p.relPath)) return p
+    changed = true
+    return { id: p.id, relPath: it.relPath, size: it.size, takenAt: it.takenAt }
+  })
+  const known = new Set(book.photos.map((p) => p.id))
+  for (const it of items) {
+    if (known.has(it.id)) continue
+    changed = true
+    photos.push({ id: it.id, relPath: it.relPath, size: it.size, takenAt: it.takenAt })
+  }
+  return changed ? { ...book, photos } : book
 }
 
 // ---- which saved copy to offer ---------------------------------------------------------------------

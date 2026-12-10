@@ -1,5 +1,7 @@
-// IndexedDB persistence (idb-keyval): thumbnail cache and book autosave, keyed by folderKey().
-import { createStore, del, get, set, type UseStore } from 'idb-keyval'
+// IndexedDB persistence (idb-keyval): thumbnail cache, book autosave and uploaded stickers.
+// The autosave is keyed by folderKey(); thumbnails per photo (folder name, path, size), so adding one photo to
+// the folder does not throw away a thousand cached thumbnails.
+import { createStore, del, delMany, entries, get, keys, set, type UseStore } from 'idb-keyval'
 import type { Book } from '../core/model'
 import type { Thumb } from './thumbnail'
 
@@ -12,14 +14,32 @@ const saveStore = () => (saves ??= createStore('travel-book-autosave', 'books'))
 const stickerStore = () => (stickers ??= createStore('travel-book-stickers', 'stickers'))
 
 export interface Autosave { savedAt: string; book: Book }
+export interface FoundAutosave extends Autosave { key: string }
 
-export function cacheThumb(folderKey: string, id: string, thumb: Thumb): Promise<void> {
-  return set(`${folderKey}/${id}`, thumb, thumbStore())
+// ---- thumbnails ------------------------------------------------------------------------------------
+
+export const thumbKey = (folderName: string, item: { relPath: string; size: number }): string =>
+  `${folderName}|${item.relPath}|${item.size}`
+
+/** Keys of the old scheme, `<folderKey>/<id>`, for one folder name: orphaned since the re-keying. */
+export const isLegacyThumbKey = (folderName: string, key: string): boolean =>
+  key.startsWith(`${folderName}|`) && /^\d+\|\d+\//.test(key.slice(folderName.length + 1))
+
+export function cacheThumb(key: string, thumb: Thumb): Promise<void> {
+  return set(key, thumb, thumbStore())
 }
 
-export async function getThumb(folderKey: string, id: string): Promise<Thumb | null> {
-  return (await get<Thumb>(`${folderKey}/${id}`, thumbStore())) ?? null
+export async function getThumb(key: string): Promise<Thumb | null> {
+  return (await get<Thumb>(key, thumbStore())) ?? null
 }
+
+/** Deletes this folder's thumbnails cached under the old folder-wide keys. */
+export async function dropLegacyThumbs(folderName: string): Promise<void> {
+  const old = (await keys(thumbStore())).filter((k) => typeof k === 'string' && isLegacyThumbKey(folderName, k))
+  if (old.length) await delMany(old, thumbStore())
+}
+
+// ---- autosave --------------------------------------------------------------------------------------
 
 export function autosave(folderKey: string, book: Book): Promise<void> {
   return set(folderKey, { savedAt: new Date().toISOString(), book } satisfies Autosave, saveStore())
@@ -29,15 +49,50 @@ export async function loadAutosave(folderKey: string): Promise<Autosave | null> 
   return (await get<Autosave>(folderKey, saveStore())) ?? null
 }
 
+/**
+ * The autosave for this exact folder key; otherwise the newest autosave of a folder with the same name (its
+ * photos changed since: one was added, renamed or deleted) that `belongs` accepts. Opening it goes through relink.
+ */
+export function chooseAutosave(
+  folderName: string, folderKey: string, all: [IDBValidKey, Autosave][], belongs: (b: Book) => boolean = () => true,
+): FoundAutosave | null {
+  const exact = all.find(([k]) => k === folderKey)
+  if (exact) return { key: folderKey, ...exact[1] }
+  let best: FoundAutosave | null = null
+  for (const [k, a] of all) {
+    if (typeof k !== 'string' || !k.startsWith(`${folderName}|`) || !a?.book || !belongs(a.book)) continue
+    if (!best || Date.parse(a.savedAt) > Date.parse(best.savedAt)) best = { key: k, ...a }
+  }
+  return best
+}
+
+export async function findAutosave(folderName: string, folderKey: string, belongs?: (b: Book) => boolean): Promise<FoundAutosave | null> {
+  const exact = await loadAutosave(folderKey)
+  if (exact) return { key: folderKey, ...exact }
+  return chooseAutosave(folderName, folderKey, await entries<IDBValidKey, Autosave>(saveStore()), belongs)
+}
+
 export function clearAutosave(folderKey: string): Promise<void> {
   return del(folderKey, saveStore())
 }
+
+// ---- user stickers ---------------------------------------------------------------------------------
 
 /** User-uploaded sticker image (also the only copy when the trip folder is read-only). */
 export function putUserSticker(folderKey: string, id: string, blob: Blob): Promise<void> {
   return set(`${folderKey}/${id}`, blob, stickerStore())
 }
 
+/** Sticker ids are random UUIDs: one stored under an older key of the folder is still this sticker. */
+export function stickerKeyFor(all: IDBValidKey[], folderKey: string, id: string): string | null {
+  const exact = `${folderKey}/${id}`
+  if (all.includes(exact)) return exact
+  return (all.find((k) => typeof k === 'string' && k.endsWith(`/${id}`)) as string | undefined) ?? null
+}
+
 export async function getUserSticker(folderKey: string, id: string): Promise<Blob | null> {
-  return (await get<Blob>(`${folderKey}/${id}`, stickerStore())) ?? null
+  const exact = await get<Blob>(`${folderKey}/${id}`, stickerStore())
+  if (exact) return exact
+  const k = stickerKeyFor(await keys(stickerStore()), folderKey, id)
+  return k ? ((await get<Blob>(k, stickerStore())) ?? null) : null
 }

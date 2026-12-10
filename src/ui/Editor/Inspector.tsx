@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Element, FontId } from '../../core/model'
 import { updateElement } from '../../core/ops'
+import { LIMITS } from '../../core/serialize'
 import { FONT_LABEL } from '../render/fonts'
 import { useBook } from '../useBook'
 import type { Selection } from './SpreadView'
@@ -19,10 +20,11 @@ interface FieldProps {
   min?: number
   max?: number
   step?: number
+  maxLength?: number
 }
 
 /** A draft-holding input: commits on blur, Enter (Ctrl/Cmd+Enter in a textarea) and unmount. */
-function Field({ label, value, onCommit, multiline, type = 'text', min, max, step }: FieldProps) {
+function Field({ label, value, onCommit, multiline, type = 'text', min, max, step, maxLength }: FieldProps) {
   const [draft, setDraft] = useState(value)
   const focused = useRef(false)
   const pending = useRef<{ v: string; commit: (v: string) => void } | null>(null)
@@ -31,7 +33,7 @@ function Field({ label, value, onCommit, multiline, type = 'text', min, max, ste
   const change = (v: string) => { setDraft(v); pending.current = v !== value ? { v, commit: onCommit } : null }
   const commit = () => { const p = pending.current; pending.current = null; if (p) p.commit(p.v) }
   const common = {
-    'aria-label': label, value: draft,
+    'aria-label': label, value: draft, maxLength,
     onFocus: () => { focused.current = true },
     onBlur: () => { focused.current = false; commit() },
   }
@@ -86,7 +88,7 @@ function Fields({ el, patch, onDelete }: { el: Element; patch(p: Partial<Element
     <div>
       {el.type === 'text' && (
         <>
-          <Field label="Text" multiline value={el.text} onCommit={(text) => patch({ text })} />
+          <Field label="Text" multiline maxLength={LIMITS.stringChars} value={el.text} onCommit={(text) => patch({ text })} />
           <Select<FontId> label="Font" value={el.font} options={(Object.keys(FONT_LABEL) as FontId[]).map((f) => [f, FONT_LABEL[f]])} onChange={(font) => patch({ font })} />
           <Field label="Size (pt)" type="number" min={4} max={200} step={1} value={String(el.sizePt)}
             onCommit={(v) => { const n = num(v, 4, 200); if (n !== null) patch({ sizePt: n }) }} />
@@ -100,13 +102,13 @@ function Fields({ el, patch, onDelete }: { el: Element; patch(p: Partial<Element
             <Select<'none' | 'polaroid'> label="Frame" value={el.frame} options={[['polaroid', 'Polaroid'], ['none', 'None']]} onChange={(frame) => patch({ frame })} />
           )}
           {el.frame === 'polaroid' && el.role !== 'crew-face' && (
-            <Field label="Caption" value={el.caption ?? ''} onCommit={(caption) => patch({ caption })} />
+            <Field label="Caption" maxLength={LIMITS.stringChars} value={el.caption ?? ''} onCommit={(caption) => patch({ caption })} />
           )}
         </>
       )}
       {el.type === 'stamp' && (
         <>
-          <Field label="Stamp lines (one per line)" multiline value={el.lines.join('\n')}
+          <Field label="Stamp lines (one per line)" multiline maxLength={1000} value={el.lines.join('\n')}
             onCommit={(v) => patch({ lines: v.split('\n').map((l) => l.trim()).filter(Boolean) })} />
           <Field label="Colour" type="color" value={el.color} onCommit={(color) => patch({ color })} />
         </>

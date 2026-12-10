@@ -46,11 +46,23 @@ export interface SaveDeps {
   download?: (name: string, blob: Blob) => void | Promise<void>
 }
 
-async function toDataUrl(blob: Blob): Promise<string> {
+const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47]
+
+/** PNG or SVG: the blob's own type, else its bytes, else the sticker's file extension. */
+function stickerType(blob: Blob, bytes: Uint8Array, relPath: string): string {
+  if (blob.type === 'image/png' || blob.type === 'image/svg+xml') return blob.type
+  if (PNG_MAGIC.every((b, i) => bytes[i] === b)) return 'image/png'
+  const head = new TextDecoder().decode(bytes.subarray(0, 512)).trimStart().toLowerCase()
+  if (head.startsWith('<svg') || (head.startsWith('<?xml') && head.includes('<svg'))) return 'image/svg+xml'
+  return relPath.toLowerCase().endsWith('.svg') ? 'image/svg+xml' : 'image/png'
+}
+
+/** A data URL the project reader accepts (it only takes PNG and SVG stickers). */
+async function toDataUrl(blob: Blob, relPath: string): Promise<string> {
   const bytes = new Uint8Array(await blob.arrayBuffer())
   let bin = ''
   for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
-  return `data:${blob.type || 'application/octet-stream'};base64,${btoa(bin)}`
+  return `data:${stickerType(blob, bytes, relPath)};base64,${btoa(bin)}`
 }
 
 function fromDataUrl(url: string): Blob | null {
@@ -126,7 +138,7 @@ export async function saveProject(book: Book, folder: TripFolder | null, folderK
   const userStickerData: Record<string, string> = {}
   for (const s of book.userStickers) {
     const blob = await stickerBlob(folder, folderKey, s, get)
-    if (blob) userStickerData[s.id] = await toDataUrl(blob)
+    if (blob) userStickerData[s.id] = await toDataUrl(blob, s.relPath)
   }
   await (deps.download ?? downloadFile)(PROJECT_FILE, new Blob([toJson(book, { savedAt, userStickerData })], { type: 'application/json' }))
   return 'download'

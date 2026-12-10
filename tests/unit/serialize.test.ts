@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MediaItem } from '../../src/core/media'
 import { newBook, type Book } from '../../src/core/model'
-import { fromJson, InvalidProject, parseProject, relink, startChoice, toJson } from '../../src/core/serialize'
+import { fromJson, InvalidProject, LIMITS, parseProject, relink, sharesPhotos, startChoice, toJson, withPhotos } from '../../src/core/serialize'
 
 const item = (relPath: string, size: number, takenAt: string | null): MediaItem => ({
   id: relPath, relPath, size, kind: 'jpg', takenAt, camera: null, orientation: 1, width: 4, height: 3,
@@ -88,7 +88,7 @@ describe('fromJson errors', () => {
     expect((bad(JSON.stringify({ ...sample(), trim: { w: 'x', h: 1, preset: 'A4' } })) as Error).message).toMatch(/"trim"/)
     const b = sample()
     b.pages[0].elements[0] = { id: 'x', type: 'photo' } as never
-    expect((bad(JSON.stringify(b)) as Error).message).toMatch(/page 1.*element 1/i)
+    expect(parseProject(JSON.stringify(b)).skipped).toEqual(['page 1, element 1']) // left out, not fatal
   })
 })
 
@@ -102,6 +102,20 @@ describe('hostile or malformed projects', () => {
   }
   const el = (b: any, i = 0) => b.pages[0].elements[i]
   const cases: [string, (b: any) => void][] = [
+    ['crew with non-string nickname', (b) => { b.crew[0].nickname = 3 }],
+    ['crew with bad faceCrop', (b) => { b.crew[0].faceCrop = { x: 'a' } }],
+    ['crew with non-string note', (b) => { b.crew[0].note = {} }],
+    ['page with non-number day', (b) => { b.pages[0].day = 'one' }],
+    ['too many pages', (b) => { b.pages = Array.from({ length: 2001 }, (_, i) => ({ id: `p${i}`, kind: 'content', background: 'lined', elements: [] })) }],
+    ['too many elements on a page', (b) => { b.pages[0].elements = Array.from({ length: 501 }, (_, i) => ({ id: `e${i}`, type: 'tape', box: { x: 0, y: 0, w: 1, h: 1 }, rotation: 0, color: '#000' })) }],
+    ['too many crew', (b) => { b.crew = Array.from({ length: 201 }, (_, i) => ({ id: `c${i}`, name: 'n' })) }],
+    ['too many photos', (b) => { b.photos = Array.from({ length: 50_001 }, (_, i) => ({ id: `p${i}`, relPath: `p${i}`, size: 1, takenAt: null })) }],
+    ['sticker data that is not an object', (b) => { b.userStickerData = [] }],
+    ['sticker data over 50 MB in total', (b) => { const big = 'data:image/png;base64,' + 'A'.repeat(26_000_000); b.userStickerData = { a: big, b: big } }],
+  ]
+  it.each(cases)('rejects %s with InvalidProject', (_name, mutate) => rejects(mutate))
+
+  const elementCases: [string, (b: any) => void][] = [
     ['text without font', (b) => delete el(b, 1).font],
     ['text with unknown font', (b) => { el(b, 1).font = 'comic' }],
     ['text with bad align', (b) => { el(b, 1).align = 'justify' }],
@@ -114,23 +128,56 @@ describe('hostile or malformed projects', () => {
     ['tape without color', (b) => { b.pages[0].elements.push({ id: 't', type: 'tape', box: { x: 0, y: 0, w: 1, h: 1 }, rotation: 0 }) }],
     ['stamp with non-string lines', (b) => { b.pages[0].elements.push({ id: 't', type: 'stamp', box: { x: 0, y: 0, w: 1, h: 1 }, rotation: 0, lines: [1], color: '#000' }) }],
     ['null element', (b) => { b.pages[0].elements[0] = null }],
-    ['crew with non-string nickname', (b) => { b.crew[0].nickname = 3 }],
-    ['crew with bad faceCrop', (b) => { b.crew[0].faceCrop = { x: 'a' } }],
-    ['crew with non-string note', (b) => { b.crew[0].note = {} }],
-    ['page with non-number day', (b) => { b.pages[0].day = 'one' }],
     ['non-finite rotation', (b) => { el(b).rotation = null }],
-    ['string over 10000 chars', (b) => { el(b, 1).text = 'x'.repeat(10_001) }],
-    ['too many pages', (b) => { b.pages = Array.from({ length: 2001 }, (_, i) => ({ id: `p${i}`, kind: 'content', background: 'lined', elements: [] })) }],
-    ['too many elements on a page', (b) => { b.pages[0].elements = Array.from({ length: 501 }, (_, i) => ({ id: `e${i}`, type: 'tape', box: { x: 0, y: 0, w: 1, h: 1 }, rotation: 0, color: '#000' })) }],
-    ['too many crew', (b) => { b.crew = Array.from({ length: 201 }, (_, i) => ({ id: `c${i}`, name: 'n' })) }],
-    ['too many photos', (b) => { b.photos = Array.from({ length: 50_001 }, (_, i) => ({ id: `p${i}`, relPath: `p${i}`, size: 1, takenAt: null })) }],
-    ['sticker data that is not an image data URL', (b) => { b.userStickerData = { u1: 'data:text/html;base64,AAAA' } }],
-    ['sticker data that is a web URL', (b) => { b.userStickerData = { u1: 'http://example.com/x.png' } }],
-    ['sticker data that is not a string', (b) => { b.userStickerData = { u1: 5 } }],
-    ['sticker data that is not an object', (b) => { b.userStickerData = [] }],
-    ['sticker data over 50 MB in total', (b) => { const big = 'data:image/png;base64,' + 'A'.repeat(26_000_000); b.userStickerData = { a: big, b: big } }],
   ]
-  it.each(cases)('rejects %s with InvalidProject', (_name, mutate) => rejects(mutate))
+  it.each(elementCases)('a damaged element (%s) is left out; the rest of the book opens', (_name, mutate) => {
+    const b = JSON.parse(toJson(sample()))
+    const before = b.pages[0].elements.length
+    mutate(b)
+    const p = parseProject(JSON.stringify(b))
+    expect(p.book.pages[0].elements.length).toBe(b.pages[0].elements.length - 1)
+    expect(p.book.pages[0].elements.length).toBeLessThanOrEqual(before)
+    expect(p.skipped).toEqual(['page 1, element ' + (b.pages[0].elements.findIndex((e: any) => !p.book.pages[0].elements.some((k) => k === e || (e && k.id === e.id && k.type === e.type))) + 1)])
+    expect(p.book.title).toBe('Goa')
+  })
+
+  it('a diary page of several thousand words opens again (long texts are allowed)', () => {
+    const b = sample()
+    const long = 'नमस्ते and a long day of walking. '.repeat(1500) // ~50k characters
+    ;(b.pages[0].elements[1] as any).text = long
+    expect(parseProject(toJson(b)).book.pages[0].elements[1]).toMatchObject({ text: long })
+  })
+
+  it('a text over the limit is clipped to it, not fatal', () => {
+    const b = JSON.parse(toJson(sample()))
+    b.pages[0].elements[1].text = 'x'.repeat(LIMITS.stringChars + 5)
+    expect((parseProject(JSON.stringify(b)).book.pages[0].elements[1] as any).text).toHaveLength(LIMITS.stringChars)
+  })
+
+  it('one bad embedded sticker is skipped, the others and the book are kept', () => {
+    const b = sample()
+    b.userStickers = [{ id: 'u1', relPath: 'stickers/u1.png' }, { id: 'u2', relPath: 'stickers/u2.png' }]
+    const text = toJson(b, { userStickerData: { u1: 'data:application/octet-stream;base64,AAAA', u2: 'data:image/png;base64,AAAA', u3: 5 as any, u4: 'http://x/y.png' } })
+    const p = parseProject(text)
+    expect(p.userStickerData).toEqual({ u2: 'data:image/png;base64,AAAA' })
+    expect(p.book.userStickers.map((s) => s.id)).toEqual(['u1', 'u2'])
+  })
+
+  it('geometry from a crafted file is clamped to what the app can make', () => {
+    const b = JSON.parse(toJson(sample()))
+    b.trim = { w: 1e9, h: 10, preset: 'custom' }
+    b.bleed = 1e6; b.safe = -5; b.gutterSafe = 99
+    b.pages[0].elements[0].box = { x: -1e9, y: 1e9, w: 1e9, h: -3 }
+    b.pages[0].elements[0].crop = { x: -1, y: 0.5, w: 7, h: 0.5 }
+    b.pages[0].elements[1].sizePt = 1e6
+    const p = parseProject(JSON.stringify(b)).book
+    expect(p.trim).toEqual({ w: 600, h: 60, preset: 'custom' })
+    expect([p.bleed, p.safe, p.gutterSafe]).toEqual([10, 0, 40])
+    const [ph, tx] = p.pages[0].elements as any[]
+    expect(ph.box).toEqual({ x: -1000, y: 1000, w: 1000, h: 0 })
+    expect(ph.crop).toEqual({ x: 0, y: 0.5, w: 1, h: 0.5 })
+    expect(tx.sizePt).toBe(200)
+  })
 
   it.each([['null', 'null'], ['a number', '5'], ['a string', '"hi"'], ['empty', ''], ['pages as object', '{"version":1,"pages":{}}']])('rejects %s', (_n, text) => {
     expect(() => parseProject(text)).toThrow(InvalidProject)
@@ -258,6 +305,36 @@ describe('relink', () => {
     const r = relink(b, [item('a.jpg', 100, null), item('sub/b.jpg', 200, null), item('zzz.jpg', 300, null)])
     expect(r.relinked).toEqual([])
     expect(r.missing).toEqual(['c.jpg'])
+  })
+})
+
+describe('withPhotos (photos added to the folder after the book was made)', () => {
+  it('adds new photos and refreshes size and time of known ones; missing ones stay', () => {
+    const b = sample()
+    const items = [item('a.jpg', 111, '2024-11-02T08:30:00'), item('sub/b.jpg', 200, '2024-11-03T09:00:00'), item('new.jpg', 50, '2024-11-04T10:00:00')]
+    const next = withPhotos(b, items)
+    expect(next.photos).toEqual([
+      { id: 'a.jpg', relPath: 'a.jpg', size: 111, takenAt: '2024-11-02T08:30:00' },
+      { id: 'sub/b.jpg', relPath: 'sub/b.jpg', size: 200, takenAt: '2024-11-03T09:00:00' },
+      { id: 'c.jpg', relPath: 'c.jpg', size: 300, takenAt: null },
+      { id: 'new.jpg', relPath: 'new.jpg', size: 50, takenAt: '2024-11-04T10:00:00' },
+    ])
+    // A new photo saved in the book can be relinked later after a rename.
+    const reopened = relink(fromJson(toJson(next)), [item('renamed.jpg', 50, '2024-11-04T10:00:00')])
+    expect(reopened.relinked).toContainEqual({ from: 'new.jpg', to: 'renamed.jpg' })
+  })
+
+  it('returns the same book when nothing changed', () => {
+    const b = sample()
+    expect(withPhotos(b, [item('a.jpg', 100, '2024-11-02T08:00:00'), item('c.jpg', 300, null)])).toBe(b)
+  })
+})
+
+describe('sharesPhotos', () => {
+  it('true when one photo is there by path or by name and size', () => {
+    expect(sharesPhotos(sample(), [item('a.jpg', 1, null)])).toBe(true)
+    expect(sharesPhotos(sample(), [item('moved/c.jpg', 300, null)])).toBe(true)
+    expect(sharesPhotos(sample(), [item('x.jpg', 100, null)])).toBe(false)
   })
 })
 

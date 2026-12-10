@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Book, Element, Page } from '../../src/core/model'
 import { newBook } from '../../src/core/model'
 import { updateElement } from '../../src/core/ops'
+import { LIMITS } from '../../src/core/serialize'
 import { createAssetSource, type AssetSource } from '../../src/ui/assets'
 import { Editor } from '../../src/ui/Editor/Editor'
 import { UndoRedo } from '../../src/ui/UndoRedo'
@@ -119,6 +120,19 @@ describe('ElementBox', () => {
     fireEvent.change(ta, { target: { value: 'Day one' } })
     fireEvent.blur(ta)
     expect(t.find('t1')).toMatchObject({ text: 'Day one' })
+  })
+
+  it('text fields are capped at the length a project file accepts', () => {
+    const txt: Element = { id: 't1', type: 'text', box: { x: 10, y: 10, w: 80, h: 12 }, rotation: 0, text: 'Day 1', font: 'caveat', sizePt: 20, color: '#2b3a67', align: 'left' }
+    const photo: Element = { id: 'p1', type: 'photo', box: { x: 10, y: 40, w: 60, h: 72 }, rotation: 0, photoId: 'x', crop: { x: 0, y: 0, w: 1, h: 1 }, frame: 'polaroid', caption: '' }
+    const t = setup([txt, photo])
+    t.select('t1')
+    expect((t.getByRole('textbox', { name: 'Text' }) as HTMLTextAreaElement).maxLength).toBe(LIMITS.stringChars)
+    fireEvent.doubleClick(t.el('t1'))
+    expect((t.el('t1').querySelector('textarea') as HTMLTextAreaElement).maxLength).toBe(LIMITS.stringChars)
+    fireEvent.keyDown(t.el('t1').querySelector('textarea')!, { key: 'Escape' })
+    t.select('p1')
+    expect((t.getByRole('textbox', { name: 'Caption' }) as HTMLInputElement).maxLength).toBe(LIMITS.stringChars)
   })
 
   it('sticker drop adds sticker at drop point', () => {

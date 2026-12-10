@@ -50,6 +50,19 @@ describe('saveProject', () => {
     expect(p.userStickerData).toEqual({ u1: 'data:image/png;base64,AQID+g==' })
   })
 
+  it('a sticker blob without a type is embedded as PNG or SVG (from its bytes or path), so the file opens again', async () => {
+    const pngBytes = new Blob([new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1])])
+    const svg = new Blob(['<svg xmlns="http://www.w3.org/2000/svg"/>'])
+    let text = ''
+    await saveProject(book(), fakeFolder(false), 'k', {
+      getSticker: async (_k, id) => (id === 'u1' ? pngBytes : svg),
+      download: async (_n, blob) => { text = await blob.text() },
+    })
+    const p = parseProject(text)
+    expect(p.userStickerData.u1).toMatch(/^data:image\/png;base64,/)
+    expect(p.userStickerData.u2).toMatch(/^data:image\/svg\+xml;base64,/)
+  })
+
   it('downloads when there is no folder at all', async () => {
     const names: string[] = []
     expect(await saveProject(book(), null, 'k', { getSticker: async () => null, download: (n) => { names.push(n) } })).toBe('download')

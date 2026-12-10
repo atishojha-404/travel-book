@@ -110,6 +110,13 @@ describe('PickScreen', () => {
     expect(screen.queryByRole('button', { name: 'Build book' })).toBeNull()
   })
 
+  it('collapsible settings panels show a chevron in their summary', () => {
+    const { r } = setup([item(0)])
+    const sums = r.container.querySelectorAll('details.tb-pick__panel > summary')
+    expect(sums.length).toBe(2)
+    sums.forEach((s) => expect(s.querySelector('svg.tb-pick__chevron[aria-hidden="true"]')).toBeTruthy())
+  })
+
   it('build is disabled with nothing picked', () => {
     setup([item(0)])
     expect((screen.getByRole('button', { name: 'Build book' }) as HTMLButtonElement).disabled).toBe(true)

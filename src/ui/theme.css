@@ -1278,6 +1278,25 @@ input[type='radio'] {
   border-radius: var(--tb-radius-card);
 }
 
+.tb-pick__panel > summary::-webkit-details-marker {
+  display: none;
+}
+
+.tb-pick__panel > summary:focus-visible {
+  outline: 2px solid var(--tb-focus);
+  outline-offset: -2px;
+}
+
+.tb-pick__chevron {
+  margin-inline-start: auto;
+  color: var(--tb-muted);
+  transition: transform var(--tb-duration) ease;
+}
+
+.tb-pick__panel[open] > summary .tb-pick__chevron {
+  transform: rotate(180deg);
+}
+
 .tb-pick__panel[open] > summary {
   border-bottom: 1px solid var(--tb-border);
   border-bottom-left-radius: 0;
@@ -1444,6 +1463,10 @@ input[type='radio'] {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .tb-pick__chevron {
+    transition: none;
+  }
+
   .tb-pick__tile:hover:not(:disabled) {
     transform: none;
   }

@@ -2,7 +2,7 @@
 // no date and videos are shown dimmed (they cannot be placed in the book). Also the per-day pick
 // target, camera clock corrections and the Build / Rebuild button.
 import { useEffect, useMemo, useState } from 'react'
-import { BookOpen, Check } from 'lucide-react'
+import { BookOpen, Check, ChevronDown } from 'lucide-react'
 import { shortDate } from '../core/dates'
 import { formatOffset, groupByDay, parseOffset, type MediaItem } from '../core/media'
 import type { Book } from '../core/model'
@@ -106,13 +106,13 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
       {hasPages && <p className="tb-hint tb-pick__rebuild">Pick changes reach the book when you rebuild the layout, which replaces your page edits and regenerates the crew page&apos;s names and faces from the crew list.</p>}
       <div className="tb-pick__panels">
         <details className="tb-card tb-pick__panel" open>
-          <summary>Book settings</summary>
+          <summary>Book settings<ChevronDown className="tb-icon tb-pick__chevron" aria-hidden="true" /></summary>
           <PageSizeSetting trim={book.trim} onChange={onTrim} />
           {hasPages && <p className="tb-hint">Changing the page size lays the pages out again (you are asked first).</p>}
         </details>
         {cameras.length > 0 && (
           <details className="tb-card tb-pick__panel">
-            <summary>Camera clocks ({cameras.length})</summary>
+            <summary>Camera clocks ({cameras.length})<ChevronDown className="tb-icon tb-pick__chevron" aria-hidden="true" /></summary>
             <p className="tb-hint">If a camera&apos;s clock was off, enter the correction as hours:minutes (for example +1:30 or -0:45); photos are regrouped by the corrected time.</p>
             {cameras.map((c) => <ClockField key={c} camera={c} />)}
           </details>

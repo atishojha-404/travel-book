@@ -179,6 +179,16 @@ describe('hostile or malformed projects', () => {
     expect(tx.sizePt).toBe(200)
   })
 
+  it('a zero-size or out-of-image crop from a crafted file becomes a small crop inside the image', () => {
+    const b = JSON.parse(toJson(sample()))
+    b.pages[0].elements[0].crop = { x: 0.9999, y: 2, w: 0, h: -1 }
+    const ph = parseProject(JSON.stringify(b)).book.pages[0].elements[0] as any
+    expect(ph.crop.w).toBeGreaterThan(0)
+    expect(ph.crop.h).toBeGreaterThan(0)
+    expect(ph.crop.x + ph.crop.w).toBeLessThanOrEqual(1)
+    expect(ph.crop.y + ph.crop.h).toBeLessThanOrEqual(1)
+  })
+
   it.each([['null', 'null'], ['a number', '5'], ['a string', '"hi"'], ['empty', ''], ['pages as object', '{"version":1,"pages":{}}']])('rejects %s', (_n, text) => {
     expect(() => parseProject(text)).toThrow(InvalidProject)
   })

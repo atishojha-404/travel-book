@@ -101,6 +101,12 @@ function checkStrings(root: unknown): void {
 const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
 const clampBox = (b: Box, lo: number, hi: number, wHi = hi): Box =>
   ({ x: clamp(b.x, lo, hi), y: clamp(b.y, lo, hi), w: clamp(b.w, 0, wHi), h: clamp(b.h, 0, wHi) })
+/** A photo crop kept inside the image and never empty (a zero-size crop would divide by zero when drawn). */
+const MIN_CROP = 1e-3
+function cropBox(c: Box): Box {
+  const w = clamp(c.w, MIN_CROP, 1), h = clamp(c.h, MIN_CROP, 1)
+  return { x: clamp(c.x, 0, 1 - w), y: clamp(c.y, 0, 1 - h), w, h }
+}
 const clip = (v: string) => (v.length > LIMITS.stringChars ? v.slice(0, LIMITS.stringChars) : v)
 
 /** A usable element (geometry clamped, over-long text clipped), or null when it is damaged. */
@@ -118,7 +124,7 @@ function readElement(e: unknown): Record<string, unknown> | null {
     case 'stamp': if (!Array.isArray(e.lines) || !e.lines.every(isStr) || !isStr(e.color)) return null; break
   }
   const out: Record<string, unknown> = { ...e, box: clampBox(e.box as Box, -BOX_LIMIT_MM, BOX_LIMIT_MM), rotation: clamp(e.rotation as number, -360, 360) }
-  if (e.type === 'photo') out.crop = clampBox(e.crop as Box, 0, 1)
+  if (e.type === 'photo') out.crop = cropBox(e.crop as Box)
   if (e.type === 'photo' && isStr(e.caption)) out.caption = clip(e.caption)
   if (e.type === 'text') { out.text = clip(e.text as string); out.sizePt = clamp(e.sizePt as number, SIZE_PT_LIMITS[0], SIZE_PT_LIMITS[1]) }
   const { text: _t, caption: _c, ...rest } = out

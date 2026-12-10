@@ -251,14 +251,15 @@ describe('createAssetSource.saveUserSticker', () => {
     getFile: async () => null,
   })
 
-  it('writes into <trip>/stickers/ when the folder is writable', async () => {
+  it('keeps it in IndexedDB only, even in a writable folder: Save copies it to <trip>/stickers/ if the book still uses it', async () => {
     const f = folder(true)
     const put = vi.fn(async () => {})
     const a = createAssetSource({ folder: f, folderKey: 'k', putSticker: put, getSticker: async () => null })
     const file = new File(['x'], 'pic.PNG', { type: 'image/png' })
     const s = await a.saveUserSticker(file)
     expect(s.relPath).toBe(`stickers/${s.id}.png`)
-    expect(f.writeFile).toHaveBeenCalledWith(s.relPath, file)
+    expect(put).toHaveBeenCalledWith('k', s.id, file)
+    expect(f.writeFile).not.toHaveBeenCalled() // an upload that is undone leaves nothing in the trip folder
   })
 
   it('takes the extension from the MIME type, not the file name', async () => {
@@ -267,7 +268,6 @@ describe('createAssetSource.saveUserSticker', () => {
     const s = await a.saveUserSticker(new File(['x'], 'trick.html', { type: 'image/svg+xml' }))
     expect(s.relPath).toBe(`stickers/${s.id}.svg`)
     await expect(a.saveUserSticker(new File(['x'], 'x.png', { type: 'text/html' }))).rejects.toThrow(/PNG or SVG/)
-    expect(f.writeFile).toHaveBeenCalledTimes(1)
   })
 
   it('keeps the sticker in IndexedDB only when the folder is read-only', async () => {

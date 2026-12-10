@@ -68,8 +68,8 @@ export function createAssetSource(d: AssetDeps): AssetSource {
     async saveUserSticker(file) {
       const id = uid()
       const relPath = `stickers/${id}.${extOf(file)}`
-      if (d.folder?.canWrite) await d.folder.writeFile(relPath, file)
-      // Also cached in IndexedDB so it shows without walking the folder; the only copy when read-only.
+      // Kept in IndexedDB only: Save copies the stickers the book still uses into <trip>/stickers/, so one that was
+      // added and then undone never leaves a stray file in the trip folder.
       await put(d.folderKey, id, file)
       return { id, relPath }
     },

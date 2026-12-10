@@ -5,5 +5,7 @@ import { defineConfig } from 'vitest/config'
 export default defineConfig({
   base: './',
   plugins: [react()],
+  // ES-module workers so the thumbnail worker can lazy-load the HEIC decoder (code splitting).
+  worker: { format: 'es' },
   test: { include: ['tests/unit/**/*.test.{ts,tsx}'] },
 })

@@ -1,0 +1,142 @@
+// Access to the trip folder on the user's disk. Chrome/Edge: File System Access API (read-write).
+// Other browsers: <input webkitdirectory> (read-only; the UI then downloads instead of saving).
+
+export interface TripFile {
+  relPath: string // '/'-separated, relative to the trip folder
+  size: number
+  file(): Promise<File>
+}
+
+export interface TripFolder {
+  name: string
+  canWrite: boolean
+  list(): AsyncIterable<TripFile>
+  readText(rel: string): Promise<string | null>
+  /** Throws if !canWrite. Creates intermediate folders. */
+  writeFile(rel: string, data: Blob | string): Promise<void>
+}
+
+export class ReadOnlyFolder extends Error {
+  constructor() {
+    super('This folder was opened read-only; the file is downloaded instead.')
+    this.name = 'ReadOnlyFolder'
+  }
+}
+
+type DirHandle = FileSystemDirectoryHandle & {
+  values(): AsyncIterable<FileSystemDirectoryHandle | FileSystemFileHandle>
+}
+
+const parts = (rel: string) => rel.split('/').filter((p) => p && p !== '.')
+
+// ---- File System Access implementation -----------------------------------------------------------
+
+export function folderFromHandle(root: FileSystemDirectoryHandle, canWrite: boolean): TripFolder {
+  async function* walk(dir: DirHandle, prefix: string): AsyncGenerator<TripFile> {
+    for await (const h of dir.values()) {
+      const rel = prefix + h.name
+      if (h.kind === 'directory') yield* walk(h as DirHandle, rel + '/')
+      else {
+        const fh = h as FileSystemFileHandle
+        const f = await fh.getFile()
+        yield { relPath: rel, size: f.size, file: () => fh.getFile() }
+      }
+    }
+  }
+  async function dirOf(segs: string[], create: boolean): Promise<FileSystemDirectoryHandle> {
+    let d = root
+    for (const s of segs) d = await d.getDirectoryHandle(s, { create })
+    return d
+  }
+  return {
+    name: root.name,
+    canWrite,
+    list: () => walk(root as DirHandle, ''),
+    async readText(rel) {
+      const segs = parts(rel)
+      try {
+        const dir = await dirOf(segs.slice(0, -1), false)
+        return await (await (await dir.getFileHandle(segs[segs.length - 1])).getFile()).text()
+      } catch (e) {
+        if (e instanceof DOMException && (e.name === 'NotFoundError' || e.name === 'TypeMismatchError')) return null
+        throw e
+      }
+    },
+    async writeFile(rel, data) {
+      if (!canWrite) throw new ReadOnlyFolder()
+      const segs = parts(rel)
+      const dir = await dirOf(segs.slice(0, -1), true)
+      const w = await (await dir.getFileHandle(segs[segs.length - 1], { create: true })).createWritable()
+      try { await w.write(data) } finally { await w.close() }
+    },
+  }
+}
+
+// ---- <input webkitdirectory> implementation ------------------------------------------------------
+
+/** Wraps the files of an `<input webkitdirectory>` selection. Paths drop the top folder name. */
+export function folderFromFiles(files: ArrayLike<File>): TripFolder {
+  const list = Array.from(files)
+  let name = ''
+  const byPath = new Map<string, File>()
+  for (const f of list) {
+    const segs = parts(f.webkitRelativePath || f.name)
+    if (segs.length > 1) { name ||= segs[0]; segs.shift() }
+    byPath.set(segs.join('/'), f)
+  }
+  return {
+    name: name || 'Trip',
+    canWrite: false,
+    async *list() {
+      for (const [relPath, f] of byPath) yield { relPath, size: f.size, file: async () => f }
+    },
+    async readText(rel) {
+      const f = byPath.get(parts(rel).join('/'))
+      return f ? f.text() : null
+    },
+    async writeFile() {
+      throw new ReadOnlyFolder()
+    },
+  }
+}
+
+function pickViaInput(): Promise<TripFolder> {
+  return new Promise((resolve, reject) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.webkitdirectory = true
+    input.multiple = true
+    input.style.display = 'none'
+    input.dataset.testid = 'folder-input'
+    const done = () => input.remove()
+    input.addEventListener('change', () => {
+      done()
+      if (input.files?.length) resolve(folderFromFiles(input.files))
+      else reject(new DOMException('No folder chosen', 'AbortError'))
+    })
+    input.addEventListener('cancel', () => { done(); reject(new DOMException('No folder chosen', 'AbortError')) })
+    document.body.append(input)
+    input.click()
+  })
+}
+
+type PickerWindow = Window & {
+  showDirectoryPicker?: (opts: { id?: string; mode: 'read' | 'readwrite' }) => Promise<FileSystemDirectoryHandle>
+}
+
+export const hasFolderWriteAccess = (): boolean => typeof (window as PickerWindow).showDirectoryPicker === 'function'
+
+/** Must be called from a user gesture. Rejects with an AbortError if the user cancels. */
+export async function pickFolder(): Promise<TripFolder> {
+  const w = window as PickerWindow
+  if (w.showDirectoryPicker) {
+    const handle = await w.showDirectoryPicker({ id: 'trip', mode: 'readwrite' })
+    return folderFromHandle(handle, true)
+  }
+  return pickViaInput()
+}
+
+/** folderKey = name + total file count + total bytes (stable id for caches and autosave). */
+export function folderKey(name: string, files: { size: number }[]): string {
+  return `${name}|${files.length}|${files.reduce((s, f) => s + f.size, 0)}`
+}

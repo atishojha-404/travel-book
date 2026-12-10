@@ -25,6 +25,15 @@ export function isMediaPath(path: string): boolean {
   return MEDIA_EXT.test(name)
 }
 
+/** Media kind from the file extension (.jpeg -> jpg, .heif -> heic). Assumes isMediaPath(relPath). */
+export function kindFromPath(relPath: string): MediaItem['kind'] {
+  const ext = (relPath.split('.').pop() ?? '').toLowerCase()
+  if (ext === 'png') return 'png'
+  if (ext === 'heic' || ext === 'heif') return 'heic'
+  if (ext === 'dng') return 'dng'
+  return 'jpg'
+}
+
 /** 'YYYY:MM:DD HH:mm:ss' -> 'YYYY-MM-DDTHH:mm:ss'; undefined if malformed or out of range. */
 function exifDate(v: unknown): string | undefined {
   if (typeof v !== 'string') return undefined

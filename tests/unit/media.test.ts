@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from 'vitest'
 import { fixtureBlob } from '../fixtures/make'
-import { correctedTime, groupByDay, isMediaPath, readExif, type MediaItem } from '../../src/core/media'
+import { correctedTime, groupByDay, isMediaPath, kindFromPath, readExif, type MediaItem } from '../../src/core/media'
 
 function item(takenAt: string | null, camera: string | null, id = Math.random().toString(36)): MediaItem {
   return { id, relPath: id + '.jpg', size: 1, kind: 'jpg', takenAt, camera, orientation: 1, width: 1, height: 1 }
@@ -106,5 +106,16 @@ describe('groupByDay', () => {
     const b = item('2024-11-05T10:30:00', 'B', 'b')
     const g = groupByDay([a, b], { A: 60 })
     expect(g[0].items.map((i) => i.id)).toEqual(['b', 'a'])
+  })
+})
+
+describe('kindFromPath', () => {
+  test('maps extensions onto MediaItem kinds', () => {
+    expect(kindFromPath('a/IMG_1.HEIC')).toBe('heic')
+    expect(kindFromPath('a/x.heif')).toBe('heic')
+    expect(kindFromPath('b.JPEG')).toBe('jpg')
+    expect(kindFromPath('b.jpg')).toBe('jpg')
+    expect(kindFromPath('c.PNG')).toBe('png')
+    expect(kindFromPath('raw/d.dng')).toBe('dng')
   })
 })

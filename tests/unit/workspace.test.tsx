@@ -1,0 +1,126 @@
+// @vitest-environment happy-dom
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { MediaItem } from '../../src/core/media'
+import { newBook, type Book } from '../../src/core/model'
+import type { Features } from '../../src/core/score'
+import type { AssetSource } from '../../src/ui/assets'
+import { BookProvider, useBook } from '../../src/ui/useBook'
+import { Workspace } from '../../src/ui/Workspace'
+
+// The editor loads the sticker manifest over HTTP; give it an empty one instead of a refused connection.
+vi.stubGlobal('fetch', async () => new Response('[]'))
+afterEach(() => cleanup())
+
+const p2 = (n: number) => String(n).padStart(2, '0')
+// 2 days x 16 photos; every photo scores fine and the hashes are far apart (no near-duplicates).
+const items: MediaItem[] = Array.from({ length: 32 }, (_, i) => ({
+  id: `p${i}.jpg`, relPath: `p${i}.jpg`, size: 1, kind: 'jpg' as const, takenAt: `2024-11-${p2(5 + Math.floor(i / 16))}T${p2(6 + (i % 16))}:00:00`,
+  camera: 'c', orientation: 1, width: 400, height: 300,
+}))
+const features = new Map<string, Features>(items.map((it, i) => [it.id, {
+  sharpness: 2000, meanLuma: 128, clipped: 0, isScreenshot: false, dhash: BigInt.asUintN(64, BigInt(i + 1) * 0x9e3779b97f4a7c15n).toString(16).padStart(16, '0'),
+}]))
+const assets: AssetSource = { photoUrl: async () => 'data:image/png;base64,AAAA', userStickerUrl: async () => null, saveUserSticker: async () => ({ id: 'x', relPath: 'x' }) }
+
+function setup(opts: { book?: Book; phase?: 'thumbnails' | 'done'; autoPick?: boolean } = {}) {
+  const book = opts.book ?? { ...newBook('Goa', 'Atish'), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })) }
+  let api!: ReturnType<typeof useBook>
+  function Probe() { api = useBook(); return null }
+  const onChangeFolder = vi.fn()
+  const view = (phase: 'thumbnails' | 'done') => (
+    <BookProvider initial={book} folderKey="k" save={async () => {}}>
+      <Probe />
+      <Workspace assets={assets} items={items} videos={[]} features={features} phase={phase} autoPick={opts.autoPick ?? false} onChangeFolder={onChangeFolder} status={null} />
+    </BookProvider>
+  )
+  const r = render(view(opts.phase ?? 'done'))
+  return { r, api: () => api, rerender: (phase: 'thumbnails' | 'done') => r.rerender(view(phase)), onChangeFolder }
+}
+const tab = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement
+
+describe('Workspace', () => {
+  it('starts on Pick with Edit disabled until a book is built', () => {
+    setup()
+    expect(screen.getByTestId('pick-screen')).toBeTruthy()
+    expect(tab('Edit').disabled).toBe(true)
+    expect(tab('Pick').getAttribute('aria-current')).toBe('page')
+  })
+
+  it('auto-picks once the thumbnails are done (not while they are still arriving)', async () => {
+    const w = setup({ phase: 'thumbnails', autoPick: true })
+    expect(w.api().book.picks).toEqual([])
+    w.rerender('done')
+    await waitFor(() => expect(w.api().book.picks.length).toBeGreaterThan(0))
+    // 16 good photos a day, target 8: min(16, 8, round(25%) = 4) = 4 per day, 2 days
+    expect(w.api().book.picks.length).toBe(8)
+  })
+
+  it('does not auto-pick over a continued book', () => {
+    const w = setup({ autoPick: false })
+    expect(w.api().book.picks).toEqual([])
+  })
+
+  it('per-day slider re-runs pickPhotos with the new target', async () => {
+    const w = setup({ autoPick: true })
+    await waitFor(() => expect(w.api().book.picks.length).toBe(8))
+    fireEvent.change(screen.getByRole('slider', { name: /per day/i }), { target: { value: '2' } })
+    expect(w.api().book.picks.length).toBe(4) // 2 per day
+    fireEvent.change(screen.getByRole('slider', { name: /per day/i }), { target: { value: '15' } })
+    expect(w.api().book.picks.length).toBe(8) // capped by the 25% rule
+  })
+
+  it('Build book lays out the pages and opens the editor; Crew changes reach the crew page without a rebuild', async () => {
+    const w = setup({ autoPick: true })
+    await waitFor(() => expect(w.api().book.picks.length).toBe(8))
+    fireEvent.click(screen.getByRole('button', { name: 'Build book' }))
+    expect(w.api().book.pages.length).toBeGreaterThan(4)
+    expect(await screen.findByTestId('editor')).toBeTruthy()
+    const contentBefore = w.api().book.pages.filter((p) => p.kind === 'content')
+
+    fireEvent.click(tab('Crew'))
+    fireEvent.change(screen.getByRole('textbox', { name: 'New person name' }), { target: { value: 'Asha' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Add person' }))
+    expect(w.api().book.pages.filter((p) => p.kind === 'content')).toEqual(contentBefore)
+    fireEvent.click(tab('Edit'))
+    const crewPage = await screen.findAllByTestId('page')
+    expect(crewPage.length).toBeGreaterThan(0)
+    fireEvent.click(screen.getByRole('button', { name: /Next/ }))
+    expect(screen.getAllByTestId('page').some((p) => p.textContent?.includes('Asha'))).toBe(true)
+  })
+
+  it('Rebuild layout asks first, and only a confirm replaces the pages', async () => {
+    const w = setup({ autoPick: true })
+    await waitFor(() => expect(w.api().book.picks.length).toBe(8))
+    fireEvent.click(screen.getByRole('button', { name: 'Build book' }))
+    const built = w.api().book
+    fireEvent.click(tab('Pick'))
+    fireEvent.click(screen.getByRole('button', { name: 'Rebuild layout' }))
+    const dialog = screen.getByRole('alertdialog')
+    expect(dialog.textContent).toContain('This replaces your page layout')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(w.api().book).toBe(built)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Rebuild layout' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Replace my layout' }))
+    expect(w.api().book).not.toBe(built)
+    expect(w.api().book.pages[0].id).not.toBe(built.pages[0].id)
+    expect(screen.getByTestId('editor')).toBeTruthy()
+  })
+
+  it('keeps the crew when the layout is rebuilt', async () => {
+    const book = { ...newBook('Goa', 'Atish'), photos: [], crew: [{ id: '1', name: 'Asha' }] }
+    const w = setup({ book, autoPick: true })
+    await waitFor(() => expect(w.api().book.picks.length).toBe(8))
+    fireEvent.click(screen.getByRole('button', { name: 'Build book' }))
+    const crew = w.api().book.pages.find((p) => p.kind === 'crew')!
+    expect(crew.elements.some((e) => e.type === 'text' && e.text === 'Asha')).toBe(true)
+  })
+
+  it('the Change folder button is forwarded', () => {
+    const w = setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Change folder' }))
+    expect(w.onChangeFolder).toHaveBeenCalled()
+  })
+})

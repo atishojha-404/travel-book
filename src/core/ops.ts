@@ -109,3 +109,10 @@ export class History {
     return true
   }
 }
+
+/** Camera clock correction in minutes; 0 removes the entry. */
+export const setCameraOffset = (camera: string, minutes: number): Op => b => {
+  if ((b.cameraOffsetsMin[camera] ?? 0) === minutes) return b
+  const { [camera]: _drop, ...rest } = b.cameraOffsetsMin
+  return { ...b, cameraOffsetsMin: minutes ? { ...rest, [camera]: minutes } : rest }
+}

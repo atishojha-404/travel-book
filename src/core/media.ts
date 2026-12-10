@@ -25,6 +25,14 @@ export function isMediaPath(path: string): boolean {
   return MEDIA_EXT.test(name)
 }
 
+const VIDEO_EXT = /\.(mov|mp4|m4v|avi|mts|3gp)$/i
+
+/** Videos are listed (so the pick screen can say why they are missing) but never used. */
+export function isVideoPath(path: string): boolean {
+  const name = path.split('/').pop() ?? path
+  return !name.startsWith('._') && VIDEO_EXT.test(name)
+}
+
 /** Media kind from the file extension (.jpeg -> jpg, .heif -> heic). Assumes isMediaPath(relPath). */
 export function kindFromPath(relPath: string): MediaItem['kind'] {
   const ext = (relPath.split('.').pop() ?? '').toLowerCase()
@@ -154,4 +162,21 @@ export function groupByDay(items: MediaItem[], offsets: Record<string, number>):
   }))
   if (undated.length) days.push({ day: days.length + 1, date: 'undated', items: undated })
   return days
+}
+
+/** '+1:30', '-0:45', '2' (hours) or '' -> minutes; null when it is not an offset. */
+export function parseOffset(s: string): number | null {
+  const t = s.trim()
+  if (!t) return 0
+  const m = /^([+-])?(\d{1,2})(?::(\d{1,2}))?$/.exec(t)
+  if (!m) return null
+  const mins = Number(m[3] ?? 0)
+  if (mins > 59) return null
+  const total = Number(m[2]) * 60 + mins
+  return m[1] === '-' ? -total : total
+}
+
+export function formatOffset(minutes: number): string {
+  const a = Math.abs(minutes)
+  return `${minutes < 0 ? '-' : '+'}${Math.floor(a / 60)}:${p2(a % 60)}`
 }

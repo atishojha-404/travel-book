@@ -24,15 +24,18 @@ interface Props {
   /** Fixed px/mm (tests); otherwise the spread is fitted to the available space. */
   scale?: number
   stickers?: StickerDef[]
+  /** Lets the host keep the spread across leaving and re-entering the editor. */
+  initialSpread?: number
+  onSpreadChange?(spread: number): void
 }
 
 const isTyping = (t: EventTarget | null): boolean =>
   t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
 
-export function Editor({ assets, scale: fixedScale, stickers: given }: Props) {
+export function Editor({ assets, scale: fixedScale, stickers: given, initialSpread = 0, onSpreadChange }: Props) {
   const { book, apply, undo, redo, canUndo, canRedo, saveState } = useBook()
   const stickers = useStickerManifest(given)
-  const [spread, setSpread] = useState(0)
+  const [spread, setSpread] = useState(initialSpread)
   const [selection, setSelection] = useState<Selection | null>(null)
   const [showGuides, setShowGuides] = useState(true)
   const [fitScale, setFitScale] = useState(3)
@@ -117,7 +120,10 @@ export function Editor({ assets, scale: fixedScale, stickers: given }: Props) {
     addSticker(`user:${s.id}`, addUserSticker(s))
   }
 
-  function go(to: number) { setSpread(Math.max(0, Math.min(count - 1, to))); setSelection(null) }
+  function go(to: number) {
+    const n = Math.max(0, Math.min(count - 1, to))
+    setSpread(n); setSelection(null); onSpreadChange?.(n)
+  }
 
   const [l, r] = spreadPages(book.pages.length, cur)
   const label = [l, r].filter((x) => x !== null).map((x) => x! + 1).join('–')
@@ -125,7 +131,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given }: Props) {
 
   return (
     <AssetContext.Provider value={assets}>
-      <div data-testid="editor" style={{ display: 'flex', flexDirection: 'column', height: '100svh', minHeight: 480 }}>
+      <div data-testid="editor" style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
         <div role="toolbar" aria-label="Editor" style={{ display: 'flex', gap: 6, alignItems: 'center', padding: '6px 10px', borderBottom: '1px solid var(--border)', flexWrap: 'wrap', fontSize: 14 }}>
           <button type="button" style={btn} onClick={() => go(cur - 1)} disabled={cur === 0} aria-label="Previous spread">‹ Prev</button>
           <span data-testid="spread-label" style={{ minWidth: 110 }}>Pages {label} · {cur + 1}/{count}</span>

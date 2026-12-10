@@ -21,6 +21,8 @@ test('build a book, edit a caption and add a sticker; autosave restores them aft
 
   await openTrip(page)
   await expect(page.getByTestId('status')).toHaveAttribute('data-phase', 'done', { timeout: 20_000 })
+  await expect(page.getByTestId('pick-screen')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Build book' })).toBeEnabled() // auto-picked
   await page.getByRole('button', { name: 'Build book' }).click()
 
   // First spread: page 1 alone on the right.
@@ -63,9 +65,10 @@ test('build a book, edit a caption and add a sticker; autosave restores them aft
   await expect(pages.nth(1).locator('[data-testid="photo-img"]').first()).toBeVisible()
   await page.screenshot({ path: SHOT })
 
-  // Reload: reopening the same folder restores the autosaved book straight into the editor.
+  // Reload: reopening the same folder offers the autosaved book; continuing lands in the editor.
   await page.reload()
   await openTrip(page)
+  await page.getByRole('button', { name: 'Continue where you left off' }).click()
   await expect(editor).toBeVisible({ timeout: 20_000 })
   await expect(pages.first()).toHaveAttribute('data-index', '0')
   await expect(pages.first().locator('[data-testid="el"][data-type="photo"]').getByTestId('caption')).toHaveText('Base camp at last')

@@ -1,0 +1,223 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { autoLayout, DEDICATION_NOTE_MAX } from '../../src/core/layout/diary'
+import type { MediaItem } from '../../src/core/media'
+import { newBook, type Book, type CrewMember } from '../../src/core/model'
+import { AssetContext, type AssetSource } from '../../src/ui/assets'
+import { CrewScreen } from '../../src/ui/CrewScreen'
+import { FaceCrop } from '../../src/ui/FaceCrop'
+import { BookProvider, useBook } from '../../src/ui/useBook'
+
+afterEach(() => cleanup())
+
+const items: MediaItem[] = [0, 1, 2].map((i) => ({
+  id: `p${i}.jpg`, relPath: `p${i}.jpg`, size: 1, kind: 'jpg' as const, takenAt: `2024-11-05T1${i}:00:00`, camera: 'c', orientation: 1, width: 400, height: 300,
+}))
+const assets: AssetSource = { photoUrl: async () => 'data:image/png;base64,AAAA', userStickerUrl: async () => null, saveUserSticker: async () => ({ id: 'x', relPath: 'x' }) }
+const m = (id: string, name: string, extra: Partial<CrewMember> = {}): CrewMember => ({ id, name, ...extra })
+
+function setup(opts: { crew?: CrewMember[]; built?: boolean; author?: string } = {}) {
+  let book: Book = { ...newBook('Goa', opts.author ?? 'Atish'), crew: opts.crew ?? [], picks: items.map((i) => i.id), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })) }
+  if (opts.built) book = autoLayout(book, items)
+  let api!: ReturnType<typeof useBook>
+  function Probe() { api = useBook(); return null }
+  const r = render(
+    <AssetContext.Provider value={assets}>
+      <BookProvider initial={book} folderKey="k" save={async () => {}}>
+        <Probe />
+        <CrewScreen items={items} />
+      </BookProvider>
+    </AssetContext.Provider>,
+  )
+  return { r, api: () => api }
+}
+const addPerson = (name: string) => {
+  fireEvent.change(screen.getByRole('textbox', { name: 'New person name' }), { target: { value: name } })
+  fireEvent.click(screen.getByRole('button', { name: 'Add person' }))
+}
+const rows = () => screen.getAllByTestId('crew-member')
+
+describe('CrewScreen people', () => {
+  it('adds people (trimmed, Nepali included), rejects an empty name', () => {
+    const { api } = setup()
+    expect((screen.getByRole('button', { name: 'Add person' }) as HTMLButtonElement).disabled).toBe(true)
+    addPerson('  Asha  ')
+    addPerson('सुमन')
+    expect(api().book.crew.map((c) => c.name)).toEqual(['Asha', 'सुमन'])
+    expect((screen.getByRole('textbox', { name: 'New person name' }) as HTMLInputElement).value).toBe('')
+  })
+
+  it('crew changes update the existing crew page via undoable ops, leaving other pages alone', () => {
+    const { api } = setup({ built: true })
+    const before = api().book
+    addPerson('Asha')
+    const after = api().book
+    const names = (b: Book) => b.pages.find((p) => p.kind === 'crew')!.elements.filter((e) => e.type === 'text' && e.role === 'crew-name').map((e) => (e as { text: string }).text)
+    expect(names(after)).toEqual(['Asha'])
+    expect(after.pages.length).toBe(before.pages.length)
+    expect(after.pages.filter((p) => p.kind === 'content')).toEqual(before.pages.filter((p) => p.kind === 'content'))
+    act(() => api().undo())
+    expect(api().book.crew).toEqual([])
+    expect(names(api().book)).toEqual([])
+  })
+
+  it('edits nickname, reorders and removes', () => {
+    const { api } = setup({ crew: [m('1', 'Asha'), m('2', 'Ben')] })
+    fireEvent.change(within(rows()[0]).getByRole('textbox', { name: 'Nickname' }), { target: { value: 'Ash' } })
+    expect(api().book.crew[0].nickname).toBe('Ash')
+    fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Move down' }))
+    expect(api().book.crew.map((c) => c.name)).toEqual(['Ben', 'Asha'])
+    expect((within(rows()[0]).getByRole('button', { name: 'Move up' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Remove' }))
+    expect(api().book.crew.map((c) => c.name)).toEqual(['Asha'])
+  })
+
+  it('name is required: clearing it shows an error, keeps the old name and reverts on blur', () => {
+    const { api } = setup({ crew: [m('1', 'Asha')] })
+    const name = within(rows()[0]).getByRole('textbox', { name: 'Name' }) as HTMLInputElement
+    fireEvent.change(name, { target: { value: '' } })
+    expect(screen.getByRole('alert').textContent).toMatch(/name is required/i)
+    expect(api().book.crew[0].name).toBe('Asha')
+    fireEvent.blur(name)
+    expect(name.value).toBe('Asha')
+    expect(screen.queryByRole('alert')).toBeNull()
+    fireEvent.change(name, { target: { value: 'Asha R' } })
+    expect(api().book.crew[0].name).toBe('Asha R')
+  })
+
+  it('warns when the crew page cannot show everyone (a 17th person)', () => {
+    const crew = Array.from({ length: 16 }, (_, i) => m(`${i}`, `P${i}`))
+    const { api } = setup({ crew })
+    expect(screen.queryByText('Crew page fits 16 people')).toBeNull()
+    addPerson('Seventeen')
+    expect(api().book.crew.length).toBe(17)
+    expect(screen.getByRole('status').textContent).toBe('Crew page fits 16 people')
+  })
+})
+
+describe('dedication notes', () => {
+  it('limits the note to DEDICATION_NOTE_MAX with a visible counter', () => {
+    const { api } = setup({ crew: [m('1', 'Asha')] })
+    const note = within(rows()[0]).getByRole('textbox', { name: 'Dedication note' }) as HTMLTextAreaElement
+    expect(note.maxLength).toBe(DEDICATION_NOTE_MAX)
+    expect(within(rows()[0]).getByTestId('note-counter').textContent).toBe(`0 / ${DEDICATION_NOTE_MAX}`)
+    fireEvent.change(note, { target: { value: 'Thanks for the trek' } })
+    expect(api().book.crew[0].note).toBe('Thanks for the trek')
+    expect(within(rows()[0]).getByTestId('note-counter').textContent).toBe(`19 / ${DEDICATION_NOTE_MAX}`)
+    fireEvent.change(note, { target: { value: 'x'.repeat(DEDICATION_NOTE_MAX + 50) } })
+    expect(api().book.crew[0].note!.length).toBe(DEDICATION_NOTE_MAX)
+  })
+
+  it('previews the selected person\'s dedication page', () => {
+    setup({ crew: [m('1', 'Asha'), m('2', 'सुमन', { note: 'Dhanyabad' })] })
+    const preview = screen.getByTestId('dedication-preview')
+    expect(preview.textContent).toContain('This copy belongs to')
+    expect(preview.textContent).toContain('Asha')
+    fireEvent.focus(within(rows()[1]).getByRole('textbox', { name: 'Dedication note' }))
+    expect(preview.textContent).toContain('सुमन')
+    expect(preview.textContent).toContain('Dhanyabad')
+    expect(preview.textContent).toContain('— Atish')
+  })
+
+  it('omits the signature when the author is empty', () => {
+    setup({ crew: [m('1', 'Asha')], author: '' })
+    expect(screen.getByTestId('dedication-preview').textContent).not.toContain('—')
+  })
+})
+
+describe('book info', () => {
+  it('title and author are editable and feed the cover title and dedication signature', () => {
+    const { api } = setup({ built: true })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Title' }), { target: { value: 'Goa 2025' } })
+    fireEvent.change(screen.getByRole('textbox', { name: 'Made by' }), { target: { value: 'Ravi' } })
+    const b = api().book
+    expect([b.title, b.author]).toEqual(['Goa 2025', 'Ravi'])
+    const els = (kind: string) => b.pages.find((p) => p.kind === kind)!.elements
+    expect(els('cover').find((e) => e.type === 'text' && e.role === 'title')).toMatchObject({ text: 'Goa 2025' })
+    expect(els('dedication').find((e) => e.type === 'text' && e.role === 'dedication-signature')).toMatchObject({ text: '— Ravi' })
+  })
+})
+
+describe('face', () => {
+  const load = (img: HTMLImageElement, w: number, h: number) => {
+    Object.defineProperty(img, 'naturalWidth', { value: w, configurable: true })
+    Object.defineProperty(img, 'naturalHeight', { value: h, configurable: true })
+    fireEvent.load(img)
+  }
+
+  it('choose a photo from the trip, accept the default centred square, and the member gets it', async () => {
+    const { api } = setup({ crew: [m('1', 'Asha')], built: true })
+    fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Choose face' }))
+    fireEvent.click(await screen.findByRole('button', { name: /p1\.jpg/ }))
+    const img = (await screen.findByTestId('face-crop-image')) as HTMLImageElement
+    load(img, 4000, 3000)
+    fireEvent.click(screen.getByRole('button', { name: 'Use this face' }))
+    const c = api().book.crew[0]
+    expect(c.facePhotoId).toBe('p1.jpg')
+    expect(c.faceCrop).toEqual({ x: 0.125, y: 0, w: 0.75, h: 1 })
+    const face = api().book.pages.find((p) => p.kind === 'crew')!.elements.find((e) => e.type === 'photo' && e.role === 'crew-face')
+    expect(face).toMatchObject({ photoId: 'p1.jpg', crop: { x: 0.125, w: 0.75 } })
+    expect(screen.queryByTestId('face-crop-image')).toBeNull()
+  })
+
+  it('can remove a chosen face', () => {
+    const { api } = setup({ crew: [m('1', 'Asha', { facePhotoId: 'p0.jpg', faceCrop: { x: 0, y: 0, w: 1, h: 1 } })] })
+    fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Remove face' }))
+    expect(api().book.crew[0].facePhotoId).toBeUndefined()
+    expect(api().book.crew[0].faceCrop).toBeUndefined()
+  })
+})
+
+describe('FaceCrop', () => {
+  function crop(initial?: { x: number; y: number; w: number; h: number }) {
+    const onUse = vi.fn()
+    render(<AssetContext.Provider value={assets}><FaceCrop photoId="p0.jpg" initial={initial} onUse={onUse} onCancel={() => {}} /></AssetContext.Provider>)
+    return onUse
+  }
+  const ready = async (w = 4000, h = 3000) => {
+    const img = (await screen.findByTestId('face-crop-image')) as HTMLImageElement
+    Object.defineProperty(img, 'naturalWidth', { value: w, configurable: true })
+    Object.defineProperty(img, 'naturalHeight', { value: h, configurable: true })
+    fireEvent.load(img)
+  }
+
+  it('portrait photos default to the centred square too', async () => {
+    const onUse = crop()
+    await ready(3000, 4000)
+    fireEvent.click(screen.getByRole('button', { name: 'Use this face' }))
+    const c = onUse.mock.calls[0][0]
+    expect(c.x).toBe(0); expect(c.w).toBe(1); expect(c.y).toBeCloseTo(0.125); expect(c.h).toBeCloseTo(0.75)
+  })
+
+  it('zoom shrinks the square about its centre and keeps it square', async () => {
+    const onUse = crop()
+    await ready()
+    fireEvent.change(screen.getByRole('slider', { name: 'Zoom' }), { target: { value: '2' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Use this face' }))
+    const c = onUse.mock.calls[0][0]
+    expect(c.h).toBeCloseTo(0.5)
+    expect(c.w * 4000).toBeCloseTo(c.h * 3000)
+    expect(c.x + c.w / 2).toBeCloseTo(0.5)
+  })
+
+  it('dragging moves the square and stops at the image edge', async () => {
+    const onUse = crop({ x: 0.3, y: 0.25, w: 0.375, h: 0.5 }) // a half-height square
+    await ready()
+    const sq = screen.getByTestId('face-crop-square')
+    fireEvent.pointerDown(sq, { clientX: 100, clientY: 100, pointerId: 1 })
+    fireEvent.pointerMove(sq, { clientX: 100 + 20, clientY: 100, pointerId: 1 })
+    fireEvent.pointerUp(sq, { pointerId: 1 })
+    fireEvent.click(screen.getByRole('button', { name: 'Use this face' }))
+    const moved = onUse.mock.calls[0][0]
+    expect(moved.x).toBeGreaterThan(0.3)
+    expect(moved.y).toBeCloseTo(0.25)
+    onUse.mockClear()
+    fireEvent.pointerDown(sq, { clientX: 100, clientY: 100, pointerId: 1 })
+    fireEvent.pointerMove(sq, { clientX: 5000, clientY: 100, pointerId: 1 })
+    fireEvent.pointerUp(sq, { pointerId: 1 })
+    fireEvent.click(screen.getByRole('button', { name: 'Use this face' }))
+    const edge = onUse.mock.calls[0][0]
+    expect(edge.x + edge.w).toBeCloseTo(1)
+  })
+})

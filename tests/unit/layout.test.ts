@@ -179,6 +179,18 @@ describe('layoutDedicationPage', () => {
     expect(t.find((e) => e.role === 'dedication-name')?.text).toBe('This book belongs to the crew')
     expect(t.some((e) => e.role === 'dedication-signature')).toBe(true)
   })
+  test('empty author omits the signature rather than rendering a bare dash', () => {
+    for (const author of ['', '   ']) {
+      const book = { ...bookWith(1), author }
+      for (const m of [null, member(1, { note: 'Thanks!' })]) {
+        const els = layoutDedicationPage(book, m).elements
+        expect(texts({ elements: els } as Page).some((e) => e.role === 'dedication-signature' || e.text.startsWith('—'))).toBe(false)
+        const s = safeBox(book, 'right')
+        const top = Math.min(...els.map((e) => e.box.y)), bottom = Math.max(...els.map((e) => e.box.y + e.box.h))
+        expect(Math.abs((top + bottom) / 2 - (s.y + s.h / 2))).toBeLessThanOrEqual(1)
+      }
+    }
+  })
   test('block is vertically centred within 1 mm', () => {
     const book = bookWith(1), s = safeBox(book, 'right')
     for (const m of [null, member(1), member(1, { note: 'Thanks for everything!' })]) {

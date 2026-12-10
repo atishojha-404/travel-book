@@ -1,6 +1,6 @@
 // Scans a trip folder: lists every file, keeps the photos and reads their EXIF.
 // A file that cannot be read is skipped and reported, never aborting the scan.
-import { isMediaPath, kindFromPath, readExif, type ExifInfo, type MediaItem } from '../core/media'
+import { isMediaPath, isVideoPath, kindFromPath, readExif, type ExifInfo, type MediaItem } from '../core/media'
 import { folderKey, type TripFile, type TripFolder } from './folder'
 
 export interface ScanFailure { id: string; kind: MediaItem['kind']; error: string }
@@ -10,6 +10,7 @@ export interface ScanResult {
   items: MediaItem[] // sorted by relPath
   files: Map<string, TripFile> // relPath -> file, for the photos in items
   failures: ScanFailure[]
+  videos: string[] // relPaths; shown dimmed on the pick screen, never used in the book
 }
 
 const EXIF_CONCURRENCY = 8
@@ -38,5 +39,6 @@ export async function scanFolder(folder: TripFolder, exif: (b: Blob) => Promise<
   failures.sort((a, b) => a.id.localeCompare(b.id))
   const ok = new Set(items.map((it) => it.id))
   const files = new Map(media.filter((e) => ok.has(e.relPath)).map((e) => [e.relPath, e]))
-  return { key: folderKey(folder.name, all), items, files, failures }
+  const videos = all.filter((e) => isVideoPath(e.relPath)).map((e) => e.relPath).sort()
+  return { key: folderKey(folder.name, all), items, files, failures, videos }
 }

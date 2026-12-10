@@ -1,38 +1,41 @@
-// Interim Open screen: pick a trip folder, stream its thumbnails, then "Build book" (auto-pick +
-// auto-layout) into the editor. Reopening a folder restores its autosaved book. Task 8 replaces
-// this with the real Pick / Crew flow.
+// Open a trip folder, stream its thumbnails, then the screens: Pick -> Crew <-> Edit (Workspace).
+// Reopening a folder that has an autosaved book offers to continue it or start fresh.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { autoLayout } from '../core/layout/diary'
 import type { MediaItem } from '../core/media'
 import { newBook, type Book } from '../core/model'
-import { pickPhotos, type Features } from '../core/score'
+import type { Features } from '../core/score'
 import { hasFolderWriteAccess, pickFolder, type TripFolder } from '../platform/folder'
 import { errorText, scanFolder, type ScanFailure, type ScanResult } from '../platform/scan'
-import { cacheThumb, getThumb, loadAutosave } from '../platform/store'
+import { cacheThumb, clearAutosave, getThumb, loadAutosave, type Autosave } from '../platform/store'
 import { ThumbnailQueue, type Thumb } from '../platform/thumbs'
 import { createAssetSource } from './assets'
-import { Editor } from './Editor/Editor'
+import { ResumePrompt } from './ResumePrompt'
 import { BookProvider } from './useBook'
+import { Workspace } from './Workspace'
 
-export const PICKS_PER_DAY = 8
+type Phase = 'idle' | 'scanning' | 'thumbnails' | 'done'
 
-type Failure = ScanFailure
+const draftBook = (name: string, items: MediaItem[]): Book => ({
+  ...newBook(name, ''),
+  photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: i.size, takenAt: i.takenAt })),
+})
 
 export function App() {
   const [folder, setFolder] = useState<TripFolder | null>(null)
   const [items, setItems] = useState<MediaItem[]>([])
-  const [thumbs, setThumbs] = useState<Map<string, Thumb>>(new Map())
-  const [failures, setFailures] = useState<Failure[]>([])
-  const [phase, setPhase] = useState<'idle' | 'scanning' | 'thumbnails' | 'done'>('idle')
+  const [videos, setVideos] = useState<string[]>([])
+  const [failures, setFailures] = useState<ScanFailure[]>([])
+  const [phase, setPhase] = useState<Phase>('idle')
   const [error, setError] = useState<string | null>(null)
-  const queue = useRef<ThumbnailQueue | null>(null)
-  const pending = useRef<Thumb[]>([])
-  const flushScheduled = useRef(false)
-  const run = useRef(0)
+  const [thumbCount, setThumbCount] = useState(0)
   const [key, setKey] = useState<string | null>(null)
-  const [editing, setEditing] = useState<Book | null>(null)
-  const editingRef = useRef(false)
-  // Per photo: settles once its thumbnail is cached, so the editor can wait for it.
+  const [resume, setResume] = useState<{ saved: Autosave; draft: Book } | null>(null)
+  const [initial, setInitial] = useState<{ book: Book; auto: boolean } | null>(null)
+  const queue = useRef<ThumbnailQueue | null>(null)
+  const run = useRef(0)
+  const counted = useRef(0)
+  const flushScheduled = useRef(false)
+  // Per photo: settles once its thumbnail is cached, so screens can wait for it.
   const ready = useRef(new Map<string, Promise<unknown>>())
   const features = useRef(new Map<string, Features>())
 
@@ -40,38 +43,15 @@ export function App() {
     ? createAssetSource({ folder, folderKey: key, thumbReady: (id) => ready.current.get(id) })
     : null), [folder, key])
 
-  function edit(b: Book) {
-    editingRef.current = true
-    pending.current = []
-    setThumbs(new Map()) // the editor loads thumbnails per visible page; drop the grid's copies
-    setEditing(b)
-  }
-
-  function build() {
-    if (!folder) return
-    const picks = pickPhotos(items, features.current, {}, PICKS_PER_DAY)
-    const b: Book = {
-      ...newBook(folder.name, ''),
-      photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: i.size, takenAt: i.takenAt })),
-      picks,
-    }
-    edit(autoLayout(b, items))
-  }
-
   useEffect(() => () => { run.current++; queue.current?.dispose() }, [])
 
-  // Batch thumbnail arrivals into one render per frame.
-  function addThumb(t: Thumb) {
+  // Thumbnails stream in by the hundred; the counter re-renders at most once per frame.
+  function thumbDone(t: Thumb) {
     features.current.set(t.id, t.features)
-    if (editingRef.current) return
-    pending.current.push(t)
+    counted.current++
     if (flushScheduled.current) return
     flushScheduled.current = true
-    requestAnimationFrame(() => {
-      flushScheduled.current = false
-      const batch = pending.current.splice(0)
-      setThumbs((m) => { const n = new Map(m); for (const x of batch) n.set(x.id, x); return n })
-    })
+    requestAnimationFrame(() => { flushScheduled.current = false; setThumbCount(counted.current) })
   }
 
   async function open() {
@@ -86,9 +66,9 @@ export function App() {
     const live = () => run.current === token
     queue.current?.dispose()
     const q = (queue.current = new ThumbnailQueue())
-    pending.current = []
-    setFolder(f); setItems([]); setThumbs(new Map()); setFailures([]); setPhase('scanning')
-    setKey(null); setEditing(null); editingRef.current = false
+    setFolder(f); setItems([]); setVideos([]); setFailures([]); setPhase('scanning'); setThumbCount(0)
+    setKey(null); setResume(null); setInitial(null)
+    counted.current = 0
     ready.current = new Map(); features.current = new Map()
 
     let scan: ScanResult
@@ -98,6 +78,7 @@ export function App() {
     }
     if (!live()) return
     setItems(scan.items)
+    setVideos(scan.videos)
     setFailures(scan.failures)
     setKey(scan.key)
     setPhase('thumbnails')
@@ -109,24 +90,54 @@ export function App() {
           t = await q.enqueue(item, () => scan.files.get(item.id)!.file())
           await cacheThumb(scan.key, item.id, t).catch(() => {})
         }
-        if (live()) addThumb(t) // pending was reset by open(), so batches only hold live results
+        if (live()) thumbDone(t)
       } catch (err) {
         if (live()) setFailures((fs) => [...fs, { id: item.id, kind: item.kind, error: errorText(err) }])
       }
     })
     scan.items.forEach((item, i) => ready.current.set(item.id, jobs[i]))
 
+    const draft = draftBook(f.name, scan.items)
     const saved = await loadAutosave(scan.key).catch(() => null)
-    if (saved && live()) edit(saved.book)
+    if (live()) {
+      if (saved) setResume({ saved, draft })
+      else setInitial({ book: draft, auto: true })
+    }
 
     await Promise.all(jobs)
     if (live()) setPhase('done')
   }
 
-  if (editing && key && assets) {
+  const status = folder && (
+    <div>
+      <p data-testid="status" data-phase={phase} style={{ margin: 0, fontSize: 14 }}>
+        {folder.name}: {thumbCount} / {items.length} thumbnails{failures.length ? `, ${failures.length} failed` : ''}
+        {phase === 'scanning' ? ' (reading photo info…)' : ''}
+      </p>
+      {failures.length > 0 && (
+        <ul style={{ margin: '4px 0', fontSize: 13 }}>
+          {failures.map((f) => <li key={f.id} data-testid="thumb-error" data-kind={f.kind}>{f.id}: {f.error}</li>)}
+        </ul>
+      )}
+    </div>
+  )
+
+  if (resume && folder && key) {
     return (
-      <BookProvider key={key} initial={editing} folderKey={key}>
-        <Editor assets={assets} />
+      <ResumePrompt tripName={folder.name} savedAt={resume.saved.savedAt}
+        onContinue={() => { setInitial({ book: resume.saved.book, auto: false }); setResume(null) }}
+        onStartFresh={async () => {
+          await clearAutosave(key).catch(() => {})
+          setInitial({ book: resume.draft, auto: true }); setResume(null)
+        }} />
+    )
+  }
+
+  if (initial && key && assets) {
+    return (
+      <BookProvider key={key} initial={initial.book} folderKey={key}>
+        <Workspace assets={assets} items={items} videos={videos} features={features.current} phase={phase === 'idle' ? 'scanning' : phase}
+          autoPick={initial.auto} onChangeFolder={open} status={status} />
       </BookProvider>
     )
   }
@@ -136,29 +147,8 @@ export function App() {
       <h1>Travel Book</h1>
       <button type="button" onClick={open}>Open trip folder</button>
       {!hasFolderWriteAccess() && <p>This browser opens folders read-only; the book will be downloaded instead of saved into the folder.</p>}
-      {' '}
-      <button type="button" onClick={build} disabled={phase !== 'done' || thumbs.size === 0}>Build book</button>
       {error && <p role="alert">{error}</p>}
-      {folder && (
-        <p data-testid="status" data-phase={phase}>
-          {folder.name}: {thumbs.size} / {items.length} thumbnails{failures.length ? `, ${failures.length} failed` : ''}
-          {phase === 'scanning' ? ' (reading photo info…)' : ''}
-        </p>
-      )}
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, justifyContent: 'center' }}>
-        {items.map((it) => {
-          const t = thumbs.get(it.id)
-          return t ? (
-            <img key={it.id} data-testid="thumb" data-id={it.id} src={t.dataUrl} alt={it.relPath} title={it.relPath}
-              style={{ height: 120, width: 'auto', objectFit: 'contain', background: '#0001' }} />
-          ) : null
-        })}
-      </div>
-      {failures.length > 0 && (
-        <ul>
-          {failures.map((f) => <li key={f.id} data-testid="thumb-error" data-kind={f.kind}>{f.id}: {f.error}</li>)}
-        </ul>
-      )}
+      {status}
     </main>
   )
 }

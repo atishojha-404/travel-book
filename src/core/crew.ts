@@ -1,0 +1,70 @@
+// Crew and book-info edits as ops. They refresh only the pages generated from that data (the crew
+// page, the dedication placeholder, the cover title) and never re-run autoLayout, so the user's
+// edits on every other page survive.
+import { layoutCrewPage, layoutDedicationPage } from './layout/diary'
+import type { Op } from './ops'
+import type { Book, Box, CrewMember, Element, Page } from './model'
+
+/** Elements autoLayout generates on the crew page; anything else on it is the user's. */
+const isCrewGenerated = (e: Element): boolean =>
+  (e.type === 'text' && (e.role === 'title' || e.role === 'crew-name' || e.role === 'crew-nickname'))
+  || (e.type === 'photo' && e.role === 'crew-face')
+  || (e.type === 'stamp' && e.lines[0] === 'CREW')
+
+const isDedicationGenerated = (e: Element): boolean =>
+  e.type === 'text' && (e.role === 'dedication-name' || e.role === 'dedication-note' || e.role === 'dedication-signature')
+
+/** Replace the generated elements of the first page of `kind`; the user's own stay on top. */
+function refresh(b: Book, kind: Page['kind'], fresh: Page, generated: (e: Element) => boolean): Book {
+  const i = b.pages.findIndex((p) => p.kind === kind)
+  if (i < 0) return b
+  const cur = b.pages[i]
+  const pages = b.pages.slice()
+  pages[i] = { ...cur, elements: [...fresh.elements, ...cur.elements.filter((e) => !generated(e))] }
+  return { ...b, pages }
+}
+
+/** What the crew page draws from a member; a note edit must not touch the page. */
+const visible = (c: CrewMember[]) => JSON.stringify(c.map((m) => [m.name, m.nickname ?? '', m.facePhotoId ?? '', m.faceCrop ?? null]))
+
+export const applyCrew = (crew: CrewMember[]): Op => (b) => {
+  const next = { ...b, crew }
+  return visible(b.crew) === visible(crew) ? next : refresh(next, 'crew', layoutCrewPage(next), isCrewGenerated)
+}
+
+export const setBookInfo = (info: { title?: string; author?: string }): Op => (b) => {
+  const title = info.title ?? b.title, author = info.author ?? b.author
+  if (title === b.title && author === b.author) return b
+  let next: Book = { ...b, title, author }
+  if (title !== b.title) {
+    next = {
+      ...next,
+      pages: next.pages.map((p) => (p.kind !== 'cover' ? p : {
+        ...p, elements: p.elements.map((e) => (e.type === 'text' && e.role === 'title' ? { ...e, text: title } : e)),
+      })),
+    }
+  }
+  if (author !== b.author) next = refresh(next, 'dedication', layoutDedicationPage(next, null), isDedicationGenerated)
+  return next
+}
+
+/** Centred square of the shorter side, as fractions of an upright w x h image. */
+export function defaultFaceCrop(w: number, h: number): Box {
+  if (!w || !h) return { x: 0, y: 0, w: 1, h: 1 }
+  return w >= h ? { x: (1 - h / w) / 2, y: 0, w: h / w, h: 1 } : { x: 0, y: (1 - w / h) / 2, w: 1, h: w / h }
+}
+
+/**
+ * A square (in pixels) centred on (cx, cy), given as fractions of a w x h image. `size` is its side
+ * relative to the shorter image side (1 = the largest square); the result is clamped inside the image.
+ */
+export function faceSquare(w: number, h: number, cx: number, cy: number, size: number): Box {
+  if (!w || !h) return { x: 0, y: 0, w: 1, h: 1 }
+  const side = Math.min(1, Math.max(0.05, size)) * Math.min(w, h)
+  const cw = side / w, ch = side / h
+  return {
+    x: Math.min(1 - cw, Math.max(0, cx - cw / 2)),
+    y: Math.min(1 - ch, Math.max(0, cy - ch / 2)),
+    w: cw, h: ch,
+  }
+}

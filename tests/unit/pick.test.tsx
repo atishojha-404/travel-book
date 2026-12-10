@@ -1,0 +1,126 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { MediaItem } from '../../src/core/media'
+import { newBook, type Book } from '../../src/core/model'
+import { AssetContext, type AssetSource } from '../../src/ui/assets'
+import { PickScreen } from '../../src/ui/PickScreen'
+import { BookProvider, useBook } from '../../src/ui/useBook'
+
+afterEach(() => cleanup())
+
+const p2 = (n: number) => String(n).padStart(2, '0')
+const item = (i: number, extra: Partial<MediaItem> = {}): MediaItem => ({
+  id: `p${i}.jpg`, relPath: `p${i}.jpg`, size: 1, kind: 'jpg', takenAt: `2024-11-${p2(5 + Math.floor(i / 4))}T1${i % 4}:00:00`,
+  camera: 'Canon X', orientation: 1, width: 400, height: 300, ...extra,
+})
+const assets = (url: string | null = 'data:image/png;base64,AAAA'): AssetSource => ({
+  photoUrl: async () => url, userStickerUrl: async () => null, saveUserSticker: async () => ({ id: 'x', relPath: 'x' }),
+})
+
+function setup(items: MediaItem[], opts: { videos?: string[]; picks?: string[]; url?: string | null; pages?: boolean } = {}) {
+  const book: Book = { ...newBook('T', 'A'), picks: opts.picks ?? [], pages: opts.pages ? [{ id: 'pg', kind: 'cover', background: 'kraft', elements: [] }] : [] }
+  let api!: ReturnType<typeof useBook>
+  function Probe() { api = useBook(); return null }
+  const onPerDay = vi.fn(), onBuild = vi.fn()
+  const r = render(
+    <AssetContext.Provider value={assets(opts.url)}>
+      <BookProvider initial={book} folderKey="k" save={async () => {}}>
+        <Probe />
+        <PickScreen items={items} videos={opts.videos ?? []} perDay={8} onPerDay={onPerDay} onBuild={onBuild} hasPages={!!opts.pages} busy={false} />
+      </BookProvider>
+    </AssetContext.Provider>,
+  )
+  return { r, api: () => api, onPerDay, onBuild }
+}
+
+describe('PickScreen', () => {
+  it('virtualises: a 2,000-photo trip renders far fewer than 200 <img>', async () => {
+    const items = Array.from({ length: 2000 }, (_, i) => item(i, { takenAt: `2024-11-${p2(1 + Math.floor(i / 70))}T10:${p2(i % 60)}:00` }))
+    const { r } = setup(items)
+    await waitFor(() => expect(r.container.querySelectorAll('img').length).toBeGreaterThan(0))
+    await act(async () => { await new Promise((res) => setTimeout(res, 20)) })
+    const imgs = r.container.querySelectorAll('img').length
+    expect(imgs).toBeGreaterThan(0)
+    expect(imgs).toBeLessThan(200)
+    expect(r.container.querySelectorAll('button[aria-pressed]').length).toBeLessThan(200)
+  })
+
+  it('groups by day with UTC dates and shows picked counts', () => {
+    const { r } = setup([item(0), item(1), item(4)], { picks: ['p0.jpg'] })
+    const heads = within(r.container).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)
+    expect(heads[0]).toContain('Day 1 · 5 Nov 2024')
+    expect(heads[0]).toContain('1/2 picked')
+    expect(heads[1]).toContain('Day 2 · 6 Nov 2024')
+    expect(screen.getByTestId('pick-count').textContent).toMatch(/1 of 3/)
+  })
+
+  it('clicking a photo toggles its pick and is undoable', () => {
+    const { api } = setup([item(0), item(1)], { picks: ['p0.jpg'] })
+    const b = screen.getByRole('button', { name: /p1\.jpg/ })
+    expect(b.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(b)
+    expect(api().book.picks.sort()).toEqual(['p0.jpg', 'p1.jpg'])
+    expect(screen.getByRole('button', { name: /p1\.jpg/ }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(screen.getByRole('button', { name: /p0\.jpg/ }))
+    expect(api().book.picks).toEqual(['p1.jpg'])
+    act(() => api().undo())
+    expect(api().book.picks.sort()).toEqual(['p0.jpg', 'p1.jpg'])
+  })
+
+  it('undated photos and videos are dimmed with a reason and cannot be picked', () => {
+    const { api } = setup([item(0), item(1, { id: 'nodate.jpg', relPath: 'nodate.jpg', takenAt: null })], { videos: ['clip.MOV'] })
+    const undated = screen.getByRole('button', { name: /nodate\.jpg/ }) as HTMLButtonElement
+    expect(undated.disabled).toBe(true)
+    expect(undated.title).toMatch(/no date/i)
+    expect(undated.style.opacity).toBe('0.4')
+    fireEvent.click(undated)
+    expect(api().book.picks).toEqual([])
+    const video = screen.getByRole('button', { name: /clip\.MOV/ }) as HTMLButtonElement
+    expect(video.disabled).toBe(true)
+    expect(video.title).toMatch(/video/i)
+    expect(video.style.opacity).toBe('0.4')
+    expect(screen.getByTestId('pick-count').textContent).toMatch(/0 of 1/) // only dated photos are pickable
+  })
+
+  it('shows "Photo missing" for a photo without a thumbnail (DNG with no preview)', async () => {
+    setup([item(0, { kind: 'dng' })], { url: null })
+    expect(await screen.findByText('Photo missing')).toBeTruthy()
+  })
+
+  it('per-day slider is 2-15 and reports changes', () => {
+    const { onPerDay } = setup([item(0)])
+    const s = screen.getByRole('slider', { name: /per day/i }) as HTMLInputElement
+    expect([s.min, s.max, s.value]).toEqual(['2', '15', '8'])
+    fireEvent.change(s, { target: { value: '12' } })
+    expect(onPerDay).toHaveBeenCalledWith(12)
+  })
+
+  it('build button asks to build, then to rebuild once pages exist', () => {
+    const a = setup([item(0)], { picks: ['p0.jpg'] })
+    fireEvent.click(screen.getByRole('button', { name: 'Build book' }))
+    expect(a.onBuild).toHaveBeenCalled()
+    cleanup()
+    setup([item(0)], { picks: ['p0.jpg'], pages: true })
+    expect(screen.getByRole('button', { name: 'Rebuild layout' })).toBeTruthy()
+    expect(screen.queryByRole('button', { name: 'Build book' })).toBeNull()
+  })
+
+  it('build is disabled with nothing picked', () => {
+    setup([item(0)])
+    expect((screen.getByRole('button', { name: 'Build book' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+
+  it('camera clock offsets: valid input is stored, regrouping the days; invalid is rejected', () => {
+    const { api } = setup([item(0, { takenAt: '2024-11-05T23:30:00' })])
+    const input = screen.getByRole('textbox', { name: /clock offset.*Canon X/i }) as HTMLInputElement
+    fireEvent.change(input, { target: { value: '+1:00' } })
+    fireEvent.blur(input)
+    expect(api().book.cameraOffsetsMin).toEqual({ 'Canon X': 60 })
+    expect(screen.getAllByRole('heading', { level: 3 })[0].textContent).toContain('6 Nov 2024')
+    fireEvent.change(input, { target: { value: 'soon' } })
+    fireEvent.blur(input)
+    expect(api().book.cameraOffsetsMin).toEqual({ 'Canon X': 60 })
+    expect(screen.getByRole('alert').textContent).toMatch(/\+1:30/)
+  })
+})

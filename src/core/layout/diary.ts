@@ -12,7 +12,7 @@ const TAPE = '#f4d03f'
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
 const POLAROID_ASPECT = 1.2 // height / width: square picture plus a caption strip
-const MAX_CREW = 16
+export const MAX_CREW = 16
 
 /** Axis-aligned bounding box of a box rotated (degrees, clockwise) about its centre. */
 export function rotatedBounds(box: Box, rotationDeg: number): Box {
@@ -192,7 +192,8 @@ export function layoutDedicationPage(book: Book, member: CrewMember | null): Pag
   const s = safeBox(book, 'right')
   const els: Element[] = []
   const note = member?.note?.trim()
-  const labelH = 12, nameH = 20, sigH = 12, gap = 6
+  const author = book.author.trim()
+  const labelH = 12, nameH = 20, sigH = author ? 12 : 0, gap = 6
   let noteSize = 16
   let noteH = 0
   if (note) {
@@ -200,9 +201,11 @@ export function layoutDedicationPage(book: Book, member: CrewMember | null): Pag
     // Shrink to fit, 10 pt minimum; DEDICATION_NOTE_MAX keeps even that within the box.
     while (noteSize > 10 && estimateTextHeightMm(note, noteSize, s.w) > noteH) noteSize--
   }
+  // The signature row (and the gap above it) only exists when there is an author to sign.
+  const sigBlock = author ? sigH : -gap
   const total = member
-    ? labelH + nameH + gap + (note ? noteH + gap : 0) + sigH
-    : nameH + gap + sigH
+    ? labelH + nameH + gap + (note ? noteH + gap : 0) + sigBlock
+    : nameH + gap + sigBlock
   let y = s.y + Math.max(0, (s.h - total) / 2)
   const row = (h: number): Box => ({ x: s.x, y, w: s.w, h })
   if (member) {
@@ -212,7 +215,7 @@ export function layoutDedicationPage(book: Book, member: CrewMember | null): Pag
   } else {
     els.push(text(row(nameH), 'This book belongs to the crew', 'caveat', 34, { role: 'dedication-name' })); y += nameH + gap
   }
-  els.push(text(row(sigH), `— ${book.author}`, 'caveat', 22, { role: 'dedication-signature', align: 'right' }))
+  if (author) els.push(text(row(sigH), `— ${author}`, 'caveat', 22, { role: 'dedication-signature', align: 'right' }))
   return page('dedication', 'lined', els)
 }
 

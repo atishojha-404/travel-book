@@ -144,7 +144,7 @@ export function App() {
     return (
       <BookProvider key={key} initial={initial.book} folderKey={key}>
         <Workspace assets={assets} items={items} videos={videos} features={features.current} phase={phase === 'idle' ? 'scanning' : phase}
-          autoPick={initial.auto} onChangeFolder={open} status={status} />
+          autoPick={initial.auto} onChangeFolder={open} status={status} folder={folder} folderKey={key} />
       </BookProvider>
     )
   }

@@ -116,3 +116,20 @@ export const setCameraOffset = (camera: string, minutes: number): Op => b => {
   const { [camera]: _drop, ...rest } = b.cameraOffsetsMin
   return { ...b, cameraOffsetsMin: minutes ? { ...rest, [camera]: minutes } : rest }
 }
+
+export const PRINT_MARGIN_LIMITS = { bleed: [0, 10], safe: [0, 30], gutterSafe: [0, 40] } as const
+type Margins = { bleed: number; safe: number; gutterSafe: number }
+
+/** Bleed and safe-zone sizes (mm), clamped to PRINT_MARGIN_LIMITS; unchanged values keep the same book. */
+export const setPrintMargins = (m: Partial<Margins>): Op => b => {
+  const next = { ...b }
+  let changed = false
+  for (const k of Object.keys(PRINT_MARGIN_LIMITS) as (keyof Margins)[]) {
+    const v = m[k]
+    if (v === undefined || !Number.isFinite(v)) continue
+    const [lo, hi] = PRINT_MARGIN_LIMITS[k]
+    const c = Math.min(hi, Math.max(lo, v))
+    if (c !== b[k]) { next[k] = c; changed = true }
+  }
+  return changed ? next : b
+}

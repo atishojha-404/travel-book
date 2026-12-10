@@ -175,4 +175,17 @@ describe('Workspace', () => {
     setup({ book: { ...newBook('Goa', 'Atish'), picks: ['p0.jpg', 'p1.jpg', 'p2.jpg', 'p16.jpg'] } })
     expect((screen.getByRole('slider', { name: /per day/i }) as HTMLInputElement).value).toBe('3')
   })
+
+  it('Export is a tab once the book is built, and stays mounted while another tab is shown', async () => {
+    const w = setup({ autoPick: true })
+    expect(tab('Export').disabled).toBe(true)
+    await waitFor(() => expect(w.api().book.picks.length).toBe(8))
+    fireEvent.click(screen.getByRole('button', { name: 'Build book' }))
+    await waitFor(() => expect(screen.getByTestId('editor')).toBeTruthy())
+    fireEvent.click(tab('Export'))
+    expect(screen.getByTestId('export-plan').textContent).toMatch(/^1 PDF, \d+ pages each, 8 in square \+ 3 mm bleed$/)
+    fireEvent.click(tab('Edit'))
+    expect(screen.getByTestId('export-screen')).toBeTruthy() // hidden, not unmounted
+    expect(screen.getByTestId('editor')).toBeTruthy()
+  })
 })

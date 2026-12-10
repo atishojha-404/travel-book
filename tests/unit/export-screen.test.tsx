@@ -1,0 +1,111 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { newBook, type Book, type ExportSettings } from '../../src/core/model'
+import { setPrintMargins } from '../../src/core/ops'
+import type { ExportProgress, ExportResult } from '../../src/core/pdf/export'
+import { ExportScreen, type RunExport } from '../../src/ui/ExportScreen'
+import { BookProvider, useBook } from '../../src/ui/useBook'
+
+afterEach(() => cleanup())
+
+function book(): Book {
+  const b = newBook('Langtang', 'Atish')
+  b.crew = [{ id: 'a', name: 'Sita' }, { id: 'b', name: 'Ram' }]
+  b.pages = Array.from({ length: 8 }, (_, i) => ({ id: `p${i}`, kind: i ? 'content' as const : 'cover' as const, background: 'lined' as const, elements: [] }))
+  return b
+}
+
+function setup(run: RunExport, b = book()) {
+  let api!: ReturnType<typeof useBook>
+  function Probe() { api = useBook(); return null }
+  render(
+    <BookProvider initial={b} folderKey="k" save={async () => {}}>
+      <Probe />
+      <ExportScreen items={[]} folder={null} folderKey="k" run={run} />
+    </BookProvider>,
+  )
+  return { api: () => api }
+}
+
+const result: ExportResult = {
+  files: [{ name: 'Langtang - Sita.pdf', size: 2_500_000, pages: 8 }, { name: 'Langtang - Ram.pdf', size: 2_400_000, pages: 8 }, { name: 'Langtang.pdf', size: 2_400_000, pages: 8 }],
+  missing: ['RAW_0007.DNG'], target: 'download', downloadName: 'Langtang.zip', ms: 4200,
+}
+
+describe('ExportScreen', () => {
+  it('summarises the files to be made from the settings', () => {
+    setup(vi.fn())
+    expect(screen.getByTestId('export-plan').textContent).toBe('3 PDFs, 8 pages each, 8 in square + 3 mm bleed')
+    fireEvent.click(screen.getByRole('checkbox', { name: /plain copy/i }))
+    expect(screen.getByTestId('export-plan').textContent).toBe('2 PDFs, 8 pages each, 8 in square + 3 mm bleed')
+    fireEvent.click(screen.getByRole('checkbox', { name: /one copy per crew member/i }))
+    expect(screen.getByTestId('export-plan').textContent).toBe('1 PDF, 8 pages each, 8 in square + 3 mm bleed')
+  })
+
+  it('edits bleed and safe margins as one undoable change each', () => {
+    const { api } = setup(vi.fn())
+    fireEvent.change(screen.getByRole('spinbutton', { name: /bleed/i }), { target: { value: '5' } })
+    expect(api().book.bleed).toBe(5)
+    expect(screen.getByTestId('export-plan').textContent).toContain('+ 5 mm bleed')
+    fireEvent.change(screen.getByRole('spinbutton', { name: /gutter/i }), { target: { value: '99' } })
+    expect(api().book.gutterSafe).toBe(40) // clamped
+    act(() => api().undo())
+    expect(api().book.gutterSafe).toBe(15)
+  })
+
+  it('runs the export with the chosen settings, shows progress and the result', async () => {
+    let finish!: (r: ExportResult) => void
+    let report!: (p: ExportProgress) => void
+    const run: RunExport = vi.fn((_b, _s: ExportSettings, onProgress) => {
+      report = onProgress
+      return new Promise<ExportResult>((res) => { finish = res })
+    })
+    setup(run)
+    fireEvent.click(screen.getByRole('radio', { name: /screen/i }))
+    fireEvent.click(screen.getByRole('button', { name: 'Export PDFs' }))
+    expect(run).toHaveBeenCalledTimes(1)
+    expect(vi.mocked(run).mock.calls[0][1]).toEqual({ quality: 'screen', coverMode: 'same-pdf', perPerson: true, includePlainCopy: true })
+    act(() => report({ done: 10, total: 24, copy: 1, copies: 3, fileName: 'Langtang - Ram.pdf' }))
+    const bar = screen.getByRole('progressbar') as HTMLProgressElement
+    expect(bar.value).toBe(10)
+    expect(bar.max).toBe(24)
+    expect(screen.getByTestId('export-status').textContent).toContain('Langtang - Ram.pdf (2 of 3)')
+    expect(screen.getByRole('button', { name: 'Export PDFs' }).hasAttribute('disabled')).toBe(true)
+    await act(async () => finish(result))
+    const summary = screen.getByTestId('export-result')
+    expect(summary.textContent).toContain('3 PDFs downloaded as Langtang.zip')
+    expect(summary.textContent).toContain('Langtang - Sita.pdf')
+    expect(summary.textContent).toContain('2.5 MB')
+    expect(summary.textContent).toContain('1 photo missing')
+    expect(summary.textContent).toContain('RAW_0007.DNG')
+  })
+
+  it('cancel aborts the running export', async () => {
+    let signal!: AbortSignal
+    const run: RunExport = vi.fn((_b, _s, _p, sig) => {
+      signal = sig
+      return new Promise<ExportResult>((_res, rej) => sig.addEventListener('abort', () => rej(new DOMException('Export cancelled', 'AbortError'))))
+    })
+    setup(run)
+    fireEvent.click(screen.getByRole('button', { name: 'Export PDFs' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(signal.aborted).toBe(true)
+    await waitFor(() => expect(screen.getByTestId('export-status').textContent).toBe('Export cancelled.'))
+    expect(screen.getByRole('button', { name: 'Export PDFs' }).hasAttribute('disabled')).toBe(false)
+  })
+
+  it('without crew, per-person copies are unavailable and the plain copy is made', () => {
+    setup(vi.fn(), { ...book(), crew: [] })
+    expect((screen.getByRole('checkbox', { name: /one copy per crew member/i }) as HTMLInputElement).disabled).toBe(true)
+    expect(screen.getByTestId('export-plan').textContent).toMatch(/^1 PDF,/)
+  })
+})
+
+describe('setPrintMargins', () => {
+  it('clamps to sensible ranges and leaves the book alone when nothing changes', () => {
+    const b = book()
+    expect(setPrintMargins({ bleed: -2, safe: 50 })(b)).toMatchObject({ bleed: 0, safe: 30, gutterSafe: 15 })
+    expect(setPrintMargins({ bleed: 3 })(b)).toBe(b)
+  })
+})

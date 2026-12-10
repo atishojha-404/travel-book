@@ -1,4 +1,4 @@
-// The screens of an open trip: Pick -> Crew <-> Edit, as tabs once there is a book. Lives inside a
+// The screens of an open trip: Pick -> Crew <-> Edit -> Export, as tabs once there is a book. Lives inside a
 // BookProvider and owns what spans screens: the per-day pick target, auto-picking when the
 // thumbnails finish, and (re)building the layout.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
@@ -6,15 +6,17 @@ import { autoLayout } from '../core/layout/diary'
 import { groupByDay, type MediaItem } from '../core/media'
 import { setPicks } from '../core/ops'
 import { pickPhotos, type Features } from '../core/score'
+import type { TripFolder } from '../platform/folder'
 import { AssetContext, type AssetSource } from './assets'
 import { ConfirmDialog } from './ConfirmDialog'
 import { CrewScreen } from './CrewScreen'
 import { Editor } from './Editor/Editor'
+import { ExportScreen } from './ExportScreen'
 import { MAX_PER_DAY, MIN_PER_DAY, PICKS_PER_DAY, PickScreen } from './PickScreen'
 import { UndoRedo } from './UndoRedo'
 import { useBook } from './useBook'
 
-type Tab = 'pick' | 'crew' | 'edit'
+type Tab = 'pick' | 'crew' | 'edit' | 'export'
 
 interface Props {
   assets: AssetSource
@@ -27,6 +29,9 @@ interface Props {
   autoPick: boolean
   onChangeFolder(): void
   status: ReactNode
+  /** Where exports are written (when writable) and user stickers are read from. */
+  folder?: TripFolder | null
+  folderKey?: string
 }
 
 /** Slider start: the most photos picked on any one day, so a continued book shows what it was built with. */
@@ -37,15 +42,17 @@ function savedPerDay(items: MediaItem[], picks: string[], offsets: Record<string
   return most ? Math.min(MAX_PER_DAY, Math.max(MIN_PER_DAY, most)) : PICKS_PER_DAY
 }
 
-export function Workspace({ assets, items, videos, features, phase, autoPick, onChangeFolder, status }: Props) {
+export function Workspace({ assets, items, videos, features, phase, autoPick, onChangeFolder, status, folder = null, folderKey = '' }: Props) {
   const { book, apply } = useBook()
   const hasPages = book.pages.length > 0
   const [chosen, setTab] = useState<Tab>(hasPages ? 'edit' : 'pick')
   // Undoing the build leaves no pages: fall back to Pick rather than render nothing.
-  const tab: Tab = chosen === 'edit' && !hasPages ? 'pick' : chosen
+  const tab: Tab = (chosen === 'edit' || chosen === 'export') && !hasPages ? 'pick' : chosen
   const [perDay, setPerDay] = useState(() => savedPerDay(items, book.picks, book.cameraOffsetsMin))
   const [spread, setSpread] = useState(0)
   const [confirmRebuild, setConfirmRebuild] = useState(false)
+  const [exportOpened, setExportOpened] = useState(false)
+  if (tab === 'export' && !exportOpened) setExportOpened(true)
   const busy = phase !== 'done'
 
   // The slider gets its own merge key so dragging it is one undo step, separate from the auto-pick.
@@ -82,6 +89,7 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
           {tabButton('pick', 'Pick')}
           {tabButton('crew', 'Crew')}
           {tabButton('edit', 'Edit', !hasPages)}
+          {tabButton('export', 'Export', !hasPages)}
           <span style={{ width: 12 }} />
           <UndoRedo />
           <button type="button" onClick={onChangeFolder} style={{ marginLeft: 'auto', fontSize: 14 }}>Change folder</button>
@@ -94,6 +102,12 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
           )}
           {tab === 'crew' && <CrewScreen items={items} />}
           {tab === 'edit' && hasPages && <Editor assets={assets} initialSpread={spread} onSpreadChange={setSpread} />}
+          {/* Kept mounted once opened, so a running export survives a look at another tab. */}
+          {exportOpened && hasPages && (
+            <div style={{ display: tab === 'export' ? 'contents' : 'none' }}>
+              <ExportScreen items={items} folder={folder} folderKey={folderKey} />
+            </div>
+          )}
         </div>
         {confirmRebuild && (
           <ConfirmDialog title="Rebuild the layout?" confirmLabel="Replace my layout" onCancel={() => setConfirmRebuild(false)} onConfirm={build}

@@ -1,0 +1,311 @@
+import { readFileSync } from 'node:fs'
+import { unzipSync } from 'fflate'
+import { PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream } from 'pdf-lib'
+import sharp from 'sharp'
+import { describe, expect, test, vi } from 'vitest'
+import { layoutDedicationPage } from '../../src/core/layout/diary'
+import { newBook, type Book, type Element, type ExportSettings, type FontId, type Page } from '../../src/core/model'
+import { buildPdf, exportAll, fileNameFor, plannedCopies, type ExportDeps, type TraceEvent } from '../../src/core/pdf/export'
+import { planImage } from '../../src/core/pdf/image'
+import { mmToPt } from '../../src/core/units'
+import type { TripFolder } from '../../src/platform/folder'
+
+const buf = (path: string) => { const b = readFileSync(path); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer }
+const fonts: Record<FontId, ArrayBuffer> = {
+  caveat: buf('public/fonts/Caveat-VariableFont_wght.ttf'),
+  kalam: buf('public/fonts/Kalam-Regular.ttf'),
+  'special-elite': buf('public/fonts/SpecialElite-Regular.ttf'),
+}
+const print: ExportSettings = { quality: 'print', coverMode: 'same-pdf', perPerson: true, includePlainCopy: true }
+const screen: ExportSettings = { ...print, quality: 'screen' }
+
+const full = { x: 0, y: 0, w: 1, h: 1 }
+const photo = (id: string, photoId: string, box: Element['box'], extra: Partial<Extract<Element, { type: 'photo' }>> = {}): Element =>
+  ({ id, type: 'photo', box, rotation: 0, photoId, crop: full, frame: 'none', ...extra })
+
+/** Cover, dedication placeholder (plus a user sticker), a busy content page and the back: 4 pages. */
+function sampleBook(): Book {
+  const b = newBook('Langtang 2024', 'Atish')
+  b.photos = [
+    { id: 'p1', relPath: 'IMG_0001.JPG', size: 1, takenAt: null },
+    { id: 'p2', relPath: 'IMG_0002.JPG', size: 1, takenAt: null },
+    { id: 'gone', relPath: 'RAW_0007.DNG', size: 1, takenAt: null },
+  ]
+  b.crew = [{ id: 'c1', name: 'Sita', note: 'धन्यवाद for the long walks' }, { id: 'c2', name: 'Ram' }, { id: 'c3', name: 'Ben/Jr?' }]
+  b.userStickers = [{ id: 'u1', relPath: 'stickers/u1.png' }]
+  const ded = layoutDedicationPage(b, null)
+  ded.elements.push({ id: 'heart', type: 'sticker', box: { x: 90, y: 150, w: 20, h: 20 }, rotation: 10, stickerId: 'user:u1' })
+  const cover: Page = { id: 'cover', kind: 'cover', background: 'kraft', elements: [
+    { id: 't', type: 'text', box: { x: 20, y: 20, w: 160, h: 25 }, rotation: 0, text: 'Langtang 2024', font: 'caveat', sizePt: 48, color: '#fdf6e3', align: 'center', role: 'title' },
+    photo('hero', 'p1', { x: 30, y: 60, w: 140, h: 105 }, { role: 'cover-hero', rotation: -2 }),
+  ] }
+  const content: Page = { id: 'c', kind: 'content', background: 'lined', elements: [
+    photo('pol', 'p1', { x: 20, y: 20, w: 56, h: 67.2 }, { frame: 'polaroid', caption: 'Kyanjin Gompa', rotation: 3 }),
+    photo('wide', 'p2', { x: 90, y: 20, w: 50, h: 40 }),
+    photo('lost', 'gone', { x: 20, y: 110, w: 60, h: 45 }),
+    { id: 'tape', type: 'tape', box: { x: 30, y: 15, w: 30, h: 8 }, rotation: -6, color: '#f4d03f' },
+    { id: 'stamp', type: 'stamp', box: { x: 120, y: 120, w: 36, h: 16 }, rotation: -4, lines: ['VISITED', '2024'], color: '#a23b2a' },
+    { id: 'mtn', type: 'sticker', box: { x: 150, y: 70, w: 20, h: 20 }, rotation: 0, stickerId: 'tw:1f3d4' },
+    { id: 'note', type: 'text', box: { x: 90, y: 160, w: 90, h: 20 }, rotation: 0, text: 'नमस्ते from the valley', font: 'caveat', sizePt: 18, color: '#2b3a67', align: 'left' },
+  ] }
+  const back: Page = { id: 'back', kind: 'back', background: 'plain', elements: [] }
+  b.pages = [cover, ded, content, back]
+  return b
+}
+
+let png: Uint8Array | null = null
+async function pngBytes() {
+  png ??= new Uint8Array(await sharp({ create: { width: 64, height: 64, channels: 4, background: '#e33' } }).png().toBuffer())
+  return png
+}
+
+function fakeDeps(trace?: (e: TraceEvent) => void) {
+  const loadImage = vi.fn(async (photoId: string, _crop: unknown, px: { w: number; h: number }, _q: number) =>
+    photoId === 'gone' ? null : new Uint8Array(await sharp({ create: { width: px.w, height: px.h, channels: 3, background: '#4a7' } }).jpeg().toBuffer()))
+  const loadSticker = vi.fn(async (id: string) => id.startsWith('tw:')
+    ? { kind: 'svg' as const, text: readFileSync(`public/stickers/${id.slice(3)}.svg`, 'utf8') }
+    : { kind: 'png' as const, bytes: await pngBytes() })
+  const deps: ExportDeps = { loadImage, loadSticker, fonts, trace }
+  return { deps, loadImage, loadSticker }
+}
+
+/** Pixel sizes of every image XObject in the file. */
+function images(pdf: PDFDocument): { w: number; h: number }[] {
+  const out: { w: number; h: number }[] = []
+  for (const [, obj] of pdf.context.enumerateIndirectObjects()) {
+    const dict = obj instanceof PDFRawStream ? obj.dict : obj instanceof PDFDict ? obj : null
+    if (dict?.get(PDFName.of('Subtype')) !== PDFName.of('Image')) continue
+    const n = (k: string) => (dict.lookup(PDFName.of(k)) as PDFNumber).asNumber()
+    if (dict.get(PDFName.of('SMask')) !== undefined || dict.get(PDFName.of('ColorSpace')) !== PDFName.of('DeviceGray')) out.push({ w: n('Width'), h: n('Height') })
+  }
+  return out
+}
+
+describe('buildPdf', () => {
+  test('page size is trim + bleed on every side, with TrimBox and BleedBox set', async () => {
+    const pdf = await PDFDocument.load(await buildPdf(sampleBook(), print, fakeDeps().deps, null))
+    for (const page of pdf.getPages()) {
+      const { width, height } = page.getSize()
+      expect(width).toBeCloseTo(mmToPt(203.2 + 6))
+      expect(height).toBeCloseTo(mmToPt(203.2 + 6))
+      const trim = page.getTrimBox(), bleed = page.getBleedBox(), media = page.getMediaBox()
+      expect([trim.x, trim.y, trim.width, trim.height].map((v) => +v.toFixed(3))).toEqual([mmToPt(3), mmToPt(3), mmToPt(203.2), mmToPt(203.2)].map((v) => +v.toFixed(3)))
+      expect(bleed).toEqual(media)
+      expect([media.x, media.y]).toEqual([0, 0])
+    }
+  })
+
+  test('page count is padded to a multiple of 4 (blank pages before the back)', async () => {
+    const b = sampleBook()
+    b.pages.splice(2, 0, { id: 'x', kind: 'content', background: 'lined', elements: [] })
+    const pdf = await PDFDocument.load(await buildPdf(b, print, fakeDeps().deps, null))
+    expect(pdf.getPageCount()).toBe(8)
+    expect((await PDFDocument.load(await buildPdf(sampleBook(), print, fakeDeps().deps, null))).getPageCount()).toBe(4)
+  })
+
+  test('requests each photo at 300 dpi (print) or 150 dpi (screen) of its printed window', async () => {
+    const f = fakeDeps()
+    await buildPdf(sampleBook(), print, f.deps, null)
+    const req = (id: string) => f.loadImage.mock.calls.find((c) => c[0] === id && c[2].w < 1000)?.[2]
+    expect(req('p2')).toEqual({ w: 591, h: 472 }) // 50 × 40 mm
+    // Polaroid: the picture window is the card minus 3 mm sides/top and the 12 mm caption strip.
+    expect(f.loadImage.mock.calls.find((c) => c[0] === 'p1' && c[2].w === 591)?.[2]).toEqual({ w: 591, h: Math.round((67.2 - 15) / 25.4 * 300) })
+    expect(f.loadImage.mock.calls.every((c) => c[3] === 0.92)).toBe(true)
+
+    const s = fakeDeps()
+    await buildPdf(sampleBook(), screen, s.deps, null)
+    expect(s.loadImage.mock.calls.find((c) => c[0] === 'p2')?.[2]).toEqual({ w: 295, h: 236 })
+    expect(s.loadImage.mock.calls.every((c) => c[3] === 0.8)).toBe(true)
+  })
+
+  test('embeds one image per placed photo, no larger than its window at the export dpi', async () => {
+    const f = fakeDeps()
+    const pdf = await PDFDocument.load(await buildPdf(sampleBook(), print, f.deps, null))
+    const imgs = images(pdf)
+    const requested = f.loadImage.mock.calls.filter((c) => c[0] !== 'gone').map((c) => c[2])
+    // 3 placed photos that exist + the user's PNG sticker (the Twemoji sticker is vector).
+    expect(imgs).toHaveLength(4)
+    const photos = imgs.filter((i) => i.w !== 64)
+    expect(photos).toHaveLength(3)
+    for (const i of photos) expect(requested).toContainEqual(i)
+    const maxPx = (mm: number) => Math.round(mm / 25.4 * 300)
+    for (const i of photos) expect(i.w).toBeLessThanOrEqual(maxPx(140))
+  })
+
+  test('draws a missing photo as a "Photo missing" box and reports it', async () => {
+    const events: TraceEvent[] = []
+    const f = fakeDeps((e) => events.push(e))
+    const missing: string[] = []
+    await buildPdf(sampleBook(), print, { ...f.deps, onMissing: (id) => missing.push(id) }, null)
+    expect(missing).toEqual(['gone'])
+    expect(events).toContainEqual({ page: 2, type: 'text', text: 'Photo missing' })
+  })
+
+  test('the dedication page names the recipient; the plain copy says it belongs to the crew', async () => {
+    const book = sampleBook()
+    const run = async (who: Book['crew'][number] | null) => {
+      const events: TraceEvent[] = []
+      const bytes = await buildPdf(book, print, fakeDeps((e) => events.push(e)).deps, who)
+      return { events: events.filter((e) => e.page === 1), pdf: await PDFDocument.load(bytes) }
+    }
+    const sita = await run(book.crew[0])
+    const texts = sita.events.filter((e) => e.type === 'text').map((e) => e.text)
+    expect(texts).toContain('This copy belongs to')
+    expect(texts).toContain('Sita')
+    expect(texts).toContain('धन्यवाद for the long walks')
+    expect(texts).not.toContain('This book belongs to the crew')
+    expect(sita.events).toContainEqual({ page: 1, type: 'sticker', id: 'user:u1' }) // the user's sticker is kept
+    expect(sita.pdf.getTitle()).toBe('Langtang 2024 - Sita')
+
+    const plain = await run(null)
+    expect(plain.events.filter((e) => e.type === 'text').map((e) => e.text)).toContain('This book belongs to the crew')
+    expect(plain.events).toContainEqual({ page: 1, type: 'sticker', id: 'user:u1' })
+    expect(plain.pdf.getTitle()).toBe('Langtang 2024')
+  })
+
+  test('draws the Twemoji sticker as vector paths, not an image', async () => {
+    const events: TraceEvent[] = []
+    const f = fakeDeps((e) => events.push(e))
+    await buildPdf(sampleBook(), print, f.deps, null)
+    expect(events).toContainEqual({ page: 2, type: 'sticker', id: 'tw:1f3d4', vector: true })
+  })
+})
+
+describe('planImage', () => {
+  test('never upscales beyond the source pixels in the visible part of the photo', () => {
+    // 1000×800 photo, full crop, shown in a 4:3 window wanting 3000×2250 px: only 1000×750 exist.
+    const p = planImage({ x: 0, y: 0, w: 1, h: 1 }, { w: 1000, h: 800 }, { w: 3000, h: 2250 })
+    expect(p.src).toEqual({ x: 0, y: 25, w: 1000, h: 750 })
+    expect(p.out).toEqual({ w: 1000, h: 750 })
+  })
+  test('downsamples to the target when the source is larger', () => {
+    const p = planImage({ x: 0.5, y: 0, w: 0.5, h: 1 }, { w: 6000, h: 4000 }, { w: 591, h: 787 })
+    expect(p.out).toEqual({ w: 591, h: 787 })
+    expect(p.src.x).toBeGreaterThanOrEqual(3000)
+    expect(p.src.x + p.src.w).toBeLessThanOrEqual(6000 + 1e-6)
+  })
+})
+
+function memFolder(canWrite: boolean) {
+  const written = new Map<string, Blob | string>()
+  const folder: TripFolder = {
+    name: 'trip', canWrite,
+    async *list() { /* nothing */ },
+    readText: async () => null,
+    writeFile: async (rel, data) => { if (!canWrite) throw new Error('read-only'); written.set(rel, data) },
+  }
+  return { folder, written }
+}
+
+describe('exportAll', () => {
+  test('per-person copies plus the plain copy, written to exports/ with safe names', async () => {
+    const book = sampleBook()
+    expect(plannedCopies(book, print).map((c) => c.fileName)).toEqual([
+      'Langtang 2024 - Sita.pdf', 'Langtang 2024 - Ram.pdf', 'Langtang 2024 - Ben-Jr.pdf', 'Langtang 2024.pdf',
+    ])
+    const { folder, written } = memFolder(true)
+    const f = fakeDeps()
+    const progress = vi.fn()
+    const res = await exportAll(book, print, f.deps, folder, progress)
+    expect([...written.keys()]).toEqual([
+      'exports/Langtang 2024 - Sita.pdf', 'exports/Langtang 2024 - Ram.pdf', 'exports/Langtang 2024 - Ben-Jr.pdf', 'exports/Langtang 2024.pdf',
+    ])
+    expect(res.target).toBe('folder')
+    expect(res.files.map((x) => x.pages)).toEqual([4, 4, 4, 4])
+    expect(res.files.every((x) => x.size > 1000)).toBe(true)
+    expect(res.missing).toEqual(['RAW_0007.DNG'])
+    // Each photo window is encoded once per run and reused by all four copies.
+    expect(f.loadImage).toHaveBeenCalledTimes(4)
+    const titles = await Promise.all([...written.values()].map(async (blob) => (await PDFDocument.load(await (blob as Blob).arrayBuffer())).getTitle()))
+    expect(titles).toEqual(['Langtang 2024 - Sita', 'Langtang 2024 - Ram', 'Langtang 2024 - Ben/Jr?', 'Langtang 2024'])
+    const last = progress.mock.calls.at(-1)![0]
+    expect(last.done).toBe(last.total)
+    expect(last.total).toBe(16)
+  })
+
+  test('only the copies asked for', () => {
+    const book = sampleBook()
+    expect(plannedCopies(book, { ...print, includePlainCopy: false })).toHaveLength(3)
+    expect(plannedCopies(book, { ...print, perPerson: false }).map((c) => c.fileName)).toEqual(['Langtang 2024.pdf'])
+    // Nothing selected (or no crew) still makes the plain copy rather than nothing.
+    expect(plannedCopies(book, { ...print, perPerson: false, includePlainCopy: false })).toHaveLength(1)
+    expect(plannedCopies({ ...book, crew: [] }, { ...print, includePlainCopy: false })).toHaveLength(1)
+  })
+
+  test('file names are filesystem-safe and unique', () => {
+    expect(fileNameFor('Trip: "A/B"', 'Ana*')).toBe('Trip A-B - Ana.pdf')
+    expect(fileNameFor('...', 'CON')).toBe('Travel Book - CON.pdf')
+    expect(fileNameFor('  ', null)).toBe('Travel Book.pdf')
+    const b = sampleBook()
+    b.crew = [{ id: 'a', name: 'Sam' }, { id: 'b', name: 'Sam' }]
+    expect(plannedCopies(b, print).map((c) => c.fileName)).toEqual(['Langtang 2024 - Sam.pdf', 'Langtang 2024 - Sam (2).pdf', 'Langtang 2024.pdf'])
+  })
+
+  test('read-only folder: several files are downloaded as one zip', async () => {
+    const { folder, written } = memFolder(false)
+    const download = vi.fn()
+    const res = await exportAll(sampleBook(), print, fakeDeps().deps, folder, () => {}, { download })
+    expect(written.size).toBe(0)
+    expect(res.target).toBe('download')
+    expect(download).toHaveBeenCalledTimes(1)
+    const [name, blob] = download.mock.calls[0] as [string, Blob]
+    expect(name).toBe('Langtang 2024.zip')
+    const entries = unzipSync(new Uint8Array(await blob.arrayBuffer()))
+    expect(Object.keys(entries)).toEqual(['Langtang 2024 - Sita.pdf', 'Langtang 2024 - Ram.pdf', 'Langtang 2024 - Ben-Jr.pdf', 'Langtang 2024.pdf'])
+    expect((await PDFDocument.load(entries['Langtang 2024.pdf'])).getPageCount()).toBe(4)
+  })
+
+  test('a single file is downloaded as the PDF itself', async () => {
+    const download = vi.fn()
+    await exportAll(sampleBook(), { ...print, perPerson: false }, fakeDeps().deps, null, () => {}, { download })
+    expect(download.mock.calls[0][0]).toBe('Langtang 2024.pdf')
+    expect((download.mock.calls[0][1] as Blob).type).toBe('application/pdf')
+  })
+
+  test('cancel stops the export and writes nothing', async () => {
+    const { folder, written } = memFolder(true)
+    const ac = new AbortController()
+    const run = exportAll(sampleBook(), print, fakeDeps().deps, folder, (p) => { if (p.done === 2) ac.abort() }, { signal: ac.signal })
+    await expect(run).rejects.toMatchObject({ name: 'AbortError' })
+    expect(written.size).toBe(0)
+  })
+})
+
+describe('stickers', () => {
+  test('every bundled Twemoji sticker but the even-odd one reads as vector shapes', async () => {
+    const { parseSvg } = await import('../../src/core/pdf/svg')
+    const { readdirSync } = await import('node:fs')
+    const raster = readdirSync('public/stickers').filter((f) => f.endsWith('.svg') && !parseSvg(readFileSync(`public/stickers/${f}`, 'utf8')))
+    expect(raster).toEqual(['1f60e.svg']) // fill-rule="evenodd": rasterised instead
+  })
+
+  test('an SVG the reader cannot handle is rasterised at the export dpi', async () => {
+    const b = sampleBook()
+    b.pages[2].elements = [{ id: 'cool', type: 'sticker', box: { x: 10, y: 10, w: 25.4, h: 25.4 }, rotation: 0, stickerId: 'tw:1f60e' }]
+    const f = fakeDeps()
+    const rasterizeSvg = vi.fn(async () => pngBytes())
+    const pdf = await PDFDocument.load(await buildPdf(b, print, { ...f.deps, rasterizeSvg }, null))
+    expect(rasterizeSvg).toHaveBeenCalledWith(expect.stringContaining('evenodd'), { w: 300, h: 300 })
+    expect(images(pdf).filter((i) => i.w === 64).length).toBe(2) // that one plus the dedication page's PNG
+  })
+
+  test('user stickers come from <trip>/stickers/ first, else from IndexedDB', async () => {
+    const { createExportDeps } = await import('../../src/platform/exportDeps')
+    const book = sampleBook()
+    book.userStickers.push({ id: 'u2', relPath: 'stickers/u2.svg' })
+    const fileBlob = new Blob([(await pngBytes()) as BlobPart], { type: 'image/png' })
+    const folder: TripFolder = {
+      name: 'trip', canWrite: false,
+      async *list() { yield { relPath: 'stickers/u1.png', size: fileBlob.size, file: async () => fileBlob as File } },
+      readText: async () => null, writeFile: async () => {},
+    }
+    const getSticker = vi.fn(async (_k: string, id: string) => id === 'u2' ? new Blob(['<svg viewBox="0 0 1 1"/>'], { type: 'image/svg+xml' }) : null)
+    const deps = await createExportDeps({ book, items: [], folder, folderKey: 'k', getSticker, fonts })
+    const u1 = await deps.loadSticker('user:u1')
+    expect(u1?.kind).toBe('png')
+    expect(getSticker).not.toHaveBeenCalled()
+    expect(await deps.loadSticker('user:u2')).toEqual({ kind: 'svg', text: '<svg viewBox="0 0 1 1"/>' })
+    expect(getSticker).toHaveBeenCalledWith('k', 'u2')
+    expect(await deps.loadSticker('user:nope')).toBeNull()
+  })
+})

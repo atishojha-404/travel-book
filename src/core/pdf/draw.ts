@@ -1,0 +1,276 @@
+// Draws pages and elements onto pdf-lib pages, using the same values as the on-screen renderers
+// (src/core/style.ts). Each element is drawn in its own frame: pushGraphicsState → translate to the
+// element centre, rotate, translate back → draw → pop. Inside the frame the units are pt, the origin
+// is the box's bottom-left corner and y points up (PDF convention).
+import {
+  PDFDocument, PDFPage, appendBezierCurve, clip, closePath, concatTransformationMatrix, endPath, moveTo,
+  popGraphicsState, pushGraphicsState, rgb, type Color, type PDFImage,
+} from 'pdf-lib'
+import type { Book, Box, Element, FontId, Page } from '../model'
+import {
+  CREW_FACE_RING_MM, INK_BLUE, KRAFT, LINE_ALPHA, LINE_PITCH_MM, LINE_RGB, LINE_WIDTH_MM, PAPER, PHOTO_MISSING_BG, PHOTO_MISSING_INK,
+  PLAIN_PAPER, POLAROID_CAPTION_MM, POLAROID_CARD, POLAROID_INSET, STAMP, TAPE_OPACITY, TAPE_TORN, blend, stampFontMm,
+} from '../style'
+import { mmToPt, pxForMm } from '../units'
+import { multiply, normalizeColor, parseSvg, type Matrix } from './svg'
+import { layoutText, shapeToPath, type TextLayout } from './text'
+
+export type StickerSource = { kind: 'svg'; text: string } | { kind: 'png'; bytes: Uint8Array }
+export interface TraceEvent { page: number; type: 'text' | 'sticker'; text?: string; id?: string; vector?: true }
+
+export interface ExportDeps {
+  /** JPEG of the part of the photo shown in the window (`crop` cover-fit), at most `targetPx`; null if missing/undecodable. */
+  loadImage(photoId: string, crop: Box, targetPx: { w: number; h: number }, quality: number): Promise<Uint8Array | null>
+  /** 'tw:…' bundled SVG or 'user:…' upload (PNG or SVG). */
+  loadSticker(id: string): Promise<StickerSource | null>
+  /** Rasterises an SVG the vector reader cannot handle (PNG bytes); optional. */
+  rasterizeSvg?(svg: string, targetPx: { w: number; h: number }): Promise<Uint8Array | null>
+  fonts: Record<FontId, ArrayBuffer>
+  onMissing?(photoId: string): void
+  /** Debug hook: what was drawn on which page (0-based). */
+  trace?(e: TraceEvent): void
+}
+
+/**
+ * Shared across the copies of one export run, so each photo is decoded and encoded once. The JPEGs
+ * are kept as Blobs, which the browser may hold on disk rather than in the page's memory.
+ */
+export interface AssetCache {
+  images: Map<string, Promise<Blob | null>>
+  stickers: Map<string, Promise<StickerSource | null>>
+}
+export const newAssetCache = (): AssetCache => ({ images: new Map(), stickers: new Map() })
+
+export interface DrawContext {
+  doc: PDFDocument
+  page: PDFPage
+  pageIndex: number
+  book: Book
+  deps: ExportDeps
+  dpi: number
+  quality: number
+  cache: AssetCache
+  /** Per-document embedded images, so a window used twice is embedded once. */
+  embedded: Map<string, Promise<PDFImage | null>>
+}
+
+export function color(c: string): Color {
+  const hex = normalizeColor(c) ?? '#000000'
+  return rgb(parseInt(hex.slice(1, 3), 16) / 255, parseInt(hex.slice(3, 5), 16) / 255, parseInt(hex.slice(5, 7), 16) / 255)
+}
+
+// ---- Page ----------------------------------------------------------------------------------------
+
+/** Background over the whole bleed box; ruled lines as on screen (opaque, pre-blended over the paper). */
+export function drawBackground(page: PDFPage, book: Book, bg: Page['background']) {
+  const { width, height } = page.getSize()
+  const base = bg === 'kraft' ? KRAFT : bg === 'plain' ? PLAIN_PAPER : PAPER
+  page.drawRectangle({ x: 0, y: 0, width, height, color: color(base) })
+  if (bg !== 'lined') return
+  const ink = color(blend(LINE_RGB, LINE_ALPHA, PAPER))
+  for (let k = 1; k * LINE_PITCH_MM - LINE_WIDTH_MM < book.trim.h + book.bleed; k++) {
+    // The line's bottom edge sits on k × pitch (trim coordinates, y down).
+    const bottom = height - mmToPt(book.bleed + k * LINE_PITCH_MM)
+    page.drawRectangle({ x: 0, y: bottom, width, height: mmToPt(LINE_WIDTH_MM), color: ink })
+  }
+}
+
+/** Runs `draw` in the element's frame (see the file comment). */
+function inFrame(ctx: DrawContext, box: Box, rotation: number, draw: (w: number, h: number) => Promise<void> | void) {
+  const { book, page } = ctx
+  const H = page.getHeight()
+  const w = mmToPt(box.w), h = mmToPt(box.h)
+  const cx = mmToPt(book.bleed + box.x + box.w / 2)
+  const cy = H - mmToPt(book.bleed + box.y + box.h / 2)
+  const r = (-rotation * Math.PI) / 180 // clockwise on screen (y down) is negative in PDF (y up)
+  const c = Math.cos(r), s = Math.sin(r)
+  page.pushOperators(
+    pushGraphicsState(),
+    concatTransformationMatrix(1, 0, 0, 1, cx, cy),
+    concatTransformationMatrix(c, s, -s, c, 0, 0),
+    concatTransformationMatrix(1, 0, 0, 1, -w / 2, -h / 2),
+  )
+  const done = () => page.pushOperators(popGraphicsState())
+  const out = draw(w, h)
+  return out instanceof Promise ? out.then(done, (e) => { done(); throw e }) : Promise.resolve(done())
+}
+
+export async function drawElement(ctx: DrawContext, el: Element) {
+  switch (el.type) {
+    case 'photo': return inFrame(ctx, el.box, el.rotation, (w, h) => drawPhoto(ctx, el, w, h))
+    case 'text': return inFrame(ctx, el.box, el.rotation, (w, h) => drawTextEl(ctx, el, w, h))
+    case 'sticker': return inFrame(ctx, el.box, el.rotation, (w, h) => drawSticker(ctx, el, w, h))
+    case 'tape': return inFrame(ctx, el.box, el.rotation, (w, h) => drawTape(ctx, el, w, h))
+    case 'stamp': return inFrame(ctx, el.box, el.rotation, (w, h) => drawStamp(ctx, el, w, h))
+  }
+}
+
+// ---- Text ----------------------------------------------------------------------------------------
+
+const fontsFor = (ctx: DrawContext, font: FontId) => ({ primary: ctx.deps.fonts[font], fallback: ctx.deps.fonts.kalam })
+
+/** Draws laid-out lines with their block's top at `top` (pt from the frame bottom, y up) and left at `left`. */
+function drawLines(ctx: DrawContext, layout: TextLayout, left: number, top: number, ink: Color, opacity = 1) {
+  layout.lines.forEach((l, i) => {
+    if (!l.d) return
+    ctx.page.drawSvgPath(l.d, { x: left + l.x, y: top - i * layout.lineHeight - layout.baseline, color: ink, opacity })
+  })
+}
+
+function drawTextEl(ctx: DrawContext, el: Extract<Element, { type: 'text' }>, w: number, h: number) {
+  const layout = layoutText(el.text, fontsFor(ctx, el.font), el.sizePt, w, el.align)
+  // Vertically centred in the box, overflowing equally both ways, like the editor's flex column.
+  const blockH = layout.lines.length * layout.lineHeight
+  drawLines(ctx, layout, 0, h - (h - blockH) / 2, color(el.color))
+  ctx.deps.trace?.({ page: ctx.pageIndex, type: 'text', text: el.text })
+}
+
+/** One line, shortened with an ellipsis to fit `w`, centred in a `w` × `h` strip whose bottom-left is (x, y). */
+function drawCentredLine(ctx: DrawContext, text: string, font: FontId, sizePt: number, x: number, y: number, w: number, h: number, ink: Color, lineHeight: number) {
+  const fonts = fontsFor(ctx, font)
+  let t = text
+  if (shapeToPath(t, fonts.primary, sizePt, fonts.fallback).width > w) {
+    const chars = Array.from(text)
+    while (chars.length && shapeToPath(chars.join('') + '…', fonts.primary, sizePt, fonts.fallback).width > w) chars.pop()
+    t = chars.join('') + '…'
+  }
+  const layout = layoutText(t, fonts, sizePt, w, 'center', lineHeight, false)
+  drawLines(ctx, layout, x, y + h - (h - layout.lineHeight) / 2, ink)
+  ctx.deps.trace?.({ page: ctx.pageIndex, type: 'text', text })
+}
+
+// ---- Photos --------------------------------------------------------------------------------------
+
+function embedImage(ctx: DrawContext, photoId: string, crop: Box, winMm: { w: number; h: number }): Promise<PDFImage | null> {
+  const px = { w: Math.max(1, Math.round(pxForMm(winMm.w, ctx.dpi))), h: Math.max(1, Math.round(pxForMm(winMm.h, ctx.dpi))) }
+  const key = `${photoId}|${crop.x},${crop.y},${crop.w},${crop.h}|${px.w}x${px.h}|${ctx.quality}`
+  let blob = ctx.cache.images.get(key)
+  if (!blob) {
+    blob = ctx.deps.loadImage(photoId, crop, px, ctx.quality).then((b) => (b ? new Blob([b as BlobPart]) : null), () => null)
+    ctx.cache.images.set(key, blob)
+  }
+  let img = ctx.embedded.get(key)
+  if (!img) {
+    img = blob.then(async (bl) => {
+      if (!bl) return null
+      const b = new Uint8Array(await bl.arrayBuffer())
+      return b[0] === 0x89 ? ctx.doc.embedPng(b) : ctx.doc.embedJpg(b)
+    }).catch(() => null)
+    ctx.embedded.set(key, img)
+  }
+  return img
+}
+
+/** Grey "Photo missing" box filling a w × h window at (x, y). */
+function drawMissing(ctx: DrawContext, x: number, y: number, w: number, h: number) {
+  ctx.page.drawRectangle({ x, y, width: w, height: h, color: color(PHOTO_MISSING_BG) })
+  const sizePt = Math.max(7, Math.min(14, w / 10))
+  drawCentredLine(ctx, 'Photo missing', 'kalam', sizePt, x + 2, y, Math.max(1, w - 4), h, color(PHOTO_MISSING_INK), 1.15)
+}
+
+function ellipse(cx: number, cy: number, rx: number, ry: number) {
+  const k = 0.5522847498
+  return [
+    moveTo(cx + rx, cy),
+    appendBezierCurve(cx + rx, cy + ry * k, cx + rx * k, cy + ry, cx, cy + ry),
+    appendBezierCurve(cx - rx * k, cy + ry, cx - rx, cy + ry * k, cx - rx, cy),
+    appendBezierCurve(cx - rx, cy - ry * k, cx - rx * k, cy - ry, cx, cy - ry),
+    appendBezierCurve(cx + rx * k, cy - ry, cx + rx, cy - ry * k, cx + rx, cy),
+    closePath(),
+  ]
+}
+
+async function drawPhoto(ctx: DrawContext, el: Extract<Element, { type: 'photo' }>, w: number, h: number) {
+  const { page } = ctx
+  const fail = () => ctx.deps.onMissing?.(el.photoId)
+  if (el.role === 'crew-face') {
+    const ring = mmToPt(CREW_FACE_RING_MM)
+    page.drawEllipse({ x: w / 2, y: h / 2, xScale: w / 2, yScale: h / 2, color: rgb(1, 1, 1) })
+    const img = await embedImage(ctx, el.photoId, el.crop, { w: el.box.w - 2 * CREW_FACE_RING_MM, h: el.box.h - 2 * CREW_FACE_RING_MM })
+    page.pushOperators(pushGraphicsState(), ...ellipse(w / 2, h / 2, w / 2 - ring, h / 2 - ring), clip(), endPath())
+    if (img) page.drawImage(img, { x: ring, y: ring, width: w - 2 * ring, height: h - 2 * ring })
+    else { fail(); drawMissing(ctx, ring, ring, w - 2 * ring, h - 2 * ring) }
+    page.pushOperators(popGraphicsState())
+    return
+  }
+  let win = { x: 0, y: 0, w, h } // pt, frame coordinates
+  let winMm = { w: el.box.w, h: el.box.h }
+  if (el.frame === 'polaroid') {
+    const I = POLAROID_INSET
+    page.drawRectangle({ x: 0, y: 0, width: w, height: h, color: color(POLAROID_CARD) })
+    win = { x: mmToPt(I.side), y: mmToPt(I.bottom), w: w - mmToPt(2 * I.side), h: h - mmToPt(I.top + I.bottom) }
+    winMm = { w: el.box.w - 2 * I.side, h: el.box.h - I.top - I.bottom }
+    if (el.caption) {
+      drawCentredLine(ctx, el.caption, 'caveat', mmToPt(POLAROID_CAPTION_MM), mmToPt(I.side), 0, w - mmToPt(2 * I.side), mmToPt(I.bottom), color(INK_BLUE), 1)
+    }
+  }
+  if (winMm.w <= 0 || winMm.h <= 0) return
+  const img = await embedImage(ctx, el.photoId, el.crop, winMm)
+  if (img) page.drawImage(img, { x: win.x, y: win.y, width: win.w, height: win.h })
+  else { fail(); drawMissing(ctx, win.x, win.y, win.w, win.h) }
+}
+
+// ---- Stickers ------------------------------------------------------------------------------------
+
+async function drawSticker(ctx: DrawContext, el: Extract<Element, { type: 'sticker' }>, w: number, h: number) {
+  let src = ctx.cache.stickers.get(el.stickerId)
+  if (!src) { src = ctx.deps.loadSticker(el.stickerId).catch(() => null); ctx.cache.stickers.set(el.stickerId, src) }
+  const s = await src
+  if (!s) return
+  const px = { w: Math.max(1, Math.round(pxForMm(el.box.w, ctx.dpi))), h: Math.max(1, Math.round(pxForMm(el.box.h, ctx.dpi))) }
+  if (s.kind === 'svg') {
+    const svg = parseSvg(s.text)
+    if (svg) {
+      drawSvg(ctx.page, svg, w, h)
+      ctx.deps.trace?.({ page: ctx.pageIndex, type: 'sticker', id: el.stickerId, vector: true })
+      return
+    }
+    const png = await ctx.deps.rasterizeSvg?.(s.text, px).catch(() => null)
+    if (png) await drawContained(ctx, png, w, h)
+  } else await drawContained(ctx, s.bytes, w, h)
+  ctx.deps.trace?.({ page: ctx.pageIndex, type: 'sticker', id: el.stickerId })
+}
+
+/** Image scaled to fit inside w × h, centred (CSS object-fit: contain). */
+async function drawContained(ctx: DrawContext, bytes: Uint8Array, w: number, h: number) {
+  const img = await (bytes[0] === 0x89 ? ctx.doc.embedPng(bytes) : ctx.doc.embedJpg(bytes)).catch(() => null)
+  if (!img) return
+  const s = Math.min(w / img.width, h / img.height)
+  ctx.page.drawImage(img, { x: (w - img.width * s) / 2, y: (h - img.height * s) / 2, width: img.width * s, height: img.height * s })
+}
+
+function drawSvg(page: PDFPage, svg: NonNullable<ReturnType<typeof parseSvg>>, w: number, h: number) {
+  const [minX, minY, vw, vh] = svg.viewBox
+  const s = Math.min(w / vw, h / vh)
+  // SVG user space (y down) → frame: scale, flip, and centre the contained drawing.
+  const base: Matrix = [s, 0, 0, -s, (w - vw * s) / 2 - minX * s, h - (h - vh * s) / 2 + minY * s]
+  for (const shape of svg.shapes) {
+    const m = shape.matrix ? multiply(base, shape.matrix) : base
+    // drawSvgPath applies its own scale(1, -1); the extra flip here cancels it.
+    page.pushOperators(pushGraphicsState(), concatTransformationMatrix(...m), concatTransformationMatrix(1, 0, 0, -1, 0, 0))
+    page.drawSvgPath(shape.d, { x: 0, y: 0, color: color(shape.fill) })
+    page.pushOperators(popGraphicsState())
+  }
+}
+
+// ---- Tape and stamps -----------------------------------------------------------------------------
+
+function drawTape(ctx: DrawContext, el: Extract<Element, { type: 'tape' }>, w: number, h: number) {
+  const d = TAPE_TORN.map(([x, y], i) => `${i ? 'L' : 'M'}${x * w} ${y * h}`).join('') + 'Z'
+  ctx.page.drawSvgPath(d, { x: 0, y: h, color: color(el.color), opacity: TAPE_OPACITY })
+}
+
+function drawStamp(ctx: DrawContext, el: Extract<Element, { type: 'stamp' }>, w: number, h: number) {
+  const b = mmToPt(STAMP.border), r = Math.max(0, mmToPt(STAMP.radius) - b / 2)
+  const x0 = b / 2, y0 = b / 2, x1 = w - b / 2, y1 = h - b / 2
+  // Rounded rectangle along the middle of the CSS border (y down from the frame's top-left).
+  const d = `M${x0 + r} ${y0}H${x1 - r}Q${x1} ${y0} ${x1} ${y0 + r}V${y1 - r}Q${x1} ${y1} ${x1 - r} ${y1}H${x0 + r}Q${x0} ${y1} ${x0} ${y1 - r}V${y0 + r}Q${x0} ${y0} ${x0 + r} ${y0}Z`
+  const ink = color(el.color)
+  ctx.page.drawSvgPath(d, { x: 0, y: h, borderColor: ink, borderWidth: b, borderOpacity: STAMP.opacity, borderDashArray: [3 * b, 3 * b] })
+  const sizePt = mmToPt(stampFontMm(el))
+  const fonts = fontsFor(ctx, 'special-elite')
+  const layout = layoutText(el.lines.join('\n'), fonts, sizePt, w - 2 * b, 'center', undefined, false)
+  const blockH = layout.lines.length * layout.lineHeight
+  drawLines(ctx, layout, b, h - (h - blockH) / 2, ink, STAMP.opacity)
+  for (const l of el.lines) ctx.deps.trace?.({ page: ctx.pageIndex, type: 'text', text: l })
+}

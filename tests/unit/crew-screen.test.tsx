@@ -167,6 +167,29 @@ describe('face', () => {
     expect(screen.queryByTestId('face-crop-image')).toBeNull()
   })
 
+  it('the face dialog takes focus, Escape closes it, and focus returns to Choose face', async () => {
+    setup({ crew: [m('1', 'Asha')], built: true })
+    const choose = within(rows()[0]).getByRole('button', { name: 'Choose face' })
+    fireEvent.click(choose)
+    fireEvent.click(await screen.findByRole('button', { name: /p1\.jpg/ }))
+    const dialog = await screen.findByRole('dialog')
+    expect(dialog.contains(document.activeElement)).toBe(true)
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(choose)
+  })
+
+  it('Cancel in the face dialog returns focus to Choose face', async () => {
+    setup({ crew: [m('1', 'Asha')], built: true })
+    const choose = within(rows()[0]).getByRole('button', { name: 'Choose face' })
+    fireEvent.click(choose)
+    fireEvent.click(await screen.findByRole('button', { name: /p1\.jpg/ }))
+    await screen.findByRole('dialog')
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(choose)
+  })
+
   it('the person\'s avatar shows the chosen crop, cover-fitted', async () => {
     setup({ crew: [m('1', 'Asha', { facePhotoId: 'p0.jpg', faceCrop: { x: 0.125, y: 0, w: 0.75, h: 1 } })] })
     const img = (await within(rows()[0]).findByTestId('avatar-img')) as HTMLImageElement

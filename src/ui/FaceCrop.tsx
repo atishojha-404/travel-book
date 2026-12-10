@@ -1,6 +1,6 @@
 // Pick the face of a crew member: drag a square over the photo and zoom it. The result is a
 // square (in pixels) as fractions of the upright thumbnail, which the crew page draws as a circle.
-import { useEffect, useState, type PointerEvent } from 'react'
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { defaultFaceCrop, faceSquare } from '../core/crew'
 import type { Box } from '../core/model'
 import { usePhotoUrl } from './assets'
@@ -51,27 +51,18 @@ export function FaceCrop({ photoId, initial, onUse, onCancel }: Props) {
     setView((v) => ({ ...v, ...centre(c) }))
   }
 
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onCancel() }
-    document.addEventListener('keydown', onKey)
-    return () => document.removeEventListener('keydown', onKey)
-  }, [onCancel])
-
   if (src.state === 'missing') {
     return (
-      <div className="tb-dialog-backdrop">
-        <div className="tb-dialog" role="dialog" aria-modal="true" aria-label="Choose a face">
-          <p>Photo missing: pick another photo.</p>
-          <div className="tb-dialog-actions"><Button onClick={onCancel}>Cancel</Button></div>
-        </div>
-      </div>
+      <Modal label="Choose a face" onCancel={onCancel}>
+        <p>Photo missing: pick another photo.</p>
+        <div className="tb-dialog-actions"><Button onClick={onCancel}>Cancel</Button></div>
+      </Modal>
     )
   }
   const url = src.state === 'ready' ? src.value : undefined
   const fit = crop && nat ? coverFit(crop, nat, { w: PREVIEW, h: PREVIEW }) : null
   return (
-    <div className="tb-dialog-backdrop">
-      <div className="tb-dialog tb-facecrop" role="dialog" aria-modal="true" aria-labelledby="tb-facecrop-title">
+    <Modal className="tb-facecrop" labelledBy="tb-facecrop-title" onCancel={onCancel}>
         <h2 id="tb-facecrop-title">Choose a face</h2>
         <p className="tb-hint">Drag the circle over the face, then zoom to fit.</p>
         <div className="tb-facecrop__body">
@@ -102,6 +93,30 @@ export function FaceCrop({ photoId, initial, onUse, onCancel }: Props) {
           <Button onClick={onCancel}>Cancel</Button>
           <Button variant="primary" disabled={!crop} onClick={() => crop && onUse(crop)}>Use this face</Button>
         </div>
+    </Modal>
+  )
+}
+
+/** A modal dialog: takes focus on open, keeps Tab inside, and Escape or a backdrop click cancels. The caller returns focus to its opener. */
+function Modal({ children, className, label, labelledBy, onCancel }: {
+  children: ReactNode; className?: string; label?: string; labelledBy?: string; onCancel(): void
+}) {
+  const box = useRef<HTMLDivElement>(null)
+  useEffect(() => { box.current?.focus() }, [])
+  const onKey = (e: KeyboardEvent) => {
+    if (e.key === 'Escape') { e.stopPropagation(); onCancel(); return }
+    if (e.key !== 'Tab') return
+    const items = Array.from(box.current!.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), [tabindex="0"]'))
+    const first = items[0], last = items[items.length - 1]
+    const active = document.activeElement
+    if (!first || active === box.current) { e.preventDefault(); (e.shiftKey ? last : first)?.focus() }
+    else if (e.shiftKey && active === first) { e.preventDefault(); last.focus() }
+    else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus() }
+  }
+  return (
+    <div className="tb-dialog-backdrop" onKeyDown={onKey} onClick={(e) => { if (e.target === e.currentTarget) onCancel() }}>
+      <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={label} aria-labelledby={labelledBy} className={`tb-dialog${className ? ` ${className}` : ''}`}>
+        {children}
       </div>
     </div>
   )

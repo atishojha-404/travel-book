@@ -1,7 +1,7 @@
 // Crew screen: the book's title and author, the people on the trip (name, nickname, face,
 // dedication note), and live previews of the crew page and the selected person's dedication page.
 // Every change is an undoable op that refreshes only the generated crew/dedication pages.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ImagePlus, Trash2, UserPlus } from 'lucide-react'
 import { applyCrew, setBookInfo } from '../core/crew'
 import { DEDICATION_NOTE_MAX, MAX_CREW, layoutCrewPage, layoutDedicationPage } from '../core/layout/diary'
@@ -26,7 +26,9 @@ export function CrewScreen({ items }: { items: MediaItem[] }) {
   const [newName, setNewName] = useState('')
   const [activeId, setActiveId] = useState<string | null>(null)
   const [choosing, setChoosing] = useState<{ id: string; photoId: string | null } | null>(null)
+  const chooseBtn = useRef<Record<string, HTMLButtonElement | null>>({})
   useEffect(() => { installFonts() }, [])
+  const closeFace = (id: string) => { setChoosing(null); chooseBtn.current[id]?.focus() }
 
   const crew = book.crew
   const faceSections = useMemo(() => [{ key: 'all', items }], [items])
@@ -98,7 +100,7 @@ export function CrewScreen({ items }: { items: MediaItem[] }) {
                   </div>
                 </div>
                 <div className="tb-row">
-                  <Button size="sm" icon={<ImagePlus size={14} />} onClick={() => setChoosing(choosing?.id === m.id ? null : { id: m.id, photoId: null })}>Choose face</Button>
+                  <Button size="sm" ref={(el) => { chooseBtn.current[m.id] = el }} icon={<ImagePlus size={14} />} onClick={() => setChoosing(choosing?.id === m.id ? null : { id: m.id, photoId: null })}>Choose face</Button>
                   {m.facePhotoId && <Button size="sm" variant="ghost" onClick={() => update(m.id, { facePhotoId: undefined, faceCrop: undefined })}>Remove face</Button>}
                 </div>
                 {choosing?.id === m.id && choosing.photoId === null && (
@@ -115,8 +117,8 @@ export function CrewScreen({ items }: { items: MediaItem[] }) {
                 )}
                 {choosing?.id === m.id && choosing.photoId !== null && (
                   <FaceCrop photoId={choosing.photoId} initial={choosing.photoId === m.facePhotoId ? m.faceCrop : undefined}
-                    onUse={(faceCrop) => { update(m.id, { facePhotoId: choosing.photoId!, faceCrop }); setChoosing(null) }}
-                    onCancel={() => setChoosing(null)} />
+                    onUse={(faceCrop) => { update(m.id, { facePhotoId: choosing.photoId!, faceCrop }); closeFace(m.id) }}
+                    onCancel={() => closeFace(m.id)} />
                 )}
                 <div className="tb-crew__note">
                   <label className="tb-crew__field">Dedication note

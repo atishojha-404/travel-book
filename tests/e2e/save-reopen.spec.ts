@@ -1,5 +1,5 @@
 import { expect, test, type Page } from '@playwright/test'
-import { cpSync, mkdirSync, readFileSync, renameSync, rmSync } from 'node:fs'
+import { copyFileSync, cpSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 
 const TRIP = fileURLToPath(new URL('../fixtures/trip', import.meta.url))
@@ -13,6 +13,9 @@ async function openFolder(page: Page, dir: string) {
   await page.getByRole('button', { name: 'Open trip folder' }).click()
   await (await chooser).setFiles(dir)
 }
+
+/** Waits until the debounced autosave of the latest edit has landed in IndexedDB. */
+const autosaved = (page: Page) => expect(page.getByTestId('save-status')).toHaveAttribute('data-state', 'saved', { timeout: 10_000 })
 
 async function buildBook(page: Page) {
   await expect(page.getByTestId('status')).toHaveAttribute('data-phase', 'done', { timeout: 20_000 })
@@ -48,7 +51,7 @@ test('read-only browser: Save downloads travelbook.json; a reload offers the aut
 
   // Reload: the browser's autosave is offered, and the book is back with its pages.
   await expect.poll(() => page.getByTestId('project-status').textContent()).toBe('Downloaded travelbook.json')
-  await page.waitForTimeout(1500) // let the debounced autosave land
+  await autosaved(page)
   await page.reload()
   await openFolder(page, TRIP)
   await expect(page.getByText(/book in progress/)).toBeVisible()
@@ -118,7 +121,9 @@ test('a renamed photo is relinked and a deleted one is reported and shown as a p
   let missing = 0
   for (let i = 0; i < 12 && !missing; i++) {
     await page.waitForFunction(() => Array.from(document.images).every((im) => im.complete))
-    await page.waitForTimeout(400) // placeholders appear once the page has asked for its photos
+    // Every photo on the spread has settled: a picture or a placeholder.
+    const photos = page.getByTestId('spread').locator('[data-testid="el"][data-type="photo"]')
+    await expect.poll(async () => (await photos.count()) === (await page.getByTestId('spread').locator('[data-testid="photo-img"], [data-testid="photo-missing"]').count())).toBe(true)
     missing = await page.getByTestId('photo-missing').count()
     if (!missing) { if (await next.isDisabled()) break; await next.click() }
   }
@@ -176,7 +181,8 @@ test('writable folder: Save and Ctrl+S write travelbook.json into the folder, an
   expect(JSON.parse((await read())!).crew.map((c: { name: string }) => c.name)).toEqual(['Asha'])
 
   // Saving did not change the folder key: the reload finds the same autosave and file, identical, so one choice.
-  await page.waitForTimeout(1500)
+  await page.getByRole('button', { name: 'Edit', exact: true }).click()
+  await autosaved(page)
   await page.reload()
   await page.getByRole('button', { name: 'Open trip folder' }).click()
   await expect(page.getByText(/saved book for this trip \(travelbook\.json\)/)).toBeVisible()
@@ -232,6 +238,47 @@ test('a damaged travelbook.json is reported, left alone, and only replaced after
   await page.getByRole('button', { name: 'Replace travelbook.json' }).click()
   await expect(page.getByTestId('project-status')).toHaveText('Saved to folder')
   expect(JSON.parse(await read()).version).toBe(1)
+  expect(errors).toEqual([])
+  await ctx.close()
+})
+
+test('the autosave survives OS clutter and a photo added to the folder later; the new photo joins the book', async ({ browser }) => {
+  test.setTimeout(120_000)
+  // Same folder name ("trip") as the fixture, so this is the same trip to the app.
+  const copy = LOCAL + 'e2e-c2/trip'
+  rmSync(LOCAL + 'e2e-c2', { recursive: true, force: true })
+  mkdirSync(copy, { recursive: true })
+  for (const f of FIXTURES) copyFileSync(`${TRIP}/${f}`, `${copy}/${f}`)
+  const ctx = await browser.newContext()
+  const page = await ctx.newPage()
+  await readOnly(page)
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.goto('/')
+  await openFolder(page, copy)
+  await buildBook(page)
+  // An edit that exists only in the autosave (never saved to a file).
+  const hero = page.getByTestId('spread').locator('[data-testid="el"][data-type="photo"]').first()
+  await hero.click()
+  await page.getByRole('textbox', { name: 'Caption' }).fill('Only in the autosave')
+  await page.getByRole('textbox', { name: 'Caption' }).press('Enter')
+  await autosaved(page)
+
+  // Finder writes .DS_Store, a friend sends one more photo.
+  writeFileSync(`${copy}/.DS_Store`, 'finder clutter')
+  writeFileSync(`${copy}/Thumbs.db`, 'windows clutter')
+  copyFileSync(`${TRIP}/IMG_0003.JPG`, `${copy}/IMG_0099.JPG`)
+
+  await page.reload()
+  await openFolder(page, copy)
+  await page.getByRole('button', { name: 'Continue where you left off' }).click()
+  await expect(page.getByTestId('editor')).toBeVisible()
+  await expect(hero.getByTestId('caption')).toHaveText('Only in the autosave')
+  // The new photo is in the book's photo list: the picker offers it.
+  await hero.click()
+  await page.getByRole('button', { name: 'Replace photo' }).click()
+  await expect(page.getByRole('dialog', { name: 'Choose a photo' }).getByRole('button', { name: 'IMG_0099.JPG' })).toBeVisible()
   expect(errors).toEqual([])
   await ctx.close()
 })

@@ -219,6 +219,17 @@ export function layoutDedicationPage(book: Book, member: CrewMember | null): Pag
   return page('dedication', 'lined', els)
 }
 
+/** A photo added by hand: an upright polaroid of the whole photo (cover-fit), centred in the page's safe box. */
+export function photoForPage(book: Book, pageIndex: number, photoId: string): PhotoEl {
+  const s = safeBox(book, pageSide(pageIndex))
+  const w = Math.max(1, Math.min(90, s.w * 0.6, (s.h * 0.8) / POLAROID_ASPECT))
+  const h = w * POLAROID_ASPECT
+  return {
+    id: uid(), type: 'photo', box: { x: s.x + (s.w - w) / 2, y: s.y + (s.h - h) / 2, w, h }, rotation: 0,
+    photoId, crop: { x: 0, y: 0, w: 1, h: 1 }, frame: 'polaroid', caption: '',
+  }
+}
+
 export function autoLayout(book: Book, items: MediaItem[]): Book {
   const byId = new Map(items.map((i) => [i.id, i]))
   const picked = new Set(book.picks)

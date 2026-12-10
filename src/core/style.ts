@@ -48,6 +48,31 @@ export function visibleRect(crop: Box, nat: { w: number; h: number }, win: { w: 
   return { x: -f.left / s, y: -f.top / s, w: win.w / s, h: win.h / s }
 }
 
+const FULL: Box = { x: 0, y: 0, w: 1, h: 1 }
+
+/** Size (mm) of the picture window of a photo element: a polaroid's card border and caption strip excluded. */
+export function pictureWindow(el: { box: Box; frame: 'none' | 'polaroid' }): { w: number; h: number } {
+  if (el.frame !== 'polaroid') return { w: el.box.w, h: el.box.h }
+  return { w: Math.max(1, el.box.w - 2 * POLAROID_INSET.side), h: Math.max(1, el.box.h - POLAROID_INSET.top - POLAROID_INSET.bottom) }
+}
+
+/** A crop as the editor's crop tool sees it: centre (fractions of the image) and zoom (1 = cover-fit of the whole image). */
+export interface CropView { cx: number; cy: number; zoom: number }
+
+export function cropView(crop: Box, nat: { w: number; h: number }, win: { w: number; h: number }): CropView {
+  const full = visibleRect(FULL, nat, win), v = visibleRect(crop, nat, win)
+  return { cx: (v.x + v.w / 2) / nat.w, cy: (v.y + v.h / 2) / nat.h, zoom: full.w / v.w }
+}
+
+/** The crop (fractions) showing `view` in a window: the window's aspect, kept inside the image, zoom at least 1. */
+export function cropFromView(view: CropView, nat: { w: number; h: number }, win: { w: number; h: number }): Box {
+  const full = visibleRect(FULL, nat, win)
+  const z = Math.max(1, view.zoom)
+  const w = Math.min(1, full.w / z / nat.w), h = Math.min(1, full.h / z / nat.h)
+  const clamp = (v: number, hi: number) => Math.min(hi, Math.max(0, v))
+  return { x: clamp(view.cx - w / 2, 1 - w), y: clamp(view.cy - h / 2, 1 - h), w, h }
+}
+
 // ---- Tape and stamps -----------------------------------------------------------------------------
 export const TAPE_OPACITY = 0.6
 /** Torn, zig-zag ends on the short sides: polygon points as fractions of the box (x, y). */

@@ -23,17 +23,22 @@ interface Props {
   scale: number
   showGuides: boolean
   selection: Selection | null
+  /** The page toolbar actions apply to (outlined). */
+  active?: string | null
   onSelect(s: Selection | null): void
+  /** A click on a page (its background or an element). */
+  onPageDown?(pageId: string): void
   onDropSticker(pageId: string, stickerId: string, xMm: number, yMm: number): void
 }
 
-export function SpreadView({ book, spread, scale, showGuides, selection, onSelect, onDropSticker }: Props) {
+export function SpreadView({ book, spread, scale, showGuides, selection, active = null, onSelect, onPageDown, onDropSticker }: Props) {
   const [l, r] = spreadPages(book.pages.length, spread)
   const blank = <div style={{ width: book.trim.w * scale, height: book.trim.h * scale, flex: 'none' }} />
 
   const view = (page: Page) => (
-    <PageView key={page.id} page={page} book={book} scale={scale} showGuides={showGuides} style={{ boxShadow: '0 4px 18px #0004' }}
-      onPointerDown={(e) => { if (e.button === 0) onSelect(null) }}
+    <PageView key={page.id} page={page} book={book} scale={scale} showGuides={showGuides} data-active={active === page.id || undefined}
+      style={{ boxShadow: '0 4px 18px #0004', outline: active === page.id ? '2px solid #2f6fd6aa' : undefined }}
+      onPointerDown={(e) => { if (e.button === 0) { onSelect(null); onPageDown?.(page.id) } }}
       onDragOver={(e: DragEvent) => {
         if (e.dataTransfer?.types && Array.from(e.dataTransfer.types).includes(STICKER_MIME)) {
           e.preventDefault()

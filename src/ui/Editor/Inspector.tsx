@@ -1,11 +1,13 @@
 // Properties of the selected element. Typed fields commit on blur / Enter (not per keystroke),
 // so each edit is one undo step.
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import type { Element, FontId } from '../../core/model'
-import { updateElement } from '../../core/ops'
+import type { Box, Element, FontId } from '../../core/model'
+import { setCrop, updateElement } from '../../core/ops'
+import { pictureWindow } from '../../core/style'
 import { LIMITS } from '../../core/serialize'
 import { FONT_LABEL } from '../render/fonts'
 import { useBook } from '../useBook'
+import { CropTool } from './CropTool'
 import type { Selection } from './SpreadView'
 
 const row: CSSProperties = { display: 'flex', flexDirection: 'column', gap: 2, marginBottom: 10, fontSize: 13 }
@@ -66,7 +68,7 @@ const num = (s: string, lo: number, hi: number): number | null => {
   return s.trim() !== '' && Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : null
 }
 
-export function Inspector({ selection, onDelete }: { selection: Selection | null; onDelete(): void }) {
+export function Inspector({ selection, onDelete, onReplacePhoto }: { selection: Selection | null; onDelete(): void; onReplacePhoto?(): void }) {
   const { book, apply } = useBook()
   const el = selection ? book.pages.find((p) => p.id === selection.pageId)?.elements.find((e) => e.id === selection.elId) : undefined
 
@@ -75,7 +77,8 @@ export function Inspector({ selection, onDelete }: { selection: Selection | null
       <h2 style={{ fontSize: 16, margin: '4px 0 10px' }}>{el ? label(el) : 'Nothing selected'}</h2>
       {!el || !selection
         ? <p style={{ fontSize: 13 }}>Click an element on the page to edit it. Double-click text to type in place.</p>
-        : <Fields key={el.id} el={el} patch={(p) => apply(updateElement(selection.pageId, el.id, p))} onDelete={onDelete} />}
+        : <Fields key={el.id} el={el} patch={(p) => apply(updateElement(selection.pageId, el.id, p))} onDelete={onDelete}
+            onReplacePhoto={onReplacePhoto} onCrop={(crop) => apply(setCrop(selection.pageId, el.id, crop))} />}
     </aside>
   )
 }
@@ -83,7 +86,10 @@ export function Inspector({ selection, onDelete }: { selection: Selection | null
 const label = (el: Element): string =>
   el.type === 'photo' ? 'Photo' : el.type === 'text' ? 'Text' : el.type === 'sticker' ? 'Sticker' : el.type === 'tape' ? 'Washi tape' : 'Stamp'
 
-function Fields({ el, patch, onDelete }: { el: Element; patch(p: Partial<Element>): void; onDelete(): void }) {
+interface FieldsProps { el: Element; patch(p: Partial<Element>): void; onDelete(): void; onReplacePhoto?(): void; onCrop(crop: Box): void }
+
+function Fields({ el, patch, onDelete, onReplacePhoto, onCrop }: FieldsProps) {
+  const [cropping, setCropping] = useState(false)
   return (
     <div>
       {el.type === 'text' && (
@@ -104,6 +110,14 @@ function Fields({ el, patch, onDelete }: { el: Element; patch(p: Partial<Element
           {el.frame === 'polaroid' && el.role !== 'crew-face' && (
             <Field label="Caption" maxLength={LIMITS.stringChars} value={el.caption ?? ''} onCommit={(caption) => patch({ caption })} />
           )}
+          {el.role !== 'crew-face' && (
+            // A crew face is chosen (and cropped) on the Crew screen.
+            <div style={{ display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'wrap' }}>
+              {onReplacePhoto && <button type="button" onClick={onReplacePhoto}>Replace photo</button>}
+              <button type="button" aria-expanded={cropping} onClick={() => setCropping((c) => !c)}>Adjust crop</button>
+            </div>
+          )}
+          {cropping && el.role !== 'crew-face' && <CropTool key={el.photoId} photoId={el.photoId} crop={el.crop} win={pictureWindow(el)} onCommit={onCrop} />}
         </>
       )}
       {el.type === 'stamp' && (

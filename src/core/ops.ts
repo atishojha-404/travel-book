@@ -1,4 +1,5 @@
-import type { Book, CrewMember, Element, Page, PageKind } from './model'
+import { repad } from './layout/spreads'
+import type { Book, Box, CrewMember, Element, Page, PageKind } from './model'
 import { uid } from './model'
 import { PRINT_MARGIN_LIMITS } from './units'
 
@@ -34,7 +35,7 @@ export const updateElement = (pageId: string, elId: string, patch: Partial<Eleme
   })
 
 export const addElement = (pageId: string, el: Element): Op => b =>
-  withPage(b, pageId, p => ({ ...p, elements: [...p.elements, el] }))
+  withPage(b, pageId, p => (p.elements.some(e => e.id === el.id) ? p : { ...p, elements: [...p.elements, el] }))
 
 export const removeElement = (pageId: string, elId: string): Op => b =>
   withPage(b, pageId, p =>
@@ -59,6 +60,53 @@ export const addPage = (afterIndex: number, kind: PageKind): Op => b => {
 
 export const removePage = (pageId: string): Op => b =>
   b.pages.some(p => p.id === pageId) ? { ...b, pages: b.pages.filter(p => p.id !== pageId) } : b
+
+/** Pages the book always has, which the editor never deletes. */
+export const FIXED_PAGE_KINDS: readonly PageKind[] = ['cover', 'crew', 'dedication', 'back']
+
+/** A blank lined content page after `afterIndex` (never before the cover or after the back page), then re-padded. */
+export const insertPageAfter = (afterIndex: number): Op => b => {
+  const n = b.pages.length
+  const backAt = n && b.pages[n - 1].kind === 'back' ? n - 1 : n
+  const at = Math.min(Math.max(afterIndex + 1, n ? 1 : 0), backAt)
+  const page: Page = { id: uid(), kind: 'content', background: 'lined', elements: [] }
+  return { ...b, pages: repad([...b.pages.slice(0, at), page, ...b.pages.slice(at)]) }
+}
+
+/** Deletes a page (not the cover, crew, dedication or back page) and re-pads to a multiple of 4. */
+export const deletePage = (pageId: string): Op => b => {
+  const p = b.pages.find(x => x.id === pageId)
+  if (!p || FIXED_PAGE_KINDS.includes(p.kind)) return b
+  return { ...b, pages: repad(b.pages.filter(x => x.id !== pageId)) }
+}
+
+const FULL_CROP: Box = { x: 0, y: 0, w: 1, h: 1 }
+const sameBox = (a: Box, c: Box) => a.x === c.x && a.y === c.y && a.w === c.w && a.h === c.h
+
+function withPhotoEl(b: Book, pageId: string, elId: string, fn: (e: Extract<Element, { type: 'photo' }>) => Element): Book {
+  return withPage(b, pageId, p => {
+    const i = p.elements.findIndex(e => e.id === elId)
+    const el = p.elements[i]
+    if (!el || el.type !== 'photo') return p
+    const next = fn(el)
+    if (next === el) return p
+    const elements = p.elements.slice()
+    elements[i] = next
+    return { ...p, elements }
+  })
+}
+
+/** Another photo in the same frame; the crop goes back to cover-fitting the whole new photo. */
+export const setPhoto = (pageId: string, elId: string, photoId: string): Op => b =>
+  withPhotoEl(b, pageId, elId, e => (e.photoId === photoId && sameBox(e.crop, FULL_CROP) ? e : { ...e, photoId, crop: { ...FULL_CROP } }))
+
+/** The part of the photo shown (fractions of the image), kept inside the image. */
+export const setCrop = (pageId: string, elId: string, crop: Box): Op => b =>
+  withPhotoEl(b, pageId, elId, e => {
+    const w = Math.min(1, Math.max(1e-3, crop.w)), h = Math.min(1, Math.max(1e-3, crop.h))
+    const c = { x: Math.min(1 - w, Math.max(0, crop.x)), y: Math.min(1 - h, Math.max(0, crop.y)), w, h }
+    return sameBox(e.crop, c) ? e : { ...e, crop: c }
+  })
 
 export const setPicks = (ids: string[]): Op => b => ({ ...b, picks: ids })
 

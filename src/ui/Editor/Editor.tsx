@@ -4,14 +4,18 @@
 // element focus, so they work right after adding from the tray or toolbar.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { uid, type Element } from '../../core/model'
-import { addElement, addUserSticker, moveElement, removeElement, type Op } from '../../core/ops'
+import { addElement, addUserSticker, deletePage, FIXED_PAGE_KINDS, insertPageAfter, moveElement, removeElement, setPhoto, type Op } from '../../core/ops'
+import { photoForPage } from '../../core/layout/diary'
 import { pageSide } from '../../core/layout/spreads'
 import { safeBox } from '../../core/units'
 import { AssetContext, type AssetSource } from '../assets'
 import { INK_BLUE, STAMP_RED, installFonts } from '../render/fonts'
 import { useStickerManifest, type StickerDef } from '../stickers'
 import { useBook } from '../useBook'
+import { ConfirmDialog } from '../ConfirmDialog'
+import { dialogOpen, isTyping } from '../keys'
 import { Inspector } from './Inspector'
+import { PhotoPicker } from './PhotoPicker'
 import { SpreadView, spreadCount, spreadPages, type Selection } from './SpreadView'
 import { StickerTray } from './StickerTray'
 
@@ -28,8 +32,8 @@ interface Props {
   onSpreadChange?(spread: number): void
 }
 
-const isTyping = (t: EventTarget | null): boolean =>
-  t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
+/** Spread that shows page `i` (page 1 alone on spread 0, then pairs). */
+const spreadOf = (i: number): number => (i <= 0 ? 0 : Math.floor((i + 1) / 2))
 
 export function Editor({ assets, scale: fixedScale, stickers: given, initialSpread = 0, onSpreadChange }: Props) {
   const { book, apply, saveState } = useBook()
@@ -38,6 +42,10 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
   const [selection, setSelection] = useState<Selection | null>(null)
   const [showGuides, setShowGuides] = useState(true)
   const [fitScale, setFitScale] = useState(3)
+  // The page last clicked: where Add photo / Delete page act when no element is selected.
+  const [activePage, setActivePage] = useState<string | null>(null)
+  const [picker, setPicker] = useState<'replace' | 'add' | null>(null)
+  const [confirmDelete, setConfirmDelete] = useState<{ id: string; number: number } | null>(null)
   const stage = useRef<HTMLDivElement>(null)
   const scale = fixedScale ?? fitScale
   const count = spreadCount(book.pages.length)
@@ -66,7 +74,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (isTyping(e.target)) return
+      if (isTyping(e.target) || dialogOpen()) return
       const mod = e.ctrlKey || e.metaKey
       if (e.key === 'Escape') setSelection(null)
       else if (selected && !mod && !e.altKey && (e.key === 'Delete' || e.key === 'Backspace')) {
@@ -86,13 +94,13 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
   /** The page new things go on: the selected element's page if visible, else the right-hand page. */
   const targetPage = useCallback(() => {
     const [l, r] = spreadPages(book.pages.length, cur)
-    if (selected) {
-      const i = book.pages.findIndex((p) => p.id === selected.pageId)
-      if (i === l || i === r) return book.pages[i]
+    for (const id of [selected?.pageId, activePage]) {
+      const i = id ? book.pages.findIndex((p) => p.id === id) : -1
+      if (i >= 0 && (i === l || i === r)) return book.pages[i]
     }
     const i = r ?? l
     return i === null ? null : book.pages[i]
-  }, [book.pages, cur, selected])
+  }, [book.pages, cur, selected, activePage])
 
   const add = useCallback((pageId: string, el: Element, extra?: Op) => {
     apply(extra ? (b) => addElement(pageId, el)(extra(b)) : addElement(pageId, el))
@@ -116,18 +124,44 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
     addSticker(`user:${s.id}`, addUserSticker(s))
   }
 
-  function go(to: number) {
-    const n = Math.max(0, Math.min(count - 1, to))
+  function go(to: number, pages = book.pages.length) {
+    const n = Math.max(0, Math.min(spreadCount(pages) - 1, to))
     setSpread(n); setSelection(null); onSpreadChange?.(n)
+  }
+
+  /** A blank content page after the current spread (before the back page at the latest); shows it. */
+  function addPage() {
+    const [a, b] = spreadPages(book.pages.length, cur)
+    const after = Math.max(a ?? -1, b ?? -1)
+    const next = insertPageAfter(after)(book)
+    if (next === book) return
+    apply(() => next)
+    const added = next.pages.findIndex((p) => !book.pages.some((q) => q.id === p.id) && p.kind === 'content')
+    setActivePage(next.pages[added]?.id ?? null)
+    go(spreadOf(added), next.pages.length)
+  }
+
+  function picked(photoId: string) {
+    const mode = picker
+    setPicker(null)
+    if (mode === 'replace' && selected) apply(setPhoto(selected.pageId, selected.elId, photoId))
+    else if (mode === 'add') {
+      const page = targetPage()
+      if (page) add(page.id, photoForPage(book, book.pages.indexOf(page), photoId))
+    }
   }
 
   const [l, r] = spreadPages(book.pages.length, cur)
   const label = [l, r].filter((x) => x !== null).map((x) => x! + 1).join('–')
   const btn = { padding: '3px 10px', fontSize: 14 }
+  const target = targetPage()
+  const targetNo = target ? book.pages.indexOf(target) + 1 : 0
+  const fixed = !target || FIXED_PAGE_KINDS.includes(target.kind)
+  const selectedPhoto = selected && book.pages.find((p) => p.id === selected.pageId)?.elements.find((e) => e.id === selected.elId)
 
   return (
     <AssetContext.Provider value={assets}>
-      <div data-testid="editor" style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
+      <div data-testid="editor" data-pages={book.pages.length} style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0 }}>
         <div role="toolbar" aria-label="Editor" style={{ display: 'flex', gap: 6, alignItems: 'center', padding: '6px 10px', borderBottom: '1px solid var(--border)', flexWrap: 'wrap', fontSize: 14 }}>
           <button type="button" style={btn} onClick={() => go(cur - 1)} disabled={cur === 0} aria-label="Previous spread">‹ Prev</button>
           <span data-testid="spread-label" style={{ minWidth: 110 }}>Pages {label} · {cur + 1}/{count}</span>
@@ -141,6 +175,12 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
             ({ id: uid(), type: 'stamp', box: { x: cx - 18, y: cy - 8, w: 36, h: 16 }, rotation: -4, lines: ['VISITED', new Date().getFullYear().toString()], color: STAMP_RED }))}>Add stamp</button>
           <button type="button" style={btn} onClick={() => addCentred((cx, cy) =>
             ({ id: uid(), type: 'tape', box: { x: cx - 18, y: cy - 3.5, w: 36, h: 7 }, rotation: -6, color: '#f4d03f' }))}>Add tape</button>
+          <button type="button" style={btn} onClick={() => setPicker('add')} disabled={!target}
+            title={target ? `Add a photo to page ${targetNo}` : undefined}>Add photo</button>
+          <span style={{ width: 12 }} />
+          <button type="button" style={btn} onClick={addPage} title="Add a blank page after these pages">Add page</button>
+          <button type="button" style={btn} disabled={fixed} onClick={() => target && setConfirmDelete({ id: target.id, number: targetNo })}
+            title={fixed ? 'The cover, crew, dedication and back pages stay in the book' : `Delete page ${targetNo} (click a page to choose it)`}>Delete page</button>
           <label style={{ display: 'flex', gap: 4, alignItems: 'center', marginLeft: 8 }}>
             <input type="checkbox" checked={showGuides} onChange={(e) => setShowGuides(e.target.checked)} /> Guides
           </label>
@@ -151,15 +191,30 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
         <div style={{ display: 'flex', flex: 1, minHeight: 0 }}>
           <StickerTray stickers={stickers} userStickers={book.userStickers} onAdd={(id) => addSticker(id)} onUpload={upload} />
           <div ref={stage} style={{ flex: 1, minWidth: 0, overflow: 'auto', display: 'flex', alignItems: 'center', justifyContent: 'center', padding: 24, boxSizing: 'border-box', background: '#8a8378' }}>
-            <SpreadView book={book} spread={cur} scale={scale} showGuides={showGuides} selection={selected} onSelect={setSelection}
+            <SpreadView book={book} spread={cur} scale={scale} showGuides={showGuides} selection={selected} active={target?.id ?? null}
+              onSelect={(s) => { setSelection(s); if (s) setActivePage(s.pageId) }} onPageDown={setActivePage}
               onDropSticker={(pageId, id, x, y) => add(pageId, stickerAt(id, x, y))} />
           </div>
-          <Inspector selection={selected} onDelete={() => {
+          <Inspector selection={selected} onReplacePhoto={() => setPicker('replace')} onDelete={() => {
             if (!selected) return
             apply(removeElement(selected.pageId, selected.elId))
             setSelection(null)
           }} />
         </div>
+        {picker && (
+          <PhotoPicker photos={book.photos} current={picker === 'replace' && selectedPhoto?.type === 'photo' ? selectedPhoto.photoId : undefined}
+            onPick={picked} onCancel={() => setPicker(null)} />
+        )}
+        {confirmDelete && (
+          <ConfirmDialog title={`Delete page ${confirmDelete.number}?`} confirmLabel="Delete page"
+            message={`Page ${confirmDelete.number} and everything on it is removed. The book stays a multiple of 4 pages (blank notes pages are added or dropped at the end). You can undo it.`}
+            onCancel={() => setConfirmDelete(null)}
+            onConfirm={() => {
+              const id = confirmDelete.id
+              setConfirmDelete(null); setSelection(null); setActivePage(null)
+              apply(deletePage(id))
+            }} />
+        )}
       </div>
     </AssetContext.Provider>
   )

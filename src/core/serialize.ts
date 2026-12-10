@@ -298,13 +298,21 @@ export function relink(book: Book, items: MediaItem[]): RelinkResult {
   }
 }
 
-/** Whether a saved book is about these photos at all: one of its photos is here (same path, or same name and size). */
+/**
+ * Whether a saved book of a same-name folder is about these photos: at least half of its photos are here with the
+ * same size (same path, or same file name after a move), or at least SHARED_PHOTOS_ENOUGH of them are (so deleting most
+ * of a trip's photos does not orphan its draft). Two different trips in folders both called "Photos" easily share
+ * a name like IMG_0001.JPG, but not its size, let alone several. A book with no photos cannot be told apart from
+ * another trip's, so it is not claimed.
+ */
 export function sharesPhotos(book: Book, items: MediaItem[]): boolean {
-  if (!book.photos.length) return true
-  const paths = new Set(items.map((i) => i.relPath))
+  if (!book.photos.length) return false
+  const exact = new Set(items.map((i) => `${i.relPath}|${i.size}`))
   const named = new Set(items.map((i) => `${baseName(i.relPath)}|${i.size}`))
-  return book.photos.some((p) => paths.has(p.relPath) || named.has(`${baseName(p.relPath)}|${p.size}`))
+  const here = book.photos.filter((p) => exact.has(`${p.relPath}|${p.size}`) || named.has(`${baseName(p.relPath)}|${p.size}`)).length
+  return here * 2 >= book.photos.length || here >= SHARED_PHOTOS_ENOUGH
 }
+export const SHARED_PHOTOS_ENOUGH = 5
 
 /**
  * The book's photo list brought up to date with the folder: photos added since are added (so travelbook.json

@@ -12,16 +12,15 @@ export interface Features {
   isTiny?: boolean
 }
 
-// Reject thresholds: floors for clearly failed frames, not quality targets (ranking already prefers sharp,
+// Reject thresholds: floors for clearly failed frames, not quality targets (ranking prefers sharp,
 // well-exposed shots, and burst dedupe keeps the best frame). Measured on real trips with the app's pipeline
 // (512 px decode -> 256 px Rec.709 grey): Langtang (1,021 photos, mostly HEIC) sharpness p1/p5/p50 =
 // 185/546/2179, meanLuma p5-p95 = 86-132, clipped p95 = 0.06; Besisahar (14 JPG) sharpness p5 = 831.
 // Validated with scripts/pick-report.ts and the reject contact sheets (see the final fix report): snow, fog
-// and sky stay; what goes is missed focus, motion blur and under- or over-exposed frames.
-// 250 (the review's proposal, ~p1-p2) rejected 27 Langtang photos as blurry and most of them were good fog,
-// snow, sky and sunrise shots (contact sheet in the fix report), so per the review's fallback it is 200. Even 200
-// still catches some low-texture scenes: the variance of the Laplacian cannot tell fog from missed focus.
-export const MIN_SHARPNESS = 200
+// and sky stay; what goes is under- or over-exposed frames, screenshots and tiny images.
+// There is no sharpness floor: the variance of the Laplacian cannot tell fog, snow or a sunrise sky from missed
+// focus. Even a floor of 200 (about p1) rejected 18 Langtang photos and only 3 of them were bad, and those 3 are
+// dark or blown, which the exposure rules below catch. Ranking still prefers sharp frames (qualityScore).
 export const MIN_LUMA = 45 // about -4 sigma: genuinely underexposed; dusk and campfire (55-80) stay
 export const MAX_LUMA = 200 // snow under auto-exposure sits at 150-190; a mean above 200 is a blown frame
 export const MAX_CLIPPED = 0.25 // a quarter of the pixels crushed or blown; a bright snow sky is ~0.1-0.2
@@ -127,7 +126,7 @@ export function qualityScore(f: Features): number {
 }
 
 export function isRejected(f: Features): boolean {
-  return f.sharpness < MIN_SHARPNESS || f.meanLuma < MIN_LUMA || f.meanLuma > MAX_LUMA || f.clipped > MAX_CLIPPED || f.isScreenshot || !!f.isTiny
+  return f.meanLuma < MIN_LUMA || f.meanLuma > MAX_LUMA || f.clipped > MAX_CLIPPED || f.isScreenshot || !!f.isTiny
 }
 
 interface Cand { id: string; t: number; f: Features; q: number }

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { MediaItem } from '../../src/core/media'
-import { computeFeatures, hamming, isRejected, MAX_CLIPPED, MAX_LUMA, MIN_LUMA, MIN_SHARPNESS, pickPhotos, qualityScore, type Features } from '../../src/core/score'
+import { computeFeatures, hamming, isRejected, MAX_CLIPPED, MAX_LUMA, MIN_LUMA, pickPhotos, qualityScore, type Features } from '../../src/core/score'
 
 const W = 256
 const H = 192
@@ -111,10 +111,10 @@ describe('hamming / qualityScore', () => {
 
 describe('pickPhotos', () => {
   const day = '2024-05-01T'
-  test('blurry image rejected', () => {
+  test('a soft image (fog, snow) is not rejected', () => {
     const items = [item('a', day + '09:00:00'), item('b', day + '10:00:00')]
     const feats = new Map([['a', feat({ dhash: far(0) })], ['b', feat({ sharpness: 30, dhash: far(1) })]])
-    expect(pickPhotos(items, feats, {})).toEqual(['a'])
+    expect(pickPhotos(items, feats, {})).toEqual(['a', 'b'])
   })
   test('dark image rejected', () => {
     const items = [item('a', day + '09:00:00'), item('b', day + '10:00:00')]
@@ -194,17 +194,17 @@ describe('pickPhotos', () => {
 
 describe('reject thresholds (validated on Langtang and Besisahar)', () => {
   test('the constants', () => {
-    expect([MIN_SHARPNESS, MIN_LUMA, MAX_LUMA, MAX_CLIPPED]).toEqual([200, 45, 200, 0.25])
+    expect([MIN_LUMA, MAX_LUMA, MAX_CLIPPED]).toEqual([45, 200, 0.25])
   })
   test.each([
-    ['sharpness 199', { sharpness: 199 }, true], ['sharpness 200', { sharpness: 200 }, false],
+    ['sharpness 0 (fog, snow: no sharpness floor)', { sharpness: 0 }, false],
     ['luma 44', { meanLuma: 44 }, true], ['luma 45', { meanLuma: 45 }, false],
     ['luma 200', { meanLuma: 200 }, false], ['luma 201', { meanLuma: 201 }, true],
     ['clipped 0.25', { clipped: 0.25 }, false], ['clipped 0.26', { clipped: 0.26 }, true],
   ] as [string, Partial<Features>, boolean][])('%s → rejected: %s', (_n, over, rejected) => {
     expect(isRejected(feat(over))).toBe(rejected)
   })
-  test('computeFeatures → pickPhotos: blurred, dark and blown frames are never picked', () => {
+  test('computeFeatures → pickPhotos: dark and blown frames are never picked; a soft frame is kept but ranks last', () => {
     const day1 = '2024-03-03T'
     const imgs: [string, Uint8ClampedArray][] = [
       ['sharp1', checker(4)], ['sharp2', checker(6)], ['sharp3', checker(8)],
@@ -212,10 +212,11 @@ describe('reject thresholds (validated on Langtang and Besisahar)', () => {
     ]
     const items = imgs.map(([id], i) => item(id, `${day1}${10 + i}:00:00`))
     const feats = new Map(imgs.map(([id, g], i) => [id, computeFeatures(g, W, H, items[i])]))
-    for (const id of ['blurred', 'dark', 'blown']) expect(isRejected(feats.get(id)!), id).toBe(true)
-    for (const id of ['sharp1', 'sharp2', 'sharp3']) expect(isRejected(feats.get(id)!), id).toBe(false)
+    for (const id of ['dark', 'blown']) expect(isRejected(feats.get(id)!), id).toBe(true)
+    for (const id of ['sharp1', 'sharp2', 'sharp3', 'blurred']) expect(isRejected(feats.get(id)!), id).toBe(false)
+    for (const id of ['sharp1', 'sharp2', 'sharp3']) expect(qualityScore(feats.get(id)!), id).toBeGreaterThan(qualityScore(feats.get('blurred')!))
     const picks = pickPhotos(items, feats, {}, 8)
     expect(picks.length).toBeGreaterThan(0)
-    for (const id of picks) expect(id).toMatch(/^sharp/)
+    for (const id of picks) expect(id).toMatch(/^(sharp|blurred)/)
   })
 })

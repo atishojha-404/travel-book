@@ -8,7 +8,7 @@ import { mkdir, readdir, readFile, writeFile } from 'node:fs/promises'
 import { basename, join, relative, resolve } from 'node:path'
 import sharp from 'sharp'
 import { isMediaPath, kindFromPath, readExif, type MediaItem } from '../src/core/media'
-import { computeFeatures, isRejected, pickPhotos, qualityScore, MIN_SHARPNESS, MIN_LUMA, MAX_LUMA, MAX_CLIPPED, type Features } from '../src/core/score'
+import { computeFeatures, isRejected, pickPhotos, qualityScore, MIN_LUMA, MAX_LUMA, MAX_CLIPPED, type Features } from '../src/core/score'
 
 const OUT = resolve(import.meta.dirname, '../.local')
 const THUMB_EDGE = 512 // as src/platform/thumbnail.ts: decode to 512 px, then a 256 px grey image
@@ -53,7 +53,6 @@ async function upright(buf: Buffer, kind: MediaItem['kind']): Promise<sharp.Shar
 
 function reasons(f: Features): string[] {
   const r: string[] = []
-  if (f.sharpness < MIN_SHARPNESS) r.push('blurry')
   if (f.meanLuma < MIN_LUMA) r.push('dark')
   if (f.meanLuma > MAX_LUMA) r.push('bright')
   if (f.clipped > MAX_CLIPPED) r.push('clipped')
@@ -109,7 +108,7 @@ async function main() {
     for (const r of rejected) for (const why of reasons(r.f)) tally[why] = (tally[why] ?? 0) + 1
     const pct = (k: number) => `${((100 * k) / Math.max(1, rows.length)).toFixed(1)}%`
     console.log(`\n== ${root}`)
-    console.log(`thresholds: sharpness<${MIN_SHARPNESS}, luma<${MIN_LUMA} or >${MAX_LUMA}, clipped>${MAX_CLIPPED}`)
+    console.log(`thresholds: luma<${MIN_LUMA} or >${MAX_LUMA}, clipped>${MAX_CLIPPED}`)
     console.log(`photos scored: ${rows.length} (${items.filter((i) => i.kind === 'heic').length} HEIC); picked ${picks.size}`)
     console.log(`rejected ${rejected.length} (${pct(rejected.length)}) ${JSON.stringify(tally)}`)
     const q = (xs: number[], p: number) => xs[Math.floor(p * (xs.length - 1))]

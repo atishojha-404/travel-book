@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MediaItem } from '../../src/core/media'
 import { newBook, type Book } from '../../src/core/model'
-import { fromJson, InvalidProject, LIMITS, parseProject, relink, sharesPhotos, startChoice, toJson, withPhotos } from '../../src/core/serialize'
+import { fromJson, InvalidProject, LIMITS, parseProject, relink, SHARED_PHOTOS_ENOUGH, sharesPhotos, startChoice, toJson, withPhotos } from '../../src/core/serialize'
 
 const item = (relPath: string, size: number, takenAt: string | null): MediaItem => ({
   id: relPath, relPath, size, kind: 'jpg', takenAt, camera: null, orientation: 1, width: 4, height: 3,
@@ -331,10 +331,22 @@ describe('withPhotos (photos added to the folder after the book was made)', () =
 })
 
 describe('sharesPhotos', () => {
-  it('true when one photo is there by path or by name and size', () => {
-    expect(sharesPhotos(sample(), [item('a.jpg', 1, null)])).toBe(true)
-    expect(sharesPhotos(sample(), [item('moved/c.jpg', 300, null)])).toBe(true)
-    expect(sharesPhotos(sample(), [item('x.jpg', 100, null)])).toBe(false)
+  it('true when at least half of its photos are here with the same size, by path or by name after a move', () => {
+    expect(sharesPhotos(sample(), [item('a.jpg', 100, null), item('c.jpg', 300, null)])).toBe(true)
+    expect(sharesPhotos(sample(), [item('moved/a.jpg', 100, null), item('elsewhere/c.jpg', 300, null)])).toBe(true)
+    expect(sharesPhotos(sample(), [item('a.jpg', 100, null), item('new.jpg', 5, null)])).toBe(false) // 1 of 3
+  })
+  it('a same path with another size is another photo (two trips in folders both called "Photos")', () => {
+    expect(sharesPhotos(sample(), [item('a.jpg', 1, null), item('sub/b.jpg', 2, null), item('c.jpg', 3, null)])).toBe(false)
+  })
+  it('enough shared photos count even when most of the trip was deleted from the folder', () => {
+    const many: Book = { ...sample(), photos: Array.from({ length: 20 }, (_, i) => ({ id: `p${i}.jpg`, relPath: `p${i}.jpg`, size: 1000 + i, takenAt: null })) }
+    const kept = (n: number) => Array.from({ length: n }, (_, i) => item(`p${i}.jpg`, 1000 + i, null))
+    expect(sharesPhotos(many, kept(SHARED_PHOTOS_ENOUGH))).toBe(true)
+    expect(sharesPhotos(many, kept(SHARED_PHOTOS_ENOUGH - 1))).toBe(false)
+  })
+  it('a book with no photos is not claimed', () => {
+    expect(sharesPhotos({ ...sample(), photos: [] }, [item('a.jpg', 100, null)])).toBe(false)
   })
 })
 

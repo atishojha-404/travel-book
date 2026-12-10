@@ -9,7 +9,7 @@ import { relink, sharesPhotos, startChoice, withPhotos, type Candidate } from '.
 import { hasFolderWriteAccess, pickFolder, type TripFolder } from '../platform/folder'
 import { readFolderProject, readProjectText, restoreStickers, saveProject, SaveCancelled, type FolderProject } from '../platform/project'
 import { errorText, scanFolder, type ScanFailure, type ScanResult } from '../platform/scan'
-import { cacheThumb, clearAutosave, dropLegacyThumbs, findAutosave, getThumb, thumbKey } from '../platform/store'
+import { cacheThumb, clearAutosave, clearFolderAutosaves, dropLegacyThumbs, findAutosave, getThumb, thumbKey } from '../platform/store'
 import { ThumbnailQueue, type Thumb } from '../platform/thumbs'
 import { createAssetSource } from './assets'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -198,7 +198,7 @@ export function App() {
         onStartFresh={async () => {
           // Only start fresh once the saved autosave is really gone; otherwise it would come back on the next open.
           try {
-            await clearAutosave(key)
+            await clearFolderAutosaves(folder.name, key, (b) => sharesPhotos(b, items))
             if (resume.autosaveKey && resume.autosaveKey !== key) await clearAutosave(resume.autosaveKey)
           } catch (e) {
             setResumeError(`Could not discard the saved book: ${errorText(e)}`)

@@ -50,30 +50,45 @@ export async function loadAutosave(folderKey: string): Promise<Autosave | null> 
 }
 
 /**
- * The autosave for this exact folder key; otherwise the newest autosave of a folder with the same name (its
- * photos changed since: one was added, renamed or deleted) that `belongs` accepts. Opening it goes through relink.
+ * The newest autosave of this folder: the one under this exact folder key, or one of a folder with the same name
+ * (its photos changed since: one was added, renamed or deleted) that `belongs` accepts. Newest wins, so adding a
+ * photo, editing, then removing it again does not bring back the older draft saved under the original key.
+ * On a tie the exact key wins. Opening it goes through relink.
  */
 export function chooseAutosave(
   folderName: string, folderKey: string, all: [IDBValidKey, Autosave][], belongs: (b: Book) => boolean = () => true,
 ): FoundAutosave | null {
-  const exact = all.find(([k]) => k === folderKey)
-  if (exact) return { key: folderKey, ...exact[1] }
   let best: FoundAutosave | null = null
+  const time = (a: Autosave) => { const t = Date.parse(a.savedAt); return Number.isNaN(t) ? -Infinity : t }
   for (const [k, a] of all) {
-    if (typeof k !== 'string' || !k.startsWith(`${folderName}|`) || !a?.book || !belongs(a.book)) continue
-    if (!best || Date.parse(a.savedAt) > Date.parse(best.savedAt)) best = { key: k, ...a }
+    if (typeof k !== 'string' || !a?.book) continue
+    const exact = k === folderKey
+    if (!exact && (!k.startsWith(`${folderName}|`) || !belongs(a.book))) continue
+    if (!best || time(a) > time(best) || (exact && time(a) === time(best))) best = { key: k, ...a }
   }
   return best
 }
 
 export async function findAutosave(folderName: string, folderKey: string, belongs?: (b: Book) => boolean): Promise<FoundAutosave | null> {
-  const exact = await loadAutosave(folderKey)
-  if (exact) return { key: folderKey, ...exact }
   return chooseAutosave(folderName, folderKey, await entries<IDBValidKey, Autosave>(saveStore()), belongs)
 }
 
 export function clearAutosave(folderKey: string): Promise<void> {
   return del(folderKey, saveStore())
+}
+
+/** Keys of every autosave of this folder: the exact key and each same-name key whose book `belongs`. */
+export function folderAutosaveKeys(
+  folderName: string, folderKey: string, all: [IDBValidKey, Autosave][], belongs: (b: Book) => boolean = () => true,
+): string[] {
+  return all.flatMap(([k, a]) => typeof k === 'string' && (k === folderKey || (k.startsWith(`${folderName}|`) && !!a?.book && belongs(a.book))) ? [k] : [])
+}
+
+/** "Start fresh": every draft of this folder goes, so no older one comes back on the next open. */
+export async function clearFolderAutosaves(folderName: string, folderKey: string, belongs?: (b: Book) => boolean): Promise<void> {
+  const doomed = folderAutosaveKeys(folderName, folderKey, await entries<IDBValidKey, Autosave>(saveStore()), belongs)
+  if (!doomed.includes(folderKey)) doomed.push(folderKey)
+  await delMany(doomed, saveStore())
 }
 
 // ---- user stickers ---------------------------------------------------------------------------------

@@ -1,0 +1,38 @@
+import { PAGE_PRESETS } from './units'
+
+export type Mm = number
+export interface Box { x: Mm; y: Mm; w: Mm; h: Mm }
+export type PageKind = 'cover' | 'crew' | 'dedication' | 'content' | 'notes' | 'back'
+export interface PhotoRef { id: string; relPath: string; size: number; takenAt: string | null } // ISO local time
+export type FontId = 'caveat' | 'kalam' | 'special-elite'
+export type TextRole =
+  | 'title' | 'dates' | 'day-heading' | 'crew-name' | 'crew-nickname'
+  | 'dedication-name' | 'dedication-note' | 'dedication-signature'
+export type PhotoRole = 'crew-face' | 'cover-hero'
+export type Element =
+  | { id: string; type: 'photo'; box: Box; rotation: number; photoId: string; crop: Box /* 0..1 fractions */; frame: 'none' | 'polaroid'; caption?: string; role?: PhotoRole }
+  | { id: string; type: 'text'; box: Box; rotation: number; text: string; font: FontId; sizePt: number; color: string; align: 'left' | 'center' | 'right'; role?: TextRole }
+  | { id: string; type: 'sticker'; box: Box; rotation: number; stickerId: string /* 'tw:1f3d4' or 'user:<id>' */ }
+  | { id: string; type: 'tape'; box: Box; rotation: number; color: string }
+  | { id: string; type: 'stamp'; box: Box; rotation: number; lines: string[]; color: string }
+export interface Page { id: string; kind: PageKind; background: 'lined' | 'kraft' | 'plain'; elements: Element[]; day?: number }
+export interface CrewMember { id: string; name: string; nickname?: string; facePhotoId?: string; faceCrop?: Box; note?: string }
+export interface Book {
+  version: 1; title: string; author: string; dateRange: [string, string] | null
+  theme: 'diary'; trim: { w: Mm; h: Mm; preset: string }; bleed: Mm; safe: Mm; gutterSafe: Mm
+  photos: PhotoRef[]; picks: string[]; crew: CrewMember[]; pages: Page[]
+  cameraOffsetsMin: Record<string, number>; userStickers: { id: string; relPath: string }[]
+}
+export interface ExportSettings { quality: 'print' | 'screen'; coverMode: 'same-pdf'; perPerson: boolean; includePlainCopy: boolean }
+
+export const uid = (): string => crypto.randomUUID()
+
+export function newBook(title: string, author: string): Book {
+  const { w, h } = PAGE_PRESETS['8in']
+  return {
+    version: 1, title, author, dateRange: null,
+    theme: 'diary', trim: { w, h, preset: '8in' }, bleed: 3, safe: 5, gutterSafe: 15,
+    photos: [], picks: [], crew: [], pages: [],
+    cameraOffsetsMin: {}, userStickers: [],
+  }
+}

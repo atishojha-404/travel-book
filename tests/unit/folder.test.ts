@@ -105,6 +105,21 @@ describe('scanFolder', () => {
   })
 })
 
+describe('scanFolder progress', () => {
+  test('reports listing then reading, ending at done === total, even when a file fails', async () => {
+    const root = fdir('Trip', [ffile('a.jpg', 'x'), ffile('b.jpg', new DOMException('gone', 'NotReadableError')), ffile('c.jpg', 'y'), ffile('notes.txt', 'n')])
+    const folder = folderFromHandle(root as unknown as FileSystemDirectoryHandle, true)
+    const calls: [string, number, number | null][] = []
+    await scanFolder(folder, async () => ({ takenAt: null, camera: null, orientation: 1, width: 1, height: 1 }), (ph, done, total) => calls.push([ph, done, total]))
+    expect(calls.at(-1)).toEqual(['reading', 3, 3])
+    expect(calls.filter(([ph]) => ph === 'listing').every(([, , t]) => t === null)).toBe(true)
+    expect(calls.filter(([ph]) => ph === 'listing').at(-1)?.[1]).toBe(3) // the .txt is not counted
+    expect(calls.find(([ph]) => ph === 'reading')).toEqual(['reading', 0, 3])
+    const reads = calls.filter(([ph]) => ph === 'reading').map(([, d]) => d)
+    expect(reads).toEqual([...reads].sort((a, b) => a - b))
+  })
+})
+
 describe('scanFolder key', () => {
   const photo = dirFile('Trip/IMG_1.JPG', 'abc')
   const noExif = async () => ({ takenAt: null, camera: null, orientation: 1, width: 1, height: 1 })

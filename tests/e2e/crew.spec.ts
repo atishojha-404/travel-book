@@ -70,3 +70,38 @@ test('pick, add two crew members with a note, and see them on the crew page and 
   await expect(page.locator('[data-testid="page"][data-kind="crew"]')).toContainText('Ben') // same spread kept
   expect(errors).toEqual([])
 })
+
+test('Start fresh discards the saved book for the trip', async ({ page }) => {
+  await page.addInitScript(() => { delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker })
+  await page.goto('/')
+  await openTrip(page)
+  await expect(page.getByRole('button', { name: 'Build book' })).toBeEnabled({ timeout: 20_000 })
+  await page.getByRole('button', { name: 'Build book' }).click()
+  await expect(page.getByTestId('save-status')).toHaveAttribute('data-state', 'saved', { timeout: 5_000 })
+
+  // Pages in every autosaved book (the idb-keyval store the app writes to).
+  const savedPages = () => page.evaluate(() => new Promise<number>((resolve, reject) => {
+    const open = indexedDB.open('travel-book-autosave')
+    open.onerror = () => reject(open.error)
+    open.onsuccess = () => {
+      const get = open.result.transaction('books').objectStore('books').getAll()
+      get.onsuccess = () => resolve((get.result as { book: { pages: unknown[] } }[]).reduce((n, r) => n + r.book.pages.length, 0))
+    }
+  }))
+  expect(await savedPages()).toBeGreaterThan(0)
+
+  await page.reload()
+  await openTrip(page)
+  await page.getByRole('button', { name: 'Start fresh' }).click()
+  await page.getByRole('button', { name: 'Discard and start fresh' }).click()
+  await expect(page.getByTestId('pick-screen')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeDisabled() // no pages: the old book is gone
+  await expect.poll(savedPages).toBe(0) // cleared (a later autosave holds only the fresh, page-less draft)
+  await page.reload()
+  await openTrip(page)
+  const prompt = page.getByRole('button', { name: 'Continue where you left off' })
+  if (await prompt.isVisible({ timeout: 3_000 }).catch(() => false)) {
+    await prompt.click()
+    await expect(page.getByRole('button', { name: 'Edit', exact: true })).toBeDisabled() // only the fresh draft was saved
+  } else await expect(page.getByTestId('pick-screen')).toBeVisible()
+})

@@ -27,6 +27,7 @@ export function App() {
   const [failures, setFailures] = useState<ScanFailure[]>([])
   const [phase, setPhase] = useState<Phase>('idle')
   const [error, setError] = useState<string | null>(null)
+  const [resumeError, setResumeError] = useState<string | null>(null)
   const [thumbCount, setThumbCount] = useState(0)
   const [key, setKey] = useState<string | null>(null)
   const [resume, setResume] = useState<{ saved: Autosave; draft: Book } | null>(null)
@@ -67,7 +68,7 @@ export function App() {
     queue.current?.dispose()
     const q = (queue.current = new ThumbnailQueue())
     setFolder(f); setItems([]); setVideos([]); setFailures([]); setPhase('scanning'); setThumbCount(0)
-    setKey(null); setResume(null); setInitial(null)
+    setKey(null); setResume(null); setInitial(null); setResumeError(null)
     counted.current = 0
     ready.current = new Map(); features.current = new Map()
 
@@ -126,8 +127,14 @@ export function App() {
     return (
       <ResumePrompt tripName={folder.name} savedAt={resume.saved.savedAt}
         onContinue={() => { setInitial({ book: resume.saved.book, auto: false }); setResume(null) }}
+        error={resumeError}
         onStartFresh={async () => {
-          await clearAutosave(key).catch(() => {})
+          // Only start fresh once the saved book is really gone; otherwise it would come back on the next open.
+          try { await clearAutosave(key) } catch (e) {
+            setResumeError(`Could not discard the saved book: ${errorText(e)}`)
+            return
+          }
+          setResumeError(null)
           setInitial({ book: resume.draft, auto: true }); setResume(null)
         }} />
     )

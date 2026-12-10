@@ -1,6 +1,5 @@
-// The book editor: sticker tray | spread | inspector, with a toolbar for spreads, undo and adding
-// elements. Keyboard (ignored while typing in a field): Ctrl/Cmd+Z undo, Ctrl/Cmd+Shift+Z (or
-// Ctrl+Y) redo, Escape deselects, Delete/Backspace removes the selection, arrows nudge it 1 mm
+// The book editor: sticker tray | spread | inspector, with a toolbar for spreads and adding
+// elements. Keyboard (ignored while typing in a field; undo/redo live in the Workspace nav): Escape deselects, Delete/Backspace removes the selection, arrows nudge it 1 mm
 // (Shift 5 mm; a burst of nudges is one undo step). Handled here against the selection, not
 // element focus, so they work right after adding from the tray or toolbar.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -33,7 +32,7 @@ const isTyping = (t: EventTarget | null): boolean =>
   t instanceof HTMLElement && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName))
 
 export function Editor({ assets, scale: fixedScale, stickers: given, initialSpread = 0, onSpreadChange }: Props) {
-  const { book, apply, undo, redo, canUndo, canRedo, saveState } = useBook()
+  const { book, apply, saveState } = useBook()
   const stickers = useStickerManifest(given)
   const [spread, setSpread] = useState(initialSpread)
   const [selection, setSelection] = useState<Selection | null>(null)
@@ -69,10 +68,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
     const onKey = (e: KeyboardEvent) => {
       if (isTyping(e.target)) return
       const mod = e.ctrlKey || e.metaKey
-      const k = e.key.toLowerCase()
-      if (mod && k === 'z') { e.preventDefault(); if (e.shiftKey) redo(); else undo() }
-      else if (mod && k === 'y') { e.preventDefault(); redo() }
-      else if (e.key === 'Escape') setSelection(null)
+      if (e.key === 'Escape') setSelection(null)
       else if (selected && !mod && !e.altKey && (e.key === 'Delete' || e.key === 'Backspace')) {
         e.preventDefault()
         apply(removeElement(selected.pageId, selected.elId))
@@ -85,7 +81,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [undo, redo, apply, selected])
+  }, [apply, selected])
 
   /** The page new things go on: the selected element's page if visible, else the right-hand page. */
   const targetPage = useCallback(() => {
@@ -136,9 +132,6 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
           <button type="button" style={btn} onClick={() => go(cur - 1)} disabled={cur === 0} aria-label="Previous spread">‹ Prev</button>
           <span data-testid="spread-label" style={{ minWidth: 110 }}>Pages {label} · {cur + 1}/{count}</span>
           <button type="button" style={btn} onClick={() => go(cur + 1)} disabled={cur >= count - 1} aria-label="Next spread">Next ›</button>
-          <span style={{ width: 12 }} />
-          <button type="button" style={btn} onClick={undo} disabled={!canUndo} title="Ctrl/Cmd+Z">Undo</button>
-          <button type="button" style={btn} onClick={redo} disabled={!canRedo} title="Ctrl/Cmd+Shift+Z">Redo</button>
           <span style={{ width: 12 }} />
           <button type="button" style={btn} onClick={() => addCentred((cx, cy, w) => {
             const bw = Math.min(80, w)

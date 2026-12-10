@@ -5,10 +5,12 @@ import { useEffect, useMemo, useState } from 'react'
 import { applyCrew, setBookInfo } from '../core/crew'
 import { DEDICATION_NOTE_MAX, MAX_CREW, layoutCrewPage, layoutDedicationPage } from '../core/layout/diary'
 import type { MediaItem } from '../core/media'
-import { uid, type CrewMember } from '../core/model'
+import { uid, type Box, type CrewMember } from '../core/model'
+import { usePhotoUrl } from './assets'
 import { FaceCrop } from './FaceCrop'
 import { PhotoGrid, PhotoThumb } from './PhotoGrid'
 import { PageView } from './render/PageView'
+import { coverFit } from './render/PhotoEl'
 import { installFonts } from './render/fonts'
 import { useBook } from './useBook'
 
@@ -25,6 +27,7 @@ export function CrewScreen({ items }: { items: MediaItem[] }) {
   useEffect(() => { installFonts() }, [])
 
   const crew = book.crew
+  const faceSections = useMemo(() => [{ key: 'all', items }], [items])
   const active = crew.find((c) => c.id === activeId) ?? crew[0] ?? null
 
   const set = (next: CrewMember[], mergeKey?: string) => apply(applyCrew(next), mergeKey ? { mergeKey } : undefined)
@@ -63,6 +66,7 @@ export function CrewScreen({ items }: { items: MediaItem[] }) {
         </section>
 
         <h2 style={{ fontSize: 18, margin: '0 0 8px' }}>Who was on this trip</h2>
+        <p style={{ margin: '0 0 8px', fontSize: 13, opacity: 0.75 }}>The crew page&apos;s names and faces are regenerated from this list; anything you added to that page yourself is kept.</p>
         <form onSubmit={(e) => { e.preventDefault(); add() }} style={{ display: 'flex', gap: 8, marginBottom: 12 }}>
           <input aria-label="New person name" placeholder="Name" value={newName} onChange={(e) => setNewName(e.target.value)} style={{ flex: 1 }} />
           <button type="submit" disabled={!newName.trim()}>Add person</button>
@@ -74,9 +78,7 @@ export function CrewScreen({ items }: { items: MediaItem[] }) {
             <li key={m.id} data-testid="crew-member" onFocus={() => setActiveId(m.id)} onClick={() => setActiveId(m.id)}
               style={{ border: `2px solid ${active?.id === m.id ? 'var(--accent)' : 'var(--border)'}`, borderRadius: 8, padding: 10, display: 'flex', flexDirection: 'column', gap: 8 }}>
               <div style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
-                <div style={{ width: 56, height: 56, borderRadius: '50%', overflow: 'hidden', flex: 'none', background: '#0002' }} aria-hidden>
-                  {m.facePhotoId && <PhotoThumb id={m.facePhotoId} alt="" />}
-                </div>
+                <FaceAvatar photoId={m.facePhotoId} crop={m.faceCrop} />
                 <div style={{ display: 'flex', gap: 8, flex: 1, flexWrap: 'wrap' }}>
                   <div style={{ ...field, flex: 1, minWidth: 120 }}>
                     <NameField value={m.name} onCommit={(name) => update(m.id, { name }, `name:${m.id}`)} />
@@ -102,7 +104,7 @@ export function CrewScreen({ items }: { items: MediaItem[] }) {
                   {choosing.photoId === null ? (
                     <>
                       <p style={{ margin: '0 0 6px', fontSize: 13 }}>Pick a photo with {m.name}&apos;s face.</p>
-                      <PhotoGrid label="Photos to choose a face from" sections={[{ key: 'all', items }]} itemKey={(it) => it.id} cellW={100} cellH={80} gap={4}
+                      <PhotoGrid label="Photos to choose a face from" sections={faceSections} itemKey={(it) => it.id} cellW={100} cellH={80} gap={4}
                         style={{ flex: 'none', height: 230 }}
                         renderItem={(it) => (
                           <button type="button" aria-label={it.relPath} title={it.relPath} onClick={() => setChoosing({ id: m.id, photoId: it.id })}
@@ -151,10 +153,29 @@ function NameField({ value, onCommit }: { value: string; onCommit(name: string):
   return (
     <>
       <label style={{ display: 'flex', flexDirection: 'column', gap: 2, fontSize: 13 }}>Name
-        <input value={text} aria-invalid={empty} onChange={(e) => { setText(e.target.value); if (e.target.value.trim()) onCommit(e.target.value) }}
-          onBlur={() => { if (empty) setText(value) }} />
+        <input value={text} aria-invalid={empty} onChange={(e) => { setText(e.target.value); if (e.target.value.trim()) onCommit(e.target.value.trim()) }}
+          onBlur={() => setText(empty ? value : text.trim())} />
       </label>
       {empty && <span role="alert" style={{ color: '#b3261e', fontSize: 12 }}>Name is required</span>}
     </>
+  )
+}
+
+const AVATAR = 56
+
+/** The chosen face as shown on the crew page: the crop, cover-fitted, in a circle. */
+function FaceAvatar({ photoId, crop }: { photoId?: string; crop?: Box }) {
+  const src = usePhotoUrl(photoId ?? '')
+  const [nat, setNat] = useState<{ url: string; w: number; h: number } | null>(null)
+  const url = photoId && src.state === 'ready' ? src.value : null
+  const fit = url && nat?.url === url ? coverFit(crop ?? { x: 0, y: 0, w: 1, h: 1 }, nat, { w: AVATAR, h: AVATAR }) : null
+  return (
+    <div aria-hidden style={{ width: AVATAR, height: AVATAR, borderRadius: '50%', overflow: 'hidden', flex: 'none', background: '#0002', position: 'relative' }}>
+      {url && (
+        <img data-testid="avatar-img" src={url} alt="" draggable={false}
+          onLoad={(e) => setNat({ url, w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+          style={{ position: 'absolute', maxWidth: 'none', visibility: fit ? 'visible' : 'hidden', ...(fit ?? {}) }} />
+      )}
+    </div>
   )
 }

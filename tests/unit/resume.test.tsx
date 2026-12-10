@@ -12,6 +12,12 @@ function setup() {
 }
 
 describe('ResumePrompt', () => {
+  it('shows an error and keeps the choices when discarding the saved book failed', () => {
+    render(<ResumePrompt tripName="Goa" savedAt="2024-11-05T10:00:00Z" error="Could not discard the saved book: boom" onContinue={() => {}} onStartFresh={() => {}} />)
+    expect(screen.getByRole('alert').textContent).toContain('boom')
+    expect(screen.getByRole('button', { name: 'Continue where you left off' })).toBeTruthy()
+  })
+
   it('continue is the default (focused) choice', () => {
     const { onContinue } = setup()
     const b = screen.getByRole('button', { name: 'Continue where you left off' })

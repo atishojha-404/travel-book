@@ -57,7 +57,9 @@ export function PhotoGrid<T>({ sections, itemKey, renderItem, cellW = 132, cellH
 
   // Rows are tall enough that one extra row of margin is a fair overscan unit.
   const margin = overscan * (cellH + gap)
-  const from = scrollTop - margin, to = scrollTop + size.h + margin
+  // The content can shrink under a stale scroll position (fewer photos, resize): clamp it.
+  const top = Math.min(scrollTop, Math.max(0, total - size.h))
+  const from = top - margin, to = top + size.h + margin
   const visible = rows.filter((r) => r.top + r.h >= from && r.top <= to)
 
   // rAF-throttled scroll tracking.

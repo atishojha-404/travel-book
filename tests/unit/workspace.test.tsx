@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MediaItem } from '../../src/core/media'
 import { newBook, type Book } from '../../src/core/model'
@@ -122,5 +122,57 @@ describe('Workspace', () => {
     const w = setup()
     fireEvent.click(screen.getByRole('button', { name: 'Change folder' }))
     expect(w.onChangeFolder).toHaveBeenCalled()
+  })
+
+  it('undoing the build from the editor falls back to Pick instead of a blank screen', async () => {
+    const w = setup({ autoPick: true })
+    await waitFor(() => expect(w.api().book.picks.length).toBe(8))
+    fireEvent.click(screen.getByRole('button', { name: 'Build book' }))
+    expect(await screen.findByTestId('editor')).toBeTruthy()
+    act(() => w.api().undo())
+    expect(w.api().book.pages.length).toBe(0)
+    expect(screen.getByTestId('pick-screen')).toBeTruthy()
+    expect(tab('Edit').disabled).toBe(true)
+  })
+
+  it('Undo on the Pick screen restores manual picks after the slider re-picked', () => {
+    const w = setup({ book: { ...newBook('Goa', 'Atish'), picks: ['p0.jpg'] } })
+    fireEvent.change(screen.getByRole('slider', { name: /per day/i }), { target: { value: '5' } })
+    expect(w.api().book.picks).not.toEqual(['p0.jpg'])
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(w.api().book.picks).toEqual(['p0.jpg'])
+    fireEvent.click(screen.getByRole('button', { name: 'Redo' }))
+    expect(w.api().book.picks).not.toEqual(['p0.jpg'])
+  })
+
+  it('the slider re-pick is its own undo step, not merged into the initial auto-pick', async () => {
+    const w = setup({ autoPick: true })
+    await waitFor(() => expect(w.api().book.picks.length).toBe(8))
+    fireEvent.change(screen.getByRole('slider', { name: /per day/i }), { target: { value: '2' } })
+    expect(w.api().book.picks.length).toBe(4)
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(w.api().book.picks.length).toBe(8)
+  })
+
+  it('removing a crew member is undone with Ctrl+Z on the Crew screen', () => {
+    const w = setup({ book: { ...newBook('Goa', 'Atish'), crew: [{ id: '1', name: 'Asha' }, { id: '2', name: 'Ben' }] } })
+    fireEvent.click(tab('Crew'))
+    fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0])
+    expect(w.api().book.crew.map((c) => c.name)).toEqual(['Ben'])
+    fireEvent.keyDown(document.body, { key: 'z', ctrlKey: true })
+    expect(w.api().book.crew.map((c) => c.name)).toEqual(['Asha', 'Ben'])
+  })
+
+  it('Ctrl+Z typed in a text field is left to the field', () => {
+    const w = setup({ book: { ...newBook('Goa', 'Atish'), picks: ['p0.jpg'] } })
+    fireEvent.change(screen.getByRole('slider', { name: /per day/i }), { target: { value: '5' } })
+    fireEvent.click(tab('Crew'))
+    fireEvent.keyDown(screen.getByRole('textbox', { name: 'Title' }), { key: 'z', ctrlKey: true })
+    expect(w.api().book.picks).not.toEqual(['p0.jpg'])
+  })
+
+  it('the slider starts at the saved picks per day instead of 8', () => {
+    setup({ book: { ...newBook('Goa', 'Atish'), picks: ['p0.jpg', 'p1.jpg', 'p2.jpg', 'p16.jpg'] } })
+    expect((screen.getByRole('slider', { name: /per day/i }) as HTMLInputElement).value).toBe('3')
   })
 })

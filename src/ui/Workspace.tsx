@@ -3,14 +3,15 @@
 // thumbnails finish, and (re)building the layout.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { autoLayout } from '../core/layout/diary'
-import type { MediaItem } from '../core/media'
+import { groupByDay, type MediaItem } from '../core/media'
 import { setPicks } from '../core/ops'
 import { pickPhotos, type Features } from '../core/score'
 import { AssetContext, type AssetSource } from './assets'
 import { ConfirmDialog } from './ConfirmDialog'
 import { CrewScreen } from './CrewScreen'
 import { Editor } from './Editor/Editor'
-import { PICKS_PER_DAY, PickScreen } from './PickScreen'
+import { MAX_PER_DAY, MIN_PER_DAY, PICKS_PER_DAY, PickScreen } from './PickScreen'
+import { UndoRedo } from './UndoRedo'
 import { useBook } from './useBook'
 
 type Tab = 'pick' | 'crew' | 'edit'
@@ -28,17 +29,28 @@ interface Props {
   status: ReactNode
 }
 
+/** Slider start: the most photos picked on any one day, so a continued book shows what it was built with. */
+function savedPerDay(items: MediaItem[], picks: string[], offsets: Record<string, number>): number {
+  if (!picks.length) return PICKS_PER_DAY
+  const set = new Set(picks)
+  const most = Math.max(0, ...groupByDay(items.filter((i) => set.has(i.id)), offsets).filter((g) => g.date !== 'undated').map((g) => g.items.length))
+  return most ? Math.min(MAX_PER_DAY, Math.max(MIN_PER_DAY, most)) : PICKS_PER_DAY
+}
+
 export function Workspace({ assets, items, videos, features, phase, autoPick, onChangeFolder, status }: Props) {
   const { book, apply } = useBook()
   const hasPages = book.pages.length > 0
-  const [tab, setTab] = useState<Tab>(hasPages ? 'edit' : 'pick')
-  const [perDay, setPerDay] = useState(PICKS_PER_DAY)
+  const [chosen, setTab] = useState<Tab>(hasPages ? 'edit' : 'pick')
+  // Undoing the build leaves no pages: fall back to Pick rather than render nothing.
+  const tab: Tab = chosen === 'edit' && !hasPages ? 'pick' : chosen
+  const [perDay, setPerDay] = useState(() => savedPerDay(items, book.picks, book.cameraOffsetsMin))
   const [spread, setSpread] = useState(0)
   const [confirmRebuild, setConfirmRebuild] = useState(false)
   const busy = phase !== 'done'
 
-  const rePick = (n: number) =>
-    apply(setPicks(pickPhotos(items, features, book.cameraOffsetsMin, n)), { mergeKey: 'repick' })
+  // The slider gets its own merge key so dragging it is one undo step, separate from the auto-pick.
+  const rePick = (n: number, mergeKey?: string) =>
+    apply(setPicks(pickPhotos(items, features, book.cameraOffsetsMin, n)), mergeKey ? { mergeKey } : undefined)
 
   const picked = useRef(false)
   useEffect(() => {
@@ -70,12 +82,14 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
           {tabButton('pick', 'Pick')}
           {tabButton('crew', 'Crew')}
           {tabButton('edit', 'Edit', !hasPages)}
+          <span style={{ width: 12 }} />
+          <UndoRedo />
           <button type="button" onClick={onChangeFolder} style={{ marginLeft: 'auto', fontSize: 14 }}>Change folder</button>
         </nav>
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           {tab === 'pick' && (
             <PickScreen items={items} videos={videos} perDay={perDay} busy={busy} hasPages={hasPages} status={status}
-              onPerDay={(n) => { setPerDay(n); rePick(n) }}
+              onPerDay={(n) => { setPerDay(n); rePick(n, 'repick-slider') }}
               onBuild={() => (hasPages ? setConfirmRebuild(true) : build())} />
           )}
           {tab === 'crew' && <CrewScreen items={items} />}

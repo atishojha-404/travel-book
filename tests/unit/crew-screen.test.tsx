@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { autoLayout, DEDICATION_NOTE_MAX } from '../../src/core/layout/diary'
 import type { MediaItem } from '../../src/core/media'
@@ -60,6 +60,12 @@ describe('CrewScreen people', () => {
     act(() => api().undo())
     expect(api().book.crew).toEqual([])
     expect(names(api().book)).toEqual([])
+  })
+
+  it('trims the name on commit', () => {
+    const { api } = setup({ crew: [m('1', 'Asha')] })
+    fireEvent.change(within(rows()[0]).getByRole('textbox', { name: 'Name' }), { target: { value: '  Asha R  ' } })
+    expect(api().book.crew[0].name).toBe('Asha R')
   })
 
   it('edits nickname, reorders and removes', () => {
@@ -159,6 +165,18 @@ describe('face', () => {
     const face = api().book.pages.find((p) => p.kind === 'crew')!.elements.find((e) => e.type === 'photo' && e.role === 'crew-face')
     expect(face).toMatchObject({ photoId: 'p1.jpg', crop: { x: 0.125, w: 0.75 } })
     expect(screen.queryByTestId('face-crop-image')).toBeNull()
+  })
+
+  it('the person\'s avatar shows the chosen crop, cover-fitted', async () => {
+    setup({ crew: [m('1', 'Asha', { facePhotoId: 'p0.jpg', faceCrop: { x: 0.125, y: 0, w: 0.75, h: 1 } })] })
+    const img = (await within(rows()[0]).findByTestId('avatar-img')) as HTMLImageElement
+    load(img, 4000, 3000)
+    // 56 px window over a 3000 x 3000 px crop of a 4000 x 3000 image: scale 56/3000, centred horizontally.
+    await waitFor(() => expect(img.style.width).not.toBe(''))
+    expect(parseFloat(img.style.width)).toBeCloseTo(74.667, 2)
+    expect(parseFloat(img.style.height)).toBeCloseTo(56, 2)
+    expect(parseFloat(img.style.left)).toBeCloseTo(-9.333, 2)
+    expect(parseFloat(img.style.top || '0')).toBeCloseTo(0, 2)
   })
 
   it('can remove a chosen face', () => {

@@ -104,7 +104,7 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, hasPages,
         <span style={{ opacity: 0.7, fontSize: 13 }}>Moving the slider re-picks the best photos of each day and replaces manual changes.</span>
         <button type="button" onClick={onBuild} disabled={busy || pickedCount === 0} style={{ marginLeft: 'auto' }}>{hasPages ? 'Rebuild layout' : 'Build book'}</button>
       </div>
-      {hasPages && <p style={{ margin: 0, fontSize: 13, opacity: 0.7 }}>Pick changes reach the book when you rebuild the layout (which replaces your page edits).</p>}
+      {hasPages && <p style={{ margin: 0, fontSize: 13, opacity: 0.7 }}>Pick changes reach the book when you rebuild the layout, which replaces your page edits and regenerates the crew page's names and faces from the crew list.</p>}
       {status}
       {cameras.length > 0 && (
         <details>

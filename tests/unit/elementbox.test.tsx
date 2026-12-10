@@ -7,6 +7,7 @@ import { newBook } from '../../src/core/model'
 import { updateElement } from '../../src/core/ops'
 import { createAssetSource, type AssetSource } from '../../src/ui/assets'
 import { Editor } from '../../src/ui/Editor/Editor'
+import { UndoRedo } from '../../src/ui/UndoRedo'
 import { STICKER_MIME, type StickerDef } from '../../src/ui/stickers'
 import { BookProvider, useBook } from '../../src/ui/useBook'
 
@@ -32,6 +33,7 @@ function setup(elements: Element[] = [tape('e1')], save = vi.fn(async () => {}))
   const r = render(
     <BookProvider initial={book} folderKey="k" save={save}>
       <Probe />
+      <UndoRedo />
       <Editor assets={assets} scale={5} stickers={STICKERS} />
     </BookProvider>,
   )

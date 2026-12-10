@@ -6,6 +6,12 @@ import { Callout, IconButton, ProgressBar, Stepper } from '../../src/ui/kit'
 afterEach(() => cleanup())
 
 describe('UI kit', () => {
+  it('IconButton keeps a caller-supplied title and defaults it to the label', () => {
+    render(<><IconButton label="Undo" title="Undo (Ctrl/Cmd+Z)" icon={<svg />} /><IconButton label="Redo" icon={<svg />} /></>)
+    expect(screen.getByRole('button', { name: 'Undo' }).getAttribute('title')).toBe('Undo (Ctrl/Cmd+Z)')
+    expect(screen.getByRole('button', { name: 'Redo' }).getAttribute('title')).toBe('Redo')
+  })
+
   it('IconButton exposes its label as name and tooltip', () => {
     render(<IconButton label="Undo" icon={<svg />} onClick={() => {}} />)
     const b = screen.getByRole('button', { name: 'Undo' })

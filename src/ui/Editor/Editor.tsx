@@ -195,9 +195,9 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
             </label>
           </div>
           <span data-testid="save-status" data-state={saveState} className="tb-editor__save">
-            {saveState === 'saved' ? <><Check aria-hidden="true" className="tb-icon" />All changes saved</>
+            {saveState === 'saved' ? <><Check aria-hidden="true" className="tb-icon" />Autosaved in this browser</>
               : saveState === 'error' ? <><TriangleAlert aria-hidden="true" className="tb-icon" />Autosave failed</>
-              : 'Saving…'}
+              : 'Saving in this browser…'}
           </span>
         </div>
         <div className="tb-editor__body">

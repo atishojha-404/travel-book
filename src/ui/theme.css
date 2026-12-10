@@ -643,7 +643,8 @@ textarea.tb-input {
 
 .tb-input:focus-visible,
 .tb-select:focus-visible {
-  outline: none;
+  outline: 2px solid transparent;
+  outline-offset: 1px;
   border-color: var(--tb-accent);
   box-shadow: 0 0 0 3px var(--tb-accent-tint);
 }

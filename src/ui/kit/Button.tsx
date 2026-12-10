@@ -25,5 +25,5 @@ export type IconButtonProps = Omit<ComponentProps<'button'>, 'children'> & {
 
 /** An icon-only button. The label is its accessible name and its tooltip. */
 export function IconButton({ label, icon, variant = 'ghost', className, ...rest }: IconButtonProps) {
-  return <Button {...rest} variant={variant} icon={icon} aria-label={label} title={label} className={cx('tb-iconbtn', className)} />
+  return <Button {...rest} variant={variant} icon={icon} aria-label={label} title={rest.title ?? label} className={cx('tb-iconbtn', className)} />
 }

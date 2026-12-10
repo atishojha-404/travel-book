@@ -6,7 +6,7 @@ export interface StickerDef { id: string; label: string; category: string; file:
 export const STICKER_MIME = 'application/x-travelbook-sticker'
 export const STICKER_CATEGORIES = ['travel', 'outdoors', 'food', 'emotions', 'flags'] as const
 
-const base = (): string => import.meta.env.BASE_URL ?? './'
+const base = (): string => import.meta.env.BASE_URL
 
 /** URL of a bundled sticker ('tw:<codepoints>'); null for user stickers or unknown prefixes. */
 export function bundledStickerUrl(stickerId: string): string | null {

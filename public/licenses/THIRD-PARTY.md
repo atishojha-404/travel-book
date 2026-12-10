@@ -5,7 +5,7 @@ your computer; none of these components send anything anywhere.
 
 | Component | Licence | Notes |
 | --- | --- | --- |
-| libheif-js, with libheif and libde265 | LGPL-3.0 | Decodes HEIC photos. Loaded as separate files; licence text and source links in `LGPL-3.0.txt` and `README.md` (this folder). |
+| libheif-js, with libheif and libde265 | LGPL-3.0 | Decodes HEIC photos. Loaded as separate files; licence text and source links in `LGPL-3.0.txt` and `SOURCES.txt` (this folder). |
 | pdf-lib | MIT | Writes the PDFs. |
 | harfbuzzjs (HarfBuzz) | MIT (HarfBuzz: "Old MIT") | Shapes text, including Devanagari. |
 | exifr | MIT | Reads photo dates and orientation. |
@@ -28,4 +28,4 @@ The files are unmodified.
 
 Caveat, Kalam and Special Elite come from https://github.com/google/fonts, unmodified. Caveat and
 Kalam are under the SIL Open Font License 1.1, Special Elite under the Apache License 2.0; the
-licence texts are in `fonts/` (`Caveat-OFL.txt`, `Kalam-OFL.txt`, `SpecialElite-LICENSE.txt`).
+licence texts are in `../fonts/` (`Caveat-OFL.txt`, `Kalam-OFL.txt`, `SpecialElite-LICENSE.txt`).

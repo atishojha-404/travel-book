@@ -18,7 +18,7 @@ let injected = false
 export function installFonts(): void {
   if (injected || typeof document === 'undefined') return
   injected = true
-  const b = import.meta.env.BASE_URL ?? './'
+  const b = import.meta.env.BASE_URL
   const face = (family: string, file: string, weight: string) =>
     `@font-face{font-family:'${family}';src:url('${b}fonts/${file}') format('truetype');font-weight:${weight};font-display:swap}`
   const style = document.createElement('style')

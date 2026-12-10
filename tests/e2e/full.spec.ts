@@ -65,7 +65,18 @@ async function fullJourney(page: Page, tag: string) {
   await page.keyboard.press('Control+s')
   expect((await download).suggestedFilename()).toBe('travelbook.json')
   await expect(page.getByTestId('project-status')).toHaveText('Downloaded travelbook.json')
-  await expect(page.getByTestId('save-status')).toHaveAttribute('data-state', 'saved') // autosave has landed
+  // Wait until the browser's autosave record really holds the edited caption (not just a 'saved' label).
+  await expect.poll(() => page.evaluate(() => new Promise<boolean>((resolve) => {
+    const open = indexedDB.open('travel-book-autosave')
+    open.onerror = () => resolve(false)
+    open.onsuccess = () => {
+      const db = open.result
+      if (!db.objectStoreNames.contains('books')) { db.close(); resolve(false); return }
+      const all = db.transaction('books').objectStore('books').getAll()
+      all.onsuccess = () => { db.close(); resolve(JSON.stringify(all.result).includes('Base camp at last')) }
+      all.onerror = () => { db.close(); resolve(false) }
+    }
+  })), { timeout: 10_000 }).toBe(true)
 
   // Reload → reopen the folder → continue where we left off.
   await page.reload()
@@ -77,14 +88,20 @@ async function fullJourney(page: Page, tag: string) {
   await page.getByRole('button', { name: 'Crew', exact: true }).click()
   await expect(page.getByTestId('crew-member')).toHaveCount(2)
 
-  // The credits link (Twemoji attribution) and the LGPL files are served from this base path.
-  const credits = page.getByRole('link', { name: 'Credits & licences' })
-  const href = await credits.getAttribute('href')
-  for (const [file, text] of [['THIRD-PARTY.md', 'Twemoji'], ['LGPL-3.0.txt', 'GNU LESSER GENERAL PUBLIC LICENSE'], ['README.md', 'libde265']]) {
-    const r = await page.request.get(new URL(href!.replace('THIRD-PARTY.md', file), page.url()).href)
-    expect(r.ok(), file).toBe(true)
-    expect(await r.text()).toContain(text)
+  // Credits: the in-app dialog shows the attribution as text, and the licence files are plain text.
+  await page.getByRole('button', { name: 'Credits & licences' }).click()
+  const dialog = page.getByTestId('credits-dialog')
+  await expect(dialog).toBeVisible()
+  await expect(dialog.getByTestId('credits-text')).toContainText('Twemoji')
+  await expect(dialog.getByTestId('credits-text')).toContainText('CC-BY 4.0')
+  for (const name of ['LGPL-3.0 licence text', 'libheif / libde265 source']) {
+    const r = await page.request.get(new URL((await dialog.getByRole('link', { name }).getAttribute('href'))!, page.url()).href)
+    expect(r.ok(), name).toBe(true)
+    expect(r.headers()['content-type']).toContain('text/plain')
   }
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Credits & licences' })).toBeFocused()
 
   // Export: Print quality, one copy per person plus the plain copy.
   await page.getByRole('button', { name: 'Export', exact: true }).click()

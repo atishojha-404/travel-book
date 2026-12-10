@@ -15,7 +15,7 @@ const FONT_FILES: Record<FontId, string> = {
   'special-elite': 'SpecialElite-Regular.ttf',
 }
 
-const base = (): string => import.meta.env.BASE_URL ?? './'
+const base = (): string => import.meta.env.BASE_URL
 
 async function fetchBytes(url: string): Promise<ArrayBuffer> {
   const r = await fetch(url)

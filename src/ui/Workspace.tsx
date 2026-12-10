@@ -1,6 +1,7 @@
 // The screens of an open trip: Pick -> Crew <-> Edit -> Export, as tabs once there is a book. Lives inside a
 // BookProvider and owns what spans screens: the per-day pick target, auto-picking when the
 // thumbnails finish, and (re)building the layout.
+import { CreditsLink } from './CreditsLink'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { autoLayout } from '../core/layout/diary'
 import { groupByDay, type MediaItem } from '../core/media'
@@ -116,6 +117,7 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
           <span style={{ width: 12 }} />
           <SaveControls canWrite={!!folder?.canWrite} />
           <button type="button" onClick={onChangeFolder} style={{ marginLeft: 'auto', fontSize: 14 }}>Change folder</button>
+          <CreditsLink />
         </nav>
         {relink && <RelinkSummary info={relink} />}
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>

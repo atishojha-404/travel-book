@@ -15,6 +15,7 @@ import { createAssetSource } from './assets'
 import { ConfirmDialog } from './ConfirmDialog'
 import type { RelinkInfo } from './RelinkSummary'
 import { ResumePrompt } from './ResumePrompt'
+import { CreditsLink } from './CreditsLink'
 import { BookProvider } from './useBook'
 import { Workspace } from './Workspace'
 
@@ -215,7 +216,7 @@ export function App() {
   return (
     <main style={{ padding: 24, maxWidth: 1126, margin: '0 auto', width: '100%', boxSizing: 'border-box' }}>
       <h1>Travel Book</h1>
-      <button type="button" onClick={open}>Open trip folder</button>
+      <button type="button" onClick={open}>Open trip folder</button> <CreditsLink />
       {!hasFolderWriteAccess() && (
         <>
           <p>This browser opens folders read-only; the book will be downloaded instead of saved into the folder.</p>

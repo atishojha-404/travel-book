@@ -89,13 +89,13 @@ describe('autoLayout', () => {
     const ids = photos(autoLayout(b, items(17)).pages).map((e) => e.photoId)
     expect(ids.slice().sort()).toEqual(b.picks.slice().sort())
   })
-  test('1-3 polaroids per page, each with tape, caption empty', () => {
+  test('1-3 polaroids per page, each with tape, captioned with its day', () => {
     const book = autoLayout(bookWith(23), items(23))
     for (const p of book.pages.filter((p) => p.kind === 'content')) {
       const n = photos([p]).length
       expect(n).toBeGreaterThanOrEqual(1); expect(n).toBeLessThanOrEqual(3)
       expect(p.elements.filter((e) => e.type === 'tape').length).toBe(n)
-      for (const ph of photos([p])) { expect(ph.frame).toBe('polaroid'); expect(ph.caption ?? '').toBe('') }
+      for (const ph of photos([p])) { expect(ph.frame).toBe('polaroid'); expect(ph.caption).toMatch(new RegExp(`^Day ${p.day} · \\d+ Nov$`)) }
     }
   })
   test('rotation deterministic, 2-6 degrees', () => {
@@ -118,6 +118,23 @@ describe('autoLayout', () => {
     expect((t('title') as { text: string }).text).toBe('Goa 2024')
     expect((t('dates') as { text: string }).text).toBe('5 – 7 November 2024')
     expect(c.elements.some((e) => e.type === 'photo' && e.role === 'cover-hero')).toBe(true)
+  })
+  test('cover has a couple of stickers inside the safe box', () => {
+    const b = bookWith(10)
+    const c = autoLayout(b, items(10)).pages[0]
+    const stickers = c.elements.filter((e) => e.type === 'sticker')
+    expect(stickers.length).toBe(2)
+    for (const st of stickers) {
+      expect((st as { stickerId: string }).stickerId).toMatch(/^tw:/)
+      expect(inside(rotatedBounds(st.box, st.rotation), safeBox(b, 'right'))).toBe(true)
+    }
+  })
+  test('draft captions default to the day and date', () => {
+    const out = autoLayout(bookWith(8), items(8))
+    const content = out.pages.filter((p) => p.kind === 'content')
+    const caps = photos(content).map((e) => e.caption)
+    expect(caps[0]).toBe('Day 1 · 5 Nov')
+    expect(caps.at(-1)).toBe('Day 2 · 6 Nov')
   })
   test('cover date formats', () => {
     const mk = (a: string, z: string) => {

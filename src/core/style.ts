@@ -8,6 +8,14 @@ export const STAMP_RED = '#b5452f'
 export const PAPER = '#f3ead8'
 export const KRAFT = '#6b4a2b'
 export const PLAIN_PAPER = '#fffdf8'
+/** Generated diary text (titles, day headings, crew names): a soft black. */
+export const DIARY_INK = '#3b3a36'
+/** Cover title and dates on the kraft cover. */
+export const CREAM = '#fdf6e3'
+/** The CREW stamp on the crew page (a little darker than STAMP_RED). */
+export const CREW_STAMP_RED = '#a23b2a'
+/** Washi tape on polaroids and from the toolbar. */
+export const TAPE_YELLOW = '#f4d03f'
 
 /** Ruled lines of the lined background: one line per pitch, its bottom edge on each multiple of the pitch. */
 export const LINE_PITCH_MM = 8

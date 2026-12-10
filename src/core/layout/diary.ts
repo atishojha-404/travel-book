@@ -1,17 +1,17 @@
 import { groupByDay, correctedTime, type MediaItem } from '../media'
 import { uid, type Book, type Box, type CrewMember, type Element, type FontId, type Page } from '../model'
+import { FULL_MONTHS, MONTHS, shortDate } from '../dates'
+import { CREAM, CREW_STAMP_RED, DIARY_INK, LINE_HEIGHT, PT_TO_MM, TAPE_YELLOW } from '../style'
 import { safeBox } from '../units'
 import { padToMultipleOf4, pageSide } from './spreads'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
 type TextEl = Extract<Element, { type: 'text' }>
 
-const INK = '#3b3a36'
-const CREAM = '#fdf6e3'
-const TAPE = '#f4d03f'
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
-const POLAROID_ASPECT = 1.2 // height / width: square picture plus a caption strip
+// Card height / width. With the polaroid insets (3 mm sides and top, 12 mm caption strip) the picture window is
+// a little taller than wide (84 x 93 mm on a 90 mm card); the photo is cover-fitted into it.
+const POLAROID_ASPECT = 1.2
+const COVER_STICKER_MM = 18
 export const MAX_CREW = 16
 
 /** Axis-aligned bounding box of a box rotated (degrees, clockwise) about its centre. */
@@ -40,7 +40,8 @@ const pad2 = (n: number) => String(n).padStart(2, '0')
 const isoDate = (d: Date) => `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`
 const parts = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return { y, m: m - 1, d } }
 
-function shortDate(iso: string): string { const p = parts(iso); return `${p.d} ${MONTHS[p.m]} ${p.y}` }
+/** Draft caption of a day's photos ("Day 2 · 6 Nov"); the user rewrites it. */
+const dayCaption = (day: number, iso: string): string => { const p = parts(iso); return `Day ${day} · ${p.d} ${MONTHS[p.m]}` }
 
 function formatRange([a, b]: [string, string]): string {
   const s = parts(a), e = parts(b)
@@ -51,7 +52,7 @@ function formatRange([a, b]: [string, string]): string {
 }
 
 const text = (box: Box, t: string, font: FontId, sizePt: number, extra: Partial<TextEl> = {}): TextEl =>
-  ({ id: uid(), type: 'text', box, rotation: 0, text: t, font, sizePt, color: INK, align: 'center', ...extra })
+  ({ id: uid(), type: 'text', box, rotation: 0, text: t, font, sizePt, color: DIARY_INK, align: 'center', ...extra })
 
 /** Centre-square crop (fractions) of a photo, honouring EXIF orientation. */
 function squareCrop(item: MediaItem | undefined): Box {
@@ -62,7 +63,7 @@ function squareCrop(item: MediaItem | undefined): Box {
 }
 
 /** A tilted polaroid fitted (rotated bounds included) in the cell, with tape on its top edge. */
-function polaroid(cell: Box, item: MediaItem, maxW: number): Element[] {
+function polaroid(cell: Box, item: MediaItem, maxW: number, caption = ''): Element[] {
   const rot = tiltFor(item.id)
   const tapeH = 7, margin = tapeH / 2 + 1 // tape pokes above the top edge
   const avail = { x: cell.x, y: cell.y + margin, w: cell.w, h: cell.h - margin }
@@ -72,14 +73,14 @@ function polaroid(cell: Box, item: MediaItem, maxW: number): Element[] {
   const h = w * POLAROID_ASPECT
   const cx = avail.x + avail.w / 2, cy = avail.y + avail.h / 2
   const box = { x: cx - w / 2, y: cy - h / 2, w, h }
-  const photo: PhotoEl = { id: uid(), type: 'photo', box, rotation: rot, photoId: item.id, crop: squareCrop(item), frame: 'polaroid', caption: '' }
+  const photo: PhotoEl = { id: uid(), type: 'photo', box, rotation: rot, photoId: item.id, crop: squareCrop(item), frame: 'polaroid', caption }
   // top-centre of the rotated polaroid
   const rr = (rot * Math.PI) / 180
   const topX = cx + (h / 2) * Math.sin(rr)
   const topY = cy - (h / 2) * Math.cos(rr)
   const tw = w * 0.4
   const tapeRot = rot * 0.5 - Math.sign(rot) * 3
-  const tape: Element = { id: uid(), type: 'tape', box: { x: topX - tw / 2, y: topY - tapeH / 2, w: tw, h: tapeH }, rotation: tapeRot, color: TAPE }
+  const tape: Element = { id: uid(), type: 'tape', box: { x: topX - tw / 2, y: topY - tapeH / 2, w: tw, h: tapeH }, rotation: tapeRot, color: TAPE_YELLOW }
   return [photo, tape]
 }
 
@@ -127,6 +128,12 @@ function layoutCover(book: Book, hero: MediaItem | undefined): Page {
     const [p, tape] = polaroid(cell, hero, Infinity)
     els.push({ ...(p as PhotoEl), role: 'cover-hero' }, tape)
   }
+  // A couple of stickers in the bottom corners, stuck over the hero's edge.
+  const st = COVER_STICKER_MM, m = 3
+  els.push(
+    { id: uid(), type: 'sticker', stickerId: 'tw:1f3d4', rotation: -10, box: { x: s.x + m, y: s.y + s.h - st - m, w: st, h: st } },
+    { id: uid(), type: 'sticker', stickerId: 'tw:1f4f7', rotation: 12, box: { x: s.x + s.w - st - m, y: s.y + s.h - st - m, w: st, h: st } },
+  )
   return page('cover', 'kraft', els)
 }
 
@@ -136,7 +143,7 @@ export function layoutCrewPage(book: Book): Page {
   const headH = 12
   els.push(text({ x: s.x, y: s.y, w: s.w - 30, h: headH }, 'Who was on this trip', 'caveat', 26, { role: 'title', align: 'left' }))
   const year = book.dateRange ? book.dateRange[0].slice(0, 4) : null
-  els.push({ id: uid(), type: 'stamp', box: { x: s.x + s.w - 24, y: s.y + 1, w: 22, h: 10 }, rotation: 4, lines: year ? ['CREW', year] : ['CREW'], color: '#a23b2a' })
+  els.push({ id: uid(), type: 'stamp', box: { x: s.x + s.w - 24, y: s.y + 1, w: 22, h: 10 }, rotation: 4, lines: year ? ['CREW', year] : ['CREW'], color: CREW_STAMP_RED })
 
   const crew = book.crew.slice(0, MAX_CREW)
   if (crew.length) {
@@ -163,12 +170,15 @@ export function layoutCrewPage(book: Book): Page {
 
 export const DEDICATION_NOTE_MAX = 400
 
+/** Line height used by the estimate: deliberately above the real LINE_HEIGHT, so the estimate errs on the tall side. */
+const ESTIMATE_LINE_HEIGHT = LINE_HEIGHT + 0.15
+
 /**
- * Rough height of text wrapped to a width: greedy word wrap on spaces, average
- * glyph width 0.5 em, line height 1.3 em. Over-long words are split across lines.
+ * Conservative (tall) estimate of text wrapped to a width: greedy word wrap on spaces, average glyph width
+ * 0.5 em, line height ESTIMATE_LINE_HEIGHT. Over-long words are split across lines.
  */
 export function estimateTextHeightMm(text: string, sizePt: number, widthMm: number): number {
-  const em = sizePt * 0.3528
+  const em = sizePt * PT_TO_MM
   const cpl = Math.max(1, Math.floor(widthMm / (em * 0.5)))
   let lines = 0
   for (const para of text.split('\n')) {
@@ -185,7 +195,7 @@ export function estimateTextHeightMm(text: string, sizePt: number, widthMm: numb
     }
     lines += n
   }
-  return lines * em * 1.3
+  return lines * em * ESTIMATE_LINE_HEIGHT
 }
 
 export function layoutDedicationPage(book: Book, member: CrewMember | null): Page {
@@ -256,7 +266,7 @@ export function autoLayout(book: Book, items: MediaItem[]): Book {
         area = { x: s.x, y: s.y + hh + 2, w: s.w, h: s.h - hh - 2 }
       }
       const cells = cellsFor(group.length as 1 | 2 | 3, area)
-      group.forEach((it, i) => els.push(...polaroid(cells[i], byId.get(it.id)!, 90)))
+      group.forEach((it, i) => els.push(...polaroid(cells[i], byId.get(it.id)!, 90, dayCaption(g.day, g.date))))
       pages.push(page('content', 'lined', els, g.day))
     })
   }

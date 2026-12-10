@@ -2,6 +2,7 @@
 // no date and videos are shown dimmed (they cannot be placed in the book). Also the per-day pick
 // target, camera clock corrections and the Build / Rebuild button.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { shortDate } from '../core/dates'
 import { formatOffset, groupByDay, parseOffset, type MediaItem } from '../core/media'
 import type { Book } from '../core/model'
 import { setCameraOffset, setPicks } from '../core/ops'
@@ -13,12 +14,8 @@ export const PICKS_PER_DAY = 8
 export const MIN_PER_DAY = 2
 export const MAX_PER_DAY = 15
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-/** 'YYYY-MM-DD' -> '5 Nov 2024', read with UTC getters so the viewer's timezone never shifts the day. */
-export function formatDay(date: string): string {
-  const d = new Date(`${date}T00:00:00Z`)
-  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`
-}
+/** 'YYYY-MM-DD' -> '5 Nov 2024' (split, never parsed, so the viewer's timezone never shifts the day). */
+export const formatDay = shortDate
 
 interface Cell { id: string; label: string; item?: MediaItem; reason?: string }
 

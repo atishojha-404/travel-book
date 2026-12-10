@@ -67,7 +67,7 @@ const num = (s: string, lo: number, hi: number): number | null => {
   return s.trim() !== '' && Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : null
 }
 
-export function Inspector({ selection, onDelete, onReplacePhoto }: { selection: Selection | null; onDelete(): void; onReplacePhoto?(): void }) {
+export function Inspector({ selection, onDelete, onReplacePhoto }: { selection: Selection | null; onDelete(): void; onReplacePhoto?(opener: HTMLElement): void }) {
   const { book, apply } = useBook()
   const el = selection ? book.pages.find((p) => p.id === selection.pageId)?.elements.find((e) => e.id === selection.elId) : undefined
 
@@ -88,7 +88,7 @@ export function Inspector({ selection, onDelete, onReplacePhoto }: { selection: 
 const label = (el: Element): string =>
   el.type === 'photo' ? 'Photo' : el.type === 'text' ? 'Text' : el.type === 'sticker' ? 'Sticker' : el.type === 'tape' ? 'Washi tape' : 'Stamp'
 
-interface FieldsProps { el: Element; patch(p: Partial<Element>): void; onDelete(): void; onReplacePhoto?(): void; onCrop(crop: Box): void }
+interface FieldsProps { el: Element; patch(p: Partial<Element>): void; onDelete(): void; onReplacePhoto?(opener: HTMLElement): void; onCrop(crop: Box): void }
 
 function Fields({ el, patch, onDelete, onReplacePhoto, onCrop }: FieldsProps) {
   const [cropping, setCropping] = useState(false)
@@ -115,7 +115,7 @@ function Fields({ el, patch, onDelete, onReplacePhoto, onCrop }: FieldsProps) {
           {el.role !== 'crew-face' && (
             // A crew face is chosen (and cropped) on the Crew screen.
             <div className="tb-editor__actions">
-              {onReplacePhoto && <Button size="sm" icon={<Replace />} onClick={onReplacePhoto}>Replace photo</Button>}
+              {onReplacePhoto && <Button size="sm" icon={<Replace />} onClick={(e) => onReplacePhoto(e.currentTarget)}>Replace photo</Button>}
               <Button size="sm" icon={<Crop />} aria-expanded={cropping} onClick={() => setCropping((c) => !c)}>Adjust crop</Button>
             </div>
           )}

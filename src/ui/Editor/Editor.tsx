@@ -48,6 +48,9 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
   // The page last clicked: where Add photo / Delete page act when no element is selected.
   const [activePage, setActivePage] = useState<string | null>(null)
   const [picker, setPicker] = useState<'replace' | 'add' | null>(null)
+  // The button that opened the picker ("Replace photo" or "Add photo"): focus goes back to it on close.
+  const pickerOpener = useRef<HTMLElement | null>(null)
+  const openPicker = (mode: 'replace' | 'add', opener: HTMLElement) => { pickerOpener.current = opener; setPicker(mode) }
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; number: number } | null>(null)
   const stage = useRef<HTMLDivElement>(null)
   const scale = fixedScale ?? fitScale
@@ -179,7 +182,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
               ({ id: uid(), type: 'stamp', box: { x: cx - 18, y: cy - 8, w: 36, h: 16 }, rotation: -4, lines: ['VISITED', new Date().getFullYear().toString()], color: STAMP_RED }))}>Add stamp</Button>
             <Button size="sm" variant="ghost" icon={<Bandage />} onClick={() => addCentred((cx, cy) =>
               ({ id: uid(), type: 'tape', box: { x: cx - 18, y: cy - 3.5, w: 36, h: 7 }, rotation: -6, color: TAPE_YELLOW }))}>Add tape</Button>
-            <Button size="sm" variant="ghost" icon={<ImagePlus />} onClick={() => setPicker('add')} disabled={!target}
+            <Button size="sm" variant="ghost" icon={<ImagePlus />} onClick={(e) => openPicker('add', e.currentTarget)} disabled={!target}
               title={target ? `Add a photo to page ${targetNo}` : undefined}>Add photo</Button>
           </div>
           <div role="group" aria-label="Pages" className="tb-editor__group">
@@ -207,7 +210,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
               onSelect={(s) => { setSelection(s); if (s) setActivePage(s.pageId) }} onPageDown={setActivePage}
               onDropSticker={(pageId, id, x, y) => add(pageId, stickerAt(id, x, y))} />
           </div>
-          <Inspector selection={selected} onReplacePhoto={() => setPicker('replace')} onDelete={() => {
+          <Inspector selection={selected} onReplacePhoto={(opener) => openPicker('replace', opener)} onDelete={() => {
             if (!selected) return
             apply(removeElement(selected.pageId, selected.elId))
             setSelection(null)
@@ -215,7 +218,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
         </div>
         {picker && (
           <PhotoPicker photos={book.photos} current={picker === 'replace' && selectedPhoto?.type === 'photo' ? selectedPhoto.photoId : undefined}
-            onPick={picked} onCancel={() => setPicker(null)} />
+            onPick={picked} onCancel={() => setPicker(null)} returnFocusTo={pickerOpener} />
         )}
         {confirmDelete && (
           <ConfirmDialog title={`Delete page ${confirmDelete.number}?`} confirmLabel="Delete page"

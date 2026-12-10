@@ -17,13 +17,13 @@ const items: MediaItem[] = [0, 1, 2].map((i) => ({
 const assets: AssetSource = { photoUrl: async () => 'data:image/png;base64,AAAA', userStickerUrl: async () => null, saveUserSticker: async () => ({ id: 'x', relPath: 'x' }) }
 const m = (id: string, name: string, extra: Partial<CrewMember> = {}): CrewMember => ({ id, name, ...extra })
 
-function setup(opts: { crew?: CrewMember[]; built?: boolean; author?: string } = {}) {
+function setup(opts: { crew?: CrewMember[]; built?: boolean; author?: string; assets?: AssetSource } = {}) {
   let book: Book = { ...newBook('Goa', opts.author ?? 'Atish'), crew: opts.crew ?? [], picks: items.map((i) => i.id), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })) }
   if (opts.built) book = autoLayout(book, items)
   let api!: ReturnType<typeof useBook>
   function Probe() { api = useBook(); return null }
   const r = render(
-    <AssetContext.Provider value={assets}>
+    <AssetContext.Provider value={opts.assets ?? assets}>
       <BookProvider initial={book} folderKey="k" save={async () => {}}>
         <Probe />
         <CrewScreen items={items} />
@@ -186,6 +186,20 @@ describe('face', () => {
     fireEvent.click(await screen.findByRole('button', { name: /p1\.jpg/ }))
     await screen.findByRole('dialog')
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(screen.queryByRole('dialog')).toBeNull()
+    expect(document.activeElement).toBe(choose)
+  })
+
+  it('a missing photo still opens a modal with focus inside, and Cancel returns focus to Choose face', async () => {
+    const missingP1: AssetSource = { ...assets, photoUrl: async (id) => (id === 'p1.jpg' ? null : 'data:image/png;base64,AAAA') }
+    setup({ crew: [m('1', 'Asha')], built: true, assets: missingP1 })
+    const choose = within(rows()[0]).getByRole('button', { name: 'Choose face' })
+    fireEvent.click(choose)
+    fireEvent.click(await screen.findByRole('button', { name: /p1\.jpg/ }))
+    await screen.findByText('Photo missing: pick another photo.')
+    const dialog = screen.getByRole('dialog', { name: 'Choose a face' })
+    expect(dialog.contains(document.activeElement)).toBe(true)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     expect(screen.queryByRole('dialog')).toBeNull()
     expect(document.activeElement).toBe(choose)
   })

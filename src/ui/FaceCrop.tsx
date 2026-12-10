@@ -1,11 +1,11 @@
 // Pick the face of a crew member: drag a square over the photo and zoom it. The result is a
 // square (in pixels) as fractions of the upright thumbnail, which the crew page draws as a circle.
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { useState, type PointerEvent } from 'react'
 import { defaultFaceCrop, faceSquare } from '../core/crew'
 import type { Box } from '../core/model'
 import { usePhotoUrl } from './assets'
 import { coverFit } from '../core/style'
-import { Button } from './kit'
+import { Button, Modal, type ModalProps } from './kit'
 
 const STAGE = 280 // longest displayed edge, px
 const PREVIEW = 72
@@ -17,11 +17,13 @@ interface Props {
   initial?: Box
   onUse(crop: Box): void
   onCancel(): void
+  /** Focused again when the dialog closes; callers that refocus their opener themselves can leave it out. */
+  returnFocusTo?: ModalProps['returnFocusTo']
 }
 
 interface View { cx: number; cy: number; zoom: number }
 
-export function FaceCrop({ photoId, initial, onUse, onCancel }: Props) {
+export function FaceCrop({ photoId, initial, onUse, onCancel, returnFocusTo }: Props) {
   const src = usePhotoUrl(photoId)
   const [nat, setNat] = useState<{ w: number; h: number } | null>(null)
   const [view, setView] = useState<View>({ cx: 0.5, cy: 0.5, zoom: 1 })
@@ -53,7 +55,7 @@ export function FaceCrop({ photoId, initial, onUse, onCancel }: Props) {
 
   if (src.state === 'missing') {
     return (
-      <Modal label="Choose a face" onCancel={onCancel}>
+      <Modal label="Choose a face" onClose={onCancel} returnFocusTo={returnFocusTo}>
         <p>Photo missing: pick another photo.</p>
         <div className="tb-dialog-actions"><Button onClick={onCancel}>Cancel</Button></div>
       </Modal>
@@ -62,7 +64,7 @@ export function FaceCrop({ photoId, initial, onUse, onCancel }: Props) {
   const url = src.state === 'ready' ? src.value : undefined
   const fit = crop && nat ? coverFit(crop, nat, { w: PREVIEW, h: PREVIEW }) : null
   return (
-    <Modal className="tb-facecrop" labelledBy="tb-facecrop-title" onCancel={onCancel}>
+    <Modal className="tb-facecrop" labelledBy="tb-facecrop-title" onClose={onCancel} returnFocusTo={returnFocusTo}>
         <h2 id="tb-facecrop-title">Choose a face</h2>
         <p className="tb-hint">Drag the circle over the face, then zoom to fit.</p>
         <div className="tb-facecrop__body">
@@ -94,30 +96,5 @@ export function FaceCrop({ photoId, initial, onUse, onCancel }: Props) {
           <Button variant="primary" disabled={!crop} onClick={() => crop && onUse(crop)}>Use this face</Button>
         </div>
     </Modal>
-  )
-}
-
-/** A modal dialog: takes focus on open, keeps Tab inside, and Escape or a backdrop click cancels. The caller returns focus to its opener. */
-function Modal({ children, className, label, labelledBy, onCancel }: {
-  children: ReactNode; className?: string; label?: string; labelledBy?: string; onCancel(): void
-}) {
-  const box = useRef<HTMLDivElement>(null)
-  useEffect(() => { box.current?.focus() }, [])
-  const onKey = (e: KeyboardEvent) => {
-    if (e.key === 'Escape') { e.stopPropagation(); onCancel(); return }
-    if (e.key !== 'Tab') return
-    const items = Array.from(box.current!.querySelectorAll<HTMLElement>('button:not(:disabled), input:not(:disabled), [tabindex="0"]'))
-    const first = items[0], last = items[items.length - 1]
-    const active = document.activeElement
-    if (!first || active === box.current) { e.preventDefault(); (e.shiftKey ? last : first)?.focus() }
-    else if (e.shiftKey && active === first) { e.preventDefault(); last.focus() }
-    else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus() }
-  }
-  return (
-    <div className="tb-dialog-backdrop" onKeyDown={onKey} onClick={(e) => { if (e.target === e.currentTarget) onCancel() }}>
-      <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={label} aria-labelledby={labelledBy} className={`tb-dialog${className ? ` ${className}` : ''}`}>
-        {children}
-      </div>
-    </div>
   )
 }

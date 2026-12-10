@@ -1,0 +1,75 @@
+import { useEffect, useLayoutEffect, useRef, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { cx } from './cx'
+
+const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]'
+
+export interface ModalProps {
+  /** The dialog's accessible name; or `labelledBy`, the id of its heading. */
+  label?: string
+  labelledBy?: string
+  className?: string
+  onClose(): void
+  /** Focused again when the dialog unmounts, if it is still in the document. */
+  returnFocusTo?: RefObject<HTMLElement | null> | HTMLElement | null
+  children?: ReactNode
+  'data-testid'?: string
+}
+
+/**
+ * A modal dialog: the box takes focus on open, Tab and Shift+Tab stay inside, Escape closes, and so does a
+ * click on the backdrop that also started there (so dragging a slider out of the box does not close it).
+ */
+export function Modal({ label, labelledBy, className, onClose, returnFocusTo, children, 'data-testid': testId }: ModalProps) {
+  const box = useRef<HTMLDivElement>(null)
+  // The latest callbacks, so the window listener and the unmount cleanup never see stale ones.
+  const close = useRef(onClose)
+  const returnTo = useRef(returnFocusTo)
+  useLayoutEffect(() => { close.current = onClose; returnTo.current = returnFocusTo })
+  const downOnBackdrop = useRef(false)
+
+  useEffect(() => {
+    box.current?.focus()
+    return () => {
+      const r = returnTo.current
+      const el = r instanceof HTMLElement ? r : r?.current
+      if (el?.isConnected) el.focus()
+    }
+  }, [])
+
+  // On window, in the capture phase, so Escape closes the dialog wherever focus is and never reaches the page's own shortcuts.
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      close.current()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [])
+
+  const trap = (e: KeyboardEvent) => {
+    if (e.key !== 'Tab' || !box.current) return
+    const items = Array.from(box.current.querySelectorAll<HTMLElement>(FOCUSABLE))
+    const first = items[0], last = items[items.length - 1]
+    const active = document.activeElement as HTMLElement | null
+    if (!first) { e.preventDefault(); return }
+    if (!active || !items.includes(active)) { e.preventDefault(); (e.shiftKey ? last : first).focus() }
+    else if (e.shiftKey && active === first) { e.preventDefault(); last.focus() }
+    else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus() }
+  }
+
+  return (
+    <div className="tb-dialog-backdrop" onKeyDown={trap}
+      onPointerDown={(e) => { downOnBackdrop.current = e.target === e.currentTarget }}
+      onClick={(e) => {
+        const started = downOnBackdrop.current
+        downOnBackdrop.current = false
+        if (started && e.target === e.currentTarget) onClose()
+      }}>
+      <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={label} aria-labelledby={labelledBy}
+        data-testid={testId} className={cx('tb-dialog', className)}>
+        {children}
+      </div>
+    </div>
+  )
+}

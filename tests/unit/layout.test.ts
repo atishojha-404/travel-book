@@ -1,0 +1,170 @@
+import { describe, expect, test } from 'vitest'
+import { newBook, type Book, type CrewMember, type Element, type Page } from '../../src/core/model'
+import type { MediaItem } from '../../src/core/media'
+import { safeBox } from '../../src/core/units'
+import { autoLayout, layoutCrewPage, layoutDedicationPage, rotatedBounds } from '../../src/core/layout/diary'
+import { padToMultipleOf4, pageSide } from '../../src/core/layout/spreads'
+
+const p2 = (n: number) => String(n).padStart(2, '0')
+
+function items(n: number, perDay = 4): MediaItem[] {
+  return Array.from({ length: n }, (_, i) => {
+    const day = Math.floor(i / perDay)
+    return {
+      id: `p${i}`, relPath: `p${i}.jpg`, size: 1, kind: 'jpg' as const,
+      takenAt: `2024-11-${p2(5 + day)}T${p2(9 + (i % perDay))}:00:00`,
+      camera: 'cam', orientation: i % 5 === 4 ? 6 : 1, width: i % 2 ? 4000 : 3000, height: i % 2 ? 3000 : 4000,
+    }
+  })
+}
+function bookWith(n: number, preset = '8in'): Book {
+  const b = newBook('Goa 2024', 'Atish')
+  const its = items(n)
+  return { ...b, trim: preset === 'A5' ? { w: 148, h: 210, preset } : b.trim, photos: its.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: its.map((i) => i.id) }
+}
+const member = (i: number, extra: Partial<CrewMember> = {}): CrewMember => ({ id: `m${i}`, name: `Person ${i}`, nickname: `Nick ${i}`, facePhotoId: 'p0', ...extra })
+const photos = (pages: Page[]) => pages.flatMap((p) => p.elements.filter((e): e is Extract<Element, { type: 'photo' }> => e.type === 'photo' && e.role !== 'cover-hero' && e.role !== 'crew-face'))
+const inside = (b: { x: number; y: number; w: number; h: number }, s: { x: number; y: number; w: number; h: number }) =>
+  b.x >= s.x - 1e-6 && b.y >= s.y - 1e-6 && b.x + b.w <= s.x + s.w + 1e-6 && b.y + b.h <= s.y + s.h + 1e-6
+
+describe('spreads', () => {
+  test('page 1 is right', () => { expect(pageSide(0)).toBe('right'); expect(pageSide(1)).toBe('left'); expect(pageSide(2)).toBe('right') })
+  test('padToMultipleOf4 inserts notes before back', () => {
+    const mk = (kind: Page['kind']): Page => ({ id: kind + Math.random(), kind, background: 'lined', elements: [] })
+    const out = padToMultipleOf4([mk('cover'), mk('crew'), mk('dedication'), mk('content'), mk('content'), mk('back')])
+    expect(out.length).toBe(8)
+    expect(out.map((p) => p.kind).slice(-3)).toEqual(['notes', 'notes', 'back'])
+    expect(padToMultipleOf4(out).length).toBe(8)
+  })
+})
+
+describe('rotatedBounds', () => {
+  test('0 deg is identity, 90 deg swaps w/h about centre', () => {
+    expect(rotatedBounds({ x: 1, y: 2, w: 10, h: 4 }, 0)).toEqual({ x: 1, y: 2, w: 10, h: 4 })
+    const r = rotatedBounds({ x: 0, y: 0, w: 10, h: 4 }, 90)
+    expect(r.w).toBeCloseTo(4); expect(r.h).toBeCloseTo(10); expect(r.x).toBeCloseTo(3); expect(r.y).toBeCloseTo(-3)
+  })
+})
+
+describe('autoLayout', () => {
+  test('20-photo trip pads to multiple of 4', () => expect(autoLayout(bookWith(20), items(20)).pages.length % 4).toBe(0))
+  test('starts cover, crew, dedication; ends back', () => {
+    const k = autoLayout(bookWith(30), items(30)).pages.map((p) => p.kind)
+    expect(k.slice(0, 3)).toEqual(['cover', 'crew', 'dedication']); expect(k.at(-1)).toBe('back')
+  })
+  test('all elements inside safe box (rotated bounds)', () => {
+    for (const preset of ['8in', 'A5']) {
+      const book = autoLayout(bookWith(30, preset), items(30))
+      book.pages.forEach((p, i) => {
+        if (p.kind !== 'content') return
+        const s = safeBox(book, pageSide(i))
+        for (const e of p.elements) expect(inside(rotatedBounds(e.box, e.rotation), s), `${preset} page ${i} ${e.type}`).toBe(true)
+      })
+    }
+  })
+  test('day heading text', () => {
+    const book = autoLayout(bookWith(10), items(10))
+    const h = book.pages.flatMap((p) => p.elements).find((e) => e.type === 'text' && e.role === 'day-heading')
+    expect(h && h.type === 'text' && h.text).toBe('Day 1 · 5 Nov 2024')
+    expect(h && h.type === 'text' && h.font).toBe('caveat')
+  })
+  test('every picked photo appears exactly once; unpicked ones never', () => {
+    const b = bookWith(17); b.picks = b.picks.filter((id) => id !== 'p3')
+    const ids = photos(autoLayout(b, items(17)).pages).map((e) => e.photoId)
+    expect(ids.slice().sort()).toEqual(b.picks.slice().sort())
+  })
+  test('1-3 polaroids per page, each with tape, caption empty', () => {
+    const book = autoLayout(bookWith(23), items(23))
+    for (const p of book.pages.filter((p) => p.kind === 'content')) {
+      const n = photos([p]).length
+      expect(n).toBeGreaterThanOrEqual(1); expect(n).toBeLessThanOrEqual(3)
+      expect(p.elements.filter((e) => e.type === 'tape').length).toBe(n)
+      for (const ph of photos([p])) { expect(ph.frame).toBe('polaroid'); expect(ph.caption ?? '').toBe('') }
+    }
+  })
+  test('rotation deterministic, 2-6 degrees', () => {
+    const a = photos(autoLayout(bookWith(12), items(12)).pages), b = photos(autoLayout(bookWith(12), items(12)).pages)
+    expect(a.map((e) => e.rotation)).toEqual(b.map((e) => e.rotation))
+    for (const e of a) { expect(Math.abs(e.rotation)).toBeGreaterThanOrEqual(2); expect(Math.abs(e.rotation)).toBeLessThanOrEqual(6) }
+  })
+  test('does not mutate input; keeps crew, picks; sets dateRange', () => {
+    const b = { ...bookWith(10), crew: [member(1)] }
+    const before = JSON.stringify(b)
+    const out = autoLayout(b, items(10))
+    expect(JSON.stringify(b)).toBe(before)
+    expect(out.crew).toEqual(b.crew); expect(out.picks).toEqual(b.picks)
+    expect(out.dateRange).toEqual(['2024-11-05', '2024-11-07'])
+  })
+  test('cover has kraft background, title, dates, hero', () => {
+    const c = autoLayout(bookWith(10), items(10)).pages[0]
+    expect(c.background).toBe('kraft')
+    const t = (r: string) => c.elements.find((e) => e.type === 'text' && e.role === r)
+    expect((t('title') as { text: string }).text).toBe('Goa 2024')
+    expect((t('dates') as { text: string }).text).toBe('5 – 7 November 2024')
+    expect(c.elements.some((e) => e.type === 'photo' && e.role === 'cover-hero')).toBe(true)
+  })
+  test('cover date formats', () => {
+    const mk = (a: string, z: string) => {
+      const its = [a, z].map((d, i) => ({ ...items(1)[0], id: `x${i}`, takenAt: `${d}T10:00:00` }))
+      const b = { ...bookWith(0), picks: its.map((i) => i.id) }
+      const t = autoLayout(b, its).pages[0].elements.find((e) => e.type === 'text' && e.role === 'dates')
+      return t && t.type === 'text' ? t.text : undefined
+    }
+    expect(mk('2024-10-28', '2024-11-02')).toBe('28 Oct – 2 Nov 2024')
+    expect(mk('2024-12-28', '2025-01-02')).toBe('28 Dec 2024 – 2 Jan 2025')
+  })
+  test('no dated items: no dates text, dateRange null', () => {
+    const b = bookWith(0)
+    const out = autoLayout(b, [])
+    expect(out.dateRange).toBeNull()
+    expect(out.pages[0].elements.some((e) => e.type === 'text' && e.role === 'dates')).toBe(false)
+  })
+})
+
+describe('layoutCrewPage', () => {
+  test('heading, face + name + nickname per member, stamp with year', () => {
+    const page = layoutCrewPage({ ...bookWith(3), dateRange: ['2024-11-05', '2024-11-07'], crew: [member(1), member(2, { nickname: undefined, facePhotoId: undefined })] })
+    expect(page.kind).toBe('crew')
+    const txt = (r: string) => page.elements.filter((e) => e.type === 'text' && e.role === r)
+    expect(txt('title').map((e) => (e as { text: string }).text)).toEqual(['Who was on this trip'])
+    expect(txt('crew-name').length).toBe(2); expect(txt('crew-nickname').length).toBe(1)
+    expect(page.elements.filter((e) => e.type === 'photo' && e.role === 'crew-face').length).toBe(1)
+    const st = page.elements.find((e) => e.type === 'stamp')
+    expect(st && st.type === 'stamp' && st.lines).toEqual(['CREW', '2024'])
+  })
+  test('16 members fit inside the left safe box; more than 16 lays out first 16', () => {
+    const book = bookWith(3)
+    for (const n of [16, 20]) {
+      const page = layoutCrewPage({ ...book, crew: Array.from({ length: n }, (_, i) => member(i)) })
+      expect(page.elements.filter((e) => e.type === 'text' && e.role === 'crew-name').length).toBe(16)
+      const s = safeBox(book, 'left')
+      for (const e of page.elements) expect(inside(rotatedBounds(e.box, e.rotation), s), `${n} ${e.type}`).toBe(true)
+    }
+  })
+  test('stamp omits year when dateRange null', () => {
+    const st = layoutCrewPage(bookWith(0)).elements.find((e) => e.type === 'stamp')
+    expect(st && st.type === 'stamp' && st.lines).toEqual(['CREW'])
+  })
+})
+
+describe('layoutDedicationPage', () => {
+  const texts = (p: Page) => p.elements.filter((e) => e.type === 'text').map((e) => e as Extract<Element, { type: 'text' }>)
+  test('member with note', () => {
+    const p = layoutDedicationPage(bookWith(1), member(1, { note: 'Thanks!' }))
+    const t = texts(p)
+    expect(t.find((e) => !e.role)?.text).toBe('This copy belongs to')
+    expect(t.find((e) => e.role === 'dedication-name')?.text).toBe('Person 1')
+    expect(t.find((e) => e.role === 'dedication-note')?.text).toBe('Thanks!')
+    expect(t.find((e) => e.role === 'dedication-signature')?.text).toBe('— Atish')
+  })
+  test('empty note omitted; null member', () => {
+    expect(texts(layoutDedicationPage(bookWith(1), member(1))).some((e) => e.role === 'dedication-note')).toBe(false)
+    const t = texts(layoutDedicationPage(bookWith(1), null))
+    expect(t.find((e) => e.role === 'dedication-name')?.text).toBe('This book belongs to the crew')
+    expect(t.some((e) => e.role === 'dedication-signature')).toBe(true)
+  })
+  test('inside right safe box', () => {
+    const book = bookWith(1)
+    for (const e of layoutDedicationPage(book, member(1, { note: 'Thanks!' })).elements) expect(inside(rotatedBounds(e.box, e.rotation), safeBox(book, 'right'))).toBe(true)
+  })
+})

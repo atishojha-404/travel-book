@@ -1,0 +1,215 @@
+import { groupByDay, correctedTime, type MediaItem } from '../media'
+import { uid, type Book, type Box, type CrewMember, type Element, type FontId, type Page } from '../model'
+import { safeBox } from '../units'
+import { padToMultipleOf4, pageSide } from './spreads'
+
+type PhotoEl = Extract<Element, { type: 'photo' }>
+type TextEl = Extract<Element, { type: 'text' }>
+
+const INK = '#3b3a36'
+const CREAM = '#fdf6e3'
+const TAPE = '#f4d03f'
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December']
+const POLAROID_ASPECT = 1.2 // height / width: square picture plus a caption strip
+const MAX_CREW = 16
+
+/** Axis-aligned bounding box of a box rotated (degrees, clockwise) about its centre. */
+export function rotatedBounds(box: Box, rotationDeg: number): Box {
+  const r = (rotationDeg * Math.PI) / 180
+  const c = Math.abs(Math.cos(r)), s = Math.abs(Math.sin(r))
+  const w = box.w * c + box.h * s, h = box.w * s + box.h * c
+  const cx = box.x + box.w / 2, cy = box.y + box.h / 2
+  return { x: cx - w / 2, y: cy - h / 2, w, h }
+}
+
+function hash(s: string): number {
+  let h = 0x811c9dc5
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) }
+  h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12
+  return h >>> 0
+}
+
+/** Stable tilt in 2..6 degrees, sign and size both derived from the photo id. */
+const tiltFor = (id: string): number => {
+  const h = hash(id)
+  return (h & 1 ? 1 : -1) * (2 + ((h >>> 1) % 4000) / 1000)
+}
+
+const pad2 = (n: number) => String(n).padStart(2, '0')
+const isoDate = (d: Date) => `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`
+const parts = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return { y, m: m - 1, d } }
+
+function shortDate(iso: string): string { const p = parts(iso); return `${p.d} ${MONTHS[p.m]} ${p.y}` }
+
+function formatRange([a, b]: [string, string]): string {
+  const s = parts(a), e = parts(b)
+  if (a === b) return `${s.d} ${FULL_MONTHS[s.m]} ${s.y}`
+  if (s.y === e.y && s.m === e.m) return `${s.d} – ${e.d} ${FULL_MONTHS[s.m]} ${s.y}`
+  if (s.y === e.y) return `${s.d} ${MONTHS[s.m]} – ${e.d} ${MONTHS[e.m]} ${s.y}`
+  return `${s.d} ${MONTHS[s.m]} ${s.y} – ${e.d} ${MONTHS[e.m]} ${e.y}`
+}
+
+const text = (box: Box, t: string, font: FontId, sizePt: number, extra: Partial<TextEl> = {}): TextEl =>
+  ({ id: uid(), type: 'text', box, rotation: 0, text: t, font, sizePt, color: INK, align: 'center', ...extra })
+
+/** Centre-square crop (fractions) of a photo, honouring EXIF orientation. */
+function squareCrop(item: MediaItem | undefined): Box {
+  if (!item || !item.width || !item.height) return { x: 0, y: 0, w: 1, h: 1 }
+  const swap = item.orientation >= 5 && item.orientation <= 8
+  const w = swap ? item.height : item.width, h = swap ? item.width : item.height
+  return w >= h ? { x: (1 - h / w) / 2, y: 0, w: h / w, h: 1 } : { x: 0, y: (1 - w / h) / 2, w: 1, h: w / h }
+}
+
+/** A tilted polaroid fitted (rotated bounds included) in the cell, with tape on its top edge. */
+function polaroid(cell: Box, item: MediaItem, maxW: number): Element[] {
+  const rot = tiltFor(item.id)
+  const tapeH = 7, margin = tapeH / 2 + 1 // tape pokes above the top edge
+  const avail = { x: cell.x, y: cell.y + margin, w: cell.w, h: cell.h - margin }
+  const r = (Math.abs(rot) * Math.PI) / 180
+  const c = Math.cos(r), s = Math.sin(r)
+  const w = Math.max(1, Math.min(maxW, avail.w / (c + POLAROID_ASPECT * s), avail.h / (s + POLAROID_ASPECT * c)))
+  const h = w * POLAROID_ASPECT
+  const cx = avail.x + avail.w / 2, cy = avail.y + avail.h / 2
+  const box = { x: cx - w / 2, y: cy - h / 2, w, h }
+  const photo: PhotoEl = { id: uid(), type: 'photo', box, rotation: rot, photoId: item.id, crop: squareCrop(item), frame: 'polaroid', caption: '' }
+  // top-centre of the rotated polaroid
+  const rr = (rot * Math.PI) / 180
+  const topX = cx + (h / 2) * Math.sin(rr)
+  const topY = cy - (h / 2) * Math.cos(rr)
+  const tw = w * 0.4
+  const tapeRot = rot * 0.5 - Math.sign(rot) * 3
+  const tape: Element = { id: uid(), type: 'tape', box: { x: topX - tw / 2, y: topY - tapeH / 2, w: tw, h: tapeH }, rotation: tapeRot, color: TAPE }
+  return [photo, tape]
+}
+
+/** Split an area into 1, 2 or 3 cells for the one / two / three templates. */
+function cellsFor(n: 1 | 2 | 3, a: Box): Box[] {
+  if (n === 1) return [a]
+  if (n === 2) {
+    return a.h >= a.w
+      ? [{ ...a, h: a.h / 2 }, { ...a, y: a.y + a.h / 2, h: a.h / 2 }]
+      : [{ ...a, w: a.w / 2 }, { ...a, x: a.x + a.w / 2, w: a.w / 2 }]
+  }
+  const top = { ...a, h: a.h / 2 }
+  const hw = a.w / 2, y = a.y + a.h / 2
+  return [top, { x: a.x, y, w: hw, h: a.h / 2 }, { x: a.x + hw, y, w: hw, h: a.h / 2 }]
+}
+
+/** Chunk into pages of up to 3, avoiding a lonely single photo after a full page. */
+function chunk<T>(xs: T[]): T[][] {
+  const out: T[][] = []
+  let i = 0
+  while (i < xs.length) {
+    const left = xs.length - i
+    const n = left === 4 ? 2 : Math.min(3, left)
+    out.push(xs.slice(i, i + n)); i += n
+  }
+  return out
+}
+
+const page = (kind: Page['kind'], background: Page['background'], elements: Element[], day?: number): Page =>
+  ({ id: uid(), kind, background, elements, ...(day !== undefined ? { day } : {}) })
+
+function layoutCover(book: Book, hero: MediaItem | undefined): Page {
+  const s = safeBox(book, 'right')
+  const els: Element[] = []
+  const titleH = Math.min(30, s.h * 0.16)
+  els.push(text({ x: s.x, y: s.y + 2, w: s.w, h: titleH }, book.title, 'caveat', Math.min(48, titleH * 2.2), { role: 'title', color: CREAM }))
+  let top = s.y + 2 + titleH
+  if (book.dateRange) {
+    const dh = Math.min(12, s.h * 0.07)
+    els.push(text({ x: s.x, y: top, w: s.w, h: dh }, formatRange(book.dateRange), 'caveat', Math.min(24, dh * 2), { role: 'dates', color: CREAM }))
+    top += dh
+  }
+  if (hero) {
+    const cell = { x: s.x, y: top + 2, w: s.w, h: s.y + s.h - top - 2 }
+    const [p, tape] = polaroid(cell, hero, Infinity)
+    els.push({ ...(p as PhotoEl), role: 'cover-hero' }, tape)
+  }
+  return page('cover', 'kraft', els)
+}
+
+export function layoutCrewPage(book: Book): Page {
+  const s = safeBox(book, 'left')
+  const els: Element[] = []
+  const headH = 12
+  els.push(text({ x: s.x, y: s.y, w: s.w - 30, h: headH }, 'Who was on this trip', 'caveat', 26, { role: 'title', align: 'left' }))
+  const year = book.dateRange ? book.dateRange[0].slice(0, 4) : null
+  els.push({ id: uid(), type: 'stamp', box: { x: s.x + s.w - 24, y: s.y + 1, w: 22, h: 10 }, rotation: 4, lines: year ? ['CREW', year] : ['CREW'], color: '#a23b2a' })
+
+  const crew = book.crew.slice(0, MAX_CREW)
+  if (crew.length) {
+    const area = { x: s.x, y: s.y + headH + 3, w: s.w, h: s.h - headH - 3 }
+    const rows = Math.ceil(crew.length / 3)
+    const cw = area.w / 3, ch = area.h / rows
+    crew.forEach((m, i) => {
+      const r = Math.floor(i / 3), c = i % 3
+      const inRow = Math.min(3, crew.length - r * 3)
+      const cell = { x: area.x + (area.w - cw * inRow) / 2 + c * cw, y: area.y + r * ch, w: cw, h: ch }
+      const nameH = Math.min(8, ch * 0.2), nickH = m.nickname ? Math.min(6, ch * 0.15) : 0
+      const d = Math.max(4, Math.min(cell.w * 0.85, ch - nameH - nickH - 2, 40))
+      const fx = cell.x + (cell.w - d) / 2
+      if (m.facePhotoId) {
+        els.push({ id: uid(), type: 'photo', box: { x: fx, y: cell.y + 1, w: d, h: d }, rotation: 0, photoId: m.facePhotoId, crop: m.faceCrop ?? { x: 0, y: 0, w: 1, h: 1 }, frame: 'none', role: 'crew-face' })
+      }
+      const ty = cell.y + 1 + d + 1
+      els.push(text({ x: cell.x, y: ty, w: cell.w, h: nameH }, m.name, 'caveat', Math.max(6, nameH * 2.2), { role: 'crew-name' }))
+      if (m.nickname) els.push(text({ x: cell.x, y: ty + nameH, w: cell.w, h: nickH }, m.nickname, 'caveat', Math.max(5, nickH * 2), { role: 'crew-nickname' }))
+    })
+  }
+  return page('crew', 'lined', els)
+}
+
+export function layoutDedicationPage(book: Book, member: CrewMember | null): Page {
+  const s = safeBox(book, 'right')
+  const els: Element[] = []
+  const note = member?.note?.trim()
+  const labelH = 12, nameH = 20, noteH = note ? Math.min(40, s.h * 0.25) : 0, sigH = 12, gap = 6
+  const total = labelH + nameH + (note ? noteH + gap : 0) + sigH + gap * 2
+  let y = s.y + Math.max(0, (s.h - total) / 2)
+  const row = (h: number): Box => ({ x: s.x, y, w: s.w, h })
+  if (member) {
+    els.push(text(row(labelH), 'This copy belongs to', 'caveat', 22)); y += labelH
+    els.push(text(row(nameH), member.name, 'caveat', 40, { role: 'dedication-name' })); y += nameH + gap
+    if (note) { els.push(text(row(noteH), note, 'kalam', 16, { role: 'dedication-note' })); y += noteH + gap }
+  } else {
+    els.push(text(row(nameH), 'This book belongs to the crew', 'caveat', 34, { role: 'dedication-name' })); y += nameH + gap
+  }
+  els.push(text(row(sigH), `— ${book.author}`, 'caveat', 22, { role: 'dedication-signature', align: 'right' }))
+  return page('dedication', 'lined', els)
+}
+
+export function autoLayout(book: Book, items: MediaItem[]): Book {
+  const byId = new Map(items.map((i) => [i.id, i]))
+  const picked = new Set(book.picks)
+  const offsets = book.cameraOffsetsMin
+
+  // Date range spans every dated item, picked or not.
+  const times = items.map((i) => correctedTime(i, offsets)).filter((d): d is Date => d !== null).map((d) => d.getTime()).sort((a, b) => a - b)
+  const dateRange: Book['dateRange'] = times.length ? [isoDate(new Date(times[0])), isoDate(new Date(times[times.length - 1]))] : null
+  const next: Book = { ...book, dateRange }
+
+  const days = groupByDay(items.filter((i) => picked.has(i.id)), offsets).filter((g) => g.date !== 'undated' && g.items.length)
+  const hero = days[0]?.items[0]
+
+  const pages: Page[] = [layoutCover(next, hero), layoutCrewPage(next), layoutDedicationPage(next, null)]
+  for (const g of days) {
+    chunk(g.items).forEach((group, pi) => {
+      const side = pageSide(pages.length)
+      const s = safeBox(next, side)
+      const els: Element[] = []
+      let area = s
+      if (pi === 0) {
+        const hh = 12
+        els.push(text({ x: s.x, y: s.y, w: s.w, h: hh }, `Day ${g.day} · ${shortDate(g.date)}`, 'caveat', 26, { role: 'day-heading', align: 'left' }))
+        area = { x: s.x, y: s.y + hh + 2, w: s.w, h: s.h - hh - 2 }
+      }
+      const cells = cellsFor(group.length as 1 | 2 | 3, area)
+      group.forEach((it, i) => els.push(...polaroid(cells[i], byId.get(it.id)!, 90)))
+      pages.push(page('content', 'lined', els, g.day))
+    })
+  }
+  pages.push(page('back', 'kraft', []))
+  return { ...next, pages: padToMultipleOf4(pages) }
+}

@@ -1,10 +1,11 @@
 // Pick the face of a crew member: drag a square over the photo and zoom it. The result is a
 // square (in pixels) as fractions of the upright thumbnail, which the crew page draws as a circle.
-import { useState, type PointerEvent } from 'react'
+import { useEffect, useState, type PointerEvent } from 'react'
 import { defaultFaceCrop, faceSquare } from '../core/crew'
 import type { Box } from '../core/model'
 import { usePhotoUrl } from './assets'
 import { coverFit } from '../core/style'
+import { Button } from './kit'
 
 const STAGE = 280 // longest displayed edge, px
 const PREVIEW = 72
@@ -50,45 +51,56 @@ export function FaceCrop({ photoId, initial, onUse, onCancel }: Props) {
     setView((v) => ({ ...v, ...centre(c) }))
   }
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onCancel() }
+    document.addEventListener('keydown', onKey)
+    return () => document.removeEventListener('keydown', onKey)
+  }, [onCancel])
+
   if (src.state === 'missing') {
     return (
-      <div>
-        <p>Photo missing: pick another photo.</p>
-        <button type="button" onClick={onCancel}>Cancel</button>
+      <div className="tb-dialog-backdrop">
+        <div className="tb-dialog" role="dialog" aria-modal="true" aria-label="Choose a face">
+          <p>Photo missing: pick another photo.</p>
+          <div className="tb-dialog-actions"><Button onClick={onCancel}>Cancel</Button></div>
+        </div>
       </div>
     )
   }
   const url = src.state === 'ready' ? src.value : undefined
   const fit = crop && nat ? coverFit(crop, nat, { w: PREVIEW, h: PREVIEW }) : null
   return (
-    <div style={{ display: 'flex', gap: 16, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-      <div style={{ position: 'relative', width: nat ? dw : undefined, height: nat ? dh : undefined, overflow: 'hidden', background: '#0002', userSelect: 'none', minWidth: 40, minHeight: 40 }}>
-        {url && (
-          <img data-testid="face-crop-image" src={url} alt="" draggable={false}
-            onLoad={(e) => loaded(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
-            style={{ display: 'block', width: nat ? dw : undefined, height: nat ? dh : undefined, maxWidth: STAGE, maxHeight: STAGE }} />
-        )}
-        {crop && (
-          <div data-testid="face-crop-square" onPointerDown={onDown} onPointerMove={onMove}
-            onPointerUp={() => setDrag(null)} onPointerCancel={() => setDrag(null)}
-            style={{
-              position: 'absolute', left: crop.x * dw, top: crop.y * dh, width: crop.w * dw, height: crop.h * dh,
-              borderRadius: '50%', border: '2px solid #fff', boxSizing: 'border-box', boxShadow: '0 0 0 999px #0007', cursor: 'move', touchAction: 'none',
-            }} />
-        )}
-      </div>
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-        <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-          Zoom
-          <input type="range" aria-label="Zoom" min={1} max={MAX_ZOOM} step={0.05} value={view.zoom} disabled={!nat}
-            onChange={(e) => setView((v) => ({ ...v, zoom: Number(e.target.value) }))} />
-        </label>
-        <div aria-hidden style={{ width: PREVIEW, height: PREVIEW, borderRadius: '50%', border: '2px solid #fff', boxShadow: '0 1px 3px #0004', overflow: 'hidden', position: 'relative', background: '#0002' }}>
-          {url && fit && <img src={url} alt="" style={{ position: 'absolute', maxWidth: 'none', ...fit }} />}
+    <div className="tb-dialog-backdrop">
+      <div className="tb-dialog tb-facecrop" role="dialog" aria-modal="true" aria-labelledby="tb-facecrop-title">
+        <h2 id="tb-facecrop-title">Choose a face</h2>
+        <p className="tb-hint">Drag the circle over the face, then zoom to fit.</p>
+        <div className="tb-facecrop__body">
+          <div className="tb-facecrop__stage" style={{ width: nat ? dw : undefined, height: nat ? dh : undefined }}>
+            {url && (
+              <img data-testid="face-crop-image" src={url} alt="" draggable={false}
+                onLoad={(e) => loaded(e.currentTarget.naturalWidth, e.currentTarget.naturalHeight)}
+                style={{ display: 'block', width: nat ? dw : undefined, height: nat ? dh : undefined, maxWidth: STAGE, maxHeight: STAGE }} />
+            )}
+            {crop && (
+              <div data-testid="face-crop-square" className="tb-facecrop__square" onPointerDown={onDown} onPointerMove={onMove}
+                onPointerUp={() => setDrag(null)} onPointerCancel={() => setDrag(null)}
+                style={{ left: crop.x * dw, top: crop.y * dh, width: crop.w * dw, height: crop.h * dh }} />
+            )}
+          </div>
+          <div className="tb-facecrop__side">
+            <label className="tb-facecrop__zoom">
+              Zoom
+              <input type="range" className="tb-range" aria-label="Zoom" min={1} max={MAX_ZOOM} step={0.05} value={view.zoom} disabled={!nat}
+                onChange={(e) => setView((v) => ({ ...v, zoom: Number(e.target.value) }))} />
+            </label>
+            <div aria-hidden className="tb-facecrop__preview" style={{ width: PREVIEW, height: PREVIEW }}>
+              {url && fit && <img src={url} alt="" style={{ position: 'absolute', maxWidth: 'none', ...fit }} />}
+            </div>
+          </div>
         </div>
-        <div style={{ display: 'flex', gap: 8 }}>
-          <button type="button" disabled={!crop} onClick={() => crop && onUse(crop)}>Use this face</button>
-          <button type="button" onClick={onCancel}>Cancel</button>
+        <div className="tb-dialog-actions">
+          <Button onClick={onCancel}>Cancel</Button>
+          <Button variant="primary" disabled={!crop} onClick={() => crop && onUse(crop)}>Use this face</Button>
         </div>
       </div>
     </div>

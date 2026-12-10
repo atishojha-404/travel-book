@@ -6,6 +6,7 @@ import { setPrintMargins } from '../../src/core/ops'
 import type { ExportProgress, ExportResult } from '../../src/core/pdf/export'
 import { ExportScreen, type RunExport } from '../../src/ui/ExportScreen'
 import { BookProvider, useBook } from '../../src/ui/useBook'
+import type { TripFolder } from '../../src/platform/folder'
 
 afterEach(() => cleanup())
 
@@ -16,21 +17,23 @@ function book(): Book {
   return b
 }
 
-function setup(run: RunExport, b = book()) {
+function setup(run: RunExport, b = book(), persist?: (b: Book) => Promise<'folder' | 'download'>, folder: TripFolder | null = null) {
   let api!: ReturnType<typeof useBook>
   function Probe() { api = useBook(); return null }
   render(
-    <BookProvider initial={b} folderKey="k" save={async () => {}}>
+    <BookProvider initial={b} folderKey="k" save={async () => {}} persist={persist}>
       <Probe />
-      <ExportScreen items={[]} folder={null} folderKey="k" run={run} />
+      <ExportScreen items={[]} folder={folder} folderKey="k" run={run} />
     </BookProvider>,
   )
   return { api: () => api }
 }
 
+const writable: TripFolder = { name: 'Langtang', canWrite: true, async *list() {}, readText: async () => null, writeFile: async () => {} }
+
 const result: ExportResult = {
   files: [{ name: 'Langtang - Sita.pdf', size: 2_500_000, pages: 8 }, { name: 'Langtang - Ram.pdf', size: 2_400_000, pages: 8 }, { name: 'Langtang.pdf', size: 2_400_000, pages: 8 }],
-  missing: ['RAW_0007.DNG'], target: 'download', downloadName: 'Langtang.zip', ms: 4200,
+  missing: ['RAW_0007.DNG'], missingStickers: ['stickers/u1.png'], target: 'download', downloadName: 'Langtang.zip', ms: 4200,
 }
 
 describe('ExportScreen', () => {
@@ -79,6 +82,26 @@ describe('ExportScreen', () => {
     expect(summary.textContent).toContain('2.5 MB')
     expect(summary.textContent).toContain('1 photo missing')
     expect(summary.textContent).toContain('RAW_0007.DNG')
+    expect(summary.textContent).toContain('1 sticker missing')
+    expect(screen.getByTestId('export-missing-sticker').textContent).toBe('stickers/u1.png')
+  })
+
+  it('an export into the trip folder also writes travelbook.json there (the spec: on Save and on export)', async () => {
+    const persist = vi.fn(async (_b: Book) => 'folder' as const)
+    const run: RunExport = vi.fn(async () => ({ ...result, target: 'folder' as const, downloadName: undefined }))
+    const { api } = setup(run, book(), persist, writable)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Export PDFs' })) })
+    await waitFor(() => expect(persist).toHaveBeenCalledTimes(1))
+    expect(vi.mocked(persist).mock.calls[0][0]).toBe(api().book)
+    await waitFor(() => expect(api().projectState).toBe('saved'))
+  })
+
+  it('a downloaded export does not also download travelbook.json', async () => {
+    const persist = vi.fn(async (_b: Book) => 'download' as const)
+    setup(vi.fn(async () => result), book(), persist)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Export PDFs' })) })
+    await waitFor(() => expect(screen.getByTestId('export-result')).toBeTruthy())
+    expect(persist).not.toHaveBeenCalled()
   })
 
   it('cancel aborts the running export', async () => {

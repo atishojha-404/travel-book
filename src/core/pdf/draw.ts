@@ -27,6 +27,8 @@ export interface ExportDeps {
   rasterizeSvg?(svg: string, targetPx: { w: number; h: number }): Promise<Uint8Array | null>
   fonts: Record<FontId, ArrayBuffer>
   onMissing?(photoId: string): void
+  /** A sticker that could not be loaded or drawn (left out of the page). */
+  onMissingSticker?(stickerId: string): void
   /** Debug hook: what was drawn on which page (0-based). */
   trace?(e: TraceEvent): void
 }
@@ -216,7 +218,8 @@ async function drawSticker(ctx: DrawContext, el: Extract<Element, { type: 'stick
   let src = ctx.cache.stickers.get(el.stickerId)
   if (!src) { src = ctx.deps.loadSticker(el.stickerId).catch(() => null); ctx.cache.stickers.set(el.stickerId, src) }
   const s = await src
-  if (!s) return
+  const missing = () => ctx.deps.onMissingSticker?.(el.stickerId)
+  if (!s) { missing(); return }
   const px = { w: Math.max(1, Math.round(pxForMm(el.box.w, ctx.dpi))), h: Math.max(1, Math.round(pxForMm(el.box.h, ctx.dpi))) }
   if (s.kind === 'svg') {
     const svg = parseSvg(s.text)
@@ -226,17 +229,18 @@ async function drawSticker(ctx: DrawContext, el: Extract<Element, { type: 'stick
       return
     }
     const png = await ctx.deps.rasterizeSvg?.(s.text, px).catch(() => null)
-    if (png) await drawContained(ctx, png, w, h)
-  } else await drawContained(ctx, s.bytes, w, h)
+    if (!png || !(await drawContained(ctx, png, w, h))) { missing(); return }
+  } else if (!(await drawContained(ctx, s.bytes, w, h))) { missing(); return }
   ctx.deps.trace?.({ page: ctx.pageIndex, type: 'sticker', id: el.stickerId })
 }
 
-/** Image scaled to fit inside w × h, centred (CSS object-fit: contain). */
-async function drawContained(ctx: DrawContext, bytes: Uint8Array, w: number, h: number) {
+/** Image scaled to fit inside w × h, centred (CSS object-fit: contain). False if the bytes are not a usable image. */
+async function drawContained(ctx: DrawContext, bytes: Uint8Array, w: number, h: number): Promise<boolean> {
   const img = await (bytes[0] === 0x89 ? ctx.doc.embedPng(bytes) : ctx.doc.embedJpg(bytes)).catch(() => null)
-  if (!img) return
+  if (!img) return false
   const s = Math.min(w / img.width, h / img.height)
   ctx.page.drawImage(img, { x: (w - img.width * s) / 2, y: (h - img.height * s) / 2, width: img.width * s, height: img.height * s })
+  return true
 }
 
 function drawSvg(page: PDFPage, svg: NonNullable<ReturnType<typeof parseSvg>>, w: number, h: number) {

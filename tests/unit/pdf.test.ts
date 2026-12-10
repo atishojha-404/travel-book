@@ -241,6 +241,33 @@ describe('exportAll', () => {
     expect(plannedCopies(b, print).map((c) => c.fileName)).toEqual(['Langtang 2024 - Sam.pdf', 'Langtang 2024 - Sam (2).pdf', 'Langtang 2024.pdf'])
   })
 
+  test('names that share their first 60 characters still get unique files (no hang)', () => {
+    const b = sampleBook()
+    const long = 'Shree '.repeat(10) + 'Bahadur' // 67 code points, the first 60 shared
+    b.crew = [{ id: 'a', name: `${long} Gurung` }, { id: 'b', name: `${long} Thapa` }, { id: 'c', name: `${long} Rai` }]
+    const names = plannedCopies(b, print).map((c) => c.fileName)
+    expect(new Set(names.map((n) => n.toLowerCase())).size).toBe(4)
+    expect(names[1]).toMatch(/ \(2\)\.pdf$/)
+    expect(names[2]).toMatch(/ \(3\)\.pdf$/)
+    for (const n of names) expect(Array.from(n.replace(/\.pdf$/, '').split(' - ')[1] ?? '').length).toBeLessThanOrEqual(60)
+  })
+
+  test('a long title keeps the (k) suffix of a plain copy whose name is taken', () => {
+    const b = sampleBook()
+    b.title = 'T'.repeat(100)
+    expect(fileNameFor(b.title, null, 'pdf', ' (2)')).toBe(`${'T'.repeat(76)} (2).pdf`)
+    expect(fileNameFor('CON', null)).toBe('CON_.pdf') // reserved on Windows
+  })
+
+  test('a sticker that cannot be found is reported in the result (not silently left out)', async () => {
+    const f = fakeDeps()
+    f.loadSticker.mockImplementation(async (id: string) => (id.startsWith('tw:') ? { kind: 'svg' as const, text: readFileSync(`public/stickers/${id.slice(3)}.svg`, 'utf8') } : null) as never)
+    const res = await exportAll(sampleBook(), { ...print, perPerson: false }, f.deps, memFolder(true).folder, () => {})
+    expect(res.missingStickers).toEqual(['stickers/u1.png'])
+    const ok = await exportAll(sampleBook(), { ...print, perPerson: false }, fakeDeps().deps, memFolder(true).folder, () => {})
+    expect(ok.missingStickers).toEqual([])
+  })
+
   test('read-only folder: several files are downloaded as one zip', async () => {
     const { folder, written } = memFolder(false)
     const download = vi.fn()

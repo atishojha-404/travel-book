@@ -72,7 +72,12 @@ export async function exportAll(
   const total = copies.length * pageCount
   const cache = newAssetCache()
   const missingIds = new Set<string>()
-  const runDeps: ExportDeps = { ...deps, onMissing: (id) => { missingIds.add(id); deps.onMissing?.(id) } }
+  const missingStickers = new Set<string>()
+  const runDeps: ExportDeps = {
+    ...deps,
+    onMissing: (id) => { missingIds.add(id); deps.onMissing?.(id) },
+    onMissingSticker: (id) => { missingStickers.add(id); deps.onMissingSticker?.(id) },
+  }
   const toFolder = !!folder?.canWrite
   const download = opts.download ?? downloadBlob
   const files: ExportResult['files'] = []
@@ -103,7 +108,11 @@ export async function exportAll(
     }
   }
   const byId = new Map(book.photos.map((p) => [p.id, p.relPath]))
-  return { files, missing: [...missingIds].map((id) => byId.get(id) ?? id), target: toFolder ? 'folder' : 'download', downloadName, ms: performance.now() - t0 }
+  const stickerPath = new Map(book.userStickers.map((u) => [`user:${u.id}`, u.relPath]))
+  return {
+    files, missing: [...missingIds].map((id) => byId.get(id) ?? id),
+    missingStickers: [...missingStickers].map((id) => stickerPath.get(id) ?? id),
+    target: toFolder ? 'folder' : 'download', downloadName, ms: performance.now() - t0 }
 }
 
 /** Stored (not deflated) zip: the PDFs are mostly JPEG data already. Built one file at a time. */

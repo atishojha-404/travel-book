@@ -44,7 +44,7 @@ type Status =
   | { state: 'error'; message: string }
 
 export function ExportScreen({ items, folder, folderKey, run }: Props) {
-  const { book, apply } = useBook()
+  const { book, apply, saveProject, canSaveProject } = useBook()
   const [quality, setQuality] = useState<ExportSettings['quality']>('print')
   const [perPerson, setPerPerson] = useState(true)
   const [plain, setPlain] = useState(true)
@@ -66,6 +66,9 @@ export function ExportScreen({ items, folder, folderKey, run }: Props) {
     try {
       const result = await (run ?? browserRun(items, folder, folderKey))(book, settings, (p) => { if (!ac.signal.aborted) setStatus({ state: 'running', progress: p }) }, ac.signal)
       setStatus({ state: 'done', result })
+      // The folder copy of the book is written on Save and on export (the PDFs are only as good as the
+      // project that made them). It asks before replacing a file it has not seen, and a decline is not an error.
+      if (result.target === 'folder' && canSaveProject) void saveProject()
     } catch (e) {
       if (ac.signal.aborted || (e instanceof DOMException && e.name === 'AbortError')) setStatus({ state: 'cancelled' })
       else setStatus({ state: 'error', message: e instanceof Error ? e.message : String(e) })
@@ -156,6 +159,14 @@ function ResultSummary({ result, folder }: { result: ExportResult; folder: TripF
           <p style={{ margin: '6px 0 2px' }}>{plural(result.missing.length, 'photo')} missing, shown as a grey “Photo missing” box:</p>
           <ul style={{ margin: 0, paddingLeft: 20, fontSize: 14 }}>
             {result.missing.map((m) => <li key={m} data-testid="export-missing">{m}</li>)}
+          </ul>
+        </div>
+      )}
+      {result.missingStickers.length > 0 && (
+        <div role="status">
+          <p style={{ margin: '6px 0 2px' }}>{plural(result.missingStickers.length, 'sticker')} missing (the image could not be found or read), left out of the PDFs:</p>
+          <ul style={{ margin: 0, paddingLeft: 20, fontSize: 14 }}>
+            {result.missingStickers.map((m) => <li key={m} data-testid="export-missing-sticker">{m}</li>)}
           </ul>
         </div>
       )}

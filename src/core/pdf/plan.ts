@@ -25,11 +25,17 @@ const clean = (s: string) => s
   .replace(/^[\s.-]+|[\s.-]+$/g, '')
 const cut = (s: string, n: number) => Array.from(s).slice(0, n).join('').trim() // whole code points
 
-/** `<title> - <name>.pdf` (or `<title>.pdf`), safe on Windows, macOS and Linux. */
-export function fileNameFor(title: string, name: string | null, ext = 'pdf'): string {
-  const t = cut(clean(title), 80) || 'Travel Book'
-  const n = name === null ? '' : cut(clean(name), 60)
-  return `${n ? `${t} - ${n}` : t}.${ext}`
+const RESERVED = /^(con|prn|aux|nul|com\d|lpt\d)$/i // Windows device names
+
+/**
+ * `<title> - <name><suffix>.pdf` (or `<title><suffix>.pdf`), safe on Windows, macOS and Linux. The
+ * suffix (" (2)") is added after the length cut, so it can never be cut off again.
+ */
+export function fileNameFor(title: string, name: string | null, ext = 'pdf', suffix = ''): string {
+  const t = cut(clean(title), 80 - (name === null ? suffix.length : 0)) || 'Travel Book'
+  const n = name === null ? '' : cut(clean(name), 60 - suffix.length)
+  const base = `${n ? `${t} - ${n}` : t}${suffix}`
+  return `${RESERVED.test(base) ? `${base}_` : base}.${ext}`
 }
 
 export interface PlannedCopy { member: CrewMember | null; fileName: string }
@@ -39,8 +45,10 @@ export function plannedCopies(book: Book, s: ExportSettings): PlannedCopy[] {
   if (s.includePlainCopy || members.length === 0) members.push(null)
   const used = new Set<string>()
   return members.map((m) => {
-    let fileName = fileNameFor(book.title, m ? m.name : null)
-    for (let k = 2; used.has(fileName.toLowerCase()); k++) fileName = fileNameFor(book.title, m ? `${m.name} (${k})` : `(${k})`)
+    const name = m ? m.name : null
+    let fileName = fileNameFor(book.title, name)
+    // At most members.length names are taken, so k never passes members.length + 1.
+    for (let k = 2; used.has(fileName.toLowerCase()) && k <= members.length + 1; k++) fileName = fileNameFor(book.title, name, 'pdf', ` (${k})`)
     used.add(fileName.toLowerCase())
     return { member: m, fileName }
   })
@@ -51,6 +59,8 @@ export interface ExportResult {
   files: { name: string; size: number; pages: number }[]
   /** Relative paths of photos drawn as "Photo missing". */
   missing: string[]
+  /** Stickers left out because their image could not be found or read (path of a user sticker, else its id). */
+  missingStickers: string[]
   target: 'folder' | 'download'
   /** The downloaded file (one PDF, or a zip of several). */
   downloadName?: string

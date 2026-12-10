@@ -4,7 +4,7 @@ import { photoForPage } from '../../src/core/layout/diary'
 import { pageSide, repad } from '../../src/core/layout/spreads'
 import type { Book, Element, Page, PageKind } from '../../src/core/model'
 import { newBook } from '../../src/core/model'
-import { History, addElement, deletePage, insertPageAfter, setCrop, setPhoto } from '../../src/core/ops'
+import { History, addElement, canDeletePage, deletePage, insertPageAfter, setCrop, setPhoto } from '../../src/core/ops'
 import { coverFit, cropFromView, cropView, pictureWindow, visibleRect } from '../../src/core/style'
 import { safeBox } from '../../src/core/units'
 
@@ -134,6 +134,25 @@ describe('deletePage', () => {
   it('refuses the cover, crew, dedication and back pages', () => {
     const s = sample()
     for (const id of ['cover', 'crew', 'ded', 'back']) expect(deletePage(id)(s)).toBe(s)
+  })
+
+  it('a blank notes page at the end is not deletable: re-padding would only put a blank one back (and no undo step)', () => {
+    const s = sample()
+    expect(canDeletePage(s, 'n1')).toBe(false)
+    expect(deletePage('n1')(s)).toBe(s)
+    const h = new History(s)
+    h.apply(deletePage('n1'))
+    expect(h.undo()).toBe(false)
+  })
+
+  it('a notes page with something on it, or one before other pages, can be deleted', () => {
+    const s = sample()
+    const written: Book = { ...s, pages: s.pages.map((p) => (p.id === 'n1' ? { ...p, elements: [tape('tn')] } : p)) }
+    expect(canDeletePage(written, 'n1')).toBe(true)
+    const early: Book = { ...s, pages: [...s.pages.slice(0, 3), pg('n0', 'notes'), ...s.pages.slice(3)] }
+    expect(canDeletePage(early, 'n0')).toBe(true)
+    expect(canDeletePage(s, 'c1')).toBe(true)
+    for (const id of ['cover', 'crew', 'ded', 'back', 'nope']) expect(canDeletePage(s, id)).toBe(false)
   })
 
   it('is one undo step', () => {

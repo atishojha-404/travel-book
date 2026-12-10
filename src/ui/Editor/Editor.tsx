@@ -4,7 +4,7 @@
 // element focus, so they work right after adding from the tray or toolbar.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { uid, type Element } from '../../core/model'
-import { addElement, addUserSticker, deletePage, FIXED_PAGE_KINDS, insertPageAfter, moveElement, removeElement, setPhoto, type Op } from '../../core/ops'
+import { addElement, addUserSticker, canDeletePage, deletePage, insertPageAfter, moveElement, removeElement, setPhoto, type Op } from '../../core/ops'
 import { photoForPage } from '../../core/layout/diary'
 import { pageSide } from '../../core/layout/spreads'
 import { safeBox } from '../../core/units'
@@ -157,7 +157,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
   const btn = { padding: '3px 10px', fontSize: 14 }
   const target = targetPage()
   const targetNo = target ? book.pages.indexOf(target) + 1 : 0
-  const fixed = !target || FIXED_PAGE_KINDS.includes(target.kind)
+  const fixed = !target || !canDeletePage(book, target.id)
   const selectedPhoto = selected && book.pages.find((p) => p.id === selected.pageId)?.elements.find((e) => e.id === selected.elId)
 
   return (
@@ -181,7 +181,8 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
           <span style={{ width: 12 }} />
           <button type="button" style={btn} onClick={addPage} title="Add a blank page after these pages">Add page</button>
           <button type="button" style={btn} disabled={fixed} onClick={() => target && setConfirmDelete({ id: target.id, number: targetNo })}
-            title={fixed ? 'The cover, crew, dedication and back pages stay in the book' : `Delete page ${targetNo} (click a page to choose it)`}>Delete page</button>
+            title={!fixed ? `Delete page ${targetNo} (click a page to choose it)` : target?.kind === 'notes'
+              ? 'Blank notes pages at the end keep the book a multiple of 4 pages' : 'The cover, crew, dedication and back pages stay in the book'}>Delete page</button>
           <label style={{ display: 'flex', gap: 4, alignItems: 'center', marginLeft: 8 }}>
             <input type="checkbox" checked={showGuides} onChange={(e) => setShowGuides(e.target.checked)} /> Guides
           </label>

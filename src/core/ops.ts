@@ -81,10 +81,24 @@ export const insertPageAfter = (afterIndex: number): Op => b => {
   return { ...b, pages: keepSides(b, b.pages, repad([...b.pages.slice(0, at), page, ...b.pages.slice(at)])) }
 }
 
+const isBlankNotes = (p: Page) => p.kind === 'notes' && !p.elements.length
+
+/**
+ * Whether deleting the page changes the book: never the cover, crew, dedication or back page, and not a blank notes
+ * page with only blank notes pages after it (before the back), as re-padding would just put a blank one back.
+ */
+export function canDeletePage(b: Book, pageId: string): boolean {
+  const i = b.pages.findIndex(x => x.id === pageId)
+  if (i < 0 || FIXED_PAGE_KINDS.includes(b.pages[i].kind)) return false
+  if (!isBlankNotes(b.pages[i])) return true
+  const rest = b.pages.slice(i + 1).filter(x => x.kind !== 'back')
+  return !(rest.every(isBlankNotes) && (b.pages.length - 1) % 4 !== 0)
+}
+
 /** Deletes a page (not the cover, crew, dedication or back page) and re-pads to a multiple of 4; see keepSides. */
 export const deletePage = (pageId: string): Op => b => {
   const p = b.pages.find(x => x.id === pageId)
-  if (!p || FIXED_PAGE_KINDS.includes(p.kind)) return b
+  if (!p || !canDeletePage(b, pageId)) return b
   return { ...b, pages: keepSides(b, b.pages, repad(b.pages.filter(x => x.id !== pageId))) }
 }
 

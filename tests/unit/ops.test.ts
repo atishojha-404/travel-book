@@ -3,7 +3,7 @@ import type { Book, Element, Page } from '../../src/core/model'
 import { newBook } from '../../src/core/model'
 import {
   History, addElement, addPage, moveElement, removeElement, removePage,
-  setCrew, setPicks, updateElement,
+  setCrew, setPicks, setTrim, updateElement,
 } from '../../src/core/ops'
 
 function deepFreeze<T>(o: T): T {
@@ -162,5 +162,20 @@ describe('History', () => {
     let n = 0
     while (h.undo()) n++
     expect(n).toBe(5)
+  })
+})
+
+describe('setTrim', () => {
+  it('sets the page size and its preset id, leaving the rest alone', () => {
+    const b = newBook('T', 'A')
+    const n = setTrim({ w: 210, h: 297, preset: 'A4' })(b)
+    expect(n.trim).toEqual({ w: 210, h: 297, preset: 'A4' })
+    expect(n.bleed).toBe(b.bleed)
+    expect(b.trim.preset).toBe('8in')
+  })
+
+  it('returns the same book when nothing changes', () => {
+    const b = newBook('T', 'A')
+    expect(setTrim({ ...b.trim })(b)).toBe(b)
   })
 })

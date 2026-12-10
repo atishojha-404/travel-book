@@ -14,6 +14,7 @@ export interface ScanResult {
 }
 
 const EXIF_CONCURRENCY = 8
+const APP_OUTPUT = /^(travelbook\.json(\.tmp)?|exports\/.*|stickers\/.*)$/
 
 export const errorText = (e: unknown): string => (e instanceof Error ? `${e.name}: ${e.message}` : String(e))
 
@@ -40,5 +41,8 @@ export async function scanFolder(folder: TripFolder, exif: (b: Blob) => Promise<
   const ok = new Set(items.map((it) => it.id))
   const files = new Map(media.filter((e) => ok.has(e.relPath)).map((e) => [e.relPath, e]))
   const videos = all.filter((e) => isVideoPath(e.relPath)).map((e) => e.relPath).sort()
-  return { key: folderKey(folder.name, all), items, files, failures, videos }
+  // The app's own output (project file, exports, uploaded stickers) must not change the key, or saving would
+  // orphan the autosave and thumbnail cache of this trip.
+  const own = all.filter((e) => !APP_OUTPUT.test(e.relPath))
+  return { key: folderKey(folder.name, own), items, files, failures, videos }
 }

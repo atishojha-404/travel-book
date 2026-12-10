@@ -3,7 +3,9 @@
 // target, camera clock corrections and the Build / Rebuild button.
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { formatOffset, groupByDay, parseOffset, type MediaItem } from '../core/media'
+import type { Book } from '../core/model'
 import { setCameraOffset, setPicks } from '../core/ops'
+import { PageSizeSetting } from './PageSizeSetting'
 import { PhotoGrid, PhotoThumb, type GridSection } from './PhotoGrid'
 import { useBook } from './useBook'
 
@@ -29,13 +31,15 @@ interface Props {
   perDay: number
   onPerDay(n: number): void
   onBuild(): void
+  /** The user chose another page size (the Workspace decides whether that needs a rebuild). */
+  onTrim(trim: Book['trim']): void
   hasPages: boolean
   /** Thumbnails/features still arriving: re-picking and building wait for them. */
   busy: boolean
   status?: ReactNode
 }
 
-export function PickScreen({ items, videos, perDay, onPerDay, onBuild, hasPages, busy, status }: Props) {
+export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, hasPages, busy, status }: Props) {
   const { book, apply } = useBook()
   const picked = useMemo(() => new Set(book.picks), [book.picks])
   const days = useMemo(() => groupByDay(items, book.cameraOffsetsMin), [items, book.cameraOffsetsMin])
@@ -106,6 +110,11 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, hasPages,
       </div>
       {hasPages && <p style={{ margin: 0, fontSize: 13, opacity: 0.7 }}>Pick changes reach the book when you rebuild the layout, which replaces your page edits and regenerates the crew page's names and faces from the crew list.</p>}
       {status}
+      <details open>
+        <summary>Book settings</summary>
+        <PageSizeSetting trim={book.trim} onChange={onTrim} />
+        {hasPages && <p style={{ margin: '4px 0', fontSize: 13, opacity: 0.7 }}>Changing the page size lays the pages out again (you are asked first).</p>}
+      </details>
       {cameras.length > 0 && (
         <details>
           <summary>Camera clocks ({cameras.length})</summary>

@@ -4,7 +4,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { autoLayout } from '../core/layout/diary'
 import { groupByDay, type MediaItem } from '../core/media'
-import { setPicks } from '../core/ops'
+import type { Book } from '../core/model'
+import { setPicks, setTrim } from '../core/ops'
 import { pickPhotos, type Features } from '../core/score'
 import type { TripFolder } from '../platform/folder'
 import { AssetContext, type AssetSource } from './assets'
@@ -13,6 +14,8 @@ import { CrewScreen } from './CrewScreen'
 import { Editor } from './Editor/Editor'
 import { ExportScreen } from './ExportScreen'
 import { MAX_PER_DAY, MIN_PER_DAY, PICKS_PER_DAY, PickScreen } from './PickScreen'
+import { RelinkSummary, type RelinkInfo } from './RelinkSummary'
+import { SaveControls } from './SaveControls'
 import { UndoRedo } from './UndoRedo'
 import { useBook } from './useBook'
 
@@ -32,6 +35,8 @@ interface Props {
   /** Where exports are written (when writable) and user stickers are read from. */
   folder?: TripFolder | null
   folderKey?: string
+  /** Photos found again, or still missing, after opening a saved book. */
+  relink?: RelinkInfo | null
 }
 
 /** Slider start: the most photos picked on any one day, so a continued book shows what it was built with. */
@@ -42,7 +47,7 @@ function savedPerDay(items: MediaItem[], picks: string[], offsets: Record<string
   return most ? Math.min(MAX_PER_DAY, Math.max(MIN_PER_DAY, most)) : PICKS_PER_DAY
 }
 
-export function Workspace({ assets, items, videos, features, phase, autoPick, onChangeFolder, status, folder = null, folderKey = '' }: Props) {
+export function Workspace({ assets, items, videos, features, phase, autoPick, onChangeFolder, status, folder = null, folderKey = '', relink = null }: Props) {
   const { book, apply } = useBook()
   const hasPages = book.pages.length > 0
   const [chosen, setTab] = useState<Tab>(hasPages ? 'edit' : 'pick')
@@ -51,6 +56,7 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
   const [perDay, setPerDay] = useState(() => savedPerDay(items, book.picks, book.cameraOffsetsMin))
   const [spread, setSpread] = useState(0)
   const [confirmRebuild, setConfirmRebuild] = useState(false)
+  const [pendingTrim, setPendingTrim] = useState<Book['trim'] | null>(null)
   const [exportOpened, setExportOpened] = useState(false)
   if (tab === 'export' && !exportOpened) setExportOpened(true)
   const busy = phase !== 'done'
@@ -73,6 +79,21 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
     setTab('edit')
   }
 
+  // Before the first build the size is just a setting. Once pages exist they were laid out for the old size,
+  // so a different size means laying them out again: ask, then do both as one undo step.
+  function changeTrim(t: Book['trim']) {
+    if (!hasPages || (t.w === book.trim.w && t.h === book.trim.h)) apply(setTrim(t))
+    else setPendingTrim(t)
+  }
+  function rebuildAtNewSize() {
+    const t = pendingTrim
+    setPendingTrim(null)
+    if (!t) return
+    apply((b) => autoLayout(setTrim(t)(b), items))
+    setSpread(0)
+    setTab('edit')
+  }
+
   const tabButton = (t: Tab, label: string, disabled = false) => (
     <button type="button" key={t} disabled={disabled} aria-current={tab === t ? 'page' : undefined} onClick={() => setTab(t)}
       title={disabled ? 'Build the book first' : undefined}
@@ -92,13 +113,16 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
           {tabButton('export', 'Export', !hasPages)}
           <span style={{ width: 12 }} />
           <UndoRedo />
+          <span style={{ width: 12 }} />
+          <SaveControls canWrite={!!folder?.canWrite} />
           <button type="button" onClick={onChangeFolder} style={{ marginLeft: 'auto', fontSize: 14 }}>Change folder</button>
         </nav>
+        {relink && <RelinkSummary info={relink} />}
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           {tab === 'pick' && (
             <PickScreen items={items} videos={videos} perDay={perDay} busy={busy} hasPages={hasPages} status={status}
               onPerDay={(n) => { setPerDay(n); rePick(n, 'repick-slider') }}
-              onBuild={() => (hasPages ? setConfirmRebuild(true) : build())} />
+              onBuild={() => (hasPages ? setConfirmRebuild(true) : build())} onTrim={changeTrim} />
           )}
           {tab === 'crew' && <CrewScreen items={items} />}
           {tab === 'edit' && hasPages && <Editor assets={assets} initialSpread={spread} onSpreadChange={setSpread} />}
@@ -112,6 +136,10 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
         {confirmRebuild && (
           <ConfirmDialog title="Rebuild the layout?" confirmLabel="Replace my layout" onCancel={() => setConfirmRebuild(false)} onConfirm={build}
             message="This replaces your page layout: the pages are laid out again from the picked photos and your edits on them are lost. The crew, title and picks stay. You can undo it from the editor." />
+        )}
+        {pendingTrim && (
+          <ConfirmDialog title="Change the page size?" confirmLabel="Change size and replace my layout" onCancel={() => setPendingTrim(null)} onConfirm={rebuildAtNewSize}
+            message="Changing the page size lays the pages out again at the new size: your edits on the pages are lost. The crew, title and picks stay. You can undo it from the editor." />
         )}
       </div>
     </AssetContext.Provider>

@@ -62,6 +62,10 @@ export const setPicks = (ids: string[]): Op => b => ({ ...b, picks: ids })
 export const addUserSticker = (s: { id: string; relPath: string }): Op => b =>
   b.userStickers.some(u => u.id === s.id) ? b : { ...b, userStickers: [...b.userStickers, s] }
 
+/** Page (trim) size. Does not touch the layout; re-run autoLayout for pages already built. */
+export const setTrim = (trim: Book['trim']): Op => b =>
+  b.trim.w === trim.w && b.trim.h === trim.h && b.trim.preset === trim.preset ? b : { ...b, trim: { ...trim } }
+
 export const setCrew = (crew: CrewMember[]): Op => b => ({ ...b, crew })
 
 export class History {

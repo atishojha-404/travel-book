@@ -41,4 +41,31 @@ describe('ResumePrompt', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Discard and start fresh' }))
     expect(onStartFresh).toHaveBeenCalledTimes(1)
   })
+
+  it('says where the book comes from: the folder file, or unsaved changes newer than it', () => {
+    const { unmount } = render(<ResumePrompt tripName="Goa" source="file" savedAt="2024-11-05T10:00:00Z" onContinue={() => {}} onStartFresh={() => {}} />)
+    expect(screen.getByText(/saved book for this trip \(travelbook\.json\)/)).toBeTruthy()
+    unmount()
+    render(<ResumePrompt tripName="Goa" source="autosave" savedAt="2024-11-05T11:00:00Z"
+      alternate={{ source: 'file', savedAt: '2024-11-05T10:00:00Z', onChoose: () => {} }} onContinue={() => {}} onStartFresh={() => {}} />)
+    expect(screen.getByText(/newer than travelbook\.json/)).toBeTruthy()
+  })
+
+  it('offers the other copy as a second choice', () => {
+    const onChoose = vi.fn()
+    render(<ResumePrompt tripName="Goa" source="autosave" savedAt="2024-11-05T11:00:00Z"
+      alternate={{ source: 'file', savedAt: '2024-11-05T10:00:00Z', onChoose }} onContinue={() => {}} onStartFresh={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: /Open travelbook\.json from .* instead/ }))
+    expect(onChoose).toHaveBeenCalled()
+  })
+
+  it('explains an unreadable project file and offers only a new book when nothing else exists', () => {
+    const onStartFresh = vi.fn()
+    render(<ResumePrompt tripName="Goa" problem="This file is not valid JSON." onStartFresh={onStartFresh} />)
+    expect(screen.getByRole('alert').textContent).toMatch(/travelbook\.json.*not valid JSON/)
+    expect(screen.queryByRole('button', { name: 'Continue where you left off' })).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Start a new book' }))
+    expect(screen.queryByRole('alertdialog')).toBeNull() // nothing is discarded
+    expect(onStartFresh).toHaveBeenCalled()
+  })
 })

@@ -1,19 +1,34 @@
 // Open a trip folder, stream its thumbnails, then the screens: Pick -> Crew <-> Edit (Workspace).
-// Reopening a folder that has an autosaved book offers to continue it or start fresh.
-import { useEffect, useMemo, useRef, useState } from 'react'
+// Reopening a folder that has a saved book (travelbook.json and/or the browser's autosave) offers to continue
+// it (the newer copy by default) or start fresh. Photos that were renamed or moved are relinked on open.
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { MediaItem } from '../core/media'
 import { newBook, type Book } from '../core/model'
 import type { Features } from '../core/score'
+import { relink, startChoice, type Candidate } from '../core/serialize'
 import { hasFolderWriteAccess, pickFolder, type TripFolder } from '../platform/folder'
+import { readFolderProject, readProjectText, restoreStickers, saveProject, SaveCancelled, type FolderProject } from '../platform/project'
 import { errorText, scanFolder, type ScanFailure, type ScanResult } from '../platform/scan'
-import { cacheThumb, clearAutosave, getThumb, loadAutosave, type Autosave } from '../platform/store'
+import { cacheThumb, clearAutosave, getThumb, loadAutosave } from '../platform/store'
 import { ThumbnailQueue, type Thumb } from '../platform/thumbs'
 import { createAssetSource } from './assets'
+import type { RelinkInfo } from './RelinkSummary'
 import { ResumePrompt } from './ResumePrompt'
 import { BookProvider } from './useBook'
 import { Workspace } from './Workspace'
 
 type Phase = 'idle' | 'scanning' | 'thumbnails' | 'done'
+
+interface Resume {
+  choice: { primary: Candidate; alternate: Candidate | null } | null
+  /** Why travelbook.json could not be opened, if it could not. */
+  problem: string | null
+  draft: Book
+  file: FolderProject['kind']
+}
+
+const BAD_FILE_WARNING = 'The travelbook.json in this folder could not be opened. Saving replaces it with this book. Replace it?'
+const FILE_EXISTS_WARNING = 'This folder already has a travelbook.json. Saving replaces it with this new book. Replace it?'
 
 const draftBook = (name: string, items: MediaItem[]): Book => ({
   ...newBook(name, ''),
@@ -30,8 +45,13 @@ export function App() {
   const [resumeError, setResumeError] = useState<string | null>(null)
   const [thumbCount, setThumbCount] = useState(0)
   const [key, setKey] = useState<string | null>(null)
-  const [resume, setResume] = useState<{ saved: Autosave; draft: Book } | null>(null)
-  const [initial, setInitial] = useState<{ book: Book; auto: boolean } | null>(null)
+  const [resume, setResume] = useState<Resume | null>(null)
+  const [initial, setInitial] = useState<{ book: Book; auto: boolean; savedProject: Book | null } | null>(null)
+  const [relinkInfo, setRelinkInfo] = useState<RelinkInfo | null>(null)
+  // A travelbook.json picked by hand (read-only browsers cannot find one that is not inside the folder).
+  const [chosen, setChosen] = useState<{ name: string; text: string } | null>(null)
+  // Set while saving would replace a travelbook.json the user has not seen or chosen: asked once before the first save.
+  const overwriteWarning = useRef<string | null>(null)
   const queue = useRef<ThumbnailQueue | null>(null)
   const run = useRef(0)
   const counted = useRef(0)
@@ -45,6 +65,14 @@ export function App() {
     : null), [folder, key])
 
   useEffect(() => () => { run.current++; queue.current?.dispose() }, [])
+
+  const persist = useCallback(async (book: Book) => {
+    const warning = overwriteWarning.current
+    if (warning && folder?.canWrite && !window.confirm(warning)) throw new SaveCancelled()
+    const where = await saveProject(book, folder, key ?? '')
+    overwriteWarning.current = null
+    return where
+  }, [folder, key])
 
   // Thumbnails stream in by the hundred; the counter re-renders at most once per frame.
   function thumbDone(t: Thumb) {
@@ -68,7 +96,10 @@ export function App() {
     queue.current?.dispose()
     const q = (queue.current = new ThumbnailQueue())
     setFolder(f); setItems([]); setVideos([]); setFailures([]); setPhase('scanning'); setThumbCount(0)
-    setKey(null); setResume(null); setInitial(null); setResumeError(null)
+    setKey(null); setResume(null); setInitial(null); setResumeError(null); setRelinkInfo(null)
+    overwriteWarning.current = null
+    const pickedFile = chosen
+    setChosen(null)
     counted.current = 0
     ready.current = new Map(); features.current = new Map()
 
@@ -99,14 +130,28 @@ export function App() {
     scan.items.forEach((item, i) => ready.current.set(item.id, jobs[i]))
 
     const draft = draftBook(f.name, scan.items)
+    const project: FolderProject = pickedFile
+      ? readProjectText(pickedFile.text)
+      : await readFolderProject(f).catch((e): FolderProject => ({ kind: 'bad', message: `It could not be read (${errorText(e)}).` }))
     const saved = await loadAutosave(scan.key).catch(() => null)
-    if (live()) {
-      if (saved) setResume({ saved, draft })
-      else setInitial({ book: draft, auto: true })
-    }
+    if (project.kind === 'ok') await restoreStickers(scan.key, project.project.userStickerData).catch(() => {})
+    if (!live()) return
+    const choice = startChoice(project.kind === 'ok' ? project.project : null, saved)
+    const problem = project.kind === 'bad' ? project.message : null
+    if (!choice && !problem) setInitial({ book: draft, auto: true, savedProject: null })
+    else setResume({ choice, problem, draft, file: project.kind })
 
     await Promise.all(jobs)
     if (live()) setPhase('done')
+  }
+
+  /** Continue with a saved copy: its photos are relinked to what is in the folder now. */
+  function begin(c: Candidate, r: Resume) {
+    const linked = relink(c.book, items)
+    setRelinkInfo({ relinked: linked.relinked, missing: linked.missing })
+    if (r.file === 'bad') overwriteWarning.current = BAD_FILE_WARNING
+    setInitial({ book: linked.book, auto: false, savedProject: c.source === 'file' ? c.book : null })
+    setResume(null)
   }
 
   const status = folder && (
@@ -124,27 +169,32 @@ export function App() {
   )
 
   if (resume && folder && key) {
+    const { choice } = resume
     return (
-      <ResumePrompt tripName={folder.name} savedAt={resume.saved.savedAt}
-        onContinue={() => { setInitial({ book: resume.saved.book, auto: false }); setResume(null) }}
+      <ResumePrompt tripName={folder.name} source={choice?.primary.source} savedAt={choice?.primary.savedAt} problem={resume.problem}
+        onContinue={choice ? () => begin(choice.primary, resume) : undefined}
+        alternate={choice?.alternate ? { source: choice.alternate.source, savedAt: choice.alternate.savedAt, onChoose: () => begin(choice.alternate!, resume) } : null}
         error={resumeError}
         onStartFresh={async () => {
-          // Only start fresh once the saved book is really gone; otherwise it would come back on the next open.
+          // Only start fresh once the saved autosave is really gone; otherwise it would come back on the next open.
           try { await clearAutosave(key) } catch (e) {
             setResumeError(`Could not discard the saved book: ${errorText(e)}`)
             return
           }
           setResumeError(null)
-          setInitial({ book: resume.draft, auto: true }); setResume(null)
+          if (resume.file === 'bad') overwriteWarning.current = BAD_FILE_WARNING
+          else if (resume.file === 'ok') overwriteWarning.current = FILE_EXISTS_WARNING
+          setRelinkInfo(null)
+          setInitial({ book: resume.draft, auto: true, savedProject: null }); setResume(null)
         }} />
     )
   }
 
   if (initial && key && assets) {
     return (
-      <BookProvider key={key} initial={initial.book} folderKey={key}>
+      <BookProvider key={key} initial={initial.book} folderKey={key} persist={persist} savedProject={initial.savedProject}>
         <Workspace assets={assets} items={items} videos={videos} features={features.current} phase={phase === 'idle' ? 'scanning' : phase}
-          autoPick={initial.auto} onChangeFolder={open} status={status} folder={folder} folderKey={key} />
+          autoPick={initial.auto} onChangeFolder={open} status={status} folder={folder} folderKey={key} relink={relinkInfo} />
       </BookProvider>
     )
   }
@@ -153,7 +203,21 @@ export function App() {
     <main style={{ padding: 24, maxWidth: 1126, margin: '0 auto', width: '100%', boxSizing: 'border-box' }}>
       <h1>Travel Book</h1>
       <button type="button" onClick={open}>Open trip folder</button>
-      {!hasFolderWriteAccess() && <p>This browser opens folders read-only; the book will be downloaded instead of saved into the folder.</p>}
+      {!hasFolderWriteAccess() && (
+        <>
+          <p>This browser opens folders read-only; the book will be downloaded instead of saved into the folder.</p>
+          <p>
+            <label>Continuing a book you downloaded earlier? Choose its travelbook.json before opening the folder:{' '}
+              <input type="file" accept=".json,application/json" data-testid="project-input"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0]
+                  setChosen(file ? { name: file.name, text: await file.text() } : null)
+                }} />
+            </label>
+            {chosen && <> Using {chosen.name}.</>}
+          </p>
+        </>
+      )}
       {error && <p role="alert">{error}</p>}
       {status}
     </main>

@@ -8,6 +8,8 @@ import { autosave } from '../platform/store'
 export const AUTOSAVE_DELAY_MS = 1000
 
 export type SaveState = 'saved' | 'pending' | 'saving' | 'error'
+/** State of travelbook.json (as opposed to the IndexedDB autosave). */
+export type ProjectState = 'saved' | 'unsaved' | 'saving' | 'error'
 
 export interface BookApi {
   book: Book
@@ -17,6 +19,14 @@ export interface BookApi {
   canUndo: boolean
   canRedo: boolean
   saveState: SaveState
+  /** Whether the book on screen is what travelbook.json holds (written to the folder or downloaded). */
+  projectState: ProjectState
+  projectError: string | null
+  /** Where the last save went; null before the first save in this session. */
+  projectTarget: 'folder' | 'download' | null
+  /** False when the provider was given no way to save the project. */
+  canSaveProject: boolean
+  saveProject(): Promise<void>
 }
 
 const BookContext = createContext<BookApi | null>(null)
@@ -31,10 +41,14 @@ interface Props {
   initial: Book
   folderKey: string
   save?: (folderKey: string, book: Book) => Promise<void>
+  /** Writes or downloads travelbook.json; reports where it went. */
+  persist?: (book: Book) => Promise<'folder' | 'download'>
+  /** The book that travelbook.json already holds (the one it was opened from), if any. */
+  savedProject?: Book | null
   children?: ReactNode
 }
 
-export function BookProvider({ initial, folderKey, save = autosave, children }: Props) {
+export function BookProvider({ initial, folderKey, save = autosave, persist, savedProject = null, children }: Props) {
   const history = useRef<History | null>(null)
   history.current ??= new History(initial)
   const [, setTick] = useState(0)
@@ -78,9 +92,38 @@ export function BookProvider({ initial, folderKey, save = autosave, children }: 
     return () => { window.removeEventListener('pagehide', flush); flush() }
   }, [flush])
 
+  // travelbook.json: remembers which book object was last written, so undoing back to it reads as saved.
+  const [projectBook, setProjectBook] = useState<Book | null>(savedProject)
+  const [projectBusy, setProjectBusy] = useState(false)
+  const [projectError, setProjectError] = useState<string | null>(null)
+  const [projectTarget, setProjectTarget] = useState<'folder' | 'download' | null>(null)
+  const busy = useRef(false)
+  const persistRef = useRef(persist)
+  persistRef.current = persist
+  const saveProject = useCallback(async () => {
+    const p = persistRef.current
+    if (!p || busy.current) return
+    busy.current = true
+    setProjectBusy(true)
+    const b = latest.current.book
+    try {
+      const target = await p(b)
+      setProjectBook(b); setProjectError(null); setProjectTarget(target)
+    } catch (e) {
+      if (!(e instanceof Error && e.name === 'SaveCancelled')) setProjectError(e instanceof Error ? e.message : String(e))
+    } finally {
+      busy.current = false
+      setProjectBusy(false)
+    }
+  }, [])
+  const projectState: ProjectState = projectBusy ? 'saving' : projectError ? 'error' : book === projectBook ? 'saved' : 'unsaved'
+
   const api = useMemo<BookApi>(
-    () => ({ book, apply, undo, redo, canUndo: h.canUndo, canRedo: h.canRedo, saveState }),
-    [book, apply, undo, redo, h.canUndo, h.canRedo, saveState],
+    () => ({
+      book, apply, undo, redo, canUndo: h.canUndo, canRedo: h.canRedo, saveState,
+      projectState, projectError, projectTarget, canSaveProject: !!persist, saveProject,
+    }),
+    [book, apply, undo, redo, h.canUndo, h.canRedo, saveState, projectState, projectError, projectTarget, persist, saveProject],
   )
   return createElement(BookContext.Provider, { value: api }, children)
 }

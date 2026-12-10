@@ -1,0 +1,123 @@
+// @vitest-environment happy-dom
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import { newBook, type Book } from '../../src/core/model'
+import { setPicks } from '../../src/core/ops'
+import { SaveControls } from '../../src/ui/SaveControls'
+import { BookProvider, useBook } from '../../src/ui/useBook'
+
+afterEach(() => cleanup())
+
+function setup(opts: { persist?: (b: Book) => Promise<'folder' | 'download'>; canWrite?: boolean; base?: Book | null } = {}) {
+  const book = newBook('Goa', 'A')
+  const persist = vi.fn(opts.persist ?? (async () => 'folder' as const))
+  let api!: ReturnType<typeof useBook>
+  function Probe() { api = useBook(); return null }
+  render(
+    <BookProvider initial={book} folderKey="k" save={async () => {}} persist={persist} savedProject={opts.base === undefined ? null : opts.base}>
+      <Probe />
+      <SaveControls canWrite={opts.canWrite ?? true} />
+    </BookProvider>,
+  )
+  return { persist, api: () => api, book }
+}
+const status = () => screen.getByTestId('project-status').textContent
+
+describe('Save controls', () => {
+  it('shows Unsaved changes, saves the current book, then says Saved to folder', async () => {
+    const { persist, api } = setup()
+    expect(status()).toBe('Unsaved changes')
+    act(() => api().apply(setPicks(['a'])))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(status()).toBe('Saved to folder'))
+    expect(persist).toHaveBeenCalledTimes(1)
+    expect(persist.mock.calls[0][0].picks).toEqual(['a'])
+  })
+
+  it('goes back to Unsaved changes after another edit, and to Saved when undone to the saved book', async () => {
+    const { api } = setup()
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(status()).toBe('Saved to folder'))
+    act(() => api().apply(setPicks(['a'])))
+    expect(status()).toBe('Unsaved changes')
+    act(() => api().undo())
+    expect(status()).toBe('Saved to folder')
+  })
+
+  it('a book opened from travelbook.json starts as saved', () => {
+    const base = newBook('Goa', 'A')
+    // same object as `initial` is what App passes
+    const persist = vi.fn(async () => 'folder' as const)
+    render(<BookProvider initial={base} folderKey="k" save={async () => {}} persist={persist} savedProject={base}><SaveControls canWrite /></BookProvider>)
+    expect(status()).toBe('Saved to folder')
+  })
+
+  it('Ctrl+S and Cmd+S save and stop the browser from opening its save dialog', async () => {
+    const { persist } = setup()
+    const ev = new KeyboardEvent('keydown', { key: 's', ctrlKey: true, cancelable: true, bubbles: true })
+    act(() => { window.dispatchEvent(ev) })
+    expect(ev.defaultPrevented).toBe(true)
+    await waitFor(() => expect(persist).toHaveBeenCalledTimes(1))
+    await waitFor(() => expect(status()).toBe('Saved to folder'))
+    const mac = new KeyboardEvent('keydown', { key: 'S', metaKey: true, cancelable: true, bubbles: true })
+    act(() => { window.dispatchEvent(mac) })
+    expect(mac.defaultPrevented).toBe(true)
+    await waitFor(() => expect(persist).toHaveBeenCalledTimes(2))
+  })
+
+  it('ignores Ctrl+Shift+S and Ctrl+Alt+S, and plain s', () => {
+    const { persist } = setup()
+    for (const init of [{ key: 's', ctrlKey: true, shiftKey: true }, { key: 's', ctrlKey: true, altKey: true }, { key: 's' }]) {
+      const ev = new KeyboardEvent('keydown', { ...init, cancelable: true, bubbles: true })
+      act(() => { window.dispatchEvent(ev) })
+      expect(ev.defaultPrevented).toBe(false)
+    }
+    expect(persist).not.toHaveBeenCalled()
+  })
+
+  it('does not save behind an open confirmation dialog', () => {
+    const { persist } = setup()
+    const d = document.createElement('div'); d.setAttribute('role', 'alertdialog'); document.body.append(d)
+    const ev = new KeyboardEvent('keydown', { key: 's', ctrlKey: true, cancelable: true, bubbles: true })
+    act(() => { window.dispatchEvent(ev) })
+    d.remove()
+    expect(persist).not.toHaveBeenCalled()
+  })
+
+  it('shows a failed save and stays unsaved so it can be retried', async () => {
+    let fail = true
+    const { persist } = setup({ persist: async () => { if (fail) throw new Error('disk full'); return 'folder' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/disk full/))
+    expect(status()).toMatch(/Save failed/)
+    fail = false
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(status()).toBe('Saved to folder'))
+    expect(persist).toHaveBeenCalledTimes(2)
+  })
+
+  it('a declined overwrite question is not shown as a failure', async () => {
+    const { persist } = setup({ persist: async () => { throw Object.assign(new Error('Save cancelled'), { name: 'SaveCancelled' }) } })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(persist).toHaveBeenCalled())
+    await act(async () => {})
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(status()).toBe('Unsaved changes')
+  })
+
+  it('in a read-only folder the save is a download and says so', async () => {
+    setup({ canWrite: false, persist: async () => 'download' })
+    expect(screen.getByRole('button', { name: 'Save' }).getAttribute('title')).toMatch(/download/i)
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(status()).toBe('Downloaded travelbook.json'))
+  })
+
+  it('does not start a second save while one is running', async () => {
+    let release!: () => void
+    const { persist } = setup({ persist: () => new Promise((r) => { release = () => r('folder') }) })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    expect(persist).toHaveBeenCalledTimes(1)
+    await act(async () => release())
+  })
+})

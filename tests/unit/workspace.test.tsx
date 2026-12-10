@@ -188,4 +188,70 @@ describe('Workspace', () => {
     expect(screen.getByTestId('export-screen')).toBeTruthy() // hidden, not unmounted
     expect(screen.getByTestId('editor')).toBeTruthy()
   })
+
+  describe('page size', () => {
+    const size = () => screen.getByRole('combobox', { name: 'Page size' }) as HTMLSelectElement
+
+    it('is a setting on the Pick screen, 8 in square by default, that just sets the trim before the first build', () => {
+      const w = setup()
+      expect(size().value).toBe('8in')
+      fireEvent.change(size(), { target: { value: 'A5-landscape' } })
+      expect(screen.queryByRole('alertdialog')).toBeNull()
+      expect(w.api().book.trim).toEqual({ w: 210, h: 148, preset: 'A5-landscape' })
+      expect(size().value).toBe('A5-landscape')
+    })
+
+    it('custom width and height in mm', () => {
+      const w = setup()
+      fireEvent.change(size(), { target: { value: 'custom' } })
+      expect(w.api().book.trim).toEqual({ w: 203.2, h: 203.2, preset: 'custom' })
+      const wInput = screen.getByRole('spinbutton', { name: 'Width (mm)' })
+      fireEvent.change(wInput, { target: { value: '180' } })
+      fireEvent.blur(wInput)
+      const hInput = screen.getByRole('spinbutton', { name: 'Height (mm)' })
+      fireEvent.change(hInput, { target: { value: '250.5' } })
+      fireEvent.keyDown(hInput, { key: 'Enter' })
+      expect(w.api().book.trim).toEqual({ w: 180, h: 250.5, preset: 'custom' })
+    })
+
+    it('rejects a custom size that is too small or too large', () => {
+      const w = setup()
+      fireEvent.change(size(), { target: { value: 'custom' } })
+      const wInput = screen.getByRole('spinbutton', { name: 'Width (mm)' })
+      fireEvent.change(wInput, { target: { value: '5' } })
+      fireEvent.blur(wInput)
+      expect(screen.getByRole('alert').textContent).toMatch(/between 60 and 600/)
+      expect(w.api().book.trim.w).toBe(203.2)
+    })
+
+    it('after a build, changing it asks first; cancel keeps the size and the pages', async () => {
+      const w = setup({ autoPick: true })
+      await waitFor(() => expect(w.api().book.picks.length).toBe(8))
+      fireEvent.click(screen.getByRole('button', { name: 'Build book' }))
+      const built = w.api().book
+      fireEvent.click(tab('Pick'))
+      fireEvent.change(size(), { target: { value: 'A4' } })
+      expect(screen.getByRole('alertdialog').textContent).toMatch(/page size/i)
+      fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+      expect(w.api().book).toBe(built)
+      expect(size().value).toBe('8in')
+    })
+
+    it('after a build, confirming re-lays the book out at the new size in one undo step', async () => {
+      const w = setup({ autoPick: true })
+      await waitFor(() => expect(w.api().book.picks.length).toBe(8))
+      fireEvent.click(screen.getByRole('button', { name: 'Build book' }))
+      const built = w.api().book
+      fireEvent.click(tab('Pick'))
+      fireEvent.change(size(), { target: { value: 'A4' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Change size and replace my layout' }))
+      const b = w.api().book
+      expect(b.trim).toEqual({ w: 210, h: 297, preset: 'A4' })
+      expect(b.pages[0].id).not.toBe(built.pages[0].id)
+      expect(screen.getByTestId('editor')).toBeTruthy()
+      act(() => w.api().undo())
+      expect(w.api().book).toBe(built)
+    })
+  })
 })
+

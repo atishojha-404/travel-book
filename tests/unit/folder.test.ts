@@ -82,3 +82,17 @@ describe('scanFolder', () => {
     expect(r.failures).toEqual([])
   })
 })
+
+describe('scanFolder key', () => {
+  const photo = dirFile('Trip/IMG_1.JPG', 'abc')
+  const noExif = async () => ({ takenAt: null, camera: null, orientation: 1, width: 1, height: 1 })
+
+  test('ignores files the app writes itself, so saving does not change the folder key', async () => {
+    const before = await scanFolder(folderFromFiles([photo]), noExif)
+    const after = await scanFolder(folderFromFiles([
+      photo, dirFile('Trip/travelbook.json', '{"version":1}'), dirFile('Trip/travelbook.json.tmp', 'x'),
+      dirFile('Trip/exports/a.pdf', 'pdf'), dirFile('Trip/stickers/u.png', 'png'),
+    ]), noExif)
+    expect(after.key).toBe(before.key)
+  })
+})

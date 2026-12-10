@@ -27,7 +27,7 @@ function setup(items: MediaItem[], opts: { videos?: string[]; picks?: string[]; 
     <AssetContext.Provider value={assets(opts.url)}>
       <BookProvider initial={book} folderKey="k" save={async () => {}}>
         <Probe />
-        <PickScreen items={items} videos={opts.videos ?? []} perDay={8} onPerDay={onPerDay} onBuild={onBuild} hasPages={!!opts.pages} busy={false} />
+        <PickScreen items={items} videos={opts.videos ?? []} perDay={8} onPerDay={onPerDay} onBuild={onBuild} onTrim={() => {}} hasPages={!!opts.pages} busy={false} />
       </BookProvider>
     </AssetContext.Provider>,
   )

@@ -70,9 +70,9 @@ describe('ExportScreen', () => {
     expect(run).toHaveBeenCalledTimes(1)
     expect(vi.mocked(run).mock.calls[0][1]).toEqual({ quality: 'screen', coverMode: 'same-pdf', perPerson: true, includePlainCopy: true })
     act(() => report({ done: 10, total: 24, copy: 1, copies: 3, fileName: 'Langtang - Ram.pdf' }))
-    const bar = screen.getByRole('progressbar') as HTMLProgressElement
-    expect(bar.value).toBe(10)
-    expect(bar.max).toBe(24)
+    const bar = screen.getByRole('progressbar', { name: 'Export progress' })
+    expect(bar.getAttribute('aria-valuenow')).toBe('42') // 10 of 24 pages
+    expect(bar.getAttribute('aria-valuetext')).toBe('10 of 24 pages')
     expect(screen.getByTestId('export-status').textContent).toContain('Langtang - Ram.pdf (2 of 3)')
     expect(screen.getByRole('button', { name: 'Export PDFs' }).hasAttribute('disabled')).toBe(true)
     await act(async () => finish(result))

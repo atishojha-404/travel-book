@@ -8,7 +8,9 @@ import { PRINT_MARGIN_LIMITS, setPrintMargins } from '../core/ops'
 import { pagesForCopy, plannedCopies, type ExportProgress, type ExportResult } from '../core/pdf/plan'
 import { PAGE_PRESETS } from '../core/units'
 import type { TripFolder } from '../platform/folder'
+import { CircleCheck, FileDown, FileText } from 'lucide-react'
 import { useBook } from './useBook'
+import { Button, Callout, Card, ProgressBar } from './kit'
 
 export type RunExport = (book: Book, s: ExportSettings, onProgress: (p: ExportProgress) => void, signal: AbortSignal) => Promise<ExportResult>
 
@@ -78,68 +80,79 @@ export function ExportScreen({ items, folder, folderKey, run }: Props) {
   }
 
   const margin = (key: keyof typeof PRINT_MARGIN_LIMITS, label: string) => (
-    <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-      <span style={{ minWidth: 170 }}>{label}</span>
-      <input type="number" min={PRINT_MARGIN_LIMITS[key][0]} max={PRINT_MARGIN_LIMITS[key][1]} step={0.5} value={book[key]} disabled={running}
-        style={{ width: 70 }}
+    <label className="tb-export__margin">
+      <span>{label}</span>
+      <input className="tb-input tb-export__num" type="number" min={PRINT_MARGIN_LIMITS[key][0]} max={PRINT_MARGIN_LIMITS[key][1]} step={0.5} value={book[key]} disabled={running}
         onChange={(e) => { if (e.target.value !== '') apply(setPrintMargins({ [key]: Number(e.target.value) }), { mergeKey: `margin:${key}` }) }} />
     </label>
   )
 
   const progress = status.state === 'running' ? status.progress : null
   return (
-    <div data-testid="export-screen" style={{ padding: '16px 24px', overflow: 'auto', maxWidth: 760 }}>
-      <h2 style={{ marginTop: 0 }}>Export PDFs</h2>
+    <div data-testid="export-screen" className="tb-page tb-export">
+      <h2 className="tb-export__title">Export PDFs</h2>
 
-      <fieldset disabled={running} style={{ border: '1px solid var(--border)', borderRadius: 8, padding: '8px 16px 14px', marginBottom: 14 }}>
-        <legend>Print</legend>
-        <p style={{ margin: '4px 0 10px' }}>Page size: <strong>{sizeLabel(book)}</strong> <span style={{ fontSize: 14 }}>(chosen when the book is built)</span></p>
-        <div style={{ display: 'grid', gap: 6 }}>
-          {margin('bleed', 'Bleed (mm)')}
-          {margin('safe', 'Safe margin (mm)')}
-          {margin('gutterSafe', 'Gutter safe margin (mm)')}
-        </div>
-      </fieldset>
+      <Card title="Print">
+        <fieldset disabled={running} className="tb-export__fieldset">
+          <legend className="tb-export__legend">Print settings</legend>
+          <p className="tb-export__size">Page size: <strong>{sizeLabel(book)}</strong> <span className="tb-hint">(chosen when the book is built)</span></p>
+          <div className="tb-export__margins">
+            {margin('bleed', 'Bleed (mm)')}
+            {margin('safe', 'Safe margin (mm)')}
+            {margin('gutterSafe', 'Gutter safe margin (mm)')}
+          </div>
+        </fieldset>
+      </Card>
 
-      <fieldset disabled={running} style={{ border: '1px solid var(--border)', borderRadius: 8, padding: '8px 16px 14px', marginBottom: 14 }}>
-        <legend>Copies</legend>
-        <div role="radiogroup" aria-label="Quality" style={{ display: 'flex', gap: 18, marginBottom: 8 }}>
-          <label><input type="radio" name="quality" checked={quality === 'print'} onChange={() => setQuality('print')} /> Print (300 dpi)</label>
-          <label><input type="radio" name="quality" checked={quality === 'screen'} onChange={() => setQuality('screen')} /> Screen (150 dpi, smaller files)</label>
-        </div>
-        <label style={{ display: 'block' }}>
-          <input type="checkbox" checked={perPerson && hasCrew} disabled={!hasCrew} onChange={(e) => setPerPerson(e.target.checked)} />
-          {' '}One copy per crew member{hasCrew ? ` (${book.crew.length})` : ' (add the crew first)'}, each with their own dedication page
-        </label>
-        <label style={{ display: 'block' }}>
-          <input type="checkbox" checked={plain} onChange={(e) => setPlain(e.target.checked)} />
-          {' '}Include a plain copy (“This book belongs to the crew”)
-        </label>
-      </fieldset>
+      <Card title="Copies">
+        <fieldset disabled={running} className="tb-export__fieldset">
+          <legend className="tb-export__legend">Copies and quality</legend>
+          <div role="radiogroup" aria-label="Quality" className="tb-export__choices tb-export__choices--row">
+            <label className="tb-export__choice"><input type="radio" name="quality" checked={quality === 'print'} onChange={() => setQuality('print')} /> Print (300 dpi)</label>
+            <label className="tb-export__choice"><input type="radio" name="quality" checked={quality === 'screen'} onChange={() => setQuality('screen')} /> Screen (150 dpi, smaller files)</label>
+          </div>
+          <div className="tb-export__choices">
+            <label className="tb-export__choice">
+              <input type="checkbox" checked={perPerson && hasCrew} disabled={!hasCrew} onChange={(e) => setPerPerson(e.target.checked)} />
+              <span>One copy per crew member{hasCrew ? ` (${book.crew.length})` : ' (add the crew first)'}, each with their own dedication page</span>
+            </label>
+            <label className="tb-export__choice">
+              <input type="checkbox" checked={plain} onChange={(e) => setPlain(e.target.checked)} />
+              <span>Include a plain copy (“This book belongs to the crew”)</span>
+            </label>
+          </div>
+        </fieldset>
+      </Card>
 
-      <p data-testid="export-plan" style={{ margin: '0 0 4px', fontWeight: 600 }}>
-        {plural(copies.length, 'PDF')}, {pages} pages each, {sizeLabel(book)} + {mm(book.bleed)} bleed
-      </p>
-      <p style={{ margin: '0 0 12px', fontSize: 14 }}>
-        {toFolder ? `Saved into ${folder!.name}/exports/.` : copies.length > 1 ? 'Downloaded as one zip file.' : 'Downloaded.'}
-        {' '}Photos stay on this computer.
-      </p>
+      <div className="tb-export__plan">
+        <p data-testid="export-plan" className="tb-export__plan-main">
+          {plural(copies.length, 'PDF')}, {pages} pages each, {sizeLabel(book)} + {mm(book.bleed)} bleed
+        </p>
+        <p className="tb-hint tb-export__plan-sub">
+          {toFolder ? `Saved into ${folder!.name}/exports/.` : copies.length > 1 ? 'Downloaded as one zip file.' : 'Downloaded.'}
+          {' '}Photos stay on this computer.
+        </p>
+      </div>
 
-      <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-        <button type="button" onClick={start} disabled={running || book.pages.length === 0}>Export PDFs</button>
-        {running && <button type="button" onClick={() => abort.current?.abort()}>Cancel</button>}
+      <div className="tb-row">
+        <Button variant="primary" size="lg" icon={<FileDown />} onClick={start} disabled={running || book.pages.length === 0}>Export PDFs</Button>
+        {running && <Button variant="secondary" size="lg" onClick={() => abort.current?.abort()}>Cancel</Button>}
       </div>
 
       {running && (
-        <div style={{ marginTop: 12 }}>
-          <progress value={progress?.done ?? 0} max={progress?.total ?? 1} style={{ width: '100%' }} />
-          <p data-testid="export-status" style={{ margin: '4px 0', fontSize: 14 }}>
+        <div className="tb-export__progress">
+          <ProgressBar
+            label="Export progress"
+            value={progress ? (progress.done / Math.max(1, progress.total)) * 100 : null}
+            valueText={progress ? `${progress.done} of ${progress.total} pages` : 'Loading'}
+          />
+          <p data-testid="export-status" className="tb-hint">
             {progress ? `Making ${progress.fileName} (${progress.copy + 1} of ${progress.copies}): page ${Math.min(progress.total, progress.done + 1)} of ${progress.total}` : 'Loading fonts and the PDF writer…'}
           </p>
         </div>
       )}
-      {status.state === 'cancelled' && <p data-testid="export-status" style={{ marginTop: 12 }}>Export cancelled.</p>}
-      {status.state === 'error' && <p data-testid="export-status" role="alert" style={{ marginTop: 12 }}>Export failed: {status.message}</p>}
+      {status.state === 'cancelled' && <div className="tb-export__progress"><Callout tone="info"><p data-testid="export-status" className="tb-export__flat">Export cancelled.</p></Callout></div>}
+      {status.state === 'error' && <div className="tb-export__progress"><Callout tone="error"><p data-testid="export-status" className="tb-export__flat">Export failed: {status.message}</p></Callout></div>}
       {status.state === 'done' && <ResultSummary result={status.result} folder={folder} />}
     </div>
   )
@@ -149,23 +162,29 @@ function ResultSummary({ result, folder }: { result: ExportResult; folder: TripF
   const n = plural(result.files.length, 'PDF')
   const where = result.target === 'folder' ? `saved to ${folder?.name ?? 'the trip folder'}/exports/` : `downloaded as ${result.downloadName}`
   return (
-    <div data-testid="export-result" style={{ marginTop: 14, padding: '10px 14px', border: '1px solid var(--border)', borderRadius: 8 }}>
-      <p style={{ margin: '0 0 6px' }}><strong>{n} {where}</strong> in {(result.ms / 1000).toFixed(1)} s.</p>
-      <ul style={{ margin: '0 0 6px', paddingLeft: 20, fontSize: 14 }}>
-        {result.files.map((f) => <li key={f.name} data-testid="export-file">{f.name}: {plural(f.pages, 'page')}, {mb(f.size)}</li>)}
+    <div data-testid="export-result" className="tb-export__result">
+      <p className="tb-export__result-head"><CircleCheck className="tb-export__ok" aria-hidden="true" /><span><strong>{n} {where}</strong> in {(result.ms / 1000).toFixed(1)} s.</span></p>
+      <ul className="tb-export__files">
+        {result.files.map((f) => (
+          <li key={f.name} data-testid="export-file" className="tb-export__file">
+            <FileText aria-hidden="true" />
+            <span className="tb-export__file-name">{f.name}</span>
+            <span className="tb-hint">{plural(f.pages, 'page')}, {mb(f.size)}</span>
+          </li>
+        ))}
       </ul>
       {result.missing.length > 0 && (
-        <div role="status">
-          <p style={{ margin: '6px 0 2px' }}>{plural(result.missing.length, 'photo')} missing, shown as a grey “Photo missing” box:</p>
-          <ul style={{ margin: 0, paddingLeft: 20, fontSize: 14 }}>
+        <div role="status" className="tb-export__missing">
+          <p>{plural(result.missing.length, 'photo')} missing, shown as a grey “Photo missing” box:</p>
+          <ul>
             {result.missing.map((m) => <li key={m} data-testid="export-missing">{m}</li>)}
           </ul>
         </div>
       )}
       {result.missingStickers.length > 0 && (
-        <div role="status">
-          <p style={{ margin: '6px 0 2px' }}>{plural(result.missingStickers.length, 'sticker')} missing (the image could not be found or read), left out of the PDFs:</p>
-          <ul style={{ margin: 0, paddingLeft: 20, fontSize: 14 }}>
+        <div role="status" className="tb-export__missing">
+          <p>{plural(result.missingStickers.length, 'sticker')} missing (the image could not be found or read), left out of the PDFs:</p>
+          <ul>
             {result.missingStickers.map((m) => <li key={m} data-testid="export-missing-sticker">{m}</li>)}
           </ul>
         </div>

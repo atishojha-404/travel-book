@@ -25,11 +25,15 @@ export function isMediaPath(path: string): boolean {
   return MEDIA_EXT.test(name)
 }
 
-/** 'YYYY:MM:DD HH:mm:ss' -> 'YYYY-MM-DDTHH:mm:ss'; undefined if malformed. */
+/** 'YYYY:MM:DD HH:mm:ss' -> 'YYYY-MM-DDTHH:mm:ss'; undefined if malformed or out of range. */
 function exifDate(v: unknown): string | undefined {
   if (typeof v !== 'string') return undefined
   const m = /^(\d{4}):(\d{2}):(\d{2})[ T](\d{2}):(\d{2}):(\d{2})/.exec(v.trim())
-  if (!m || m[1] === '0000') return undefined
+  if (!m) return undefined
+  const [y, mo, d, h, mi, se] = m.slice(1).map(Number)
+  if (y < 1 || h > 23 || mi > 59 || se > 59) return undefined
+  const t = new Date(Date.UTC(y, mo - 1, d))
+  if (t.getUTCFullYear() !== y || t.getUTCMonth() !== mo - 1 || t.getUTCDate() !== d) return undefined
   return `${m[1]}-${m[2]}-${m[3]}T${m[4]}:${m[5]}:${m[6]}`
 }
 
@@ -81,7 +85,9 @@ export async function readExif(blob: Blob): Promise<ExifInfo> {
   // EXIF almost always sits in the first couple of MB; fall back to the whole file otherwise.
   let tags: Record<string, unknown> = {}
   try { tags = await parseTags(await blob.slice(0, HEAD_BYTES).arrayBuffer()) } catch { /* try full */ }
-  if (!tags.DateTimeOriginal && blob.size > HEAD_BYTES) {
+  // Only re-read in full when the slice held no EXIF/TIFF block at all (e.g. HEIC with late meta);
+  // never for PNG, which has no EXIF in practice.
+  if (Object.keys(tags).length === 0 && blob.size > HEAD_BYTES && blob.type !== 'image/png') {
     try { tags = await parseTags(await blob.arrayBuffer()) } catch { /* no metadata */ }
   }
 
@@ -103,23 +109,23 @@ export async function readExif(blob: Blob): Promise<ExifInfo> {
   return out
 }
 
-function parseLocal(s: string): Date {
+// Wall-clock arithmetic is done in UTC fields so results never depend on the viewer's
+// timezone or DST. The returned Date's UTC components ARE the corrected local wall-clock time.
+function parseWall(s: string): number {
   const [d, t] = s.split('T')
   const [y, mo, da] = d.split('-').map(Number)
   const [h, mi, se] = t.split(':').map(Number)
-  return new Date(y, mo - 1, da, h, mi, se)
+  return Date.UTC(y, mo - 1, da, h, mi, se)
 }
 
 export function correctedTime(item: MediaItem, offsets: Record<string, number>): Date | null {
   if (!item.takenAt) return null
   const off = (item.camera && offsets[item.camera]) || 0
-  const d = parseLocal(item.takenAt)
-  d.setMinutes(d.getMinutes() + off)
-  return d
+  return new Date(parseWall(item.takenAt) + off * 60_000)
 }
 
 const p2 = (n: number) => String(n).padStart(2, '0')
-const dateKey = (d: Date) => `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`
+const dateKey = (d: Date) => `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())}`
 
 export function groupByDay(items: MediaItem[], offsets: Record<string, number>): { day: number; date: string | 'undated'; items: MediaItem[] }[] {
   const dated = new Map<string, { t: number; item: MediaItem }[]>()

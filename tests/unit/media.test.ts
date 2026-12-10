@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { afterEach, describe, expect, test } from 'vitest'
 import { fixtureBlob } from '../fixtures/make'
 import { correctedTime, groupByDay, isMediaPath, readExif, type MediaItem } from '../../src/core/media'
 
@@ -31,6 +31,14 @@ describe('readExif', () => {
     expect((await readExif(fixtureBlob({ createDate: '2024:11:05 10:00:00' }))).takenAt).toBe('2024-11-05T10:00:00')
     expect((await readExif(fixtureBlob({ dateTime: '2024:11:05 11:00:00' }))).takenAt).toBe('2024-11-05T11:00:00')
   })
+  test('invalid DateTimeOriginal falls back to valid CreateDate', async () => {
+    const r = await readExif(fixtureBlob({ dateTimeOriginal: '2024:00:00 00:00:00', createDate: '2024:11:05 10:00:00' }))
+    expect(r.takenAt).toBe('2024-11-05T10:00:00')
+  })
+  test('all-invalid dates give null', async () => {
+    const r = await readExif(fixtureBlob({ dateTimeOriginal: '2024:13:01 00:00:00', createDate: '2024:02:30 10:00:00', dateTime: '2024:01:01 25:00:00' }))
+    expect(r.takenAt).toBeNull()
+  })
   test('null when no metadata', async () => {
     const r = await readExif(fixtureBlob({}))
     expect(r.takenAt).toBeNull()
@@ -53,10 +61,23 @@ describe('readExif', () => {
 })
 
 describe('correctedTime', () => {
-  test('applies per-camera minutes; unknown camera is 0; undated null', () => {
-    expect(correctedTime(item('2024-11-05T10:00:00', 'A'), { A: 90 })).toEqual(new Date(2024, 10, 5, 11, 30, 0))
-    expect(correctedTime(item('2024-11-05T10:00:00', null), { A: 90 })).toEqual(new Date(2024, 10, 5, 10, 0, 0))
+  test('applies per-camera minutes; unknown camera is 0; undated null (UTC fields = wall clock)', () => {
+    expect(correctedTime(item('2024-11-05T10:00:00', 'A'), { A: 90 })!.toISOString()).toBe('2024-11-05T11:30:00.000Z')
+    expect(correctedTime(item('2024-11-05T10:00:00', null), { A: 90 })!.toISOString()).toBe('2024-11-05T10:00:00.000Z')
     expect(correctedTime(item(null, 'A'), { A: 90 })).toBeNull()
+  })
+})
+
+describe('timezone independence', () => {
+  const orig = process.env.TZ
+  afterEach(() => { if (orig === undefined) delete process.env.TZ; else process.env.TZ = orig })
+  test.each(['UTC', 'America/New_York', 'Asia/Kathmandu', 'Pacific/Auckland'])('same results under TZ=%s', (tz) => {
+    process.env.TZ = tz
+    // wall time inside New York's spring-forward gap must not shift
+    expect(correctedTime(item('2024-03-10T02:30:00', null), {})!.toISOString()).toBe('2024-03-10T02:30:00.000Z')
+    expect(correctedTime(item('2024-03-10T01:30:00', 'A'), { A: 60 })!.toISOString()).toBe('2024-03-10T02:30:00.000Z')
+    const g = groupByDay([item('2024-03-10T23:30:00', 'A'), item('2024-11-03T01:30:00', null)], { A: 60 })
+    expect(g.map((d) => d.date)).toEqual(['2024-03-11', '2024-11-03'])
   })
 })
 

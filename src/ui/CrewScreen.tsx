@@ -86,7 +86,7 @@ export function CrewScreen({ items }: { items: MediaItem[] }) {
                 <div className="tb-crew__head">
                   <FaceAvatar photoId={m.facePhotoId} crop={m.faceCrop} name={m.name} />
                   <div className="tb-crew__names">
-                    <div className="tb-crew__field">
+                    <div className="tb-crew__namefield">
                       <NameField value={m.name} onCommit={(name) => update(m.id, { name }, `name:${m.id}`)} />
                     </div>
                     <label className="tb-crew__field">Nickname
@@ -121,12 +121,12 @@ export function CrewScreen({ items }: { items: MediaItem[] }) {
                     onCancel={() => closeFace(m.id)} />
                 )}
                 <div className="tb-crew__note">
-                  <label className="tb-crew__field">Dedication note
-                    <textarea className="tb-input" rows={3} maxLength={DEDICATION_NOTE_MAX} value={m.note ?? ''}
+                  <label className="tb-crew__label">Dedication note
+                    <textarea className="tb-input" rows={3} maxLength={DEDICATION_NOTE_MAX} value={m.note ?? ''} aria-describedby={`note-counter-${m.id}`}
                       placeholder="A few words for this person's own copy of the book"
                       onChange={(e) => update(m.id, { note: e.target.value.slice(0, DEDICATION_NOTE_MAX) || undefined }, `note:${m.id}`)} />
                   </label>
-                  <span data-testid="note-counter" className="tb-crew__counter">{(m.note ?? '').length} / {DEDICATION_NOTE_MAX}</span>
+                  <span id={`note-counter-${m.id}`} data-testid="note-counter" className="tb-crew__counter">{(m.note ?? '').length} / {DEDICATION_NOTE_MAX}</span>
                 </div>
               </Card>
             </li>
@@ -155,7 +155,7 @@ function NameField({ value, onCommit }: { value: string; onCommit(name: string):
   const empty = text.trim() === ''
   return (
     <>
-      <label className="tb-crew__field">Name
+      <label className="tb-crew__label">Name
         <input className="tb-input" value={text} aria-invalid={empty} onChange={(e) => { setText(e.target.value); if (e.target.value.trim()) onCommit(e.target.value.trim()) }}
           onBlur={() => setText(empty ? value : text.trim())} />
       </label>

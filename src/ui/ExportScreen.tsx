@@ -151,8 +151,8 @@ export function ExportScreen({ items, folder, folderKey, run }: Props) {
           </p>
         </div>
       )}
-      {status.state === 'cancelled' && <div className="tb-export__progress"><Callout tone="info"><p data-testid="export-status" className="tb-export__flat">Export cancelled.</p></Callout></div>}
-      {status.state === 'error' && <div className="tb-export__progress"><Callout tone="error"><p data-testid="export-status" className="tb-export__flat">Export failed: {status.message}</p></Callout></div>}
+      {status.state === 'cancelled' && <div className="tb-export__notice"><Callout tone="info"><p data-testid="export-status" className="tb-export__flat">Export cancelled.</p></Callout></div>}
+      {status.state === 'error' && <div className="tb-export__notice"><Callout tone="error"><p data-testid="export-status" className="tb-export__flat">Export failed: {status.message}</p></Callout></div>}
       {status.state === 'done' && <ResultSummary result={status.result} folder={folder} />}
     </div>
   )

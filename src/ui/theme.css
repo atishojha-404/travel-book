@@ -99,7 +99,6 @@
   background-image:
     radial-gradient(ellipse at 12% -10%, rgb(232 196 160 / 0.22), transparent 55%),
     radial-gradient(ellipse at 110% 110%, rgb(189 212 190 / 0.18), transparent 50%);
-  background-attachment: fixed;
   font-synthesis: none;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
@@ -658,10 +657,13 @@ textarea.tb-input {
 .tb-select {
   appearance: none;
   padding-inline-end: 32px;
-  /* A chevron in the muted ink; the stroke colour is fixed because data: SVGs cannot read tokens. */
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23948a7c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  /* A caret drawn from two token-coloured gradients (a data: SVG cannot read tokens), so it follows light and dark. */
+  background-image:
+    linear-gradient(45deg, transparent 50%, var(--tb-muted) 50%),
+    linear-gradient(135deg, var(--tb-muted) 50%, transparent 50%);
+  background-size: 6px 6px, 6px 6px;
+  background-position: calc(100% - 16px) 50%, calc(100% - 10px) 50%;
   background-repeat: no-repeat;
-  background-position: right 10px center;
   cursor: pointer;
 }
 
@@ -1189,6 +1191,9 @@ input[type='radio'] {
   min-height: 0;
   overflow-y: auto;
   position: relative;
+  /* Room for a lifted tile and its shadow at the edges (PhotoGrid measures the content box). */
+  padding: var(--tb-space-2);
+  box-sizing: border-box;
 }
 
 .tb-thumb {
@@ -1515,7 +1520,8 @@ input[type='radio'] {
   gap: var(--tb-space-3);
 }
 
-.tb-crew__field {
+.tb-crew__field,
+.tb-crew__namefield {
   display: flex;
   flex-direction: column;
   gap: var(--tb-space-1);
@@ -1525,11 +1531,21 @@ input[type='radio'] {
   font-weight: 600;
 }
 
+/* A label that sits inside a column of its own (the name field, the dedication note) sizes to its content. */
+.tb-crew__label {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tb-space-1);
+  font-size: var(--tb-fs-sm);
+  font-weight: 600;
+}
+
 .tb-crew__field--wide {
   flex: 2 1 200px;
 }
 
-.tb-crew__field .tb-input {
+.tb-crew__field .tb-input,
+.tb-crew__label .tb-input {
   font-weight: 400;
   width: 100%;
 }
@@ -1747,20 +1763,12 @@ input[type='radio'] {
   }
 }
 
-.tb-crew__note .tb-crew__field {
-  flex: none;
-}
-
 .tb-crew__remove {
   color: var(--tb-danger-ink);
 }
 
 .tb-crew__remove:hover:not(:disabled) {
   background: var(--tb-danger-tint);
-}
-
-.tb-crew__field > .tb-crew__field {
-  flex: none;
 }
 
 /* ---------- Editor: toolbar, panels and canvas (the book pages and element handles style themselves) ---------- */
@@ -2013,7 +2021,7 @@ input[type='radio'] {
   border-top: 1px solid var(--tb-border);
 }
 
-.tb-editor__delete {
+.tb-btn.tb-editor__delete {
   --tb-btn-fg: var(--tb-danger-ink);
   --tb-btn-hover-bg: var(--tb-danger-tint);
   margin-inline-start: calc(-1 * var(--tb-space-3));
@@ -2151,6 +2159,7 @@ input[type='radio'] {
 }
 
 .tb-export__fieldset {
+  position: relative;
   min-width: 0;
   margin: 0;
   padding: 0;
@@ -2234,6 +2243,16 @@ input[type='radio'] {
 }
 
 .tb-export__progress p {
+  margin: 0;
+}
+
+.tb-export__notice {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tb-space-2);
+}
+
+.tb-export__notice p {
   margin: 0;
 }
 

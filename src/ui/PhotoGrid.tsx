@@ -33,7 +33,12 @@ export function PhotoGrid<T>({ sections, itemKey, renderItem, cellW = 132, cellH
   useLayoutEffect(() => {
     const node = el.current
     if (!node) return
-    const measure = () => setSize({ w: node.clientWidth || FALLBACK.w, h: node.clientHeight || FALLBACK.h })
+    const measure = () => {
+      // The content box: the grid is padded so a lifted tile and its shadow are not clipped at the edges.
+      const cs = getComputedStyle(node)
+      const w = node.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0)
+      setSize({ w: w > 0 ? w : FALLBACK.w, h: node.clientHeight || FALLBACK.h })
+    }
     measure()
     if (typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(measure)

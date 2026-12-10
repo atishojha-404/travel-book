@@ -107,6 +107,9 @@ describe('dedication notes', () => {
     const { api } = setup({ crew: [m('1', 'Asha')] })
     const note = within(rows()[0]).getByRole('textbox', { name: 'Dedication note' }) as HTMLTextAreaElement
     expect(note.maxLength).toBe(DEDICATION_NOTE_MAX)
+    const counter = within(rows()[0]).getByTestId('note-counter')
+    expect(note.getAttribute('aria-describedby')).toBe(counter.id)
+    expect(counter.id).not.toBe('')
     expect(within(rows()[0]).getByTestId('note-counter').textContent).toBe(`0 / ${DEDICATION_NOTE_MAX}`)
     fireEvent.change(note, { target: { value: 'Thanks for the trek' } })
     expect(api().book.crew[0].note).toBe('Thanks for the trek')

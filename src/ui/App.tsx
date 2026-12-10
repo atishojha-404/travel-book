@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, FileUp, FolderOpen, Images, Printer, ShieldCheck, Users } from 'lucide-react'
 import type { MediaItem } from '../core/media'
 import { newBook, type Book } from '../core/model'
-import { throttled, type OpenProgress } from '../core/progress'
+import { doneSummary, throttled, type OpenProgress } from '../core/progress'
 import type { Features } from '../core/score'
 import { relink, sharesPhotos, startChoice, withPhotos, type Candidate } from '../core/serialize'
 import { hasFolderWriteAccess, pickFolder, type TripFolder } from '../platform/folder'
@@ -215,18 +215,24 @@ export function App() {
     </ul>
   )
   // The one status element: the opening view, then the compact pill while thumbnails are made, then
-  // a quiet "N photos" summary and the failures (if any). While loading its text carries "N / M thumbnails" (screen-reader
-  // only, as a progress view shows the same numbers).
+  // a check icon and the failures (if any). Its text is screen-reader only: "N files read" when done, "N / M thumbnails"
+  // while loading (a progress view shows the same numbers).
   const status = folder && (
     <div data-testid="status" data-phase={phase} className="tb-status">
-      <span className={phase === 'done' ? 'tb-status__summary' : 'tb-sr-only'}>
-        {phase === 'done' && !error && !failures.length && <Check className="tb-icon" aria-hidden="true" />}
-        {phase === 'done'
-          ? `${items.length.toLocaleString()} ${items.length === 1 ? 'photo' : 'photos'}`
-          : `${folder.name}: ${thumbCount} / ${items.length} thumbnails`}
-        {failures.length ? `, ${failures.length} failed` : ''}
-        {phase === 'scanning' ? ' (reading photo info…)' : ''}
-      </span>
+      {phase === 'done'
+        ? (
+          // Quiet when all is well: just a check; the words are for screen readers.
+          <span className="tb-status__summary">
+            {!error && !failures.length && <Check className="tb-icon" aria-hidden="true" />}
+            <span className="tb-sr-only">{doneSummary(items.length, failures.length)}</span>
+          </span>
+        )
+        : (
+          <span className="tb-sr-only">
+            {folder.name}: {thumbCount} / {items.length} thumbnails{failures.length ? `, ${failures.length} failed` : ''}
+            {phase === 'scanning' ? ' (reading photo info…)' : ''}
+          </span>
+        )}
       {opening && progress
         ? <OpeningView folderName={folder.name} progress={progress} now={Math.max(now, progress.phaseStartedAt)} failures={failureList} />
         : <>

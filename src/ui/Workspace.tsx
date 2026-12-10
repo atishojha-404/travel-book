@@ -1,6 +1,7 @@
 // The screens of an open trip: Pick -> Crew <-> Edit -> Export, as a step bar once there is a book. Lives inside a
 // BookProvider and owns what spans screens: the per-day pick target, auto-picking when the
 // thumbnails finish, and (re)building the layout.
+import { FolderOpen } from 'lucide-react'
 import { CreditsLink } from './CreditsLink'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { autoLayout } from '../core/layout/diary'
@@ -122,7 +123,9 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
             {status}
             <UndoRedo />
             <SaveControls canWrite={!!folder?.canWrite} />
-            <Button variant="ghost" size="sm" onClick={onChangeFolder}>Change folder</Button>
+            <Button variant="ghost" size="sm" className="tb-header__collapse" icon={<FolderOpen size={16} />} title="Change folder" onClick={onChangeFolder}>
+              <span className="tb-header__label">Change folder</span>
+            </Button>
             <CreditsLink />
           </div>
         </header>

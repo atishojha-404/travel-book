@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
-import { formatTimeLeft, overallPercent, throttled, timeLeft, type OpenProgress } from '../../src/core/progress'
+import { doneSummary, formatTimeLeft, overallPercent, throttled, timeLeft, type OpenProgress } from '../../src/core/progress'
 
 const p = (o: Partial<OpenProgress>): OpenProgress => ({ phase: 'reading', done: 0, total: 0, phaseStartedAt: 0, failures: 0, ...o })
 
@@ -80,4 +80,11 @@ describe('throttled', () => {
     vi.advanceTimersByTime(500)
     expect(got).toEqual([1, 2])
   })
+})
+
+test('doneSummary pins the finished status text', () => {
+  expect(doneSummary(8, 0)).toBe('8 files read')
+  expect(doneSummary(1, 0)).toBe('1 file read')
+  expect(doneSummary(8, 2)).toBe('8 files read, 2 unreadable')
+  expect(doneSummary(1021, 0)).toBe('1,021 files read')
 })

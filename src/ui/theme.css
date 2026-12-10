@@ -667,6 +667,15 @@ textarea.tb-input {
   cursor: pointer;
 }
 
+/* Forced colours drop background images: let the browser draw the native caret. */
+@media (forced-colors: active) {
+  .tb-select {
+    appearance: auto;
+    background-image: none;
+    padding-inline-end: var(--tb-space-3);
+  }
+}
+
 .tb-range {
   accent-color: var(--tb-accent);
   cursor: pointer;
@@ -1178,6 +1187,48 @@ input[type='radio'] {
   align-items: center;
   gap: var(--tb-space-2);
   margin-inline-start: auto;
+}
+
+/* Narrow screens: the header is two or three compact rows and scrolls away instead of covering the page. */
+.tb-header__collapse .tb-btn__icon {
+  display: none;
+}
+
+@media (max-width: 600px) {
+  .tb-header {
+    position: static;
+    gap: var(--tb-space-1) var(--tb-space-3);
+    padding: var(--tb-space-1) var(--tb-space-3);
+  }
+  .tb-header__actions {
+    gap: var(--tb-space-1);
+  }
+  .tb-header__actions .tb-status__summary {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
+  .tb-header__collapse {
+    width: 30px;
+    padding: 0;
+  }
+  .tb-header__collapse .tb-btn__icon {
+    display: inline-flex;
+    margin: 0;
+  }
+  .tb-header__label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip: rect(0 0 0 0);
+    white-space: nowrap;
+  }
 }
 
 .tb-header__error {

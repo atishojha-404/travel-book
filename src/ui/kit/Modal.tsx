@@ -3,6 +3,9 @@ import { cx } from './cx'
 
 const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]'
 
+/** The open modals, innermost last: only the top one answers Escape. */
+const open: symbol[] = []
+
 export interface ModalProps {
   /** The dialog's accessible name; or `labelledBy`, the id of its heading. */
   label?: string
@@ -38,13 +41,19 @@ export function Modal({ label, labelledBy, className, onClose, returnFocusTo, ch
 
   // On window, in the capture phase, so Escape closes the dialog wherever focus is and never reaches the page's own shortcuts.
   useEffect(() => {
+    const me = Symbol('modal')
+    open.push(me)
     const onKey = (e: globalThis.KeyboardEvent) => {
-      if (e.key !== 'Escape') return
+      if (e.key !== 'Escape' || e.isComposing || open[open.length - 1] !== me) return
       e.stopPropagation()
       close.current()
     }
     window.addEventListener('keydown', onKey, true)
-    return () => window.removeEventListener('keydown', onKey, true)
+    return () => {
+      window.removeEventListener('keydown', onKey, true)
+      const i = open.indexOf(me)
+      if (i >= 0) open.splice(i, 1)
+    }
   }, [])
 
   const trap = (e: KeyboardEvent) => {

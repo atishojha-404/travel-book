@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
+import { Info } from 'lucide-react'
 import { Button, Modal } from './kit'
 
 const dir = `${import.meta.env.BASE_URL}licenses/`
@@ -9,7 +10,9 @@ export function CreditsLink() {
   const opener = useRef<HTMLButtonElement>(null)
   return (
     <>
-      <Button variant="ghost" size="sm" ref={opener} onClick={() => setOpen(true)}>Credits &amp; licences</Button>
+      <Button variant="ghost" size="sm" ref={opener} className="tb-header__collapse" icon={<Info size={16} />} title="Credits & licences" onClick={() => setOpen(true)}>
+        <span className="tb-header__label">Credits &amp; licences</span>
+      </Button>
       {open && <CreditsDialog opener={opener} onClose={() => setOpen(false)} />}
     </>
   )
@@ -27,7 +30,7 @@ function CreditsDialog({ opener, onClose }: { opener: RefObject<HTMLButtonElemen
   return (
     <Modal labelledBy="credits-title" data-testid="credits-dialog" className="tb-credits" onClose={onClose} returnFocusTo={opener}>
       <h2 id="credits-title">Credits &amp; licences</h2>
-      <pre data-testid="credits-text" className="tb-credits__text">
+      <pre data-testid="credits-text" className="tb-credits__text" tabIndex={0} aria-label="Licence text">
         {failed ? 'Could not load the credits.' : text ?? 'Loading…'}
       </pre>
       <p className="tb-credits__links">

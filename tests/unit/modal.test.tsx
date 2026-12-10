@@ -86,4 +86,51 @@ describe('Modal', () => {
     fireEvent.click(backdrop)
     expect(onClose).not.toHaveBeenCalled()
   })
+
+  it('does not throw or move focus when returnFocusTo is no longer connected', () => {
+    const gone = document.createElement('button')
+    document.body.appendChild(gone)
+    const other = document.createElement('button')
+    document.body.appendChild(other)
+    const { unmount } = render(<Modal label="X" onClose={() => {}} returnFocusTo={gone}><button type="button">In</button></Modal>)
+    gone.remove()
+    other.focus()
+    expect(() => unmount()).not.toThrow()
+    expect(document.activeElement).not.toBe(gone)
+    other.remove()
+  })
+
+  it('Escape does not reach a bubble-phase keydown listener on window', () => {
+    const { dialog } = open()
+    const seen = vi.fn()
+    window.addEventListener('keydown', seen)
+    fireEvent.keyDown(dialog, { key: 'Escape' })
+    window.removeEventListener('keydown', seen)
+    expect(seen).not.toHaveBeenCalled()
+  })
+
+  it('ignores Escape while an IME composition is in progress', () => {
+    const { onClose, dialog } = open()
+    fireEvent.keyDown(dialog, { key: 'Escape', isComposing: true })
+    expect(onClose).not.toHaveBeenCalled()
+  })
+
+  it('with nested modals, Escape closes only the top one', () => {
+    const outer = vi.fn(), inner = vi.fn()
+    // The inner one opens later, from inside the outer one, as a real nested dialog does.
+    function Host() {
+      const [more, setMore] = useState(false)
+      return (
+        <Modal label="Outer" onClose={outer}>
+          <button type="button" onClick={() => setMore(true)}>More</button>
+          {more && <Modal label="Inner" onClose={inner}><button type="button">Deep</button></Modal>}
+        </Modal>
+      )
+    }
+    render(<Host />)
+    fireEvent.click(screen.getByRole('button', { name: 'More' }))
+    fireEvent.keyDown(screen.getByRole('button', { name: 'Deep' }), { key: 'Escape' })
+    expect(inner).toHaveBeenCalledTimes(1)
+    expect(outer).not.toHaveBeenCalled()
+  })
 })

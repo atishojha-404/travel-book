@@ -73,8 +73,7 @@ describe('Replace photo', () => {
     const t = setup()
     t.select('e1')
     const opener = t.getByRole('button', { name: 'Replace photo' })
-    opener.focus()
-    fireEvent.click(opener)
+    fireEvent.click(opener) // not focused first: the explicit opener must be what gets focus back
     const dialog = t.getByRole('dialog', { name: 'Choose a photo' })
     expect(document.activeElement).toBe(dialog)
     const buttons = within(dialog).getAllByRole('button')
@@ -155,6 +154,16 @@ describe('Pages and photos from the toolbar', () => {
     expect(added).toHaveLength(1)
     expect(added[0]).toMatchObject({ type: 'photo', photoId: 'u.jpg', frame: 'polaroid' })
     expect(t.undoSteps()).toBe(1)
+  })
+
+  it('focus returns to Add photo when its picker closes', () => {
+    const t = setup()
+    fireEvent.pointerDown(t.container.querySelector('[data-page-id="c2"]')!, { button: 0 })
+    const opener = t.getByRole('button', { name: 'Add photo' })
+    fireEvent.click(opener)
+    expect(document.activeElement).toBe(t.getByRole('dialog', { name: 'Choose a photo' }))
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(document.activeElement).toBe(opener)
   })
 
   it('Delete page asks first, deletes the current page and re-pads; fixed pages cannot be deleted', () => {

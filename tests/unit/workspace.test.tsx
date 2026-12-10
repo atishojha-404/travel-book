@@ -69,7 +69,7 @@ describe('Workspace', () => {
 
   it('keeps the full trip name in the text, not only in a hover title', () => {
     setup({ folder: { name: 'A very long trip folder name that gets cut off', canWrite: false } })
-    const full = screen.getByRole('banner').querySelector('.tb-sr-only')
+    const full = screen.getByRole('banner').querySelector('.tb-header__brand .tb-sr-only')
     expect(full?.textContent).toBe('A very long trip folder name that gets cut off')
     expect(screen.getByRole('banner').querySelector('.tb-header__trip')?.getAttribute('aria-hidden')).toBe('true')
   })

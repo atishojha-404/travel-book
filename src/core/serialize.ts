@@ -4,7 +4,7 @@
 // (sticker id -> data URL, embedded when the book is downloaded from a read-only folder).
 import { ILLUSTRATIONS } from './illustrations'
 import type { MediaItem } from './media'
-import type { Book, Box, PhotoRef } from './model'
+import { FILTER_IDS, FRAMES, type Book, type Box, type PhotoRef } from './model'
 import { MAX_TRIM_MM, MIN_TRIM_MM, PRINT_MARGIN_LIMITS, SIZE_PT_LIMITS } from './units'
 
 export class InvalidProject extends Error {
@@ -118,7 +118,7 @@ function readElement(e: unknown): Record<string, unknown> | null {
   if (!isObj(e) || !isStr(e.id) || !inList(ELEMENT_TYPES, e.type) || !isBox(e.box) || !isNum(e.rotation)) return null
   switch (e.type) {
     case 'photo':
-      if (!isStr(e.photoId) || !isBox(e.crop) || !inList(['none', 'polaroid'], e.frame) || !optStr(e.caption) || !optIn(PHOTO_ROLES, e.role)) return null
+      if (!isStr(e.photoId) || !isBox(e.crop) || !optStr(e.caption) || !optIn(PHOTO_ROLES, e.role)) return null
       break
     case 'text':
       if (!isStr(e.text) || !inList(FONTS, e.font) || !isNum(e.sizePt) || !isStr(e.color) || !inList(ALIGNS, e.align) || !optIn(TEXT_ROLES, e.role)) return null
@@ -128,7 +128,11 @@ function readElement(e: unknown): Record<string, unknown> | null {
     case 'stamp': if (!Array.isArray(e.lines) || !e.lines.every(isStr) || !isStr(e.color)) return null; break
   }
   const out: Record<string, unknown> = { ...e, box: clampBox(e.box as Box, -BOX_LIMIT_MM, BOX_LIMIT_MM), rotation: clamp(e.rotation as number, -360, 360) }
-  if (e.type === 'photo') out.crop = cropBox(e.crop as Box)
+  if (e.type === 'photo') {
+    out.crop = cropBox(e.crop as Box)
+    if (!inList(FRAMES, e.frame)) out.frame = 'none'
+    if (!inList(FILTER_IDS, e.filter)) delete out.filter
+  }
   if (e.type === 'photo' && isStr(e.caption)) out.caption = clip(e.caption)
   if (e.type === 'text') { out.text = clip(e.text as string); out.sizePt = clamp(e.sizePt as number, SIZE_PT_LIMITS[0], SIZE_PT_LIMITS[1]) }
   const { text: _t, caption: _c, ...rest } = out

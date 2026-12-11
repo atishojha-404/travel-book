@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MediaItem } from '../../src/core/media'
-import { newBook, type Book } from '../../src/core/model'
+import { FRAMES, newBook, type Book } from '../../src/core/model'
 import { fromJson, InvalidProject, LIMITS, parseProject, relink, SHARED_PHOTOS_ENOUGH, sharesPhotos, startChoice, toJson, withPhotos } from '../../src/core/serialize'
 
 const item = (relPath: string, size: number, takenAt: string | null): MediaItem => ({
@@ -130,7 +130,6 @@ describe('hostile or malformed projects', () => {
     ['text with bad align', (b) => { el(b, 1).align = 'justify' }],
     ['text with non-number size', (b) => { el(b, 1).sizePt = '12' }],
     ['text with unknown role', (b) => { el(b, 1).role = 'boss' }],
-    ['photo with bad frame', (b) => { el(b).frame = 'gold' }],
     ['photo with non-string caption', (b) => { el(b).caption = 5 }],
     ['photo with unknown role', (b) => { el(b).role = 'x' }],
     ['sticker without stickerId', (b) => { b.pages[0].elements.push({ id: 's', type: 'sticker', box: { x: 0, y: 0, w: 1, h: 1 }, rotation: 0 }) }],
@@ -468,5 +467,53 @@ describe('book look fields', () => {
   ])('rejects %s', (_n, mutate) => {
     expect(() => fromJson(textOf((o) => { o.pages = JSON.parse(toJson(withPages([{ id: 'p1', kind: 'content', background: 'lined', elements: [] }]))).pages; mutate(o) })))
       .toThrow(InvalidProject)
+  })
+})
+
+describe('photo frame and filter', () => {
+  const photoBook = (extra: Record<string, unknown>): Book => {
+    const b = sample()
+    b.pages[0].elements = [{ id: 'e1', type: 'photo', box: { x: 1, y: 2, w: 3, h: 4 }, rotation: 0, photoId: 'a.jpg', crop, frame: 'none', ...extra } as Book['pages'][0]['elements'][0]]
+    return b
+  }
+  const textWith = (extra: Record<string, unknown>): string => {
+    const o = JSON.parse(toJson(photoBook({})))
+    Object.assign(o.pages[0].elements[0], extra)
+    return JSON.stringify(o)
+  }
+  const photoOf = (b: Book) => b.pages[0].elements[0] as Extract<Book['pages'][0]['elements'][0], { type: 'photo' }>
+
+  it('reads every frame', () => {
+    for (const frame of FRAMES) {
+      const b = photoBook({ frame })
+      expect(fromJson(toJson(b))).toEqual(b)
+    }
+    expect(FRAMES).toHaveLength(6)
+  })
+
+  it('reads an unknown frame as none', () => {
+    const back = fromJson(textWith({ frame: 'hexagon' }))
+    expect(back.pages[0].elements).toHaveLength(1)
+    expect(photoOf(back).frame).toBe('none')
+  })
+
+  it.each([['a missing frame', undefined], ['a non-string frame', 7]])('reads %s as none', (_n, frame) => {
+    const o = JSON.parse(textWith({}))
+    if (frame === undefined) delete o.pages[0].elements[0].frame; else o.pages[0].elements[0].frame = frame
+    const back = fromJson(JSON.stringify(o))
+    expect(photoOf(back).frame).toBe('none')
+  })
+
+  it('keeps a known filter and drops an unknown one', () => {
+    const kept = fromJson(textWith({ filter: 'sepia' }))
+    expect(photoOf(kept).filter).toBe('sepia')
+    const dropped = fromJson(textWith({ filter: 'neon' }))
+    expect(dropped.pages[0].elements).toHaveLength(1)
+    expect('filter' in photoOf(dropped)).toBe(false)
+    expect('filter' in photoOf(fromJson(textWith({ filter: 5 })))).toBe(false)
+  })
+
+  it('a photo without filter saves without the key', () => {
+    expect(toJson(photoBook({}))).not.toContain('"filter"')
   })
 })

@@ -1,6 +1,6 @@
 // Diary theme drawing values shared by the on-screen renderers (src/ui/render) and the PDF export
 // (src/core/pdf), so a printed page matches what the editor shows. All lengths in mm.
-import type { Box } from './model'
+import type { Box, FrameId } from './model'
 
 // ---- Ink and paper -------------------------------------------------------------------------------
 export const INK_BLUE = '#2b3a67'
@@ -59,7 +59,7 @@ export function visibleRect(crop: Box, nat: { w: number; h: number }, win: { w: 
 const FULL: Box = { x: 0, y: 0, w: 1, h: 1 }
 
 /** Size (mm) of the picture window of a photo element: a polaroid's card border and caption strip excluded. */
-export function pictureWindow(el: { box: Box; frame: 'none' | 'polaroid' }): { w: number; h: number } {
+export function pictureWindow(el: { box: Box; frame: FrameId }): { w: number; h: number } {
   if (el.frame !== 'polaroid') return { w: el.box.w, h: el.box.h }
   return { w: Math.max(1, el.box.w - 2 * POLAROID_INSET.side), h: Math.max(1, el.box.h - POLAROID_INSET.top - POLAROID_INSET.bottom) }
 }

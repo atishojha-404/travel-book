@@ -8,9 +8,13 @@ export type FontId = 'caveat' | 'kalam' | 'special-elite' | 'patrick-hand' | 'sh
 export type TextRole =
   | 'title' | 'dates' | 'day-heading' | 'crew-name' | 'crew-nickname'
   | 'dedication-name' | 'dedication-note' | 'dedication-signature'
+export type FrameId = 'none' | 'polaroid' | 'border' | 'rounded' | 'round' | 'film'
+export const FRAMES: readonly FrameId[] = ['none', 'polaroid', 'border', 'rounded', 'round', 'film']
+export type FilterId = 'bw' | 'sepia' | 'faded' | 'warm' | 'cool' | 'vivid'
+export const FILTER_IDS: readonly FilterId[] = ['bw', 'sepia', 'faded', 'warm', 'cool', 'vivid']
 export type PhotoRole = 'crew-face' | 'cover-hero'
 export type Element =
-  | { id: string; type: 'photo'; box: Box; rotation: number; photoId: string; crop: Box /* 0..1 fractions */; frame: 'none' | 'polaroid'; caption?: string; role?: PhotoRole }
+  | { id: string; type: 'photo'; box: Box; rotation: number; photoId: string; crop: Box /* 0..1 fractions */; frame: FrameId; filter?: FilterId; caption?: string; role?: PhotoRole }
   | { id: string; type: 'text'; box: Box; rotation: number; text: string; font: FontId; sizePt: number; color: string; align: 'left' | 'center' | 'right'; role?: TextRole }
   | { id: string; type: 'sticker'; box: Box; rotation: number; stickerId: string /* 'tw:1f3d4' or 'user:<id>' */ }
   | { id: string; type: 'tape'; box: Box; rotation: number; color: string }

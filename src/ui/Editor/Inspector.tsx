@@ -2,7 +2,7 @@
 // so each edit is one undo step.
 import { Crop, MousePointerClick, Replace, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import type { Box, Element, FontId, Page } from '../../core/model'
+import type { Box, Element, FontId, FrameId, Page } from '../../core/model'
 import { setCrop, updateElement } from '../../core/ops'
 import { pictureWindow } from '../../core/style'
 import { LIMITS } from '../../core/serialize'
@@ -125,7 +125,7 @@ function Fields({ el, patch, onDelete, onReplacePhoto, onCrop }: FieldsProps) {
       {el.type === 'photo' && (
         <>
           {el.role !== 'crew-face' && (
-            <Select<'none' | 'polaroid'> label="Frame" value={el.frame} options={[['polaroid', 'Polaroid'], ['none', 'None']]} onChange={(frame) => patch({ frame })} />
+            <Select<FrameId> label="Frame" value={el.frame} options={[['polaroid', 'Polaroid'], ['none', 'None']]} onChange={(frame) => patch({ frame })} />
           )}
           {el.frame === 'polaroid' && el.role !== 'crew-face' && (
             <Field label="Caption" maxLength={LIMITS.stringChars} value={el.caption ?? ''} onCommit={(caption) => patch({ caption })} />

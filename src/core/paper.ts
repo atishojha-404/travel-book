@@ -21,6 +21,9 @@ export const WEAVE_ALPHA = 0.12
 /** Pitch and line width of the weave's crosshatch (mm). */
 export const WEAVE_PITCH_MM = 1
 export const WEAVE_WIDTH_MM = 0.2
+/** The cover band: black at this opacity over the top of the page, this fraction of the trim height tall. */
+export const BAND_OPACITY = 0.35
+export const BAND_FRACTION = 0.32
 /** Dot diameter (mm). */
 export const DOT_DIAMETER_MM = 0.6
 

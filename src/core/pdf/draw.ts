@@ -7,12 +7,12 @@ import {
   popGraphicsState, pushGraphicsState, rectangle, rgb, type Color, type PDFImage,
 } from 'pdf-lib'
 import type { Book, Box, Element, FontId, Page } from '../model'
-import { DOT_DIAMETER_MM, WEAVE_PITCH_MM, WEAVE_WIDTH_MM, paperSpec } from '../paper'
+import { BAND_FRACTION, BAND_OPACITY, DOT_DIAMETER_MM, WEAVE_PITCH_MM, WEAVE_WIDTH_MM, paperSpec } from '../paper'
 import {
   CREW_FACE_RING_MM, INK_BLUE, LINE_PITCH_MM, LINE_WIDTH_MM, PHOTO_MISSING_BG, PHOTO_MISSING_INK,
   POLAROID_CAPTION_MM, POLAROID_CARD, POLAROID_INSET, STAMP, TAPE_OPACITY, TAPE_TORN, stampFontMm,
 } from '../style'
-import { mmToPt, pxForMm } from '../units'
+import { bleedBox, mmToPt, pxForMm } from '../units'
 import { multiply, normalizeColor, parseSvg, type Matrix } from './svg'
 import { layoutText, shapeToPath, type TextLayout } from './text'
 
@@ -78,6 +78,7 @@ export async function drawBackground(ctx: DrawContext, page: Page): Promise<void
   const { width, height } = pdf.getSize()
   pdf.drawRectangle({ x: 0, y: 0, width, height, color: color(spec.base) })
   if (spec.texture) await drawTexture(ctx, spec.texture, width, height)
+  if (spec.photo) await drawPhotoPaper(ctx, spec.photo, spec.band, width, height)
   if (!spec.pattern) return
   const ink = color(spec.ink)
   const bleed = book.bleed
@@ -119,6 +120,24 @@ async function drawTexture(ctx: DrawContext, name: 'watercolour' | 'map', width:
   ctx.page.pushOperators(pushGraphicsState(), rectangle(0, 0, width, height), clip(), endPath())
   ctx.page.drawImage(image, { x: (width - w) / 2, y: (height - h) / 2, width: w, height: h })
   ctx.page.pushOperators(popGraphicsState())
+}
+
+/**
+ * A trip photo as the page's paper: the whole photo cover-fitted over the bleed box, a white wash of opacity `fade`,
+ * and on a cover the dark band over the top. A photo that is missing leaves just the base tint, reported once.
+ */
+async function drawPhotoPaper(ctx: DrawContext, photo: { photoId: string; fade: number }, band: boolean, width: number, height: number) {
+  const { book, page } = ctx
+  const known = book.photos.some((p) => p.id === photo.photoId)
+  const bleedMm = bleedBox(book)
+  const img = known ? await embedImage(ctx, photo.photoId, { x: 0, y: 0, w: 1, h: 1 }, { w: bleedMm.w, h: bleedMm.h }) : null
+  if (!img) { ctx.deps.onMissing?.(photo.photoId); return }
+  page.drawImage(img, { x: 0, y: 0, width, height })
+  if (photo.fade > 0) page.drawRectangle({ x: 0, y: 0, width, height, color: rgb(1, 1, 1), opacity: photo.fade })
+  if (band) {
+    const h = mmToPt(book.bleed + BAND_FRACTION * book.trim.h)
+    page.drawRectangle({ x: 0, y: height - h, width, height: h, color: rgb(0, 0, 0), opacity: BAND_OPACITY })
+  }
 }
 
 /** Runs `draw` in the element's frame (see the file comment). */

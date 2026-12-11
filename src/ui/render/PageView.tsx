@@ -1,9 +1,10 @@
-import { Fragment, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react'
+import { Fragment, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react'
 import type { Book, Element, Page } from '../../core/model'
 import { pageSide } from '../../core/layout/spreads'
 import { bleedBox, safeBox } from '../../core/units'
-import { DOT_DIAMETER_MM, WEAVE_PITCH_MM, WEAVE_WIDTH_MM, paperSpec } from '../../core/paper'
+import { BAND_FRACTION, BAND_OPACITY, DOT_DIAMETER_MM, WEAVE_PITCH_MM, WEAVE_WIDTH_MM, paperSpec } from '../../core/paper'
 import { LINE_ALPHA, LINE_PITCH_MM, LINE_RGB, LINE_WIDTH_MM } from '../../core/style'
+import { usePhotoUrl } from '../assets'
 import { boxStyle } from './common'
 import { PhotoEl } from './PhotoEl'
 import { StampEl } from './StampEl'
@@ -44,7 +45,7 @@ export function background(page: Page, book: Book, scale: number): CSSProperties
     default:
       // The base stays under the image, so a slow load shows cream rather than white.
       if (spec.texture) return { backgroundColor: spec.base, backgroundImage: `url(${paperUrl(spec.texture)})`, backgroundSize: 'cover', backgroundPosition: 'center' }
-      return { backgroundColor: spec.base } // photo and illustration: Tasks 5-6
+      return { backgroundColor: spec.base } // photo (its layers are PhotoPaper's) and illustration: Task 6
   }
 }
 
@@ -57,6 +58,24 @@ export function ElementContent({ el, book, scale }: { el: Element; book: Book; s
     case 'tape': return <TapeEl el={el} />
     case 'stamp': return <StampEl el={el} scale={scale} />
   }
+}
+
+const layer: CSSProperties = { position: 'absolute', pointerEvents: 'none' }
+
+/** A trip photo as paper: the photo cover-fitted over the page, the white wash, then a cover's dark band. */
+function PhotoPaper({ book, photo, band }: { book: Book; photo: { photoId: string; fade: number }; band: boolean }) {
+  const src = usePhotoUrl(photo.photoId)
+  const [failed, setFailed] = useState<string | null>(null)
+  const url = src.state === 'ready' && book.photos.some((p) => p.id === photo.photoId) && failed !== src.value ? src.value : null
+  if (!url) return null // the base tint shows through; no "Photo missing" box
+  return (
+    <>
+      <img src={url} alt="" draggable={false} data-testid="paper-photo" onError={() => setFailed(url)}
+        style={{ ...layer, left: 0, top: 0, width: '100%', height: '100%', objectFit: 'cover', userSelect: 'none' }} />
+      {photo.fade > 0 && <div data-testid="paper-fade" style={{ ...layer, inset: 0, background: '#ffffff', opacity: photo.fade }} />}
+      {band && <div data-testid="paper-band" style={{ ...layer, left: 0, top: 0, width: '100%', height: `${BAND_FRACTION * 100}%`, background: '#000000', opacity: BAND_OPACITY }} />}
+    </>
+  )
 }
 
 interface Props extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
@@ -76,9 +95,11 @@ export function PageView({ page, book, scale, showGuides = false, renderElement,
     <div data-guide={name} style={{ position: 'absolute', left: b.x * scale, top: b.y * scale, width: b.w * scale, height: b.h * scale, border, boxSizing: 'border-box', pointerEvents: 'none' }} />
   )
   const safe = safeBox(book, side)
+  const spec = paperSpec(page, book)
   return (
     <div data-testid="page" data-page-id={page.id} data-index={index} data-side={side} data-kind={page.kind}
       style={{ position: 'relative', width: w * scale, height: h * scale, flex: 'none', ...background(page, book, scale), ...style }} {...rest}>
+      {spec.photo && <PhotoPaper book={book} photo={spec.photo} band={spec.band} />}
       {page.elements.map((el) => {
         const content = <ElementContent el={el} book={book} scale={scale} />
         return renderElement

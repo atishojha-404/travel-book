@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { cleanup, render, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { Book, Element } from '../../src/core/model'
+import type { Book, Element, Page } from '../../src/core/model'
 import { newBook } from '../../src/core/model'
 import { AssetContext, type AssetSource } from '../../src/ui/assets'
 import { spreadCount, spreadPages } from '../../src/ui/Editor/SpreadView'
@@ -139,5 +139,51 @@ describe('font stacks', () => {
     expect(Object.keys(FONT_STACK)).toHaveLength(8)
     expect(Object.keys(FONT_LABEL)).toHaveLength(8)
     for (const stack of Object.values(FONT_STACK)) expect(stack).toContain("'Kalam'")
+  })
+})
+
+describe('photo paper', () => {
+  const photoBook = (kind: 'content' | 'cover', extra: Partial<Page> = {}, photoId = 'ph'): Book => {
+    const b = newBook('T', 'A')
+    b.photos = [{ id: 'ph', relPath: 'a.jpg', size: 1, takenAt: null }]
+    b.pages = [{ id: 'p1', kind, background: 'photo', bgPhotoId: photoId, elements: [{ id: 't', type: 'tape', box: { x: 1, y: 1, w: 10, h: 5 }, rotation: 0, color: '#f4d03f' }], ...extra }]
+    return b
+  }
+  const view = (b: Book, urls: Record<string, string> = { ph: 'data:image/png;base64,AAAA' }) =>
+    render(<AssetContext.Provider value={assets(urls)}><PageView page={b.pages[0]} book={b} scale={2} /></AssetContext.Provider>)
+
+  it('a photo page shows the photo cover-fitted under a white wash of opacity bgFade', async () => {
+    const { container } = view(photoBook('content', { bgFade: 0.5 }))
+    const img = await waitFor(() => { const i = container.querySelector('img[data-testid="paper-photo"]') as HTMLImageElement; expect(i).toBeTruthy(); return i })
+    expect(img.style.objectFit).toBe('cover')
+    expect(img.style.pointerEvents).toBe('none')
+    const fade = container.querySelector('[data-testid="paper-fade"]') as HTMLElement
+    expect(fade.style.opacity).toBe('0.5')
+    expect(fade.style.background).toBe('#ffffff')
+    expect(fade.style.pointerEvents).toBe('none')
+    expect(container.querySelector('[data-testid="paper-band"]')).toBeNull()
+    expect(container.querySelectorAll('[data-testid="el"]').length).toBe(1)
+  })
+
+  it('a photo cover draws the dark band over the top 32%', async () => {
+    const { container } = view(photoBook('cover'))
+    await waitFor(() => expect(container.querySelector('img[data-testid="paper-photo"]')).toBeTruthy())
+    const band = container.querySelector('[data-testid="paper-band"]') as HTMLElement
+    expect(band.style.height).toBe('32%')
+    expect(band.style.top).toBe('0px')
+    expect(band.style.opacity).toBe('0.35')
+    expect(band.style.pointerEvents).toBe('none')
+    expect(container.querySelector('[data-testid="paper-fade"]')).toBeNull() // a cover's default fade is 0
+  })
+
+  it('a photo page whose photo is missing shows plain paper in its tint, not "Photo missing"', async () => {
+    for (const b of [photoBook('content', { paperColor: '#e8d9b5' }), photoBook('content', { paperColor: '#e8d9b5' }, 'nope')]) {
+      const { container } = view(b, {})
+      await new Promise((r) => setTimeout(r, 20))
+      expect(container.querySelector('img')).toBeNull()
+      expect(container.textContent).not.toContain('Photo missing')
+      expect((container.querySelector('[data-testid="page"]') as HTMLElement).style.backgroundColor).toBe('#e8d9b5')
+      cleanup()
+    }
   })
 })

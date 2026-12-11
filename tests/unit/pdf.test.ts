@@ -418,4 +418,52 @@ describe('pdf paper backgrounds', () => {
       }
     })
   })
+
+  describe('photo paper', () => {
+    const ph = (extra: Partial<Page> = {}, bgPhotoId = 'p1'): Page => ({ id: 'a', kind: 'content', background: 'photo', bgPhotoId, elements: [], ...extra })
+    async function draw(page: Page, deps: Partial<ExportDeps>) {
+      const book = sampleBook()
+      const W = mmToPt(book.trim.w + 2 * book.bleed), H = mmToPt(book.trim.h + 2 * book.bleed)
+      const doc = await PDFDocument.create()
+      const pg = doc.addPage([W, H])
+      const rects: { x: number; y: number; width: number; height: number; opacity?: number; color?: { red: number } }[] = []
+      const orig = pg.drawRectangle.bind(pg)
+      pg.drawRectangle = (o) => { rects.push(o as never); return orig(o) }
+      await drawBackground({ doc, page: pg, pageIndex: 0, book, deps: { ...fakeDeps().deps, ...deps } as ExportDeps, dpi: 100, quality: 0.8, cache: newAssetCache(), embedded: new Map() }, page)
+      return { rects, W, H, book, doc }
+    }
+
+    test('a photo page requests the photo at the bleed box size and draws the fade as a white rectangle with opacity', async () => {
+      const { deps } = fakeDeps()
+      const { rects, W, H, book, doc } = await draw(ph({ bgFade: 0.4 }), { loadImage: deps.loadImage })
+      const pxW = Math.round(((book.trim.w + 2 * book.bleed) / 25.4) * 100), pxH = Math.round(((book.trim.h + 2 * book.bleed) / 25.4) * 100)
+      expect(images(await PDFDocument.load(await doc.save()))).toEqual([{ w: pxW, h: pxH }])
+      const fade = rects.find((r) => r.opacity === 0.4)!
+      expect([fade.x, fade.y, fade.width, fade.height]).toEqual([0, 0, W, H])
+      expect(fade.color!.red).toBe(1)
+    })
+
+    test('a photo cover also draws the 35% black band over the top of the bleed box', async () => {
+      const { rects, W, H, book } = await draw(ph({ kind: 'cover' }), {})
+      expect(rects.some((r) => r.opacity === undefined && r.width === W && r.height === H)).toBe(true) // base only; fade 0 is skipped
+      const band = rects.find((r) => r.opacity === 0.35)!
+      const bh = mmToPt(book.bleed + 0.32 * book.trim.h)
+      expect(band.width).toBe(W)
+      expect(band.height).toBeCloseTo(bh, 6)
+      expect(band.y + band.height).toBeCloseTo(H, 6)
+      expect(band.color!.red).toBe(0)
+      expect(rects.filter((r) => r.opacity === 1 || (r.opacity !== undefined && r.opacity !== 0.35)).length).toBe(0)
+    })
+
+    test('a missing background photo falls back to the tint and is reported through onMissing', async () => {
+      for (const [id, loadImage] of [['p1', async () => null], ['nope', undefined]] as const) {
+        const onMissing = vi.fn()
+        const { rects, doc } = await draw(ph({ paperColor: '#e8d9b5', bgFade: 0.4 }, id), { onMissing, ...(loadImage ? { loadImage } : {}) })
+        expect(images(await PDFDocument.load(await doc.save()))).toEqual([])
+        expect(rects.length).toBe(1) // the base only: no fade over nothing
+        expect(onMissing).toHaveBeenCalledTimes(1)
+        expect(onMissing).toHaveBeenCalledWith(id)
+      }
+    })
+  })
 })

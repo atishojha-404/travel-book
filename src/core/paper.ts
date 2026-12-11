@@ -1,6 +1,7 @@
 // The paper of a page described once, for both renderers: the on-screen PageView and the PDF's
 // drawBackground read the same PaperSpec, so a printed page matches what the editor shows.
 import type { Book, IllustrationId, Page } from './model'
+import type { PaperPatch } from './ops'
 import { CLOTH_COLOURS, KRAFT, LINE_ALPHA, LINE_RGB, PAPER, PLAIN_PAPER, blend } from './style'
 
 export interface PaperSpec {
@@ -40,6 +41,17 @@ export function paperBase(kind: Page['background'], tint?: string): string {
     case 'watercolour': case 'map': return PAPER
     default: return tint ?? PAPER // lined, dotted, grid
   }
+}
+
+/**
+ * A paper as written onto a page: the colour is left out when it is the background's default, so pages laid out in
+ * Diary carry no `paperColor`, as they did before styles. The patch itself comes back when there is nothing to drop.
+ */
+export function withoutDefaultColour(p: PaperPatch): PaperPatch {
+  if (p.paperColor === undefined || p.paperColor.toLowerCase() !== paperBase(p.background).toLowerCase()) return p
+  const { paperColor: _c, ...rest } = p
+  void _c
+  return rest
 }
 
 export function paperSpec(page: Page, _book: Book): PaperSpec {

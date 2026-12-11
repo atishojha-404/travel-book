@@ -2,14 +2,13 @@
 // style, while keeping the user's work.
 import { coverHero, coverSpots, rotatedBounds } from './layout/diary'
 import type { Book, CoverDesign, Element, IllustrationId, Page, StyleId } from './model'
-import { setPagePaper, updateElement, withPaper, type Op } from './ops'
+import { FULL_CROP, setPagePaper, updateElement, withPaper, type Op } from './ops'
 import { CLOTH_COLOURS } from './style'
 import { STYLES, backFor, coverPaper, currentCover, pickTapeColor, restyleText, samePaper, stylePaper } from './styles'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
 type TextEl = Extract<Element, { type: 'text' }>
 
-const FULL_CROP = { x: 0, y: 0, w: 1, h: 1 }
 /** How far (mm) beyond the hero's rotated bounds the centre of its tape may lie. */
 const TAPE_REACH = 10
 

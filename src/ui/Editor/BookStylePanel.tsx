@@ -13,7 +13,7 @@ import { Button, Modal } from '../kit'
 import { PageView, background } from '../render/PageView'
 import { illustrationUrl } from '../render/paperAssets'
 import { useBook } from '../useBook'
-import { SwatchGroup, type SwatchOption } from './PagePaper'
+import { SwatchGroup, capitalise, type SwatchOption } from './PagePaper'
 import { PhotoPicker } from './PhotoPicker'
 
 /** Width (px) of each page in a style preview. */
@@ -23,7 +23,6 @@ const SWATCH_SCALE = 1.5
 
 const STYLE_IDS = Object.keys(STYLES) as StyleId[]
 const DESIGNS: [CoverDesign, string][] = [['kraft', 'Kraft'], ['cloth', 'Cloth'], ['photo', 'Photo'], ['illustrated', 'Illustrated']]
-const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 /** The cover and the first content page (else the first page after the cover) of a book. */
 function previewPages(b: Book): Page[] {

@@ -1,7 +1,7 @@
 // The four whole-book styles as data, plus the pure helpers that cover switching and one-click restyling use.
 import type { Book, CoverDesign, Element, FontId, IllustrationId, Page, PageKind, StyleId, TextRole } from './model'
 import type { PaperPatch } from './ops'
-import { paperBase } from './paper'
+import { paperBase, withoutDefaultColour } from './paper'
 import { CLOTH_COLOURS, CREAM, CREW_STAMP_RED, DIARY_INK, INK_BLUE, PAPER, PLAIN_PAPER, STAMP_RED, TAPE_YELLOW } from './style'
 
 type TextEl = Extract<Element, { type: 'text' }>
@@ -71,17 +71,8 @@ export const STYLES: Record<StyleId, StyleDef> = {
   }),
 }
 
-/**
- * A style's paper for a page kind as written onto pages: the colour is left out when it is the background's default,
- * so pages laid out in Diary carry no `paperColor`, as they did before styles.
- */
-export function stylePaper(style: StyleId, kind: PageKind): PaperPatch {
-  const p = STYLES[style].paper[kind]
-  if (p.paperColor === undefined || p.paperColor.toLowerCase() !== paperBase(p.background).toLowerCase()) return p
-  const { paperColor: _c, ...rest } = p
-  void _c
-  return rest
-}
+/** A style's paper for a page kind as written onto pages (see withoutDefaultColour). */
+export const stylePaper = (style: StyleId, kind: PageKind): PaperPatch => withoutDefaultColour(STYLES[style].paper[kind])
 
 /** Whether a page shows the given paper: same background, effective colour, photo and fade. */
 export function samePaper(page: Pick<Page, 'background' | 'paperColor' | 'bgPhotoId' | 'bgFade'>, p: PaperPatch): boolean {

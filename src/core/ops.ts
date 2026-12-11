@@ -127,7 +127,8 @@ export const deletePage = (pageId: string): Op => b => {
   return { ...b, pages: keepSides(b, b.pages, repad(b.pages.filter(x => x.id !== pageId), stylePaper(b.theme, 'notes'))) }
 }
 
-const FULL_CROP: Box = { x: 0, y: 0, w: 1, h: 1 }
+/** A crop showing the whole image. */
+export const FULL_CROP: Box = { x: 0, y: 0, w: 1, h: 1 }
 const sameBox = (a: Box, c: Box) => a.x === c.x && a.y === c.y && a.w === c.w && a.h === c.h
 
 function withPhotoEl(b: Book, pageId: string, elId: string, fn: (e: Extract<Element, { type: 'photo' }>) => Element): Book {

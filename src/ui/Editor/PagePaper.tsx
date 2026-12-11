@@ -4,16 +4,14 @@
 import { ImageIcon, Palette } from 'lucide-react'
 import { useId, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import type { Page, PageKind, PaperKind } from '../../core/model'
-import { setPagePaper, setPaperForKind, type PaperPatch } from '../../core/ops'
-import { paperBase } from '../../core/paper'
+import { paperOf, setPagePaper, setPaperForKind, type PaperPatch } from '../../core/ops'
+import { DEFAULT_PHOTO_FADE, paperBase, withoutDefaultColour } from '../../core/paper'
 import { CLOTH_COLOURS, PAPER_TINTS } from '../../core/style'
 import { samePaper } from '../../core/styles'
 import { Button, cx } from '../kit'
 import { background } from '../render/PageView'
 import { useBook } from '../useBook'
 
-/** The white wash a photo page starts with. */
-export const DEFAULT_FADE = 0.35
 export const FADE_MAX = 0.8
 /** px/mm of the swatches: two or three ruled lines in a swatch. */
 const SWATCH_SCALE = 1.5
@@ -34,9 +32,7 @@ export function swatchesFor(kind: PaperKind): Record<string, string> | null {
 }
 
 /** A tinted paper as written to a page: the colour is left out when it is the type's default (as style papers are). */
-function tinted(kind: PaperKind, hex: string): PaperPatch {
-  return hex.toLowerCase() === paperBase(kind).toLowerCase() ? { background: kind } : { background: kind, paperColor: hex }
-}
+const tinted = (kind: PaperKind, hex: string): PaperPatch => withoutDefaultColour({ background: kind, paperColor: hex })
 
 /** The swatch name of the page's colour, if its type takes colours and the colour is one of them. */
 function currentSwatch(page: Pick<Page, 'background' | 'paperColor'>, kind: PaperKind = page.background): string | null {
@@ -54,7 +50,7 @@ function currentSwatch(page: Pick<Page, 'background' | 'paperColor'>, kind: Pape
 export function patchForType(page: Page, kind: PaperKind): PaperPatch {
   if (kind === 'photo') {
     const tint = swatchesFor(page.background) === PAPER_TINTS ? currentSwatch(page) : null
-    return { ...tinted('photo', tint ? PAPER_TINTS[tint] : paperBase('photo')), bgFade: DEFAULT_FADE }
+    return { ...tinted('photo', tint ? PAPER_TINTS[tint] : paperBase('photo')), bgFade: DEFAULT_PHOTO_FADE }
   }
   const keep = currentSwatch(page, kind)
   return keep ? tinted(kind, swatchesFor(kind)![keep]) : { background: kind }
@@ -66,11 +62,10 @@ export function patchForType(page: Page, kind: PaperKind): PaperPatch {
  */
 export function photoPatch(page: Page, change: { bgPhotoId?: string; bgFade?: number }): PaperPatch {
   if (page.background !== 'photo') return { ...patchForType(page, 'photo'), ...change }
-  return { background: 'photo', paperColor: page.paperColor, bgPhotoId: page.bgPhotoId, bgFade: page.bgFade ?? DEFAULT_FADE, ...change }
+  return { background: 'photo', paperColor: page.paperColor, bgPhotoId: page.bgPhotoId, bgFade: page.bgFade ?? DEFAULT_PHOTO_FADE, ...change }
 }
 
-const paperOfPage = (p: Page): PaperPatch => ({ background: p.background, paperColor: p.paperColor, bgPhotoId: p.bgPhotoId, bgFade: p.bgFade })
-const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
+export const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 export interface SwatchOption<T> { value: T; label: string; style: CSSProperties; icon?: ReactNode; disabled?: boolean; title?: string }
 
@@ -163,12 +158,12 @@ export function PagePaper({ page, pageNumber, onChoosePhoto, onOpenBookStyle }: 
     : []
 
   const photoMissing = page.background === 'photo' && !!page.bgPhotoId && !book.photos.some((p) => p.id === page.bgPhotoId)
-  const fade = page.bgFade ?? DEFAULT_FADE
+  const fade = page.bgFade ?? DEFAULT_PHOTO_FADE
   const pct = `${Math.round(fade * 100)}%`
   const release = () => { fadeGesture.current++ }
 
   const kindWords = KIND_WORDS[page.kind]
-  const mine = paperOfPage(page)
+  const mine = paperOf(page)
   const allSame = book.pages.every((p) => p.kind !== page.kind || samePaper(p, mine))
 
   return (

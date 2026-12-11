@@ -4,6 +4,7 @@ import { FULL_MONTHS, MONTHS, shortDate } from '../dates'
 import { CLOTH_COLOURS, LINE_HEIGHT, PT_TO_MM } from '../style'
 import { safeBox } from '../units'
 import { STYLES, backFor, coverPaper, currentCover, hash, pickTapeColor, roleDefault, sizeFactor, stylePaper } from '../styles'
+import { paperOf } from '../ops'
 import { padToMultipleOf4, pageSide } from './spreads'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
@@ -153,9 +154,6 @@ export function coverHero(book: Book, design: CoverDesign, item: PhotoItem, hasD
   return [{ ...p, role: 'cover-hero' }, tape]
 }
 
-/** Paper fields of a patch without the undefined ones, so pages carry only the fields they use. */
-const defined = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T
-
 export function layoutCover(book: Book, hero: MediaItem | undefined, design: CoverDesign, opts: CoverOptions = {}): Page {
   const s = safeBox(book, 'right')
   const els: Element[] = []
@@ -175,7 +173,7 @@ export function layoutCover(book: Book, hero: MediaItem | undefined, design: Cov
     { id: uid(), type: 'sticker', stickerId: 'tw:1f4f7', rotation: 12, box: { x: s.x + s.w - st - m, y: s.y + s.h - st - m, w: st, h: st } },
   )
   const paper = coverPaper({ design, clothColor: opts.clothColor ?? CLOTH_COLOURS.charcoal }, hero?.id)
-  return { id: uid(), kind: 'cover', ...defined(paper), elements: els, ...(design === 'illustrated' ? { illustration: opts.illustration ?? 'mountains' } : {}) }
+  return { id: uid(), kind: 'cover', ...paperOf(paper), elements: els, ...(design === 'illustrated' ? { illustration: opts.illustration ?? 'mountains' } : {}) }
 }
 
 export function layoutCrewPage(book: Book): Page {
@@ -322,6 +320,6 @@ export function autoLayout(book: Book, items: MediaItem[]): Book {
       pages.push(page(next, 'content', els, g.day))
     })
   }
-  pages.push({ id: uid(), kind: 'back', ...defined(backFor({ design, clothColor: cover.paperColor })), elements: [] })
+  pages.push({ id: uid(), kind: 'back', ...paperOf(backFor({ design, clothColor: cover.paperColor })), elements: [] })
   return { ...next, pages: padToMultipleOf4(pages, stylePaper(next.theme, 'notes')) }
 }

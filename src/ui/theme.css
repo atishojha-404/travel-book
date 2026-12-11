@@ -2072,6 +2072,106 @@ input[type='radio'] {
   border-top: 1px solid var(--tb-border);
 }
 
+/* Page paper (Inspector, nothing selected) */
+.tb-paper {
+  margin-top: var(--tb-space-2);
+}
+
+.tb-paper__group {
+  margin-bottom: var(--tb-space-3);
+}
+
+.tb-paper__label {
+  display: block;
+  margin-bottom: var(--tb-space-1);
+  color: var(--tb-muted);
+  font-size: var(--tb-fs-xs);
+  font-weight: 600;
+}
+
+.tb-paper__options {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--tb-space-1);
+}
+
+.tb-paper__option {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 2px;
+  border: 1px solid transparent;
+  border-radius: var(--tb-radius-control);
+  background: none;
+  color: var(--tb-ink);
+  font: inherit;
+  font-size: var(--tb-fs-xs);
+  cursor: pointer;
+}
+
+.tb-paper__option:hover {
+  background: var(--tb-surface-2);
+}
+
+.tb-paper__option[aria-checked='true'] {
+  border-color: var(--tb-accent);
+  background: var(--tb-accent-tint);
+}
+
+.tb-paper__option[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.tb-paper__option[aria-disabled='true']:hover {
+  background: none;
+}
+
+.tb-paper__swatch {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--tb-border-strong);
+  border-radius: 3px;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.tb-paper__options--colours .tb-paper__swatch {
+  width: 28px;
+  height: 28px;
+}
+
+.tb-paper__icon {
+  width: 18px;
+  height: 18px;
+  color: var(--tb-muted);
+}
+
+.tb-paper__warn {
+  margin: 0 0 var(--tb-space-2);
+  color: var(--tb-danger-ink);
+  font-size: var(--tb-fs-sm);
+}
+
+.tb-paper__fade-head {
+  display: flex;
+  justify-content: space-between;
+}
+
+.tb-paper__fade-value {
+  color: var(--tb-ink);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.tb-paper__fade {
+  width: 100%;
+  accent-color: var(--tb-accent);
+}
+
 .tb-btn.tb-editor__delete {
   --tb-btn-fg: var(--tb-danger-ink);
   --tb-btn-hover-bg: var(--tb-danger-tint);

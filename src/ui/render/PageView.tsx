@@ -14,6 +14,9 @@ import { illustrationUrl, paperUrl } from './paperAssets'
 import { TapeEl } from './TapeEl'
 import { TextEl } from './TextEl'
 
+/** px/mm below which cloth is drawn as its base colour alone. */
+export const WEAVE_MIN_SCALE = 2
+
 export function background(page: Page, book: Book, scale: number): CSSProperties {
   const spec = paperSpec(page, book)
   const kind = page.background
@@ -37,6 +40,8 @@ export function background(page: Page, book: Book, scale: number): CSSProperties
       return { backgroundColor: spec.base, backgroundImage: `${hLines}, ${vLines}` }
     }
     case 'weave': {
+      // Below this scale the 1 mm weave is a pixel or two apart and would fill in as solid ink (swatches, thumbnails).
+      if (scale < WEAVE_MIN_SCALE) return { backgroundColor: spec.base }
       const wp = WEAVE_PITCH_MM * scale
       const wl = Math.max(1, WEAVE_WIDTH_MM * scale)
       const line = (dir: string) => `repeating-linear-gradient(${dir}, transparent 0, transparent ${wp - wl}px, ${spec.ink} ${wp - wl}px, ${spec.ink} ${wp}px)`

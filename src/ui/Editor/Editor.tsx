@@ -5,7 +5,7 @@
 import { Bandage, Check, ChevronLeft, ChevronRight, FileMinus2, FilePlus2, ImagePlus, Ruler, Stamp, TriangleAlert, Type } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { uid, type Element } from '../../core/model'
-import { addElement, addUserSticker, canDeletePage, deletePage, insertPageAfter, moveElement, removeElement, setPhoto, type Op } from '../../core/ops'
+import { addElement, addUserSticker, canDeletePage, deletePage, insertPageAfter, moveElement, removeElement, setPagePaper, setPhoto, type Op } from '../../core/ops'
 import { photoForPage } from '../../core/layout/diary'
 import { pageSide } from '../../core/layout/spreads'
 import { safeBox } from '../../core/units'
@@ -18,6 +18,7 @@ import { ConfirmDialog } from '../ConfirmDialog'
 import { Button, IconButton } from '../kit'
 import { dialogOpen, isTyping } from '../keys'
 import { Inspector } from './Inspector'
+import { photoPatch } from './PagePaper'
 import { PhotoPicker } from './PhotoPicker'
 import { SpreadView, spreadCount, spreadPages, type Selection } from './SpreadView'
 import { StickerTray } from './StickerTray'
@@ -47,10 +48,12 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
   const [fitScale, setFitScale] = useState(3)
   // The page last clicked: where Add photo / Delete page act when no element is selected.
   const [activePage, setActivePage] = useState<string | null>(null)
-  const [picker, setPicker] = useState<'replace' | 'add' | null>(null)
-  // The button that opened the picker ("Replace photo" or "Add photo"): focus goes back to it on close.
+  // 'paper': a photo as the paper of `paperPage`.
+  const [picker, setPicker] = useState<'replace' | 'add' | 'paper' | null>(null)
+  // The control that opened the picker ("Replace photo", "Add photo", the Photo paper or "Choose photo"): focus goes back to it on close.
   const pickerOpener = useRef<HTMLElement | null>(null)
-  const openPicker = (mode: 'replace' | 'add', opener: HTMLElement) => { pickerOpener.current = opener; setPicker(mode) }
+  const paperPage = useRef<string | null>(null)
+  const openPicker = (mode: 'replace' | 'add' | 'paper', opener: HTMLElement) => { pickerOpener.current = opener; setPicker(mode) }
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; number: number } | null>(null)
   const stage = useRef<HTMLDivElement>(null)
   const scale = fixedScale ?? fitScale
@@ -151,6 +154,10 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
     const mode = picker
     setPicker(null)
     if (mode === 'replace' && selected) apply(setPhoto(selected.pageId, selected.elId, photoId))
+    else if (mode === 'paper') {
+      const page = book.pages.find((p) => p.id === paperPage.current)
+      if (page) apply(setPagePaper(page.id, photoPatch(page, { bgPhotoId: photoId })))
+    }
     else if (mode === 'add') {
       const page = targetPage()
       if (page) add(page.id, photoForPage(book, book.pages.indexOf(page), photoId))
@@ -213,14 +220,17 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
               onSelect={(s) => { setSelection(s); if (s) setActivePage(s.pageId) }} onPageDown={setActivePage}
               onDropSticker={(pageId, id, x, y) => add(pageId, stickerAt(id, x, y))} />
           </div>
-          <Inspector selection={selected} onReplacePhoto={(opener) => openPicker('replace', opener)} onDelete={() => {
+          <Inspector selection={selected} onReplacePhoto={(opener) => openPicker('replace', opener)}
+            page={target} pageNumber={targetNo}
+            onChoosePaperPhoto={(opener) => { if (target) { paperPage.current = target.id; openPicker('paper', opener) } }} onDelete={() => {
             if (!selected) return
             apply(removeElement(selected.pageId, selected.elId))
             setSelection(null)
           }} />
         </div>
         {picker && (
-          <PhotoPicker photos={book.photos} current={picker === 'replace' && selectedPhoto?.type === 'photo' ? selectedPhoto.photoId : undefined}
+          <PhotoPicker photos={book.photos} current={picker === 'replace' && selectedPhoto?.type === 'photo' ? selectedPhoto.photoId
+              : picker === 'paper' ? book.pages.find((p) => p.id === paperPage.current)?.bgPhotoId : undefined}
             onPick={picked} onCancel={() => setPicker(null)} returnFocusTo={pickerOpener} />
         )}
         {confirmDelete && (

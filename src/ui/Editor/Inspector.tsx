@@ -2,7 +2,7 @@
 // so each edit is one undo step.
 import { Crop, MousePointerClick, Replace, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import type { Box, Element, FontId } from '../../core/model'
+import type { Box, Element, FontId, Page } from '../../core/model'
 import { setCrop, updateElement } from '../../core/ops'
 import { pictureWindow } from '../../core/style'
 import { LIMITS } from '../../core/serialize'
@@ -10,6 +10,7 @@ import { FONT_LABEL, FONT_STACK } from '../render/fonts'
 import { Button, cx } from '../kit'
 import { useBook } from '../useBook'
 import { CropTool } from './CropTool'
+import { PagePaper } from './PagePaper'
 import type { Selection } from './SpreadView'
 
 interface FieldProps {
@@ -67,7 +68,20 @@ const num = (s: string, lo: number, hi: number): number | null => {
   return s.trim() !== '' && Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : null
 }
 
-export function Inspector({ selection, onDelete, onReplacePhoto }: { selection: Selection | null; onDelete(): void; onReplacePhoto?(opener: HTMLElement): void }) {
+interface InspectorProps {
+  selection: Selection | null
+  onDelete(): void
+  onReplacePhoto?(opener: HTMLElement): void
+  /** The active page: with nothing selected, its paper is shown. */
+  page?: Page | null
+  pageNumber?: number
+  /** Opens the photo picker for the active page's paper. */
+  onChoosePaperPhoto?(opener: HTMLElement): void
+  /** Opens the Book style panel (shown on the cover and back pages). */
+  onOpenBookStyle?(opener: HTMLElement): void
+}
+
+export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumber, onChoosePaperPhoto, onOpenBookStyle }: InspectorProps) {
   const { book, apply } = useBook()
   const el = selection ? book.pages.find((p) => p.id === selection.pageId)?.elements.find((e) => e.id === selection.elId) : undefined
 
@@ -75,10 +89,14 @@ export function Inspector({ selection, onDelete, onReplacePhoto }: { selection: 
     <aside aria-label="Inspector" className="tb-editor__panel tb-editor__panel--inspector">
       <h2 className="tb-editor__title">{el ? label(el) : 'Nothing selected'}</h2>
       {!el || !selection
-        ? <div className="tb-editor__empty">
-            <MousePointerClick aria-hidden="true" className="tb-editor__empty-icon" />
-            <p className="tb-hint">Click an element on the page to edit it. Double-click text to type in place.</p>
-          </div>
+        ? <>
+            <div className="tb-editor__empty">
+              <MousePointerClick aria-hidden="true" className="tb-editor__empty-icon" />
+              <p className="tb-hint">Click an element on the page to edit it. Double-click text to type in place.</p>
+            </div>
+            {page && <PagePaper key={page.id} page={page} pageNumber={pageNumber ?? book.pages.indexOf(page) + 1}
+              onChoosePhoto={onChoosePaperPhoto} onOpenBookStyle={onOpenBookStyle} />}
+          </>
         : <Fields key={el.id} el={el} patch={(p) => apply(updateElement(selection.pageId, el.id, p))} onDelete={onDelete}
             onReplacePhoto={onReplacePhoto} onCrop={(crop) => apply(setCrop(selection.pageId, el.id, crop))} />}
     </aside>

@@ -82,6 +82,20 @@ describe('PageView', () => {
     expect(c.style.backgroundImage).toContain('3px')
   })
 
+  it('cloth below 2 px/mm is its base colour only (the weave would fill in as solid ink)', () => {
+    const b = bookWith([])
+    const page: Page = { ...b.pages[0], background: 'cloth', paperColor: '#2c3e5c' }
+    for (const scale of [0.5, 1, 1.9]) {
+      const { container } = render(<PageView page={page} book={b} scale={scale} />)
+      const c = container.querySelector('[data-testid="page"]') as HTMLElement
+      expect(c.style.backgroundColor).toMatch(/#2c3e5c|rgb\(44, 62, 92\)/)
+      expect(c.style.backgroundImage).toBe('')
+      cleanup()
+    }
+    const { container } = render(<PageView page={page} book={b} scale={2} />)
+    expect((container.querySelector('[data-testid="page"]') as HTMLElement).style.backgroundImage).toContain('repeating-linear-gradient')
+  })
+
   it('shows a polaroid with its caption, and "Photo missing" when there is no thumbnail', async () => {
     const b = bookWith([
       { id: 'a', type: 'photo', box: { x: 10, y: 10, w: 60, h: 72 }, rotation: 3, photoId: 'have.jpg', crop: { x: 0, y: 0, w: 1, h: 1 }, frame: 'polaroid', caption: 'Summit!' },

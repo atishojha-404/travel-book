@@ -1,13 +1,16 @@
 import { groupByDay, correctedTime, type MediaItem } from '../media'
-import { uid, type Book, type Box, type CrewMember, type Element, type FontId, type Page } from '../model'
+import { uid, type Book, type Box, type CoverDesign, type CrewMember, type Element, type FontId, type IllustrationId, type Page } from '../model'
 import { FULL_MONTHS, MONTHS, shortDate } from '../dates'
-import { CREAM, CREW_STAMP_RED, DIARY_INK, LINE_HEIGHT, PT_TO_MM, TAPE_YELLOW } from '../style'
+import { CLOTH_COLOURS, CREW_STAMP_RED, DIARY_INK, LINE_HEIGHT, PT_TO_MM, TAPE_YELLOW } from '../style'
 import { safeBox } from '../units'
-import { hash } from '../styles'
+import { backFor, coverPaper, currentCover, hash, roleDefault } from '../styles'
 import { padToMultipleOf4, pageSide } from './spreads'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
 type TextEl = Extract<Element, { type: 'text' }>
+type TapeEl = Extract<Element, { type: 'tape' }>
+/** What a polaroid needs of a photo: its id, and its size when known (for a centre-square crop). */
+type PhotoItem = Pick<MediaItem, 'id'> & Partial<Pick<MediaItem, 'width' | 'height' | 'orientation'>>
 
 // Card height / width. With the polaroid insets (3 mm sides and top, 12 mm caption strip) the picture window is
 // a little taller than wide (84 x 93 mm on a 90 mm card); the photo is cover-fitted into it.
@@ -49,15 +52,16 @@ const text = (box: Box, t: string, font: FontId, sizePt: number, extra: Partial<
   ({ id: uid(), type: 'text', box, rotation: 0, text: t, font, sizePt, color: DIARY_INK, align: 'center', ...extra })
 
 /** Centre-square crop (fractions) of a photo, honouring EXIF orientation. */
-function squareCrop(item: MediaItem | undefined): Box {
+function squareCrop(item: PhotoItem | undefined): Box {
   if (!item || !item.width || !item.height) return { x: 0, y: 0, w: 1, h: 1 }
-  const swap = item.orientation >= 5 && item.orientation <= 8
+  const o = item.orientation ?? 1
+  const swap = o >= 5 && o <= 8
   const w = swap ? item.height : item.width, h = swap ? item.width : item.height
   return w >= h ? { x: (1 - h / w) / 2, y: 0, w: h / w, h: 1 } : { x: 0, y: (1 - w / h) / 2, w: 1, h: w / h }
 }
 
 /** A tilted polaroid fitted (rotated bounds included) in the cell, with tape on its top edge. */
-function polaroid(cell: Box, item: MediaItem, maxW: number, caption = ''): Element[] {
+function polaroid(cell: Box, item: PhotoItem, maxW: number, caption = ''): [PhotoEl, TapeEl] {
   const rot = tiltFor(item.id)
   const tapeH = 7, margin = tapeH / 2 + 1 // tape pokes above the top edge
   const avail = { x: cell.x, y: cell.y + margin, w: cell.w, h: cell.h - margin }
@@ -74,7 +78,7 @@ function polaroid(cell: Box, item: MediaItem, maxW: number, caption = ''): Eleme
   const topY = cy - (h / 2) * Math.cos(rr)
   const tw = w * 0.4
   const tapeRot = rot * 0.5 - Math.sign(rot) * 3
-  const tape: Element = { id: uid(), type: 'tape', box: { x: topX - tw / 2, y: topY - tapeH / 2, w: tw, h: tapeH }, rotation: tapeRot, color: TAPE_YELLOW }
+  const tape: TapeEl = { id: uid(), type: 'tape', box: { x: topX - tw / 2, y: topY - tapeH / 2, w: tw, h: tapeH }, rotation: tapeRot, color: TAPE_YELLOW }
   return [photo, tape]
 }
 
@@ -106,21 +110,53 @@ function chunk<T>(xs: T[]): T[][] {
 const page = (kind: Page['kind'], background: Page['background'], elements: Element[], day?: number): Page =>
   ({ id: uid(), kind, background, elements, ...(day !== undefined ? { day } : {}) })
 
-function layoutCover(book: Book, hero: MediaItem | undefined): Page {
+export interface CoverOptions { clothColor?: string; illustration?: IllustrationId }
+
+/** Where a cover design puts the title, the dates and the hero polaroid (null: the design has no polaroid). */
+export function coverSpots(book: Book, design: CoverDesign, hasDates: boolean): { title: Box; dates: Box; hero: { cell: Box; maxW: number } | null } {
+  const s = safeBox(book, 'right')
+  const titleH = Math.min(30, s.h * 0.16)
+  const dh = hasDates ? Math.min(12, s.h * 0.07) : 0
+  const block = titleH + dh
+  // The block's top: kraft as today; cloth near the top; photo centred in the band; illustrated centred in the top third.
+  let y = s.y + 2
+  if (design === 'cloth') y = s.y + Math.max(2, s.h * 0.06)
+  else if (design === 'photo' || design === 'illustrated') {
+    const bottom = Math.max(s.y + block, Math.min(s.y + s.h, book.trim.h * (design === 'photo' ? 0.32 : 1 / 3)) - 2)
+    y = s.y + Math.max(0, (bottom - s.y - block) / 2)
+  }
+  const title = { x: s.x, y, w: s.w, h: titleH }
+  const dates = { x: s.x, y: y + titleH, w: s.w, h: Math.min(12, s.h * 0.07) }
+  const top = y + block
+  if (design === 'photo') return { title, dates, hero: null }
+  const gap = design === 'kraft' ? 2 : 4
+  const maxW = design === 'kraft' ? Infinity : design === 'cloth' ? 70 : 60
+  return { title, dates, hero: { cell: { x: s.x, y: top + gap, w: s.w, h: s.y + s.h - top - gap }, maxW } }
+}
+
+/** The hero polaroid (role 'cover-hero') and its tape in a design's spot; null when the design has no polaroid. */
+export function coverHero(book: Book, design: CoverDesign, item: PhotoItem, hasDates: boolean): [PhotoEl, TapeEl] | null {
+  const spot = coverSpots(book, design, hasDates).hero
+  if (!spot) return null
+  const [p, tape] = polaroid(spot.cell, item, spot.maxW)
+  return [{ ...p, role: 'cover-hero' }, tape]
+}
+
+/** Paper fields of a patch without the undefined ones, so pages carry only the fields they use. */
+const defined = <T extends object>(o: T): T => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T
+
+export function layoutCover(book: Book, hero: MediaItem | undefined, design: CoverDesign, opts: CoverOptions = {}): Page {
   const s = safeBox(book, 'right')
   const els: Element[] = []
-  const titleH = Math.min(30, s.h * 0.16)
-  els.push(text({ x: s.x, y: s.y + 2, w: s.w, h: titleH }, book.title, 'caveat', Math.min(48, titleH * 2.2), { role: 'title', color: CREAM }))
-  let top = s.y + 2 + titleH
+  const spots = coverSpots(book, design, !!book.dateRange)
+  const ink = (r: 'title' | 'dates') => roleDefault(book.theme, design, r, true).color
+  els.push(text(spots.title, book.title, 'caveat', Math.min(48, spots.title.h * 2.2), { role: 'title', color: ink('title') }))
   if (book.dateRange) {
-    const dh = Math.min(12, s.h * 0.07)
-    els.push(text({ x: s.x, y: top, w: s.w, h: dh }, formatRange(book.dateRange), 'caveat', Math.min(24, dh * 2), { role: 'dates', color: CREAM }))
-    top += dh
+    els.push(text(spots.dates, formatRange(book.dateRange), 'caveat', Math.min(24, spots.dates.h * 2), { role: 'dates', color: ink('dates') }))
   }
   if (hero) {
-    const cell = { x: s.x, y: top + 2, w: s.w, h: s.y + s.h - top - 2 }
-    const [p, tape] = polaroid(cell, hero, Infinity)
-    els.push({ ...(p as PhotoEl), role: 'cover-hero' }, tape)
+    const h = coverHero(book, design, hero, !!book.dateRange)
+    if (h) els.push(...h)
   }
   // A couple of stickers in the bottom corners, stuck over the hero's edge.
   const st = COVER_STICKER_MM, m = 3
@@ -128,7 +164,8 @@ function layoutCover(book: Book, hero: MediaItem | undefined): Page {
     { id: uid(), type: 'sticker', stickerId: 'tw:1f3d4', rotation: -10, box: { x: s.x + m, y: s.y + s.h - st - m, w: st, h: st } },
     { id: uid(), type: 'sticker', stickerId: 'tw:1f4f7', rotation: 12, box: { x: s.x + s.w - st - m, y: s.y + s.h - st - m, w: st, h: st } },
   )
-  return page('cover', 'kraft', els)
+  const paper = coverPaper({ design, clothColor: opts.clothColor ?? CLOTH_COLOURS.charcoal }, hero?.id)
+  return { id: uid(), kind: 'cover', ...defined(paper), elements: els, ...(design === 'illustrated' ? { illustration: opts.illustration ?? 'mountains' } : {}) }
 }
 
 export function layoutCrewPage(book: Book): Page {
@@ -247,7 +284,15 @@ export function autoLayout(book: Book, items: MediaItem[]): Book {
   const days = groupByDay(items.filter((i) => picked.has(i.id)), offsets).filter((g) => g.date !== 'undated' && g.items.length)
   const hero = days[0]?.items[0]
 
-  const pages: Page[] = [layoutCover(next, hero), layoutCrewPage(next), layoutDedicationPage(next, null)]
+  // The cover design and its options are book-level and survive a re-layout; the cloth colour lives on the cover page.
+  const design = currentCover(book)
+  const oldCover = book.pages.find((p) => p.kind === 'cover')
+  const opts: CoverOptions = {
+    clothColor: oldCover?.background === 'cloth' ? oldCover.paperColor : undefined,
+    illustration: book.cover?.illustration,
+  }
+  const cover = layoutCover(next, hero, design, opts)
+  const pages: Page[] = [cover, layoutCrewPage(next), layoutDedicationPage(next, null)]
   for (const g of days) {
     chunk(g.items).forEach((group, pi) => {
       const side = pageSide(pages.length)
@@ -264,6 +309,6 @@ export function autoLayout(book: Book, items: MediaItem[]): Book {
       pages.push(page('content', 'lined', els, g.day))
     })
   }
-  pages.push(page('back', 'kraft', []))
+  pages.push({ id: uid(), kind: 'back', ...defined(backFor({ design, clothColor: cover.paperColor })), elements: [] })
   return { ...next, pages: padToMultipleOf4(pages) }
 }

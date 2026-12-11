@@ -25,7 +25,7 @@ const lined: PaperPatch = { background: 'lined', paperColor: PAPER }
 const MINIMAL_CLOTH = CLOTH_COLOURS.charcoal
 
 /** Back page per cover design (the paper the back of the book uses). */
-function backFor(cover: StyleDef['cover']): PaperPatch {
+export function backFor(cover: StyleDef['cover']): PaperPatch {
   switch (cover.design) {
     case 'cloth': return { background: 'cloth', paperColor: cover.clothColor }
     case 'photo': return { background: 'plain', paperColor: CLOTH_COLOURS.charcoal }
@@ -34,11 +34,13 @@ function backFor(cover: StyleDef['cover']): PaperPatch {
   }
 }
 
-function coverPaper(cover: StyleDef['cover']): PaperPatch {
+/** The cover page's paper for a design; the photo design shows `photoId` unfaded. (`illustration` is set apart.) */
+export function coverPaper(cover: StyleDef['cover'], photoId?: string): PaperPatch {
   switch (cover.design) {
     case 'cloth': return { background: 'cloth', paperColor: cover.clothColor }
     case 'illustrated': return { background: 'plain', paperColor: PAPER }
-    default: return { background: 'kraft' } // photo is never a style default
+    case 'photo': return { background: 'photo', bgPhotoId: photoId, bgFade: 0 }
+    default: return { background: 'kraft' }
   }
 }
 

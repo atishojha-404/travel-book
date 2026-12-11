@@ -1,0 +1,121 @@
+// Book-level look: switching the cover design (and its cloth colour or illustration) while keeping the user's work.
+import { coverHero, coverSpots, rotatedBounds } from './layout/diary'
+import type { Book, CoverDesign, Element, IllustrationId, Page } from './model'
+import { setPagePaper, updateElement, type Op } from './ops'
+import { CLOTH_COLOURS } from './style'
+import { backFor, coverPaper, currentCover, restyleText } from './styles'
+
+type PhotoEl = Extract<Element, { type: 'photo' }>
+type TextEl = Extract<Element, { type: 'text' }>
+
+const FULL_CROP = { x: 0, y: 0, w: 1, h: 1 }
+/** How far (mm) beyond the hero's rotated bounds the centre of its tape may lie. */
+const TAPE_REACH = 10
+
+const coverPage = (b: Book): Page | undefined => b.pages.find((p) => p.kind === 'cover')
+const isHero = (e: Element): e is PhotoEl => e.type === 'photo' && e.role === 'cover-hero'
+const isCoverText = (e: Element): e is TextEl => e.type === 'text' && (e.role === 'title' || e.role === 'dates')
+
+/** The cover photo: the `cover-hero` element's photo, or else the cover page's background photo. */
+export function coverHeroId(b: Book): string | null {
+  const p = coverPage(b)
+  if (!p) return null
+  return p.elements.find(isHero)?.photoId ?? p.bgPhotoId ?? null
+}
+
+/** Index of the hero's tape: the element right after the hero, if it is tape centred on (or near) the hero. */
+function heroTapeIndex(els: Element[], heroIdx: number): number {
+  const t = els[heroIdx + 1]
+  if (heroIdx < 0 || !t || t.type !== 'tape') return -1
+  const r = rotatedBounds(els[heroIdx].box, els[heroIdx].rotation)
+  const cx = t.box.x + t.box.w / 2, cy = t.box.y + t.box.h / 2
+  const ok = cx >= r.x - TAPE_REACH && cx <= r.x + r.w + TAPE_REACH && cy >= r.y - TAPE_REACH && cy <= r.y + r.h + TAPE_REACH
+  return ok ? heroIdx + 1 : -1
+}
+
+/** Elements with a new hero polaroid (and tape) put just above the title and dates, below everything else. */
+function insertHero(els: Element[], hero: Element[]): Element[] {
+  let at = 0
+  els.forEach((e, i) => { if (isCoverText(e)) at = i + 1 })
+  return [...els.slice(0, at), ...hero, ...els.slice(at)]
+}
+
+/** The cover's elements moved from one design's layout to another's. Elements without a role stay where they are. */
+function relayout(b: Book, page: Page, from: CoverDesign, to: CoverDesign): Element[] {
+  const els = page.elements
+  const hasDates = els.some((e) => e.type === 'text' && e.role === 'dates')
+  const spots = coverSpots(b, to, hasDates)
+  const heroIdx = els.findIndex(isHero)
+  const tapeIdx = heroTapeIndex(els, heroIdx)
+  const placed = heroIdx >= 0 ? coverHero(b, to, { id: (els[heroIdx] as PhotoEl).photoId }, hasDates) : null
+
+  const out: Element[] = []
+  els.forEach((e, i) => {
+    if (isCoverText(e)) {
+      const restyled = restyleText(e, { style: b.theme, cover: from }, { style: b.theme, cover: to }, true)
+      out.push({ ...restyled, box: e.role === 'title' ? spots.title : spots.dates })
+    } else if (i === heroIdx) {
+      if (placed) out.push({ ...e, box: placed[0].box, rotation: placed[0].rotation })
+    } else if (i === tapeIdx) {
+      if (placed) out.push({ ...e, box: placed[1].box, rotation: placed[1].rotation })
+    } else out.push(e)
+  })
+  // Leaving the photo design: the hero polaroid comes back from the background photo.
+  if (heroIdx < 0 && from === 'photo' && page.bgPhotoId) {
+    const made = coverHero(b, to, { id: page.bgPhotoId }, hasDates)
+    if (made) return insertHero(out, made)
+  }
+  return out
+}
+
+/**
+ * Switch the cover to a design, re-laying out the cover page and setting the back page to match. Keeps the title
+ * and dates wording (and hand-picked fonts and colours), the hero photo and everything the user added. The same
+ * design and options return the same book; a change of only the cloth colour or illustration moves nothing.
+ */
+export const setCoverDesign = (design: CoverDesign, opts: { clothColor?: string; illustration?: IllustrationId } = {}): Op => b => {
+  const page = coverPage(b)
+  if (!page) return b
+  const from = currentCover(b)
+  const curCloth = from === 'cloth' ? page.paperColor : undefined
+  const curIllustration = from === 'illustrated' ? b.cover?.illustration ?? page.illustration : undefined
+  const clothColor = design === 'cloth' ? opts.clothColor ?? curCloth ?? CLOTH_COLOURS.charcoal : undefined
+  const illustration = design === 'illustrated' ? opts.illustration ?? curIllustration ?? 'mountains' : undefined
+  const heroId = coverHeroId(b)
+  if (design === 'photo' && !heroId) return b
+  if (design === from && clothColor === curCloth && illustration === curIllustration) return b
+
+  const elements = design === from ? page.elements : relayout(b, page, from, design)
+  const { illustration: _old, ...rest } = page
+  void _old
+  const nextPage: Page = { ...rest, elements, ...(illustration ? { illustration } : {}) }
+  let out: Book = {
+    ...b,
+    cover: { design, ...(illustration ? { illustration } : {}) },
+    pages: b.pages.map((p) => (p === page ? nextPage : p)),
+  }
+  out = setPagePaper(page.id, coverPaper({ design, clothColor }, heroId ?? undefined))(out)
+  const back = out.pages.find((p) => p.kind === 'back')
+  if (back) out = setPagePaper(back.id, backFor({ design, clothColor }))(out)
+  return out
+}
+
+/** Change the cover photo: the background on a photo cover, else the hero polaroid (made in the design's spot if missing). */
+export const setCoverPhoto = (photoId: string): Op => b => {
+  const page = coverPage(b)
+  if (!page || !b.photos.some((p) => p.id === photoId)) return b
+  const design = currentCover(b)
+  if (design === 'photo') {
+    if (page.bgPhotoId === photoId) return b
+    return setPagePaper(page.id, { background: page.background, paperColor: page.paperColor, bgPhotoId: photoId, bgFade: page.bgFade ?? 0 })(b)
+  }
+  const hero = page.elements.find(isHero)
+  if (hero) {
+    if (hero.photoId === photoId) return b
+    return updateElement(page.id, hero.id, { photoId, crop: FULL_CROP })(b)
+  }
+  const hasDates = page.elements.some((e) => e.type === 'text' && e.role === 'dates')
+  const made = coverHero(b, design, { id: photoId }, hasDates)
+  if (!made) return b
+  return { ...b, pages: b.pages.map((p) => (p === page ? { ...p, elements: insertHero(p.elements, made) } : p)) }
+}

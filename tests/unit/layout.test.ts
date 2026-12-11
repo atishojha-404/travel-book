@@ -244,3 +244,22 @@ describe('layoutDedicationPage', () => {
     for (const e of layoutDedicationPage(book, member(1, { note: 'Thanks!' })).elements) expect(inside(rotatedBounds(e.box, e.rotation), safeBox(book, 'right'))).toBe(true)
   })
 })
+
+describe('layout', () => {
+  // Snapshot taken before cover designs were added: a fresh diary/kraft book must lay out exactly as before.
+  test('autoLayout of a fresh book is unchanged', () => {
+    const r = (n: number) => Math.round(n * 1000) / 1000
+    const out = autoLayout({ ...bookWith(14), crew: [member(1), member(2)] }, items(14))
+    const summary = out.pages.map((p) => ({
+      kind: p.kind, background: p.background, paperColor: p.paperColor, bgPhotoId: p.bgPhotoId, bgFade: p.bgFade, illustration: p.illustration,
+      els: p.elements.map((e) => {
+        const { id: _id, box, rotation, ...rest } = e
+        void _id
+        const extra = 'sizePt' in rest ? { ...rest, sizePt: r(rest.sizePt) } : rest
+        const crop = 'crop' in rest ? { crop: { x: r(rest.crop.x), y: r(rest.crop.y), w: r(rest.crop.w), h: r(rest.crop.h) } } : {}
+        return { ...extra, ...crop, box: [r(box.x), r(box.y), r(box.w), r(box.h)], rotation: r(rotation) }
+      }),
+    }))
+    expect(summary).toMatchSnapshot()
+  })
+})

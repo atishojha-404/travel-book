@@ -187,3 +187,35 @@ describe('photo paper', () => {
     }
   })
 })
+
+describe('illustration', () => {
+  it('an illustrated cover shows the illustration image in the lower two thirds', () => {
+    const b = newBook('T', 'A')
+    b.pages = [{ id: 'c', kind: 'cover', background: 'plain', paperColor: '#f3ead8', illustration: 'mountains', elements: [{ id: 't', type: 'tape', box: { x: 1, y: 1, w: 10, h: 5 }, rotation: 0, color: '#f4d03f' }] }]
+    const { container } = render(<PageView page={b.pages[0]} book={b} scale={2} />)
+    const img = container.querySelector('img[data-testid="paper-illustration"]') as HTMLImageElement
+    expect(img).toBeTruthy()
+    expect(img.getAttribute('src')).toMatch(/illustrations\/mountains\.svg$/)
+    expect(img.alt).toBe('')
+    // The box is the lower two thirds of the trim; contain + bottom keeps the aspect, flush with the bottom edge.
+    expect(img.style.left).toBe('0px')
+    expect(img.style.bottom).toBe('0px')
+    expect(img.style.width).toBe('100%')
+    expect(img.style.height).toBe(`${(200 / 3).toFixed(4)}%`)
+    expect(img.style.objectFit).toBe('contain')
+    expect(img.style.objectPosition).toBe('center bottom')
+    expect(img.style.pointerEvents).toBe('none')
+    expect((container.querySelector('[data-testid="page"]') as HTMLElement).style.backgroundColor).toBe('#f3ead8')
+    // Below the elements.
+    const page = container.querySelector('[data-testid="page"]')!
+    const kids = Array.from(page.children)
+    expect(kids.indexOf(img)).toBeLessThan(kids.indexOf(container.querySelector('[data-testid="el"]')!))
+  })
+
+  it('a page without an illustration has no illustration image', () => {
+    const b = newBook('T', 'A')
+    b.pages = [{ id: 'c', kind: 'cover', background: 'plain', paperColor: '#f3ead8', elements: [] }]
+    const { container } = render(<PageView page={b.pages[0]} book={b} scale={2} />)
+    expect(container.querySelector('img')).toBeNull()
+  })
+})

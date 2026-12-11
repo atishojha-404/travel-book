@@ -6,14 +6,15 @@ import {
   PDFDocument, PDFPage, appendBezierCurve, clip, closePath, concatTransformationMatrix, endPath, moveTo,
   popGraphicsState, pushGraphicsState, rectangle, rgb, type Color, type PDFImage,
 } from 'pdf-lib'
-import type { Book, Box, Element, FontId, Page } from '../model'
-import { BAND_FRACTION, BAND_OPACITY, DOT_DIAMETER_MM, WEAVE_PITCH_MM, WEAVE_WIDTH_MM, paperSpec } from '../paper'
+import { illustrationBox } from '../illustrations'
+import type { Book, Box, Element, FontId, IllustrationId, Page } from '../model'
+import { BAND_FRACTION, BAND_OPACITY, DOT_DIAMETER_MM, WEAVE_PITCH_MM, WEAVE_WIDTH_MM, paperSpec, type PaperSpec } from '../paper'
 import {
   CREW_FACE_RING_MM, INK_BLUE, LINE_PITCH_MM, LINE_WIDTH_MM, PHOTO_MISSING_BG, PHOTO_MISSING_INK,
   POLAROID_CAPTION_MM, POLAROID_CARD, POLAROID_INSET, STAMP, TAPE_OPACITY, TAPE_TORN, stampFontMm,
 } from '../style'
 import { bleedBox, mmToPt, pxForMm } from '../units'
-import { multiply, normalizeColor, parseSvg, type Matrix } from './svg'
+import { multiply, normalizeColor, parseSvg, type Matrix, type SvgDrawing } from './svg'
 import { layoutText, shapeToPath, type TextLayout } from './text'
 
 export type StickerSource = { kind: 'svg'; text: string } | { kind: 'png'; bytes: Uint8Array }
@@ -28,6 +29,8 @@ export interface ExportDeps {
   rasterizeSvg?(svg: string, targetPx: { w: number; h: number }): Promise<Uint8Array | null>
   /** JPEG of a bundled paper texture; optional. Absent, rejected or null: the page keeps its base colour. */
   loadPaper?(name: 'watercolour' | 'map'): Promise<Uint8Array | null>
+  /** SVG text of a bundled cover illustration; optional. Absent, rejected, null or unreadable: the layer is left out. */
+  loadIllustration?(id: IllustrationId): Promise<string | null>
   fonts: Record<FontId, ArrayBuffer>
   onMissing?(photoId: string): void
   /** A sticker that could not be loaded or drawn (left out of the page). */
@@ -45,8 +48,9 @@ export interface ExportDeps {
 export interface AssetCache {
   images: Map<string, Promise<Blob | null>>
   stickers: Map<string, Promise<StickerSource | null>>
+  illustrations: Map<IllustrationId, Promise<SvgDrawing | null>>
 }
-export const newAssetCache = (): AssetCache => ({ images: new Map(), stickers: new Map() })
+export const newAssetCache = (): AssetCache => ({ images: new Map(), stickers: new Map(), illustrations: new Map() })
 
 export interface DrawContext {
   doc: PDFDocument
@@ -69,8 +73,8 @@ export function color(c: string): Color {
 // ---- Page ----------------------------------------------------------------------------------------
 
 /**
- * Background over the whole bleed box, from the shared paper description: the base colour, then the pattern
- * as opaque rectangles or circles in the pre-blended ink (lines, dots, grid, weave).
+ * Background over the whole bleed box, from the shared paper description: the base colour, a texture or trip
+ * photo, the pattern (lines, dots, grid, weave), then a cover illustration — all below the elements.
  */
 export async function drawBackground(ctx: DrawContext, page: Page): Promise<void> {
   const { page: pdf, book } = ctx
@@ -79,19 +83,25 @@ export async function drawBackground(ctx: DrawContext, page: Page): Promise<void
   pdf.drawRectangle({ x: 0, y: 0, width, height, color: color(spec.base) })
   if (spec.texture) await drawTexture(ctx, spec.texture, width, height)
   if (spec.photo) await drawPhotoPaper(ctx, spec.photo, spec.band, width, height)
-  if (!spec.pattern) return
-  const ink = color(spec.ink)
+  if (spec.pattern) drawPattern(ctx, spec.pattern, spec.ink, width, height)
+  if (spec.illustration) await drawIllustration(ctx, spec.illustration, height)
+}
+
+/** Lines, dots, grid or weave as opaque rectangles or circles in the pre-blended ink. */
+function drawPattern(ctx: DrawContext, pattern: NonNullable<PaperSpec['pattern']>, inkHex: string, width: number, height: number) {
+  const { page: pdf, book } = ctx
+  const ink = color(inkHex)
   const bleed = book.bleed
   // Trim coordinates (mm, y down) → PDF pt.
   const px = (x: number) => mmToPt(bleed + x)
   const py = (y: number) => height - mmToPt(bleed + y)
   const hLine = (bottomMm: number, lw: number) => pdf.drawRectangle({ x: 0, y: py(bottomMm), width, height: mmToPt(lw), color: ink })
   const vLine = (rightMm: number, lw: number) => pdf.drawRectangle({ x: px(rightMm - lw), y: 0, width: mmToPt(lw), height, color: ink })
-  if (spec.pattern === 'lines' || spec.pattern === 'grid') {
+  if (pattern === 'lines' || pattern === 'grid') {
     // The line's bottom (right) edge sits on k × pitch.
     for (let k = 1; k * LINE_PITCH_MM - LINE_WIDTH_MM < book.trim.h + bleed; k++) hLine(k * LINE_PITCH_MM, LINE_WIDTH_MM)
-    if (spec.pattern === 'grid') for (let k = 1; k * LINE_PITCH_MM - LINE_WIDTH_MM < book.trim.w + bleed; k++) vLine(k * LINE_PITCH_MM, LINE_WIDTH_MM)
-  } else if (spec.pattern === 'dots') {
+    if (pattern === 'grid') for (let k = 1; k * LINE_PITCH_MM - LINE_WIDTH_MM < book.trim.w + bleed; k++) vLine(k * LINE_PITCH_MM, LINE_WIDTH_MM)
+  } else if (pattern === 'dots') {
     const r = mmToPt(DOT_DIAMETER_MM / 2)
     for (let j = -Math.floor(bleed / LINE_PITCH_MM); j * LINE_PITCH_MM <= book.trim.h + bleed; j++)
       for (let i = -Math.floor(bleed / LINE_PITCH_MM); i * LINE_PITCH_MM <= book.trim.w + bleed; i++)
@@ -138,6 +148,26 @@ async function drawPhotoPaper(ctx: DrawContext, photo: { photoId: string; fade: 
     const h = mmToPt(book.bleed + BAND_FRACTION * book.trim.h)
     page.drawRectangle({ x: 0, y: height - h, width, height: h, color: rgb(0, 0, 0), opacity: BAND_OPACITY })
   }
+}
+
+/** A cover illustration as vector shapes in illustrationBox (full trim width, bottom-aligned, at most 2/3 tall). */
+async function drawIllustration(ctx: DrawContext, id: IllustrationId, height: number) {
+  let src = ctx.cache.illustrations.get(id)
+  if (!src) {
+    src = Promise.resolve()
+      .then(() => ctx.deps.loadIllustration?.(id))
+      .then((t) => (t ? parseSvg(t) : null))
+      .catch(() => null)
+    ctx.cache.illustrations.set(id, src)
+  }
+  const svg = await src
+  if (!svg) return
+  const { book } = ctx
+  const [minX, minY, vw, vh] = svg.viewBox
+  const box = illustrationBox(book.trim, vw / vh)
+  const s = mmToPt(box.w) / vw
+  // SVG user space (y down) → page pt (y up): (minX, minY) goes to the box's top-left corner.
+  drawShapes(ctx.page, svg, [s, 0, 0, -s, mmToPt(book.bleed + box.x) - minX * s, height - mmToPt(book.bleed + box.y) + minY * s])
 }
 
 /** Runs `draw` in the element's frame (see the file comment). */
@@ -306,11 +336,15 @@ async function drawContained(ctx: DrawContext, bytes: Uint8Array, w: number, h: 
   return true
 }
 
-function drawSvg(page: PDFPage, svg: NonNullable<ReturnType<typeof parseSvg>>, w: number, h: number) {
+function drawSvg(page: PDFPage, svg: SvgDrawing, w: number, h: number) {
   const [minX, minY, vw, vh] = svg.viewBox
   const s = Math.min(w / vw, h / vh)
   // SVG user space (y down) → frame: scale, flip, and centre the contained drawing.
-  const base: Matrix = [s, 0, 0, -s, (w - vw * s) / 2 - minX * s, h - (h - vh * s) / 2 + minY * s]
+  drawShapes(page, svg, [s, 0, 0, -s, (w - vw * s) / 2 - minX * s, h - (h - vh * s) / 2 + minY * s])
+}
+
+/** Fills each parsed shape with `base` (SVG user space → current PDF space) applied. */
+function drawShapes(page: PDFPage, svg: SvgDrawing, base: Matrix) {
   for (const shape of svg.shapes) {
     const m = shape.matrix ? multiply(base, shape.matrix) : base
     // drawSvgPath applies its own scale(1, -1); the extra flip here cancels it.

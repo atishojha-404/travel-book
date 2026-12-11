@@ -1,12 +1,13 @@
 // Browser side of the PDF export: full-resolution photo decode → crop → JPEG at the export size,
-// sticker files (bundled Twemoji, or the user's from <trip>/stickers/ with IndexedDB as fallback)
+// sticker files (bundled Twemoji, or the user's from <trip>/stickers/ with IndexedDB as fallback),
+// the bundled paper textures and cover illustrations,
 // and the diary fonts. Everything stays on this machine.
 import type { MediaItem } from '../core/media'
 import type { Book, Box, FontId } from '../core/model'
 import type { ExportDeps, StickerSource } from '../core/pdf/draw'
 import { encodeWindow, type ExportImageJob, type ExportImageResult } from './exportImage'
 import type { TripFolder } from './folder'
-import { paperUrl } from '../ui/render/paperAssets'
+import { illustrationUrl, paperUrl } from '../ui/render/paperAssets'
 import { getUserSticker } from './store'
 
 const FONT_FILES: Record<FontId, string> = {
@@ -87,6 +88,10 @@ export async function createExportDeps(o: ExportDepsOptions): Promise<ExportDeps
     async loadPaper(name) {
       const r = await fetch(paperUrl(name))
       return r.ok ? new Uint8Array(await r.arrayBuffer()) : null
+    },
+    async loadIllustration(id) {
+      const r = await fetch(illustrationUrl(id))
+      return r.ok ? r.text() : null
     },
     // Test hook: with `window.__tbTrace = []` set beforehand (the e2e does), every text and sticker
     // drawn into a PDF is recorded there. Nothing is recorded or sent otherwise.

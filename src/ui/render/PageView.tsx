@@ -2,6 +2,7 @@ import { Fragment, useState, type CSSProperties, type HTMLAttributes, type React
 import type { Book, Element, Page } from '../../core/model'
 import { pageSide } from '../../core/layout/spreads'
 import { bleedBox, safeBox } from '../../core/units'
+import { ILLUSTRATION_MAX_FRACTION } from '../../core/illustrations'
 import { BAND_FRACTION, BAND_OPACITY, DOT_DIAMETER_MM, WEAVE_PITCH_MM, WEAVE_WIDTH_MM, paperSpec } from '../../core/paper'
 import { LINE_ALPHA, LINE_PITCH_MM, LINE_RGB, LINE_WIDTH_MM } from '../../core/style'
 import { usePhotoUrl } from '../assets'
@@ -9,7 +10,7 @@ import { boxStyle } from './common'
 import { PhotoEl } from './PhotoEl'
 import { StampEl } from './StampEl'
 import { StickerEl } from './StickerEl'
-import { paperUrl } from './paperAssets'
+import { illustrationUrl, paperUrl } from './paperAssets'
 import { TapeEl } from './TapeEl'
 import { TextEl } from './TextEl'
 
@@ -45,7 +46,7 @@ export function background(page: Page, book: Book, scale: number): CSSProperties
     default:
       // The base stays under the image, so a slow load shows cream rather than white.
       if (spec.texture) return { backgroundColor: spec.base, backgroundImage: `url(${paperUrl(spec.texture)})`, backgroundSize: 'cover', backgroundPosition: 'center' }
-      return { backgroundColor: spec.base } // photo (its layers are PhotoPaper's) and illustration: Task 6
+      return { backgroundColor: spec.base } // photo: its layers are PhotoPaper's
   }
 }
 
@@ -100,6 +101,12 @@ export function PageView({ page, book, scale, showGuides = false, renderElement,
     <div data-testid="page" data-page-id={page.id} data-index={index} data-side={side} data-kind={page.kind}
       style={{ position: 'relative', width: w * scale, height: h * scale, flex: 'none', ...background(page, book, scale), ...style }} {...rest}>
       {spec.photo && <PhotoPaper book={book} photo={spec.photo} band={spec.band} />}
+      {spec.illustration && (
+        // The lower two thirds of the trim; contain + bottom keeps the aspect and sits on the bottom edge
+        // (full width, or two thirds tall and centred) — the same box the PDF gets from illustrationBox.
+        <img src={illustrationUrl(spec.illustration)} alt="" draggable={false} data-testid="paper-illustration"
+          style={{ ...layer, left: 0, bottom: 0, width: '100%', height: `${(ILLUSTRATION_MAX_FRACTION * 100).toFixed(4)}%`, objectFit: 'contain', objectPosition: 'center bottom', userSelect: 'none' }} />
+      )}
       {page.elements.map((el) => {
         const content = <ElementContent el={el} book={book} scale={scale} />
         return renderElement

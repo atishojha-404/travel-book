@@ -466,4 +466,64 @@ describe('pdf paper backgrounds', () => {
       }
     })
   })
+
+  describe('illustration', () => {
+    const cover: Page = { id: 'c', kind: 'cover', background: 'plain', paperColor: '#f3ead8', illustration: 'mountains', elements: [] }
+    async function draw(deps: Partial<ExportDeps>, page: Page = cover) {
+      const book = sampleBook()
+      const W = mmToPt(book.trim.w + 2 * book.bleed), H = mmToPt(book.trim.h + 2 * book.bleed)
+      const doc = await PDFDocument.create()
+      const pg = doc.addPage([W, H])
+      await drawBackground({ doc, page: pg, pageIndex: 0, book, deps: deps as ExportDeps, dpi: 100, quality: 0.8, cache: newAssetCache(), embedded: new Map() }, page)
+      const contents = pg.node.normalizedEntries().Contents
+      const text = contents.asArray().map((ref) => Buffer.from((doc.context.lookup(ref) as PDFContentStream).getUnencodedContents()).toString('latin1')).join('\n')
+      return { text, doc, book, W, H }
+    }
+
+    test('an illustrated cover draws the illustration as vector paths, not an image', async () => {
+      const { parseSvg } = await import('../../src/core/pdf/svg')
+      const svgText = readFileSync('public/illustrations/mountains.svg', 'utf8')
+      const loadIllustration = vi.fn(async () => svgText)
+      const { text, doc } = await draw({ loadIllustration })
+      expect(loadIllustration).toHaveBeenCalledWith('mountains')
+      expect(images(await PDFDocument.load(await doc.save()))).toEqual([])
+      expect(text).not.toContain(' Do')
+      const shapes = parseSvg(svgText)!.shapes
+      expect((text.match(/\nf\n/g) ?? []).length).toBeGreaterThanOrEqual(shapes.length + 1) // + the base
+      for (const sh of shapes) expect(text).toContain(rg(sh.fill))
+      // Through the whole buildPdf too, once per document even when two pages share it.
+      const book = sampleBook()
+      book.pages = [cover, { ...cover, id: 'c2' }]
+      const load2 = vi.fn(async () => svgText)
+      const pdf = await PDFDocument.load(await buildPdf(book, print, { ...fakeDeps().deps, loadIllustration: load2 }, null))
+      expect(images(pdf)).toEqual([])
+      expect(load2).toHaveBeenCalledTimes(1)
+    })
+
+    test('the illustration is full trim width, bottom-aligned to the trim, two thirds tall on a square trim', async () => {
+      const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="10 20 300 200"><rect x="10" y="20" width="300" height="200" fill="#123456"/></svg>'
+      const { text, book, H } = await draw({ loadIllustration: async () => svg })
+      const m = /(-?[\d.]+) 0 0 (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) cm\n1 0 0 -1 0 0 cm/.exec(text)!
+      const [a, d, e, f] = [+m[1], +m[2], +m[3], +m[4]]
+      const s = mmToPt(book.trim.w) / 300
+      expect(a).toBeCloseTo(s, 4)
+      expect(d).toBeCloseTo(-s, 4)
+      // SVG (10, 20) lands on the trim's left edge, two thirds of the way up from the trim bottom.
+      expect(e + 10 * a).toBeCloseTo(mmToPt(book.bleed), 3)
+      expect(f + 20 * d).toBeCloseTo(H - mmToPt(book.bleed + book.trim.h / 3), 3)
+      // SVG (310, 220) lands on the trim's bottom-right corner.
+      expect(e + 310 * a).toBeCloseTo(mmToPt(book.bleed + book.trim.w), 3)
+      expect(f + 220 * d).toBeCloseTo(mmToPt(book.bleed), 3)
+      expect(text).toContain(rg('#123456'))
+    })
+
+    test('an illustration that is absent, null, failing or unreadable is skipped silently', async () => {
+      for (const loadIllustration of [undefined, async () => null, async () => { throw new Error('nope') }, async () => '<svg viewBox="0 0 3 2"><text>x</text></svg>']) {
+        const { text } = await draw({ loadIllustration })
+        expect((text.match(/\nf\n/g) ?? []).length).toBe(1) // the base only
+      }
+      const { text } = await draw({ loadIllustration: async () => { throw new Error('not called') } }, { ...cover, illustration: undefined })
+      expect((text.match(/\nf\n/g) ?? []).length).toBe(1)
+    })
+  })
 })

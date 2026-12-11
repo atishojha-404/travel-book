@@ -1,10 +1,12 @@
-import { statSync } from 'node:fs'
+import { readFileSync, readdirSync, statSync } from 'node:fs'
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import { newBook, type Page, type PaperKind } from '../../src/core/model'
 import { PAPER_SIZE, ROSE } from '../../scripts/paper-constants'
 import { PAGE_PRESETS } from '../../src/core/units'
 import { paperSpec } from '../../src/core/paper'
+import { ILLUSTRATIONS, ILLUSTRATION_LABEL, illustrationBox } from '../../src/core/illustrations'
+import { parseSvg } from '../../src/core/pdf/svg'
 import { KRAFT, LINE_ALPHA, LINE_RGB, PAPER, PLAIN_PAPER, blend } from '../../src/core/style'
 
 const book = newBook('T', 'A')
@@ -68,5 +70,32 @@ describe('paper', () => {
       expect(ROSE.cy - ROSE.r, name).toBeGreaterThanOrEqual(y0)
       expect(ROSE.cy + ROSE.r, name).toBeLessThanOrEqual(y1)
     }
+  })
+
+  it('every illustration parses with parseSvg into at least 10 shapes', () => {
+    expect([...ILLUSTRATIONS]).toEqual(['mountains', 'beach', 'city', 'forest', 'desert', 'snow'])
+    expect(readdirSync('public/illustrations').filter((f) => f.endsWith('.svg')).sort()).toEqual(ILLUSTRATIONS.map((id) => `${id}.svg`).sort())
+    for (const id of ILLUSTRATIONS) {
+      expect(ILLUSTRATION_LABEL[id]).toBeTruthy()
+      const svg = parseSvg(readFileSync(`public/illustrations/${id}.svg`, 'utf8'))
+      expect(svg, id).not.toBeNull()
+      expect(svg!.shapes.length, id).toBeGreaterThanOrEqual(10)
+      const [, , vw, vh] = svg!.viewBox
+      expect(vw / vh, id).toBeCloseTo(1.5, 6)
+    }
+  })
+
+  it('an illustration spans the trim width, bottom-aligned, at most two thirds of the trim tall', () => {
+    // 3:2 on a square trim: full width, 2/3 tall, flush with the bottom.
+    expect(illustrationBox({ w: 210, h: 210 }, 1.5)).toEqual({ x: 0, y: 70, w: 210, h: 140 })
+    // Portrait: full width, shorter than 2/3.
+    const p = illustrationBox({ w: 150, h: 300 }, 1.5)
+    expect(p).toEqual({ x: 0, y: 200, w: 150, h: 100 })
+    // Landscape: width-fit would be too tall, so it is 2/3 tall and centred.
+    const l = illustrationBox({ w: 300, h: 150 }, 1.5)
+    expect(l.h).toBeCloseTo(100, 9)
+    expect(l.w).toBeCloseTo(150, 9)
+    expect(l.x).toBeCloseTo(75, 9)
+    expect(l.y + l.h).toBeCloseTo(150, 9)
   })
 })

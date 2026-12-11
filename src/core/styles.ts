@@ -15,6 +15,8 @@ export interface StyleDef {
   ink: string
   tape: string[]
   stamp: string[]
+  /** Photo captions (polaroid strip): drawn from book.theme at render time, sized POLAROID_CAPTION_MM × FONT_SCALE[font]. */
+  caption: { font: FontId; color: string }
 }
 
 /** Fraction of Caveat's apparent size each font needs to look equally big (starting values, tuned by eye). */
@@ -54,20 +56,24 @@ export const STYLES: Record<StyleId, StyleDef> = {
   diary: def({
     label: 'Diary', cover: { design: 'kraft' }, content: lined, crew: lined,
     headingFont: 'caveat', bodyFont: 'kalam', ink: DIARY_INK, tape: [TAPE_YELLOW], stamp: [STAMP_RED, CREW_STAMP_RED],
+    caption: { font: 'caveat', color: INK_BLUE },
   }),
   minimal: def({
     label: 'Minimal', cover: { design: 'cloth', clothColor: MINIMAL_CLOTH },
     content: { background: 'plain', paperColor: PLAIN_PAPER }, crew: { background: 'plain', paperColor: PLAIN_PAPER },
     headingFont: 'playfair', bodyFont: 'nunito', ink: '#222222', tape: ['#d9d9d6'], stamp: [MINIMAL_CLOTH],
+    caption: { font: 'nunito', color: '#222222' },
   }),
   vintage: def({
     label: 'Vintage', cover: { design: 'kraft' }, content: { background: 'map' }, crew: lined,
     headingFont: 'special-elite', bodyFont: 'special-elite', ink: '#5a3e2b', tape: ['#c8a877'], stamp: ['#8b2e1f'],
+    caption: { font: 'special-elite', color: '#5a3e2b' },
   }),
   scrapbook: def({
     label: 'Scrapbook', cover: { design: 'illustrated', illustration: 'mountains' },
     content: { background: 'dotted', paperColor: PAPER }, crew: { background: 'grid', paperColor: PAPER },
     headingFont: 'amatic', bodyFont: 'patrick-hand', ink: INK_BLUE, tape: [TAPE_YELLOW, '#e8798a', '#6cc3b5', '#8fb3e8'], stamp: ['#2a8c82'],
+    caption: { font: 'patrick-hand', color: INK_BLUE },
   }),
 }
 

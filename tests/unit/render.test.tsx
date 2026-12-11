@@ -5,7 +5,12 @@ import type { Book, Element, Page } from '../../src/core/model'
 import { newBook } from '../../src/core/model'
 import { AssetContext, type AssetSource } from '../../src/ui/assets'
 import { spreadCount, spreadPages } from '../../src/ui/Editor/SpreadView'
-import { coverFit, PT_TO_MM } from '../../src/core/style'
+import { BORDER_MM, coverFit, filmHoles, FILM, INK_BLUE, POLAROID_CAPTION_MM, PT_TO_MM, roundedRadius } from '../../src/core/style'
+import { FILTER_IDS, type FrameId, type FilterId, type StyleId } from '../../src/core/model'
+import { FILTERS, matrixValues } from '../../src/core/filters'
+import { FONT_SCALE } from '../../src/core/styles'
+import { FilterDefs, filterCss } from '../../src/ui/render/FilterDefs'
+import { CropTool } from '../../src/ui/Editor/CropTool'
 import { missingFontPx } from '../../src/ui/render/PhotoEl'
 import { PageView, background as background_ } from '../../src/ui/render/PageView'
 import { paperSpec } from '../../src/core/paper'
@@ -298,5 +303,136 @@ describe('illustration', () => {
     b.pages = [{ id: 'c', kind: 'cover', background: 'plain', paperColor: '#f3ead8', elements: [] }]
     const { container } = render(<PageView page={b.pages[0]} book={b} scale={2} />)
     expect(container.querySelector('img')).toBeNull()
+  })
+})
+
+describe('photo frames (diary DOM unchanged)', () => {
+  const photo = (frame: 'none' | 'polaroid', photoId: string): Element =>
+    ({ id: 'f', type: 'photo', box: { x: 10, y: 10, w: 60, h: 72 }, rotation: 0, photoId, crop: { x: 0, y: 0, w: 1, h: 1 }, frame, caption: 'Hi' })
+  const html = async (frame: 'none' | 'polaroid', photoId: string) => {
+    const b = bookWith([photo(frame, photoId)])
+    const { container } = render(<AssetContext.Provider value={assets({ 'have.jpg': 'data:image/jpeg;base64,AAAA' })}><PageView page={b.pages[0]} book={b} scale={2} /></AssetContext.Provider>)
+    await waitFor(() => expect(container.querySelector('[data-testid="photo-img"], [data-testid="photo-missing"]')).toBeTruthy())
+    const out = (container.querySelector('[data-id="f"]') as HTMLElement).innerHTML
+    cleanup()
+    return out
+  }
+  it('none and polaroid render exactly as before', async () => {
+    expect(await html('none', 'have.jpg')).toMatchInlineSnapshot(`"<div style="position: absolute; overflow: hidden; background: #d9d4cc; inset: 0;"><img alt="" draggable="false" data-testid="photo-img" style="position: absolute; max-width: none; user-select: none; pointer-events: none; visibility: visible;" src="data:image/jpeg;base64,AAAA"></div>"`)
+    expect(await html('none', 'gone.jpg')).toMatchInlineSnapshot(`"<div style="position: absolute; overflow: hidden; background: #d9d4cc; inset: 0; display: flex; align-items: center; justify-content: center; color: #6d675e; font-family: Kalam, cursive; font-size: 9.877778px; line-height: 1.15; text-align: center;" data-testid="photo-missing">Photo missing</div>"`)
+    expect(await html('polaroid', 'have.jpg')).toMatchInlineSnapshot(`"<div style="position: absolute; inset: 0; background: #fffefa; box-shadow: 0 1px 2px #0003, 0 3px 8px #0002;"><div style="position: absolute; overflow: hidden; background: #d9d4cc; left: 6px; top: 6px; right: 6px; bottom: 24px;"><img alt="" draggable="false" data-testid="photo-img" style="position: absolute; max-width: none; user-select: none; pointer-events: none; visibility: visible;" src="data:image/jpeg;base64,AAAA"></div><div data-testid="caption" style="position: absolute; left: 6px; right: 6px; bottom: 0px; height: 24px; display: flex; align-items: center; justify-content: center; font-family: Caveat, Kalam, cursive; font-size: 13.2px; color: #2b3a67; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1;">Hi</div></div>"`)
+    expect(await html('polaroid', 'gone.jpg')).toMatchInlineSnapshot(`"<div style="position: absolute; inset: 0; background: #fffefa; box-shadow: 0 1px 2px #0003, 0 3px 8px #0002;"><div style="position: absolute; overflow: hidden; background: #d9d4cc; left: 6px; top: 6px; right: 6px; bottom: 24px; display: flex; align-items: center; justify-content: center; color: #6d675e; font-family: Kalam, cursive; font-size: 9.877778px; line-height: 1.15; text-align: center;" data-testid="photo-missing">Photo missing</div><div data-testid="caption" style="position: absolute; left: 6px; right: 6px; bottom: 0px; height: 24px; display: flex; align-items: center; justify-content: center; font-family: Caveat, Kalam, cursive; font-size: 13.2px; color: #2b3a67; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1;">Hi</div></div>"`)
+  })
+})
+
+describe('photo frames and filters', () => {
+  const box = { x: 10, y: 10, w: 60, h: 72 }
+  const photo = (frame: FrameId, photoId = 'have.jpg', filter?: FilterId): Element =>
+    ({ id: 'f', type: 'photo', box, rotation: 0, photoId, crop: { x: 0, y: 0, w: 1, h: 1 }, frame, caption: 'Hi', ...(filter ? { filter } : {}) })
+  const view = async (el: Element, theme: StyleId = 'diary') => {
+    const b = { ...bookWith([el]), theme }
+    const r = render(<AssetContext.Provider value={assets({ 'have.jpg': 'data:image/jpeg;base64,AAAA' })}><PageView page={b.pages[0]} book={b} scale={2} /></AssetContext.Provider>)
+    await waitFor(() => expect(r.container.querySelector('[data-testid="photo-img"], [data-testid="photo-missing"]')).toBeTruthy())
+    return r.container.querySelector('[data-id="f"]') as HTMLElement
+  }
+  const win = (root: HTMLElement) => (root.querySelector('[data-testid="photo-img"]')?.parentElement ?? root.querySelector('[data-testid="photo-missing"]')) as HTMLElement
+
+  it('FilterDefs matches FILTERS', () => {
+    const { container } = render(<FilterDefs />)
+    const svg = container.querySelector('svg') as SVGSVGElement
+    expect(svg.getAttribute('aria-hidden')).toBe('true')
+    expect(svg.getAttribute('width')).toBe('0')
+    expect(svg.getAttribute('height')).toBe('0')
+    expect(svg.style.position).toBe('absolute')
+    for (const id of FILTER_IDS) {
+      const f = container.querySelector(`filter[id="tb-filter-${id}"]`) as SVGElement
+      expect(f.getAttribute('color-interpolation-filters')).toBe('sRGB')
+      const m = f.querySelector('feColorMatrix') as SVGElement
+      expect(m.getAttribute('type')).toBe('matrix')
+      expect(m.getAttribute('values')).toBe(matrixValues(FILTERS[id]))
+    }
+    expect(filterCss('sepia')).toBe('url(#tb-filter-sepia)')
+    expect(filterCss(undefined)).toBeUndefined()
+  })
+
+  it("a filtered photo's img has filter url", async () => {
+    const root = await view(photo('none', 'have.jpg', 'sepia'))
+    expect((root.querySelector('[data-testid="photo-img"]') as HTMLElement).style.filter).toBe('url(#tb-filter-sepia)')
+  })
+
+  it('border: the card has a 2.5 mm inset window', async () => {
+    const root = await view(photo('border'))
+    const card = root.firstElementChild as HTMLElement
+    expect(card.style.background).toMatch(/#fffefa|rgb\(255, 254, 250\)/)
+    expect(card.style.boxShadow).toBeTruthy()
+    const w = win(root)
+    expect([w.style.left, w.style.top]).toEqual([`${BORDER_MM * 2}px`, `${BORDER_MM * 2}px`])
+    expect(parseFloat(w.style.width)).toBeCloseTo((box.w - 2 * BORDER_MM) * 2)
+    expect(parseFloat(w.style.height)).toBeCloseTo((box.h - 2 * BORDER_MM) * 2)
+    expect(root.querySelector('[data-testid="caption"]')).toBeNull()
+  })
+
+  it("rounded: the window's borderRadius is roundedRadius × scale, with the shadow on the window", async () => {
+    const root = await view(photo('rounded'))
+    const w = win(root)
+    expect(w.style.borderRadius).toBe(`${roundedRadius(box.w, box.h) * 2}px`)
+    expect(w.style.boxShadow).toBeTruthy()
+    expect(parseFloat(w.style.inset)).toBe(0)
+  })
+
+  it('round: the window is clipped to 50%, with the shadow on the window', async () => {
+    const w = win(await view(photo('round')))
+    expect(w.style.borderRadius).toBe('50%')
+    expect(w.style.boxShadow).toBeTruthy()
+  })
+
+  it('film: a #1c1c1c strip with filmHoles holes and the window between the bands', async () => {
+    const root = await view(photo('film'))
+    const strip = root.firstElementChild as HTMLElement
+    expect(strip.style.background).toMatch(/#1c1c1c|rgb\(28, 28, 28\)/)
+    expect(strip.style.boxShadow).toBeTruthy()
+    const holes = root.querySelectorAll('[data-testid="film-hole"]')
+    const want = filmHoles(box.w, box.h)
+    expect(want.length).toBeGreaterThan(0)
+    expect(holes).toHaveLength(want.length)
+    const h0 = holes[0] as HTMLElement
+    expect(h0.style.background).toMatch(/#efe9dd|rgb\(239, 233, 221\)/)
+    expect(parseFloat(h0.style.left)).toBeCloseTo(want[0].x * 2)
+    expect(parseFloat(h0.style.width)).toBeCloseTo(want[0].w * 2)
+    const w = win(root)
+    expect(parseFloat(w.style.left)).toBeCloseTo(FILM.side * 2)
+    expect(parseFloat(w.style.top)).toBeCloseTo(FILM.band * box.h * 2)
+    expect(parseFloat(w.style.height)).toBeCloseTo((1 - 2 * FILM.band) * box.h * 2)
+    expect(parseFloat(w.style.width)).toBeCloseTo((box.w - 2 * FILM.side) * 2)
+  })
+
+  it('missing photo keeps the frame and gets no filter', async () => {
+    const root = await view(photo('round', 'nope.jpg', 'sepia'))
+    const m = root.querySelector('[data-testid="photo-missing"]') as HTMLElement
+    expect(m).toBeTruthy()
+    expect(m.style.borderRadius).toBe('50%')
+    expect(m.style.filter).toBe('')
+    expect(root.querySelector('[style*="filter"]')).toBeNull()
+    cleanup()
+    const r2 = await view(photo('rounded', 'nope.jpg', 'bw'))
+    expect((r2.querySelector('[data-testid="photo-missing"]') as HTMLElement).style.borderRadius).toBe(`${roundedRadius(box.w, box.h) * 2}px`)
+  })
+
+  it('caption follows the style', async () => {
+    const m = (await view(photo('polaroid'), 'minimal')).querySelector('[data-testid="caption"]') as HTMLElement
+    expect(m.style.fontFamily).toBe(FONT_STACK.nunito.replace(/'/g, ''))
+    expect(m.style.color).toMatch(/#222222|rgb\(34, 34, 34\)/)
+    expect(parseFloat(m.style.fontSize)).toBeCloseTo(POLAROID_CAPTION_MM * FONT_SCALE.nunito * 2)
+    cleanup()
+    const d = (await view(photo('polaroid'), 'diary')).querySelector('[data-testid="caption"]') as HTMLElement
+    expect(d.style.fontFamily).toBe(FONT_STACK.caveat.replace(/'/g, ''))
+    expect(d.style.color).toMatch(new RegExp(`${INK_BLUE}|rgb\\(43, 58, 103\\)`))
+    expect(parseFloat(d.style.fontSize)).toBeCloseTo(POLAROID_CAPTION_MM * 2)
+  })
+
+  it('the crop tool previews the filter', async () => {
+    const { findByTestId } = render(<AssetContext.Provider value={assets({ 'have.jpg': 'data:image/jpeg;base64,AAAA' })}>
+      <CropTool photoId="have.jpg" crop={{ x: 0, y: 0, w: 1, h: 1 }} win={{ w: 1, h: 1 }} filter="warm" onCommit={() => {}} /></AssetContext.Provider>)
+    expect((await findByTestId('crop-image')).style.filter).toBe('url(#tb-filter-warm)')
   })
 })

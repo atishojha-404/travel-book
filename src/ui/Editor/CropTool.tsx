@@ -2,10 +2,11 @@
 // crop (fractions of the image) once at the end of each gesture, so a drag or a slider pull is one undo step.
 import { RotateCcw } from 'lucide-react'
 import { useRef, useState, type PointerEvent } from 'react'
-import type { Box } from '../../core/model'
+import type { Box, FilterId } from '../../core/model'
 import { coverFit, cropFromView, cropView, type CropView } from '../../core/style'
 import { usePhotoUrl } from '../assets'
 import { Button } from '../kit'
+import { filterCss } from '../render/FilterDefs'
 
 const FRAME_PX = 200 // longest edge of the preview frame
 export const MAX_CROP_ZOOM = 6
@@ -15,10 +16,12 @@ interface Props {
   crop: Box
   /** Picture window of the element (mm); only its aspect matters. */
   win: { w: number; h: number }
+  /** Photo filter shown on the preview. */
+  filter?: FilterId
   onCommit(crop: Box): void
 }
 
-export function CropTool({ photoId, crop, win, onCommit }: Props) {
+export function CropTool({ photoId, crop, win, filter, onCommit }: Props) {
   const src = usePhotoUrl(photoId)
   const [nat, setNat] = useState<{ w: number; h: number } | null>(null)
   const [draft, setDraft] = useState<CropView | null>(null)
@@ -60,7 +63,7 @@ export function CropTool({ photoId, crop, win, onCommit }: Props) {
         {src.state === 'ready' && (
           <img data-testid="crop-image" className="tb-editor__crop-img" src={src.value} alt="" draggable={false}
             onLoad={(e) => setNat({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
-            style={{ visibility: fit ? 'visible' : 'hidden', ...(fit ?? {}) }} />
+            style={{ visibility: fit ? 'visible' : 'hidden', ...(fit ?? {}), filter: filterCss(filter) }} />
         )}
       </div>
       <label className="tb-editor__zoom">

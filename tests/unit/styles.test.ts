@@ -49,6 +49,13 @@ describe('styles', () => {
     expect([s.headingFont, s.bodyFont, s.ink, s.tape, s.stamp]).toEqual(['amatic', 'patrick-hand', '#2b3a67', ['#f4d03f', '#e8798a', '#6cc3b5', '#8fb3e8'], ['#2a8c82']])
   })
 
+  it('caption styles match the table', () => {
+    expect(STYLES.diary.caption).toEqual({ font: 'caveat', color: '#2b3a67' })
+    expect(STYLES.minimal.caption).toEqual({ font: 'nunito', color: '#222222' })
+    expect(STYLES.vintage.caption).toEqual({ font: 'special-elite', color: '#5a3e2b' })
+    expect(STYLES.scrapbook.caption).toEqual({ font: 'patrick-hand', color: '#2b3a67' })
+  })
+
   it('FONT_SCALE has the spec values', () => {
     expect(FONT_SCALE).toEqual({ caveat: 1, kalam: 0.85, 'special-elite': 0.8, 'patrick-hand': 0.9, shadows: 0.95, amatic: 1.25, playfair: 0.8, nunito: 0.8 })
   })

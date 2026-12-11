@@ -60,7 +60,7 @@ export function background(page: Page, book: Book, scale: number): CSSProperties
 /** An element's content, sized to fill its (already placed and rotated) box. */
 export function ElementContent({ el, book, scale }: { el: Element; book: Book; scale: number }) {
   switch (el.type) {
-    case 'photo': return <PhotoEl el={el} scale={scale} />
+    case 'photo': return <PhotoEl el={el} scale={scale} theme={book.theme} />
     case 'text': return <TextEl el={el} scale={scale} />
     case 'sticker': return <StickerEl el={el} userStickers={book.userStickers} />
     case 'tape': return <TapeEl el={el} />

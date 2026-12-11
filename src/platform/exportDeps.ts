@@ -6,6 +6,7 @@ import type { Book, Box, FontId } from '../core/model'
 import type { ExportDeps, StickerSource } from '../core/pdf/draw'
 import { encodeWindow, type ExportImageJob, type ExportImageResult } from './exportImage'
 import type { TripFolder } from './folder'
+import { paperUrl } from '../ui/render/paperAssets'
 import { getUserSticker } from './store'
 
 const FONT_FILES: Record<FontId, string> = {
@@ -83,6 +84,10 @@ export async function createExportDeps(o: ExportDepsOptions): Promise<ExportDeps
       return isSvg ? { kind: 'svg', text: await blob.text() } : { kind: 'png', bytes: await blobBytes(blob) }
     },
     rasterizeSvg,
+    async loadPaper(name) {
+      const r = await fetch(paperUrl(name))
+      return r.ok ? new Uint8Array(await r.arrayBuffer()) : null
+    },
     // Test hook: with `window.__tbTrace = []` set beforehand (the e2e does), every text and sticker
     // drawn into a PDF is recorded there. Nothing is recorded or sent otherwise.
     trace: (e) => { (globalThis as { __tbTrace?: unknown[] }).__tbTrace?.push(e) },

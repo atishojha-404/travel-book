@@ -4,7 +4,7 @@
 // is the box's bottom-left corner and y points up (PDF convention).
 import {
   PDFDocument, PDFPage, appendBezierCurve, clip, closePath, concatTransformationMatrix, endPath, moveTo,
-  popGraphicsState, pushGraphicsState, rgb, type Color, type PDFImage,
+  popGraphicsState, pushGraphicsState, rectangle, rgb, type Color, type PDFImage,
 } from 'pdf-lib'
 import type { Book, Box, Element, FontId, Page } from '../model'
 import { DOT_DIAMETER_MM, WEAVE_PITCH_MM, WEAVE_WIDTH_MM, paperSpec } from '../paper'
@@ -26,6 +26,8 @@ export interface ExportDeps {
   loadSticker(id: string): Promise<StickerSource | null>
   /** Rasterises an SVG the vector reader cannot handle (PNG bytes); optional. */
   rasterizeSvg?(svg: string, targetPx: { w: number; h: number }): Promise<Uint8Array | null>
+  /** JPEG of a bundled paper texture; optional. Absent, rejected or null: the page keeps its base colour. */
+  loadPaper?(name: 'watercolour' | 'map'): Promise<Uint8Array | null>
   fonts: Record<FontId, ArrayBuffer>
   onMissing?(photoId: string): void
   /** A sticker that could not be loaded or drawn (left out of the page). */
@@ -75,6 +77,7 @@ export async function drawBackground(ctx: DrawContext, page: Page): Promise<void
   const spec = paperSpec(page, book)
   const { width, height } = pdf.getSize()
   pdf.drawRectangle({ x: 0, y: 0, width, height, color: color(spec.base) })
+  if (spec.texture) await drawTexture(ctx, spec.texture, width, height)
   if (!spec.pattern) return
   const ink = color(spec.ink)
   const bleed = book.bleed
@@ -96,6 +99,26 @@ export async function drawBackground(ctx: DrawContext, page: Page): Promise<void
     for (let k = 1; k * WEAVE_PITCH_MM - WEAVE_WIDTH_MM < book.trim.h + bleed; k++) hLine(k * WEAVE_PITCH_MM, WEAVE_WIDTH_MM)
     for (let k = 1; k * WEAVE_PITCH_MM - WEAVE_WIDTH_MM < book.trim.w + bleed; k++) vLine(k * WEAVE_PITCH_MM, WEAVE_WIDTH_MM)
   }
+}
+
+/** The paper texture, embedded once per document, cover-fitted over the page and clipped to it. */
+async function drawTexture(ctx: DrawContext, name: 'watercolour' | 'map', width: number, height: number) {
+  const key = `paper:${name}`
+  let img = ctx.embedded.get(key)
+  if (!img) {
+    img = Promise.resolve()
+      .then(() => ctx.deps.loadPaper?.(name))
+      .then((b) => (b ? ctx.doc.embedJpg(b) : null))
+      .catch(() => null)
+    ctx.embedded.set(key, img)
+  }
+  const image = await img
+  if (!image) return
+  const s = Math.max(width / image.width, height / image.height)
+  const w = image.width * s, h = image.height * s
+  ctx.page.pushOperators(pushGraphicsState(), rectangle(0, 0, width, height), clip(), endPath())
+  ctx.page.drawImage(image, { x: (width - w) / 2, y: (height - h) / 2, width: w, height: h })
+  ctx.page.pushOperators(popGraphicsState())
 }
 
 /** Runs `draw` in the element's frame (see the file comment). */

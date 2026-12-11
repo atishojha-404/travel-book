@@ -8,6 +8,7 @@ import { boxStyle } from './common'
 import { PhotoEl } from './PhotoEl'
 import { StampEl } from './StampEl'
 import { StickerEl } from './StickerEl'
+import { paperUrl } from './paperAssets'
 import { TapeEl } from './TapeEl'
 import { TextEl } from './TextEl'
 
@@ -40,7 +41,10 @@ export function background(page: Page, book: Book, scale: number): CSSProperties
       return { backgroundColor: spec.base, backgroundImage: `${line('to bottom')}, ${line('to right')}` }
     }
     case 'lines': return { backgroundColor: spec.base, backgroundImage: hLines }
-    default: return { backgroundColor: spec.base } // textures, photo and illustration: Tasks 4-6
+    default:
+      // The base stays under the image, so a slow load shows cream rather than white.
+      if (spec.texture) return { backgroundColor: spec.base, backgroundImage: `url(${paperUrl(spec.texture)})`, backgroundSize: 'cover', backgroundPosition: 'center' }
+      return { backgroundColor: spec.base } // photo and illustration: Tasks 5-6
   }
 }
 

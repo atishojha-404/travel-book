@@ -1,3 +1,5 @@
+import { statSync } from 'node:fs'
+import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import { newBook, type Page, type PaperKind } from '../../src/core/model'
 import { paperSpec } from '../../src/core/paper'
@@ -43,5 +45,13 @@ describe('paper', () => {
     expect(paperSpec(pg('map'), book)).toMatchObject({ base: PAPER, texture: 'map' })
     expect(paperSpec(pg('watercolour'), book).texture).toBe('watercolour')
     expect(paperSpec(pg('plain', { illustration: 'beach' }), book).illustration).toBe('beach')
+  })
+
+  it('texture files exist, are JPEG and under 300 KB', async () => {
+    for (const name of ['watercolour', 'map']) {
+      const file = `public/papers/${name}.jpg`
+      expect(statSync(file).size).toBeLessThan(300 * 1024)
+      expect((await sharp(file).metadata()).format).toBe('jpeg')
+    }
   })
 })

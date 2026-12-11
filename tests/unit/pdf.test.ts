@@ -375,4 +375,47 @@ describe('pdf paper backgrounds', () => {
       expect(colours(text)).toEqual(new Set([rg(base), rg(ink)]))
     }
   })
+
+  describe('textures', () => {
+    const loadPaper = () => readFileSync('public/papers/watercolour.jpg')
+    async function build(deps: Partial<ExportDeps>, pages: Page[]) {
+      const book = sampleBook()
+      book.pages = pages
+      return PDFDocument.load(await buildPdf(book, print, { ...fakeDeps().deps, ...deps }, null))
+    }
+    const wc = (id: string): Page => ({ id, kind: 'content', background: 'watercolour', elements: [] })
+
+    test('a watercolour page embeds the texture once per document, cover-fitted to the bleed box', async () => {
+      const load = vi.fn(async () => new Uint8Array(loadPaper()))
+      const pdf = await build({ loadPaper: load }, [wc('a'), wc('b')])
+      expect(images(pdf)).toEqual([{ w: 1050, h: 1485 }])
+      // Cover-fit and clip, read from an unsaved page's content stream.
+      const book = sampleBook()
+      const W = mmToPt(book.trim.w + 2 * book.bleed), H = mmToPt(book.trim.h + 2 * book.bleed)
+      const doc = await PDFDocument.create()
+      const page = doc.addPage([W, H])
+      await drawBackground({ doc, page, pageIndex: 0, book, deps: { loadPaper: load } as unknown as ExportDeps, dpi: 100, quality: 0.8, cache: newAssetCache(), embedded: new Map() }, wc('a'))
+      const contents = page.node.normalizedEntries().Contents
+      const text = contents.asArray().map((ref) => Buffer.from((doc.context.lookup(ref) as PDFContentStream).getUnencodedContents()).toString('latin1')).join('\n')
+      // pdf-lib emits translate, scale (with identity matrices between) then Do.
+      const m = /1 0 0 1 (-?[\d.]+) (-?[\d.]+) cm\n(?:1 0 0 1 0 0 cm\n)?([\d.]+) 0 0 ([\d.]+) 0 0 cm\n(?:1 0 0 1 0 0 cm\n)?\/\S+ Do/.exec(text)!
+      const [dx, dy, dw, dh] = [+m[1], +m[2], +m[3], +m[4]]
+      expect(dw).toBeGreaterThanOrEqual(W - 0.01)
+      expect(dh).toBeGreaterThanOrEqual(H - 0.01)
+      expect(dx).toBeLessThanOrEqual(0.01)
+      expect(dy).toBeLessThanOrEqual(0.01)
+      expect(dx + dw).toBeGreaterThanOrEqual(W - 0.01)
+      expect(dy + dh).toBeGreaterThanOrEqual(H - 0.01)
+      expect(Math.abs(dw / dh - 1050 / 1485)).toBeLessThan(1e-6)
+      expect(text).toMatch(/re\nW\nn/) // clipped to the page box
+      expect(load).toHaveBeenCalledTimes(2) // once for the built PDF (two pages), once for the direct draw
+    })
+
+    test('a texture that fails to load falls back to the base colour', async () => {
+      for (const loadPaper of [async () => null, async () => { throw new Error('nope') }, undefined]) {
+        const pdf = await build({ loadPaper }, [wc('a')])
+        expect(images(pdf)).toEqual([])
+      }
+    })
+  })
 })

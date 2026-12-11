@@ -370,6 +370,9 @@ describe('pdf paper backgrounds', () => {
     const cloth = await stream('cloth', '#2c3e5c')
     expect(colours(cloth).size).toBe(2)
     expect((cloth.match(/\nf\n/g) ?? []).length).toBeGreaterThan(400)
+    // Dots are 0.9 mm across: a circle starts at (cx - r, cy) and its first curve ends at (cx, cy - r).
+    const m = dotted.match(/([\d.-]+) [\d.-]+ m\n(?:[\d.-]+ ){4}([\d.-]+) [\d.-]+ c\n/)!
+    expect(+m[2] - +m[1]).toBeCloseTo(mmToPt(0.45), 6)
     // Base and ink are the paper spec's colours.
     for (const [text, base, ink] of [[dotted, '#e6edf5', paperSpec(pageOf('dotted', '#e6edf5'), sampleBook()).ink], [cloth, '#2c3e5c', paperSpec(pageOf('cloth', '#2c3e5c'), sampleBook()).ink]]) {
       expect(colours(text)).toEqual(new Set([rg(base), rg(ink)]))
@@ -453,6 +456,12 @@ describe('pdf paper backgrounds', () => {
       expect(band.y + band.height).toBeCloseTo(H, 6)
       expect(band.color!.red).toBe(0)
       expect(rects.filter((r) => r.opacity === 1 || (r.opacity !== undefined && r.opacity !== 0.35)).length).toBe(0)
+    })
+
+    test('a photo cover whose photo is missing falls back to charcoal', async () => {
+      const { rects } = await draw(ph({ kind: 'cover' }, 'nope'), { onMissing: () => {} })
+      expect(rects).toHaveLength(1)
+      expect(rects[0].color).toMatchObject({ red: 0x3a / 255, green: 0x3a / 255, blue: 0x3c / 255 })
     })
 
     test('a missing background photo falls back to the tint and is reported through onMissing', async () => {

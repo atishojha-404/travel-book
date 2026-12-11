@@ -27,17 +27,19 @@ export function background(page: Page, book: Book, scale: number): CSSProperties
   const hLines = `repeating-linear-gradient(to bottom, transparent 0, transparent ${p - lw}px, ${ink} ${p - lw}px, ${ink} ${p}px)`
   switch (spec.pattern) {
     case 'dots': {
-      const r = Math.max(0.5, (DOT_DIAMETER_MM / 2) * scale)
+      // At least 1 px in radius, so the dots still read at editor zoom (about 2 px/mm).
+      const r = Math.max(1, (DOT_DIAMETER_MM / 2) * scale)
       return {
         backgroundColor: spec.base,
-        backgroundImage: `radial-gradient(circle at ${p / 2}px ${p / 2}px, ${ink} 0, ${ink} ${r}px, transparent ${r}px, transparent ${p}px)`,
+        backgroundImage: `radial-gradient(circle at ${p / 2}px ${p / 2}px, ${spec.ink} 0, ${spec.ink} ${r}px, transparent ${r}px, transparent ${p}px)`,
         backgroundSize: `${p}px ${p}px`,
         backgroundPosition: `${p / 2}px ${p / 2}px`,
       }
     }
     case 'grid': {
-      const vLines = `repeating-linear-gradient(to right, transparent 0, transparent ${p - lw}px, ${ink} ${p - lw}px, ${ink} ${p}px)`
-      return { backgroundColor: spec.base, backgroundImage: `${hLines}, ${vLines}` }
+      // The opaque pre-blended ink: translucent lines would darken where they cross, unlike the PDF's flat grid.
+      const line = (dir: string) => `repeating-linear-gradient(${dir}, transparent 0, transparent ${p - lw}px, ${spec.ink} ${p - lw}px, ${spec.ink} ${p}px)`
+      return { backgroundColor: spec.base, backgroundImage: `${line('to bottom')}, ${line('to right')}` }
     }
     case 'weave': {
       // Below this scale the 1 mm weave is a pixel or two apart and would fill in as solid ink (swatches, thumbnails).
@@ -68,16 +70,32 @@ export function ElementContent({ el, book, scale }: { el: Element; book: Book; s
 
 const layer: CSSProperties = { position: 'absolute', pointerEvents: 'none' }
 
+/**
+ * A page-sized clip holding a bleed-box-sized layer offset by the bleed, so what is cover-fitted inside it is fitted to
+ * the bleed box as in the PDF; the page shows the trim, so the part in the bleed is clipped off.
+ */
+function BleedLayer({ book, scale, name, children }: { book: Book; scale: number; name: string; children(style: CSSProperties): ReactNode }) {
+  const { w, h } = book.trim
+  const b = book.bleed * scale
+  return (
+    <div data-testid={`${name}-clip`} style={{ ...layer, inset: 0, overflow: 'hidden' }}>
+      {children({ ...layer, left: -b, top: -b, width: w * scale + 2 * b, height: h * scale + 2 * b })}
+    </div>
+  )
+}
+
 /** A trip photo as paper: the photo cover-fitted over the page, the white wash, then a cover's dark band. */
-function PhotoPaper({ book, photo, band }: { book: Book; photo: { photoId: string; fade: number }; band: boolean }) {
+function PhotoPaper({ book, scale, photo, band }: { book: Book; scale: number; photo: { photoId: string; fade: number }; band: boolean }) {
   const src = usePhotoUrl(photo.photoId)
   const [failed, setFailed] = useState<string | null>(null)
   const url = src.state === 'ready' && book.photos.some((p) => p.id === photo.photoId) && failed !== src.value ? src.value : null
   if (!url) return null // the base tint shows through; no "Photo missing" box
   return (
     <>
-      <img src={url} alt="" draggable={false} data-testid="paper-photo" onError={() => setFailed(url)}
-        style={{ ...layer, left: 0, top: 0, width: '100%', height: '100%', objectFit: 'cover', userSelect: 'none' }} />
+      <BleedLayer book={book} scale={scale} name="paper-photo">
+        {(box) => <img src={url} alt="" draggable={false} data-testid="paper-photo" onError={() => setFailed(url)}
+          style={{ ...box, objectFit: 'cover', userSelect: 'none' }} />}
+      </BleedLayer>
       {photo.fade > 0 && <div data-testid="paper-fade" style={{ ...layer, inset: 0, background: '#ffffff', opacity: photo.fade }} />}
       {band && <div data-testid="paper-band" style={{ ...layer, left: 0, top: 0, width: '100%', height: `${BAND_FRACTION * 100}%`, background: '#000000', opacity: BAND_OPACITY }} />}
     </>
@@ -102,10 +120,17 @@ export function PageView({ page, book, scale, showGuides = false, renderElement,
   )
   const safe = safeBox(book, side)
   const spec = paperSpec(page, book)
+  // A texture is its own bleed-box layer here (background() keeps it in the CSS for swatches and previews).
+  const paper = spec.texture ? { backgroundColor: spec.base } : background(page, book, scale)
   return (
     <div data-testid="page" data-page-id={page.id} data-index={index} data-side={side} data-kind={page.kind}
-      style={{ position: 'relative', width: w * scale, height: h * scale, flex: 'none', ...background(page, book, scale), ...style }} {...rest}>
-      {spec.photo && <PhotoPaper book={book} photo={spec.photo} band={spec.band} />}
+      style={{ position: 'relative', width: w * scale, height: h * scale, flex: 'none', ...paper, ...style }} {...rest}>
+      {spec.texture && (
+        <BleedLayer book={book} scale={scale} name="paper-texture">
+          {(box) => <div data-testid="paper-texture" style={{ ...box, backgroundImage: `url(${paperUrl(spec.texture!)})`, backgroundSize: 'cover', backgroundPosition: 'center' }} />}
+        </BleedLayer>
+      )}
+      {spec.photo && <PhotoPaper book={book} scale={scale} photo={spec.photo} band={spec.band} />}
       {spec.illustration && (
         // A bleed-box-wide box two thirds of the trim tall, on the bleed box's bottom edge; contain + bottom keeps
         // the aspect (full bleed width, or two thirds tall and centred) — the box the PDF gets from illustrationBox.

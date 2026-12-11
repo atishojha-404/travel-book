@@ -4,7 +4,7 @@ import { describe, expect, it } from 'vitest'
 import { newBook, type Page, type PaperKind } from '../../src/core/model'
 import { PAPER_SIZE, ROSE } from '../../scripts/paper-constants'
 import { PAGE_PRESETS } from '../../src/core/units'
-import { paperSpec } from '../../src/core/paper'
+import { DOT_ALPHA, DOT_DIAMETER_MM, paperSpec } from '../../src/core/paper'
 import { ILLUSTRATIONS, ILLUSTRATION_LABEL, illustrationBox } from '../../src/core/illustrations'
 import { parseSvg } from '../../src/core/pdf/svg'
 import { KRAFT, LINE_ALPHA, LINE_RGB, PAPER, PLAIN_PAPER, blend } from '../../src/core/style'
@@ -36,6 +36,22 @@ describe('paper', () => {
     expect(paperSpec(pg('dotted'), book).pattern).toBe('dots')
     expect(paperSpec(pg('grid'), book).pattern).toBe('grid')
     expect(paperSpec(pg('plain'), book).pattern).toBeNull()
+  })
+
+  it('dots get their own stronger ink and a 0.9 mm diameter; lines and grid keep the line ink', () => {
+    expect(DOT_DIAMETER_MM).toBe(0.9)
+    expect(DOT_ALPHA).toBe(0.4)
+    expect(paperSpec(pg('dotted'), book).ink).toBe(blend(LINE_RGB, 0.4, PAPER))
+    expect(paperSpec(pg('dotted', { paperColor: '#e6edf5' }), book).ink).toBe(blend(LINE_RGB, 0.4, '#e6edf5'))
+    expect(paperSpec(pg('grid'), book).ink).toBe(blend(LINE_RGB, LINE_ALPHA, PAPER))
+    expect(paperSpec(pg('lined'), book).ink).toBe(blend(LINE_RGB, LINE_ALPHA, PAPER))
+  })
+
+  it('a photo cover with no photo falls back to charcoal, so its cream title stays readable', () => {
+    expect(paperSpec(pg('photo', { kind: 'cover' }), book)).toMatchObject({ base: '#3a3a3c', photo: null, band: true })
+    expect(paperSpec(pg('photo', { kind: 'cover', bgPhotoId: 'x' }), book).base).toBe('#3a3a3c')
+    expect(paperSpec(pg('photo'), book).base).toBe(PLAIN_PAPER) // a content page keeps its tint fallback
+    expect(paperSpec(pg('photo', { paperColor: '#e6edf5' }), book).base).toBe('#e6edf5')
   })
 
   it('photo, textures, band and illustration', () => {

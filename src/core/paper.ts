@@ -24,8 +24,11 @@ export const WEAVE_WIDTH_MM = 0.2
 /** The cover band: black at this opacity over the top of the page, this fraction of the trim height tall. */
 export const BAND_OPACITY = 0.35
 export const BAND_FRACTION = 0.32
-/** Dot diameter (mm). */
-export const DOT_DIAMETER_MM = 0.6
+/** Dot diameter (mm), and the dots' own alpha of the line colour: stronger than ruled lines, so dotted paper reads at editor zoom. */
+export const DOT_DIAMETER_MM = 0.9
+export const DOT_ALPHA = 0.4
+/** The white wash a photo page starts with (a photo cover starts unfaded). */
+export const DEFAULT_PHOTO_FADE = 0.35
 
 /** The opaque fill a background has with a tint (or, with none, its default). Kraft and the textures ignore the tint. */
 export function paperBase(kind: Page['background'], tint?: string): string {
@@ -41,11 +44,12 @@ export function paperBase(kind: Page['background'], tint?: string): string {
 
 export function paperSpec(page: Page, _book: Book): PaperSpec {
   const kind = page.background
-  const base = paperBase(kind, page.paperColor)
-  const pattern = kind === 'lined' ? 'lines' : kind === 'dotted' ? 'dots' : kind === 'grid' ? 'grid' : kind === 'cloth' ? 'weave' : null
-  const ink = pattern === 'weave' ? blend([0, 0, 0], WEAVE_ALPHA, base) : blend(LINE_RGB, LINE_ALPHA, base)
   const isCover = page.kind === 'cover'
-  const photo = kind === 'photo' && page.bgPhotoId ? { photoId: page.bgPhotoId, fade: page.bgFade ?? (isCover ? 0 : 0.35) } : null
+  // A photo cover's cream title sits on the photo's dark band; with no photo it needs a dark base to stay readable.
+  const base = isCover && kind === 'photo' ? CLOTH_COLOURS.charcoal : paperBase(kind, page.paperColor)
+  const pattern = kind === 'lined' ? 'lines' : kind === 'dotted' ? 'dots' : kind === 'grid' ? 'grid' : kind === 'cloth' ? 'weave' : null
+  const ink = pattern === 'weave' ? blend([0, 0, 0], WEAVE_ALPHA, base) : blend(LINE_RGB, pattern === 'dots' ? DOT_ALPHA : LINE_ALPHA, base)
+  const photo = kind === 'photo' && page.bgPhotoId ? { photoId: page.bgPhotoId, fade: page.bgFade ?? (isCover ? 0 : DEFAULT_PHOTO_FADE) } : null
   return {
     base, pattern, ink,
     texture: kind === 'watercolour' || kind === 'map' ? kind : null,

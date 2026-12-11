@@ -7,7 +7,8 @@ import { AssetContext, type AssetSource } from '../../src/ui/assets'
 import { spreadCount, spreadPages } from '../../src/ui/Editor/SpreadView'
 import { coverFit, PT_TO_MM } from '../../src/core/style'
 import { missingFontPx } from '../../src/ui/render/PhotoEl'
-import { PageView } from '../../src/ui/render/PageView'
+import { PageView, background as background_ } from '../../src/ui/render/PageView'
+import { paperSpec } from '../../src/core/paper'
 import { FONT_LABEL, FONT_STACK } from '../../src/ui/render/fonts'
 
 afterEach(cleanup)
@@ -69,6 +70,44 @@ describe('PageView', () => {
       expect(p.style.backgroundImage).toContain(background === 'dotted' ? 'radial-gradient' : 'repeating-linear-gradient(to right')
       cleanup()
     }
+  })
+
+  it('dots and grid lines use the opaque pre-blended ink of the PDF; dots are at least 1 px across at editor zoom', () => {
+    const b = bookWith([])
+    const hexRgb = (hex: string) => `rgb(${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(', ')})`
+    for (const background of ['dotted', 'grid'] as const) {
+      const page = { ...b.pages[0], background }
+      const ink = paperSpec(page, b).ink
+      const css = background_(page, b, 2.2)
+      expect(css.backgroundImage).not.toContain('rgba(')
+      expect(String(css.backgroundImage).includes(ink) || String(css.backgroundImage).includes(hexRgb(ink))).toBe(true)
+    }
+    // 0.9 mm at 2.2 px/mm is a 0.99 px radius: held at 1 px. At 3 px/mm it is 1.35 px.
+    expect(background_({ ...b.pages[0], background: 'dotted' }, b, 2.2).backgroundImage).toContain(' 1px, transparent 1px')
+    expect(background_({ ...b.pages[0], background: 'dotted' }, b, 3).backgroundImage).toContain(' 1.35px, transparent 1.35px')
+  })
+
+  it('a texture page cover-fits the texture to the bleed box (as in the PDF), offset by the bleed inside a page-sized clip', () => {
+    const b = bookWith([])
+    const page = { ...b.pages[0], background: 'map' as const }
+    const { container } = render(<PageView page={page} book={b} scale={2} />)
+    const p = container.querySelector('[data-testid="page"]') as HTMLElement
+    expect(p.style.backgroundImage).toBe('')
+    expect(p.style.backgroundColor).toMatch(/#f3ead8|rgb\(243, 234, 216\)/)
+    const tex = container.querySelector('[data-testid="paper-texture"]') as HTMLElement
+    const { bleed, trim } = b
+    expect(tex.style.backgroundImage).toMatch(/papers\/map\.jpg/)
+    expect(tex.style.backgroundSize).toBe('cover')
+    expect(tex.style.left).toBe(`${-bleed * 2}px`)
+    expect(tex.style.top).toBe(`${-bleed * 2}px`)
+    expect(tex.style.width).toBe(`${(trim.w + 2 * bleed) * 2}px`)
+    expect(tex.style.height).toBe(`${(trim.h + 2 * bleed) * 2}px`)
+    expect(tex.style.pointerEvents).toBe('none')
+    const clip = tex.parentElement as HTMLElement
+    expect(clip.dataset.testid).toBe('paper-texture-clip')
+    expect(clip.style.overflow).toBe('hidden')
+    // Swatches and previews still get the texture straight from background().
+    expect(background_(page, b, 1.5).backgroundImage).toMatch(/papers\/map\.jpg/)
   })
 
   it('a tinted page and a cloth page use their base colour', () => {
@@ -188,6 +227,28 @@ describe('photo paper', () => {
     expect(band.style.opacity).toBe('0.35')
     expect(band.style.pointerEvents).toBe('none')
     expect(container.querySelector('[data-testid="paper-fade"]')).toBeNull() // a cover's default fade is 0
+  })
+
+  it('the photo is cover-fitted to the bleed box (as in the PDF), offset by the bleed inside a page-sized clip', async () => {
+    const b = photoBook('content')
+    const { container } = view(b)
+    const img = await waitFor(() => { const i = container.querySelector('img[data-testid="paper-photo"]') as HTMLImageElement; expect(i).toBeTruthy(); return i })
+    const { bleed, trim } = b
+    expect(img.style.left).toBe(`${-bleed * 2}px`)
+    expect(img.style.top).toBe(`${-bleed * 2}px`)
+    expect(img.style.width).toBe(`${(trim.w + 2 * bleed) * 2}px`)
+    expect(img.style.height).toBe(`${(trim.h + 2 * bleed) * 2}px`)
+    const clip = img.parentElement as HTMLElement
+    expect(clip.dataset.testid).toBe('paper-photo-clip')
+    expect(clip.style.overflow).toBe('hidden')
+    expect(parseFloat(clip.style.inset)).toBe(0)
+  })
+
+  it('a photo cover whose photo is missing is charcoal, so the cream title stays readable', async () => {
+    const { container } = view(photoBook('cover', {}, 'nope'), {})
+    await new Promise((r) => setTimeout(r, 20))
+    expect(container.querySelector('img')).toBeNull()
+    expect((container.querySelector('[data-testid="page"]') as HTMLElement).style.backgroundColor).toMatch(/#3a3a3c|rgb\(58, 58, 60\)/)
   })
 
   it('a photo page whose photo is missing shows plain paper in its tint, not "Photo missing"', async () => {

@@ -1,6 +1,6 @@
 # Travel Book: the book's look (covers, paper, styles, fonts)
 
-Date: 2026-12-11. Status: draft for approval.
+Date: 2026-12-11. Status: approved 2026-12-11 (font download approved).
 
 This is project 1 of 7 in the customisation work. The research and the order are in the conversation of 2026-12-11.
 The owner asked for all 12 ideas, built one project at a time, and handed the design calls to Claude. Every
@@ -141,10 +141,12 @@ Switching the cover design re-lays out the cover page. It keeps the title and da
 to their wording, font, size and colour), the chosen hero photo and any elements the user added.
 
 - **Kraft:** today's layout. A tilted polaroid of the hero, with tape and two stickers.
-- **Cloth:** the cloth paper in the chosen colour. A centred cream label panel holds the title and dates, and a
-  small polaroid of the hero sits below.
-- **Photo:** the hero photo fills the cover (background `'photo'`, no fade). A semi-opaque band holds the title and
-  dates, which change to cream. There is no polaroid.
+- **Cloth:** the cloth paper in the chosen colour. The title and dates sit in cream directly on the cloth, and a
+  small polaroid of the hero sits below. (**Call** made while planning: there is no label panel, because a panel
+  would need a new kind of element.)
+- **Photo:** the hero photo fills the cover (background `'photo'`, no fade). A dark band holds the title and dates,
+  which change to cream. There is no polaroid. The band is part of the cover's background drawing, not an element:
+  black at 35% opacity over the top 32% of the trim.
 - **Illustrated:** cream paper with the chosen illustration filling the lower two thirds. The title and dates sit
   above it in ink.
 

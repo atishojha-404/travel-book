@@ -91,3 +91,14 @@ describe('bundled fonts', () => {
     }
   })
 })
+
+const NUNITO_400_WIDTH = 531.6 // 'Hello world' at 100 pt, wght 400 (the unpinned default, wght 200, gives 513.1)
+
+describe('variable fonts', () => {
+  test('are shaped at weight 400, as CSS draws them (Nunito defaults to 200)', () => {
+    const nunito = font('Nunito-VariableFont_wght.ttf')
+    const playfair = font('PlayfairDisplay-VariableFont_wght.ttf')
+    expect(shapeToPath('Hello world', nunito, 100).width).toBeCloseTo(NUNITO_400_WIDTH, 1)
+    expect(shapeToPath('Hello world', playfair, 100).width).toBeGreaterThan(0)
+  })
+})

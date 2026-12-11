@@ -19,6 +19,9 @@ function hbFont(data: ArrayBuffer): HbFont {
   if (!f) {
     const face = new hb.Face(new hb.Blob(data))
     const font = new hb.Font(face)
+    // Match CSS, which draws a variable font at weight 400 (Nunito's own default is 200).
+    const wght = face.getAxisInfos().wght
+    if (wght && wght.min <= 400 && wght.max >= 400) font.setVariations([new hb.Variation('wght', 400)])
     const ext = font.hExtents()
     f = { font, upem: face.upem, ascender: ext.ascender, descender: Math.abs(ext.descender), glyphs: new Map() }
     fontCache.set(data, f)

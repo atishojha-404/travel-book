@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { Book, Element, Page } from '../../src/core/model'
 import { newBook } from '../../src/core/model'
+import type { MediaItem } from '../../src/core/media'
+import { autoLayout } from '../../src/core/layout/diary'
 import {
   History, addElement, deletePage, insertPageAfter, moveElement, removeElement,
-  setPagePaper, setPaperForKind, setPicks, setTrim, updateElement,
+  setAllPhotoFilters, setAllPhotoFrames, setPagePaper, setPaperForKind, setPhotoFilter, setPhotoFrame, setPicks, setTrim, updateElement,
 } from '../../src/core/ops'
 
 function deepFreeze<T>(o: T): T {
@@ -190,5 +192,78 @@ describe('paper ops', () => {
     expect(n.pages[2]).toMatchObject({ kind: 'content', background: 'grid', paperColor: '#eeeeee' })
     const m = insertPageAfter(0)({ ...b, pages: [cover] })
     expect(m.pages.find(p => p.kind === 'content')).toMatchObject({ background: 'lined' })
+  })
+})
+
+
+describe('photo frame and filter ops', () => {
+  type PhotoEl = Extract<Element, { type: 'photo' }>
+  const photo = (id: string, extra: Partial<PhotoEl> = {}): PhotoEl =>
+    ({ id, type: 'photo', box: { x: 10, y: 10, w: 40, h: 30 }, rotation: 0, photoId: 'ph', crop: { x: 0, y: 0, w: 1, h: 1 }, frame: 'polaroid', caption: 'Day 1', ...extra })
+  const pb = (): Book => ({ ...newBook('T', 'A'), pages: [page('p1', [photo('a'), photo('b', { frame: 'none' })]), page('p2')] })
+  const el = (b: Book, pid: string, id: string) => b.pages.find(p => p.id === pid)!.elements.find(e => e.id === id) as PhotoEl
+
+  it('setPhotoFrame keeps the caption', () => {
+    const b = pb()
+    const r = setPhotoFrame('p1', 'a', 'round')(b)
+    expect(el(r, 'p1', 'a').frame).toBe('round')
+    const back = setPhotoFrame('p1', 'a', 'polaroid')(r)
+    expect(el(back, 'p1', 'a').caption).toBe('Day 1')
+    expect(el(r, 'p1', 'a').caption).toBe('Day 1')
+  })
+
+  it('setPhotoFilter(null) removes the key', () => {
+    const b = setPhotoFilter('p1', 'a', 'sepia')(pb())
+    expect(el(b, 'p1', 'a').filter).toBe('sepia')
+    const c = setPhotoFilter('p1', 'a', null)(b)
+    expect('filter' in el(c, 'p1', 'a')).toBe(false)
+  })
+
+  it('same value returns the same book', () => {
+    const b = pb()
+    expect(setPhotoFrame('p1', 'a', 'polaroid')(b)).toBe(b)
+    expect(setPhotoFilter('p1', 'a', null)(b)).toBe(b)
+    const f = setAllPhotoFrames('border')(b)
+    expect(setAllPhotoFrames('border')(f)).toBe(f)
+    const g = setAllPhotoFilters('warm')(b)
+    expect(setAllPhotoFilters('warm')(g)).toBe(g)
+    expect(setAllPhotoFilters(null)(b)).toBe(b)
+    expect(setPhotoFilter('p1', 'a', 'warm')(g)).toBe(g)
+  })
+
+  it('setPhotoFrame/Filter leave a crew face alone', () => {
+    const face = photo('f', { role: 'crew-face', frame: 'none', caption: undefined })
+    const b = { ...pb(), pages: [page('p1', [face])] }
+    expect(setPhotoFrame('p1', 'f', 'round')(b)).toBe(b)
+    expect(setPhotoFilter('p1', 'f', 'bw')(b)).toBe(b)
+  })
+
+  it('setAllPhotoFrames skips crew faces and includes the cover hero', () => {
+    const its: MediaItem[] = Array.from({ length: 8 }, (_, i) => ({
+      id: `p${i}`, relPath: `p${i}.jpg`, size: 1, kind: 'jpg' as const, takenAt: `2024-11-05T${String(9 + i).padStart(2, '0')}:00:00`,
+      camera: 'cam', orientation: 1, width: 4000, height: 3000,
+    }))
+    const b0 = newBook('Goa', 'A')
+    const b = autoLayout({ ...b0, crew: [{ id: 'c1', name: 'Sam', facePhotoId: 'p0' }], photos: its.map(i => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: its.map(i => i.id) }, its)
+    const photos = (bk: Book) => bk.pages.flatMap(p => p.elements).filter((e): e is PhotoEl => e.type === 'photo')
+    expect(photos(b).some(e => e.role === 'crew-face')).toBe(true)
+    expect(photos(b).some(e => e.role === 'cover-hero')).toBe(true)
+    const r = setAllPhotoFrames('film')(b)
+    for (const e of photos(r)) expect(e.frame).toBe(e.role === 'crew-face' ? 'none' : 'film')
+    const f = setAllPhotoFilters('sepia')(b)
+    for (const e of photos(f)) expect(e.filter).toBe(e.role === 'crew-face' ? undefined : 'sepia')
+    // untouched pages keep identity
+    const crew = b.pages.find(p => p.kind === 'crew')!
+    expect(f.pages.find(p => p.kind === 'crew')).toBe(crew)
+  })
+
+  it('setAllPhotoFilters is one undo step', () => {
+    const b = pb()
+    const h = new History(b)
+    h.apply(setAllPhotoFilters('vivid'))
+    expect(el(h.current, 'p1', 'a').filter).toBe('vivid')
+    expect(el(h.current, 'p1', 'b').filter).toBe('vivid')
+    h.undo()
+    expect(h.current).toEqual(b)
   })
 })

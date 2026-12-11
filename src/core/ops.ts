@@ -1,5 +1,5 @@
 import { pageSide, repad } from './layout/spreads'
-import type { Book, Box, Element, Page, PageKind } from './model'
+import type { Book, Box, Element, FilterId, FrameId, Page, PageKind } from './model'
 import { uid } from './model'
 import { stylePaper } from './styles'
 import { PRINT_MARGIN_LIMITS } from './units'
@@ -243,3 +243,47 @@ export const setPrintMargins = (m: Partial<Margins>): Op => b => {
   }
   return changed ? next : b
 }
+
+type PhotoEl = Extract<Element, { type: 'photo' }>
+
+/** One photo's frame. The caption is kept, so Polaroid → Round → Polaroid brings it back. Crew faces never change. */
+export const setPhotoFrame = (pageId: string, elId: string, frame: FrameId): Op => b =>
+  withPhotoEl(b, pageId, elId, e => (e.role === 'crew-face' || e.frame === frame ? e : { ...e, frame }))
+
+/** One photo's colour filter; `null` goes back to the original (the key is removed). Crew faces never change. */
+export const setPhotoFilter = (pageId: string, elId: string, filter: FilterId | null): Op => b =>
+  withPhotoEl(b, pageId, elId, e => {
+    if (e.role === 'crew-face' || e.filter === (filter ?? undefined)) return e
+    if (filter === null) { const { filter: _drop, ...rest } = e; return rest }
+    return { ...e, filter }
+  })
+
+/** Apply `fn` to every photo except crew faces (the cover photo included); untouched pages keep their identity. */
+function mapPhotos(b: Book, fn: (e: PhotoEl) => PhotoEl): Book {
+  let changed = false
+  const pages = b.pages.map(p => {
+    let pc = false
+    const elements = p.elements.map(e => {
+      if (e.type !== 'photo' || e.role === 'crew-face') return e
+      const n = fn(e)
+      if (n !== e) pc = true
+      return n
+    })
+    if (!pc) return p
+    changed = true
+    return { ...p, elements }
+  })
+  return changed ? { ...b, pages } : b
+}
+
+/** "Use on all photos": one frame for every photo except crew faces. One undo step. */
+export const setAllPhotoFrames = (frame: FrameId): Op => b =>
+  mapPhotos(b, e => (e.frame === frame ? e : { ...e, frame }))
+
+/** "Use on all photos": one filter (or none) for every photo except crew faces. One undo step. */
+export const setAllPhotoFilters = (filter: FilterId | null): Op => b =>
+  mapPhotos(b, e => {
+    if (e.filter === (filter ?? undefined)) return e
+    if (filter === null) { const { filter: _drop, ...rest } = e; return rest }
+    return { ...e, filter }
+  })

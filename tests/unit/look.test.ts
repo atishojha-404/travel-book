@@ -3,7 +3,7 @@ import { newBook, type Book, type Element, type Page } from '../../src/core/mode
 import type { MediaItem } from '../../src/core/media'
 import { autoLayout, rotatedBounds } from '../../src/core/layout/diary'
 import { applyStyle, coverHeroId, setCoverDesign, setCoverPhoto } from '../../src/core/look'
-import { History, deletePage, insertPageAfter, setPagePaper, setPaperForKind } from '../../src/core/ops'
+import { History, deletePage, insertPageAfter, setPagePaper, setPaperForKind, updateElement } from '../../src/core/ops'
 import { CLOTH_COLOURS, CREAM, CREW_STAMP_RED, DIARY_INK, INK_BLUE, PAPER, PAPER_TINTS, PLAIN_PAPER, STAMP_RED } from '../../src/core/style'
 import { FONT_SCALE, STYLES } from '../../src/core/styles'
 import { safeBox } from '../../src/core/units'
@@ -36,6 +36,22 @@ const inside = (b: { x: number; y: number; w: number; h: number }, s: { x: numbe
   b.x >= s.x - 1e-6 && b.y >= s.y - 1e-6 && b.x + b.w <= s.x + s.w + 1e-6 && b.y + b.h <= s.y + s.h + 1e-6
 
 describe('look', () => {
+  it('kraft → cloth keeps the hero\'s frame and filter', () => {
+    const b0 = laidOut()
+    const h = hero(b0)!
+    const b1 = updateElement(cover(b0).id, h.id, { frame: 'round', filter: 'sepia' })(b0)
+    const b2 = setCoverDesign('cloth')(b1)
+    expect([hero(b2)!.frame, hero(b2)!.filter]).toEqual(['round', 'sepia'])
+  })
+
+  it('going through the photo cover resets them', () => {
+    const b0 = laidOut()
+    const b1 = updateElement(cover(b0).id, hero(b0)!.id, { frame: 'round', filter: 'sepia' })(b0)
+    const b2 = setCoverDesign('kraft')(setCoverDesign('photo')(b1))
+    expect(hero(b2)!.frame).toBe('polaroid')
+    expect(hero(b2)!.filter).toBeUndefined()
+  })
+
   it('kraft → photo → kraft keeps the hero photo, the title wording and a hand-picked title colour', () => {
     const b0 = withTitle(laidOut(), { text: 'Our Goa trip', color: '#ff0000' })
     const heroId = hero(b0)!.photoId

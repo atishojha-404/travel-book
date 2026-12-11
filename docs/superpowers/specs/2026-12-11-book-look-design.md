@@ -202,7 +202,7 @@ What a style changes and what it leaves alone:
 ### Details settled after the builder check (all **Calls**)
 
 1. **Style defaults depend on the style and the cover design.** Defaults are a `(style, cover design, role)` table,
-   because title and dates are cream on kraft and photo covers but ink on cloth labels and illustrated covers.
+   because title and dates are cream on kraft, cloth and photo covers but ink on illustrated covers.
    `Book.theme` records the current style. Old books are `'diary'` with a kraft cover. Text counts as hand-changed
    when its font or colour differs from what the current `(style, cover)` pair would give. Changing the style or
    the cover design recolours generated text that has not been hand-changed.

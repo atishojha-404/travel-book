@@ -1,0 +1,109 @@
+// The four whole-book styles as data, plus the pure helpers that cover switching and one-click restyling use.
+import type { Book, CoverDesign, Element, FontId, IllustrationId, PageKind, StyleId, TextRole } from './model'
+import type { PaperPatch } from './ops'
+import { CLOTH_COLOURS, CREAM, CREW_STAMP_RED, DIARY_INK, INK_BLUE, PAPER, PLAIN_PAPER, STAMP_RED, TAPE_YELLOW } from './style'
+
+type TextEl = Extract<Element, { type: 'text' }>
+
+export interface StyleDef {
+  label: string
+  cover: { design: CoverDesign; clothColor?: string; illustration?: IllustrationId }
+  paper: Record<PageKind, PaperPatch>
+  headingFont: FontId
+  bodyFont: FontId
+  ink: string
+  tape: string[]
+  stamp: string[]
+}
+
+/** Fraction of Caveat's apparent size each font needs to look equally big (starting values, tuned by eye). */
+export const FONT_SCALE: Record<FontId, number> = {
+  caveat: 1, kalam: 0.85, 'special-elite': 0.8, 'patrick-hand': 0.9, shadows: 0.95, amatic: 1.25, playfair: 0.8, nunito: 0.8,
+}
+
+const lined: PaperPatch = { background: 'lined', paperColor: PAPER }
+const MINIMAL_CLOTH = CLOTH_COLOURS.charcoal
+
+/** Back page per cover design (the paper the back of the book uses). */
+function backFor(cover: StyleDef['cover']): PaperPatch {
+  switch (cover.design) {
+    case 'cloth': return { background: 'cloth', paperColor: cover.clothColor }
+    case 'photo': return { background: 'plain', paperColor: CLOTH_COLOURS.charcoal }
+    case 'illustrated': return { background: 'plain', paperColor: PAPER }
+    default: return { background: 'kraft' }
+  }
+}
+
+function coverPaper(cover: StyleDef['cover']): PaperPatch {
+  switch (cover.design) {
+    case 'cloth': return { background: 'cloth', paperColor: cover.clothColor }
+    case 'illustrated': return { background: 'plain', paperColor: PAPER }
+    default: return { background: 'kraft' } // photo is never a style default
+  }
+}
+
+function def(d: Omit<StyleDef, 'paper'> & { content: PaperPatch; crew: PaperPatch }): StyleDef {
+  const { content, crew, ...rest } = d
+  return { ...rest, paper: { cover: coverPaper(d.cover), back: backFor(d.cover), content, notes: content, crew, dedication: crew } }
+}
+
+export const STYLES: Record<StyleId, StyleDef> = {
+  diary: def({
+    label: 'Diary', cover: { design: 'kraft' }, content: lined, crew: lined,
+    headingFont: 'caveat', bodyFont: 'kalam', ink: DIARY_INK, tape: [TAPE_YELLOW], stamp: [STAMP_RED, CREW_STAMP_RED],
+  }),
+  minimal: def({
+    label: 'Minimal', cover: { design: 'cloth', clothColor: MINIMAL_CLOTH },
+    content: { background: 'plain', paperColor: PLAIN_PAPER }, crew: { background: 'plain', paperColor: PLAIN_PAPER },
+    headingFont: 'playfair', bodyFont: 'nunito', ink: '#222222', tape: ['#d9d9d6'], stamp: [MINIMAL_CLOTH],
+  }),
+  vintage: def({
+    label: 'Vintage', cover: { design: 'kraft' }, content: { background: 'map' }, crew: lined,
+    headingFont: 'special-elite', bodyFont: 'special-elite', ink: '#5a3e2b', tape: ['#c8a877'], stamp: ['#8b2e1f'],
+  }),
+  scrapbook: def({
+    label: 'Scrapbook', cover: { design: 'illustrated', illustration: 'mountains' },
+    content: { background: 'dotted', paperColor: PAPER }, crew: { background: 'grid', paperColor: PAPER },
+    headingFont: 'amatic', bodyFont: 'patrick-hand', ink: INK_BLUE, tape: [TAPE_YELLOW, '#e8798a', '#6cc3b5', '#8fb3e8'], stamp: ['#2a8c82'],
+  }),
+}
+
+export const currentCover = (book: Book): CoverDesign => book.cover?.design ?? 'kraft'
+
+/** FNV-1a hash with a final mix; stable across runs. */
+export function hash(s: string): number {
+  let h = 0x811c9dc5
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) }
+  h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12
+  return h >>> 0
+}
+
+export const pickTapeColor = (style: StyleId, elId: string): string => {
+  const t = STYLES[style].tape
+  return t[hash(elId) % t.length]
+}
+
+/** The font and colour a style gives a text role; `role === null` is text added from the toolbar. */
+export function roleDefault(style: StyleId, cover: CoverDesign, role: TextRole | null, onCover: boolean): { font: FontId; color: string } {
+  const s = STYLES[style]
+  const font = role === 'dedication-note' ? s.bodyFont : s.headingFont
+  const onCream = onCover && (role === 'title' || role === 'dates') && cover !== 'illustrated'
+  return { font, color: onCream ? CREAM : s.ink }
+}
+
+interface Look { style: StyleId; cover: CoverDesign }
+
+/** Move a text element from one style/cover's defaults to another's. Only values still at the old default change. */
+export function restyleText(el: TextEl, from: Look, to: Look, onCover: boolean): TextEl {
+  if (!el.role) return el
+  const a = roleDefault(from.style, from.cover, el.role, onCover)
+  const b = roleDefault(to.style, to.cover, el.role, onCover)
+  let out = el
+  if (el.font === a.font && a.font !== b.font) {
+    out = { ...out, font: b.font, sizePt: el.sizePt * FONT_SCALE[b.font] / FONT_SCALE[a.font] }
+  }
+  if (el.color.toLowerCase() === a.color.toLowerCase() && a.color.toLowerCase() !== b.color.toLowerCase()) {
+    out = { ...out, color: b.color }
+  }
+  return out
+}

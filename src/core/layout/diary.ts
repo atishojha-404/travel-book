@@ -3,6 +3,7 @@ import { uid, type Book, type Box, type CrewMember, type Element, type FontId, t
 import { FULL_MONTHS, MONTHS, shortDate } from '../dates'
 import { CREAM, CREW_STAMP_RED, DIARY_INK, LINE_HEIGHT, PT_TO_MM, TAPE_YELLOW } from '../style'
 import { safeBox } from '../units'
+import { hash } from '../styles'
 import { padToMultipleOf4, pageSide } from './spreads'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
@@ -21,13 +22,6 @@ export function rotatedBounds(box: Box, rotationDeg: number): Box {
   const w = box.w * c + box.h * s, h = box.w * s + box.h * c
   const cx = box.x + box.w / 2, cy = box.y + box.h / 2
   return { x: cx - w / 2, y: cy - h / 2, w, h }
-}
-
-function hash(s: string): number {
-  let h = 0x811c9dc5
-  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 0x01000193) }
-  h ^= h >>> 15; h = Math.imul(h, 0x2c1b3c6d); h ^= h >>> 12
-  return h >>> 0
 }
 
 /** Stable tilt in 2..6 degrees, sign and size both derived from the photo id. */

@@ -112,5 +112,5 @@ export const PAPER_TINTS: Record<string, string> = {
 }
 /** Cloth colours (name → '#rrggbb'). */
 export const CLOTH_COLOURS: Record<string, string> = {
-  navy: '#2c3e5c', forest: '#2f4f3a', burgundy: '#6e2a35', mustard: '#c39a3a', charcoal: '#3a3a3c', sand: '#cbb994',
+  navy: '#2c3e5c', forest: '#2f4f3a', burgundy: '#6e2a35', mustard: '#8a6d29', charcoal: '#3a3a3c', sand: '#7a6f59',
 }

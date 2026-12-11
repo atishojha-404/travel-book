@@ -72,12 +72,36 @@ function keepSides(b: Book, before: Page[], after: Page[]): Page[] {
   })
 }
 
-/** A blank lined content page after `afterIndex` (never before the cover or after the back page), then re-padded. */
+const PAPER_KEYS = ['background', 'paperColor', 'bgPhotoId', 'bgFade'] as const
+/** The paper fields of a page (its background, colour and photo); 'lined' when there is no page to copy from. */
+function paperOf(p: Page | undefined): Pick<Page, 'background' | 'paperColor' | 'bgPhotoId' | 'bgFade'> {
+  if (!p) return { background: 'lined' }
+  const out: Record<string, unknown> = {}
+  for (const k of PAPER_KEYS) if (p[k] !== undefined) out[k] = p[k]
+  return out as ReturnType<typeof paperOf>
+}
+
+export type PaperPatch = Pick<Page, 'background'> & Partial<Pick<Page, 'paperColor' | 'bgPhotoId' | 'bgFade'>>
+
+/** The page with its paper fields replaced by the patch (fields the patch lacks are removed); `illustration` is never touched. */
+function withPaper(p: Page, patch: PaperPatch): Page {
+  const { background: _b, paperColor: _c, bgPhotoId: _i, bgFade: _f, ...rest } = p
+  void _b; void _c; void _i; void _f
+  return { ...rest, ...paperOf({ ...p, ...patch, paperColor: patch.paperColor, bgPhotoId: patch.bgPhotoId, bgFade: patch.bgFade }) }
+}
+
+export const setPagePaper = (pageId: string, patch: PaperPatch): Op => b =>
+  withPage(b, pageId, p => withPaper(p, patch))
+
+export const setPaperForKind = (kind: PageKind, patch: PaperPatch): Op => b =>
+  ({ ...b, pages: b.pages.map(p => (p.kind === kind ? withPaper(p, patch) : p)) })
+
+/** A blank content page (paper copied from the nearest content page before it, else lined) after `afterIndex` (never before the cover or after the back page), then re-padded. */
 export const insertPageAfter = (afterIndex: number): Op => b => {
   const n = b.pages.length
   const backAt = n && b.pages[n - 1].kind === 'back' ? n - 1 : n
   const at = Math.min(Math.max(afterIndex + 1, n ? 1 : 0), backAt)
-  const page: Page = { id: uid(), kind: 'content', background: 'lined', elements: [] }
+  const page: Page = { id: uid(), kind: 'content', ...paperOf(b.pages.slice(0, at).reverse().find(p => p.kind === 'content')), elements: [] }
   return { ...b, pages: keepSides(b, b.pages, repad([...b.pages.slice(0, at), page, ...b.pages.slice(at)])) }
 }
 

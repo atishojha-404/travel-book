@@ -15,11 +15,18 @@ export type Element =
   | { id: string; type: 'sticker'; box: Box; rotation: number; stickerId: string /* 'tw:1f3d4' or 'user:<id>' */ }
   | { id: string; type: 'tape'; box: Box; rotation: number; color: string }
   | { id: string; type: 'stamp'; box: Box; rotation: number; lines: string[]; color: string }
-export interface Page { id: string; kind: PageKind; background: 'lined' | 'kraft' | 'plain'; elements: Element[]; day?: number }
+export type PaperKind = 'lined' | 'dotted' | 'grid' | 'plain' | 'kraft' | 'cloth' | 'watercolour' | 'map' | 'photo'
+export type IllustrationId = 'mountains' | 'beach' | 'city' | 'forest' | 'desert' | 'snow'
+export type CoverDesign = 'kraft' | 'cloth' | 'photo' | 'illustrated'
+export type StyleId = 'diary' | 'minimal' | 'vintage' | 'scrapbook'
+export interface Page {
+  id: string; kind: PageKind; background: PaperKind; elements: Element[]; day?: number
+  paperColor?: string /* #rrggbb */; bgPhotoId?: string; bgFade?: number /* 0..1 */; illustration?: IllustrationId
+}
 export interface CrewMember { id: string; name: string; nickname?: string; facePhotoId?: string; faceCrop?: Box; note?: string }
 export interface Book {
   version: 1; title: string; author: string; dateRange: [string, string] | null
-  theme: 'diary'; trim: { w: Mm; h: Mm; preset: string }; bleed: Mm; safe: Mm; gutterSafe: Mm
+  theme: StyleId; cover?: { design: CoverDesign; illustration?: IllustrationId }; trim: { w: Mm; h: Mm; preset: string }; bleed: Mm; safe: Mm; gutterSafe: Mm
   photos: PhotoRef[]; picks: string[]; crew: CrewMember[]; pages: Page[]
   cameraOffsetsMin: Record<string, number>; userStickers: { id: string; relPath: string }[]
 }

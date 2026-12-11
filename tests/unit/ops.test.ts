@@ -3,7 +3,7 @@ import type { Book, Element, Page } from '../../src/core/model'
 import { newBook } from '../../src/core/model'
 import {
   History, addElement, deletePage, insertPageAfter, moveElement, removeElement,
-  setPicks, setTrim, updateElement,
+  setPagePaper, setPaperForKind, setPicks, setTrim, updateElement,
 } from '../../src/core/ops'
 
 function deepFreeze<T>(o: T): T {
@@ -158,5 +158,37 @@ describe('setTrim', () => {
   it('returns the same book when nothing changes', () => {
     const b = newBook('T', 'A')
     expect(setTrim({ ...b.trim })(b)).toBe(b)
+  })
+})
+
+describe('paper ops', () => {
+  it('setPagePaper replaces the paper fields of one page', () => {
+    const b = deepFreeze({ ...sample(), pages: [
+      { ...page('p1'), background: 'photo' as const, paperColor: '#aabbcc', bgPhotoId: 'a', bgFade: 0.3, illustration: 'beach' as const },
+      page('p2'),
+    ] })
+    const n = setPagePaper('p1', { background: 'grid', paperColor: '#112233' })(b)
+    expect(n.pages[0]).toEqual({ id: 'p1', kind: 'content', background: 'grid', paperColor: '#112233', elements: [], illustration: 'beach' })
+    expect('bgPhotoId' in n.pages[0]).toBe(false)
+    expect('bgFade' in n.pages[0]).toBe(false)
+    expect(n.pages[1]).toBe(b.pages[1])
+  })
+
+  it('setPaperForKind changes only pages of that kind, as one new Book', () => {
+    const notes: Page = { id: 'n1', kind: 'notes', background: 'lined', elements: [] }
+    const b = deepFreeze({ ...sample(), pages: [page('p1'), notes, page('p2')] })
+    const n = setPaperForKind('content', { background: 'dotted' })(b)
+    expect(n).not.toBe(b)
+    expect(n.pages.map(p => p.background)).toEqual(['dotted', 'lined', 'dotted'])
+    expect(n.pages[1]).toBe(notes)
+  })
+
+  it('insertPageAfter copies the paper of the nearest content page before it, else lined', () => {
+    const cover: Page = { id: 'c', kind: 'cover', background: 'kraft', elements: [] }
+    const b = { ...newBook('T', 'A'), pages: [cover, { ...page('p1'), background: 'grid' as const, paperColor: '#eeeeee' }, page('p2')] }
+    const n = insertPageAfter(1)(b)
+    expect(n.pages[2]).toMatchObject({ kind: 'content', background: 'grid', paperColor: '#eeeeee' })
+    const m = insertPageAfter(0)({ ...b, pages: [cover] })
+    expect(m.pages.find(p => p.kind === 'content')).toMatchObject({ background: 'lined' })
   })
 })

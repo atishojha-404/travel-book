@@ -23,7 +23,7 @@ export interface ToJsonOptions { savedAt?: string; userStickerData?: Record<stri
 // ---- writing ---------------------------------------------------------------------------------------
 
 const TOP_ORDER = [
-  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'trim', 'bleed', 'safe', 'gutterSafe',
+  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'cover', 'trim', 'bleed', 'safe', 'gutterSafe',
   'photos', 'picks', 'crew', 'pages', 'cameraOffsetsMin', 'userStickers', 'userStickerData',
 ]
 const FIRST = ['id', 'type', 'kind']
@@ -62,7 +62,11 @@ const isBox = (v: unknown): boolean => isObj(v) && isNum(v.x) && isNum(v.y) && i
 
 const ELEMENT_TYPES = ['photo', 'text', 'sticker', 'tape', 'stamp']
 const PAGE_KINDS = ['cover', 'crew', 'dedication', 'content', 'notes', 'back']
-const BACKGROUNDS = ['lined', 'kraft', 'plain']
+const BACKGROUNDS = ['lined', 'dotted', 'grid', 'plain', 'kraft', 'cloth', 'watercolour', 'map', 'photo']
+const ILLUSTRATIONS = ['mountains', 'beach', 'city', 'forest', 'desert', 'snow']
+const COVER_DESIGNS = ['kraft', 'cloth', 'photo', 'illustrated']
+const STYLES = ['diary', 'minimal', 'vintage', 'scrapbook']
+const HEX_COLOR = /^#[0-9a-fA-F]{6}$/
 const FONTS = ['caveat', 'kalam', 'special-elite', 'patrick-hand', 'shadows', 'amatic', 'playfair', 'nunito']
 const ALIGNS = ['left', 'center', 'right']
 const TEXT_ROLES = ['title', 'dates', 'day-heading', 'crew-name', 'crew-nickname', 'dedication-name', 'dedication-note', 'dedication-signature']
@@ -138,7 +142,8 @@ function validate(o: Record<string, unknown>): void {
   need(isStr(o.title), 'title')
   need(isStr(o.author), 'author')
   need(o.dateRange === null || (Array.isArray(o.dateRange) && o.dateRange.length === 2 && o.dateRange.every(isStr)), 'dateRange')
-  need(o.theme === 'diary', 'theme')
+  need(inList(STYLES, o.theme), 'theme')
+  need(o.cover === undefined || (isObj(o.cover) && inList(COVER_DESIGNS, o.cover.design) && optIn(ILLUSTRATIONS, o.cover.illustration)), 'cover')
   need(isObj(o.trim) && isNum(o.trim.w) && isNum(o.trim.h) && isStr(o.trim.preset), 'trim')
   need(isNum(o.bleed), 'bleed')
   need(isNum(o.safe), 'safe')
@@ -151,7 +156,9 @@ function validate(o: Record<string, unknown>): void {
   need(isObj(o.cameraOffsetsMin) && Object.values(o.cameraOffsetsMin).every(isNum), 'cameraOffsetsMin')
   need(Array.isArray(o.userStickers) && o.userStickers.every((s) => isObj(s) && isStr(s.id) && isStr(s.relPath)), 'userStickers')
   ;(o.pages as unknown[]).forEach((p, i) => {
-    if (!isObj(p) || !isStr(p.id) || !inList(PAGE_KINDS, p.kind) || !inList(BACKGROUNDS, p.background) || !Array.isArray(p.elements) || !(p.day === undefined || isNum(p.day))) {
+    if (!isObj(p) || !isStr(p.id) || !inList(PAGE_KINDS, p.kind) || !inList(BACKGROUNDS, p.background) || !Array.isArray(p.elements) || !(p.day === undefined || isNum(p.day))
+      || !(p.paperColor === undefined || (isStr(p.paperColor) && HEX_COLOR.test(p.paperColor))) || !optStr(p.bgPhotoId)
+      || !(p.bgFade === undefined || (isNum(p.bgFade) && p.bgFade >= 0 && p.bgFade <= 1)) || !optIn(ILLUSTRATIONS, p.illustration)) {
       fail(`page ${i + 1} is damaged`)
     }
     if (p.elements.length > LIMITS.elementsPerPage) fail(`page ${i + 1} has too many elements`)
@@ -159,9 +166,9 @@ function validate(o: Record<string, unknown>): void {
 }
 
 /** Pages with their damaged elements left out (listed in `skipped`) and the rest clamped. */
-function readPages(pages: Record<string, unknown>[], skipped: string[]): unknown[] {
+function readPages(pages: Record<string, unknown>[], skipped: string[], photoIds: Set<string>): unknown[] {
   return pages.map((p, i) => ({
-    ...p,
+    ...Object.fromEntries(Object.entries(p).filter(([k, v]) => k !== 'bgPhotoId' || (isStr(v) && photoIds.has(v)))), // an unknown background photo is dropped
     elements: (p.elements as unknown[]).flatMap((e, j) => {
       const el = readElement(e)
       if (!el) skipped.push(`page ${i + 1}, element ${j + 1}`)
@@ -213,7 +220,7 @@ export function parseProject(text: string): Project {
   for (const p of raw.pages as Record<string, unknown>[]) {
     if (isStr(p.id) && p.id.length > LIMITS.stringChars) fail('it contains a text that is far too long')
   }
-  book.pages = readPages(raw.pages as Record<string, unknown>[], skipped) as Book['pages']
+  book.pages = readPages(raw.pages as Record<string, unknown>[], skipped, new Set(book.photos.map((ph) => ph.id))) as Book['pages']
   // Geometry within what the editor allows (a crafted trim of 1e9 mm would hang the export).
   const t = book.trim
   book.trim = { w: clamp(t.w, MIN_TRIM_MM, MAX_TRIM_MM), h: clamp(t.h, MIN_TRIM_MM, MAX_TRIM_MM), preset: t.preset }

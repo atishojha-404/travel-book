@@ -400,3 +400,62 @@ describe('startChoice', () => {
     expect(startChoice(file(a, null), auto(edited, '2026-12-10T11:00:00Z'))!.primary.source).toBe('autosave')
   })
 })
+
+describe('book look fields', () => {
+  const KINDS = ['lined', 'dotted', 'grid', 'plain', 'kraft', 'cloth', 'watercolour', 'map', 'photo'] as const
+  const withPages = (pages: Book['pages']): Book => ({ ...sample(), pages })
+  const textOf = (mutate: (o: Record<string, any>) => void): string => { // eslint-disable-line @typescript-eslint/no-explicit-any
+    const o = JSON.parse(toJson(sample()))
+    mutate(o)
+    return JSON.stringify(o)
+  }
+
+  it('round-trips every PaperKind with paperColor, bgPhotoId, bgFade and illustration', () => {
+    const b = withPages(KINDS.map((k, i) => ({
+      id: `p${i}`, kind: 'content' as const, background: k, elements: [],
+      paperColor: '#aabbcc', bgPhotoId: 'a.jpg', bgFade: 0.25, illustration: 'beach' as const,
+    })))
+    expect(fromJson(toJson(b))).toEqual(b)
+  })
+
+  it('round-trips cover and each StyleId', () => {
+    for (const theme of ['diary', 'minimal', 'vintage', 'scrapbook'] as const) {
+      const b = { ...sample(), theme, cover: { design: 'illustrated' as const, illustration: 'snow' as const } }
+      expect(fromJson(toJson(b))).toEqual(b)
+    }
+    for (const design of ['kraft', 'cloth', 'photo'] as const) {
+      const b = { ...sample(), cover: { design } }
+      expect(fromJson(toJson(b))).toEqual(b)
+    }
+  })
+
+  it('a project saved before the book look loads unchanged', () => {
+    const b = sample()
+    expect(b.theme).toBe('diary')
+    expect('cover' in b).toBe(false)
+    expect(fromJson(toJson(b))).toEqual(b)
+    expect(JSON.parse(toJson(b)).cover).toBeUndefined()
+  })
+
+  it('drops a bgPhotoId that names no photo of the book instead of failing', () => {
+    const b = withPages([{ id: 'p1', kind: 'content', background: 'photo', elements: [], bgPhotoId: 'gone.jpg', bgFade: 0.5 }])
+    const back = fromJson(toJson(b))
+    expect(back.pages[0].bgPhotoId).toBeUndefined()
+    expect(back.pages[0].bgFade).toBe(0.5)
+  })
+
+  it.each([
+    ['a paperColor that is not #rrggbb', (o: any) => { o.pages[0].paperColor = 'red' }], // eslint-disable-line @typescript-eslint/no-explicit-any
+    ['a short paperColor', (o: any) => { o.pages[0].paperColor = '#abc' }], // eslint-disable-line @typescript-eslint/no-explicit-any
+    ['a bgFade above 1', (o: any) => { o.pages[0].bgFade = 1.5 }], // eslint-disable-line @typescript-eslint/no-explicit-any
+    ['a bgFade below 0', (o: any) => { o.pages[0].bgFade = -0.1 }], // eslint-disable-line @typescript-eslint/no-explicit-any
+    ['an unknown page illustration', (o: any) => { o.pages[0].illustration = 'moon' }], // eslint-disable-line @typescript-eslint/no-explicit-any
+    ['an unknown background', (o: any) => { o.pages[0].background = 'velvet' }], // eslint-disable-line @typescript-eslint/no-explicit-any
+    ['an unknown cover design', (o: any) => { o.cover = { design: 'leather' } }], // eslint-disable-line @typescript-eslint/no-explicit-any
+    ['an unknown cover illustration', (o: any) => { o.cover = { design: 'illustrated', illustration: 'moon' } }], // eslint-disable-line @typescript-eslint/no-explicit-any
+    ['an unknown theme', (o: any) => { o.theme = 'neon' }], // eslint-disable-line @typescript-eslint/no-explicit-any
+  ])('rejects %s', (_n, mutate) => {
+    expect(() => fromJson(textOf((o) => { o.pages = JSON.parse(toJson(withPages([{ id: 'p1', kind: 'content', background: 'lined', elements: [] }]))).pages; mutate(o) })))
+      .toThrow(InvalidProject)
+  })
+})

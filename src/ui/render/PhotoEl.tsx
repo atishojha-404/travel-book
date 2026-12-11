@@ -2,8 +2,8 @@ import { useState, type CSSProperties } from 'react'
 import type { Box, Element, FilterId, StyleId } from '../../core/model'
 import { usePhotoUrl } from '../assets'
 import { fill } from './common'
-import { CREW_FACE_RING_MM, FILM, PHOTO_MISSING_BG, PHOTO_MISSING_INK, POLAROID_CAPTION_MM, POLAROID_CARD, POLAROID_INSET, PT_TO_MM, coverFit, filmHoles, pictureWindowBox, roundedRadius } from '../../core/style'
-import { FONT_SCALE, STYLES } from '../../core/styles'
+import { CREW_FACE_RING_MM, FILM, PHOTO_MISSING_BG, PHOTO_MISSING_INK, POLAROID_CARD, POLAROID_INSET, PT_TO_MM, coverFit, filmHoles, pictureWindowBox, roundedRadius } from '../../core/style'
+import { captionLook } from '../../core/styles'
 import { filterCss } from './FilterDefs'
 import { FONT_STACK } from './fonts'
 
@@ -62,13 +62,13 @@ export function PhotoEl({ el, scale, theme }: { el: Photo; scale: number; theme:
     case 'polaroid': {
       // Insets rather than a size so an old diary page's DOM is unchanged; they equal pictureWindowBox's polaroid window.
       const s = POLAROID_INSET.side * scale, t = POLAROID_INSET.top * scale, bot = POLAROID_INSET.bottom * scale
-      const cap = STYLES[theme].caption
+      const cap = captionLook(theme)
       return (
         <div style={{ ...fill, background: POLAROID_CARD, boxShadow: SHADOW }}>
           {picture({ left: s, top: t, right: s, bottom: bot })}
           <div data-testid="caption" style={{
             position: 'absolute', left: s, right: s, bottom: 0, height: bot, display: 'flex', alignItems: 'center', justifyContent: 'center',
-            fontFamily: FONT_STACK[cap.font], fontSize: POLAROID_CAPTION_MM * FONT_SCALE[cap.font] * scale, color: cap.color,
+            fontFamily: FONT_STACK[cap.font], fontSize: cap.sizeMm * scale, color: cap.color,
             whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', lineHeight: 1,
           }}>{el.caption}</div>
         </div>

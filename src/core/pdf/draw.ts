@@ -11,10 +11,10 @@ import type { Book, Box, Element, FilterId, FontId, IllustrationId, Page } from 
 import { BAND_FRACTION, BAND_OPACITY, DOT_DIAMETER_MM, WEAVE_PITCH_MM, WEAVE_WIDTH_MM, paperSpec, type PaperSpec } from '../paper'
 import {
   CREW_FACE_RING_MM, FILM, LINE_PITCH_MM, LINE_WIDTH_MM, PHOTO_MISSING_BG, PHOTO_MISSING_INK,
-  POLAROID_CAPTION_MM, POLAROID_CARD, POLAROID_INSET, STAMP, TAPE_OPACITY, TAPE_TORN, filmHoles, pictureWindowBox,
+  POLAROID_CARD, POLAROID_INSET, STAMP, TAPE_OPACITY, TAPE_TORN, filmHoles, pictureWindowBox,
   roundedRadius, stampFontMm,
 } from '../style'
-import { FONT_SCALE, STYLES } from '../styles'
+import { captionLook } from '../styles'
 import { bleedBox, mmToPt, pxForMm } from '../units'
 import { multiply, normalizeColor, parseSvg, type Matrix, type SvgDrawing } from './svg'
 import { layoutText, shapeToPath, type TextLayout } from './text'
@@ -334,8 +334,8 @@ async function drawPhoto(ctx: DrawContext, el: Extract<Element, { type: 'photo' 
       page.drawRectangle({ x: 0, y: 0, width: w, height: h, color: color(POLAROID_CARD) })
       if (el.caption) {
         // The caption follows the book's style; Diary's is Caveat in INK_BLUE at POLAROID_CAPTION_MM, as before.
-        const cap = STYLES[ctx.book.theme].caption
-        const sizePt = mmToPt(POLAROID_CAPTION_MM * FONT_SCALE[cap.font])
+        const cap = captionLook(ctx.book.theme)
+        const sizePt = mmToPt(cap.sizeMm)
         drawCentredLine(ctx, el.caption, cap.font, sizePt, mmToPt(I.side), 0, w - mmToPt(2 * I.side), mmToPt(I.bottom), color(cap.color), 1)
       }
       break

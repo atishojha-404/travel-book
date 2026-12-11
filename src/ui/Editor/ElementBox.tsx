@@ -4,11 +4,12 @@
 // Drags preview locally and commit a single op on release, so each gesture is one undo step;
 // pointer travel under DRAG_THRESHOLD_PX is a click, not a gesture.
 import { useRef, useState, type PointerEvent, type ReactNode } from 'react'
-import type { Box, Element } from '../../core/model'
+import type { Box, Element, StyleId } from '../../core/model'
 import { moveElement, updateElement } from '../../core/ops'
 import { LIMITS } from '../../core/serialize'
 import { boxStyle } from '../render/common'
-import { POLAROID_CAPTION_MM, POLAROID_INSET } from '../../core/style'
+import { POLAROID_INSET } from '../../core/style'
+import { captionLook } from '../../core/styles'
 import { textCss } from '../render/TextEl'
 import { useBook } from '../useBook'
 
@@ -60,7 +61,7 @@ interface Props {
 }
 
 export function ElementBox({ el, pageId, scale, selected, onSelect, children }: Props) {
-  const { apply } = useBook()
+  const { apply, book } = useBook()
   const root = useRef<HTMLDivElement>(null)
   const gesture = useRef<Gesture | null>(null)
   const [preview, setPreview] = useState<{ box: Box; rotation: number } | null>(null)
@@ -157,7 +158,7 @@ export function ElementBox({ el, pageId, scale, selected, onSelect, children }: 
         boxShadow: selected ? '0 0 0 1.5px #2f6fd6' : undefined, zIndex: selected ? 1 : undefined,
       }}>
       {children}
-      {editing && <InlineEditor el={el} scale={scale} onDone={(v) => {
+      {editing && <InlineEditor el={el} scale={scale} theme={book.theme} onDone={(v) => {
         setEditing(false)
         if (v === null) return
         if (el.type === 'text' && v !== el.text) apply(updateElement(pageId, el.id, { text: v }))
@@ -182,8 +183,14 @@ export function ElementBox({ el, pageId, scale, selected, onSelect, children }: 
   )
 }
 
+/** The caption textarea's type, matching the drawn caption (captionLook) for the book's style. */
+function captionEditCss(theme: StyleId, scale: number) {
+  const cap = captionLook(theme)
+  return { ...textCss({ font: cap.font, sizePt: 0, color: cap.color, align: 'center' }, scale), fontSize: cap.sizeMm * scale }
+}
+
 /** Textarea over the text (or the polaroid's caption strip). Blur commits, Escape cancels. */
-function InlineEditor({ el, scale, onDone }: { el: Element; scale: number; onDone(v: string | null): void }) {
+function InlineEditor({ el, scale, theme, onDone }: { el: Element; scale: number; theme: StyleId; onDone(v: string | null): void }) {
   const initial = el.type === 'text' ? el.text : el.type === 'photo' ? el.caption ?? '' : ''
   const [v, setV] = useState(initial)
   const done = useRef(false)
@@ -191,7 +198,7 @@ function InlineEditor({ el, scale, onDone }: { el: Element; scale: number; onDon
   const isCaption = el.type === 'photo'
   const style = el.type === 'text'
     ? { ...textCss(el, scale), inset: 0 }
-    : { ...textCss({ font: 'caveat', sizePt: 0, color: '#2b3a67', align: 'center' }, scale), fontSize: POLAROID_CAPTION_MM * scale,
+    : { ...captionEditCss(theme, scale),
       lineHeight: 1, left: POLAROID_INSET.side * scale, right: POLAROID_INSET.side * scale, bottom: 0, height: POLAROID_INSET.bottom * scale } // as the caption
   return (
     <textarea autoFocus value={v} aria-label={isCaption ? 'Caption' : 'Text'} maxLength={LIMITS.stringChars}

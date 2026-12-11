@@ -2,7 +2,7 @@
 import type { Book, CoverDesign, Element, FontId, IllustrationId, Page, PageKind, StyleId, TextRole } from './model'
 import type { PaperPatch } from './ops'
 import { paperBase, withoutDefaultColour } from './paper'
-import { CLOTH_COLOURS, CREAM, CREW_STAMP_RED, DIARY_INK, INK_BLUE, PAPER, PLAIN_PAPER, STAMP_RED, TAPE_YELLOW } from './style'
+import { CLOTH_COLOURS, CREAM, CREW_STAMP_RED, DIARY_INK, INK_BLUE, PAPER, PLAIN_PAPER, POLAROID_CAPTION_MM, STAMP_RED, TAPE_YELLOW } from './style'
 
 type TextEl = Extract<Element, { type: 'text' }>
 
@@ -108,6 +108,12 @@ export function roleDefault(style: StyleId, cover: CoverDesign, role: TextRole |
   const font = role === 'dedication-note' ? s.bodyFont : s.headingFont
   const onCream = onCover && (role === 'title' || role === 'dates') && cover !== 'illustrated'
   return { font, color: onCream ? CREAM : s.ink }
+}
+
+/** A book style's polaroid caption: font, colour and size in mm, the same for the page, the inline editor and the PDF. */
+export function captionLook(theme: StyleId): { font: FontId; color: string; sizeMm: number } {
+  const { font, color } = STYLES[theme].caption
+  return { font, color, sizeMm: POLAROID_CAPTION_MM * FONT_SCALE[font] }
 }
 
 /** Size factor for generated text of a role in a font: its FONT_SCALE over that of Diary's font for the role. */

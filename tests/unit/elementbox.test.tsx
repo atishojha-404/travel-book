@@ -7,6 +7,7 @@ import { newBook } from '../../src/core/model'
 import { updateElement } from '../../src/core/ops'
 import { pickTapeColor } from '../../src/core/styles'
 import { LIMITS } from '../../src/core/serialize'
+import { POLAROID_CAPTION_MM } from '../../src/core/style'
 import { createAssetSource, type AssetSource } from '../../src/ui/assets'
 import { Editor } from '../../src/ui/Editor/Editor'
 import { UndoRedo } from '../../src/ui/UndoRedo'
@@ -27,8 +28,9 @@ function fakeAssets(): AssetSource & { saveUserSticker: ReturnType<typeof vi.fn>
   }
 }
 
-function setup(elements: Element[] = [tape('e1')], save = vi.fn(async () => {})) {
-  const book: Book = { ...newBook('T', 'A'), pages: [page('p1', elements), page('p2'), page('p3'), page('p4')] }
+function setup(elements: Element[] = [tape('e1')], save = vi.fn(async () => {}), theme?: Book['theme']) {
+  const base = newBook('T', 'A')
+  const book: Book = { ...base, theme: theme ?? base.theme, pages: [page('p1', elements), page('p2'), page('p3'), page('p4')] }
   let api!: ReturnType<typeof useBook>
   function Probe() { api = useBook(); return null }
   const assets = fakeAssets()
@@ -134,6 +136,34 @@ describe('ElementBox', () => {
     fireEvent.keyDown(t.el('t1').querySelector('textarea')!, { key: 'Escape' })
     t.select('p1')
     expect((t.getByRole('textbox', { name: 'Caption' }) as HTMLInputElement).maxLength).toBe(LIMITS.stringChars)
+  })
+
+  describe('inline caption editor matches the book style', () => {
+    const photo: Element = { id: 'p1', type: 'photo', box: { x: 10, y: 40, w: 60, h: 72 }, rotation: 0, photoId: 'x', crop: { x: 0, y: 0, w: 1, h: 1 }, frame: 'polaroid', caption: 'Hi' }
+    const editor = (theme: Book['theme']) => {
+      const t = setup([photo], undefined, theme)
+      fireEvent.doubleClick(t.el('p1'))
+      return t.el('p1').querySelector('textarea') as HTMLTextAreaElement
+    }
+    // At scale 5 px/mm.
+    it('Diary keeps Caveat in ink blue at the full caption size', () => {
+      const ta = editor('diary')
+      expect(ta.style.fontFamily).toContain('Caveat')
+      expect(ta.style.color).toMatch(/#2b3a67|rgb\(43, 58, 103\)/i)
+      expect(ta.style.fontSize).toBe(`${POLAROID_CAPTION_MM * 5}px`)
+    })
+    it('Minimal types in Nunito, near-black, scaled like the caption', () => {
+      const ta = editor('minimal')
+      expect(ta.style.fontFamily).toContain('Nunito')
+      expect(ta.style.color).toMatch(/#222222|rgb\(34, 34, 34\)/i)
+      expect(parseFloat(ta.style.fontSize)).toBeCloseTo(POLAROID_CAPTION_MM * 0.8 * 5)
+    })
+    it('Vintage types in Special Elite, brown', () => {
+      const ta = editor('vintage')
+      expect(ta.style.fontFamily).toContain('Special Elite')
+      expect(ta.style.color).toMatch(/#5a3e2b|rgb\(90, 62, 43\)/i)
+      expect(parseFloat(ta.style.fontSize)).toBeCloseTo(POLAROID_CAPTION_MM * 0.8 * 5)
+    })
   })
 
   it('sticker drop adds sticker at drop point', () => {

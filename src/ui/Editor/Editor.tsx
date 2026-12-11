@@ -2,7 +2,7 @@
 // elements. Keyboard (ignored while typing in a field; undo/redo live in the Workspace nav): Escape deselects, Delete/Backspace removes the selection, arrows nudge it 1 mm
 // (Shift 5 mm; a burst of nudges is one undo step). Handled here against the selection, not
 // element focus, so they work right after adding from the tray or toolbar.
-import { Bandage, Check, ChevronLeft, ChevronRight, FileMinus2, FilePlus2, ImagePlus, Ruler, Stamp, TriangleAlert, Type } from 'lucide-react'
+import { Bandage, Check, ChevronLeft, ChevronRight, FileMinus2, FilePlus2, ImagePlus, Palette, Ruler, Stamp, TriangleAlert, Type } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { uid, type Element } from '../../core/model'
 import { addElement, addUserSticker, canDeletePage, deletePage, insertPageAfter, moveElement, removeElement, setPagePaper, setPhoto, type Op } from '../../core/ops'
@@ -17,6 +17,7 @@ import { useBook } from '../useBook'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { Button, IconButton } from '../kit'
 import { dialogOpen, isTyping } from '../keys'
+import { BookStylePanel } from './BookStylePanel'
 import { Inspector } from './Inspector'
 import { photoPatch } from './PagePaper'
 import { PhotoPicker } from './PhotoPicker'
@@ -54,6 +55,10 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
   const pickerOpener = useRef<HTMLElement | null>(null)
   const paperPage = useRef<string | null>(null)
   const openPicker = (mode: 'replace' | 'add' | 'paper', opener: HTMLElement) => { pickerOpener.current = opener; setPicker(mode) }
+  // The Book style panel, and the button that opened it (the toolbar's or the Inspector's): focus goes back there.
+  const [bookStyle, setBookStyle] = useState(false)
+  const bookStyleOpener = useRef<HTMLElement | null>(null)
+  const openBookStyle = (opener: HTMLElement) => { bookStyleOpener.current = opener; setBookStyle(true) }
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; number: number } | null>(null)
   const stage = useRef<HTMLDivElement>(null)
   const scale = fixedScale ?? fitScale
@@ -202,6 +207,9 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
                 ? 'Blank notes pages at the end keep the book a multiple of 4 pages' : 'The cover, crew, dedication and back pages stay in the book'}>Delete page</Button>
           </div>
           <div className="tb-editor__group">
+            <Button size="sm" variant="ghost" icon={<Palette />} onClick={(e) => openBookStyle(e.currentTarget)}>Book style</Button>
+          </div>
+          <div className="tb-editor__group">
             <label className="tb-editor__toggle">
               <input type="checkbox" checked={showGuides} onChange={(e) => setShowGuides(e.target.checked)} />
               <Ruler aria-hidden="true" className="tb-icon" /> Guides
@@ -221,7 +229,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
               onDropSticker={(pageId, id, x, y) => add(pageId, stickerAt(id, x, y))} />
           </div>
           <Inspector selection={selected} onReplacePhoto={(opener) => openPicker('replace', opener)}
-            page={target} pageNumber={targetNo}
+            page={target} pageNumber={targetNo} onOpenBookStyle={openBookStyle}
             onChoosePaperPhoto={(opener) => { if (target) { paperPage.current = target.id; openPicker('paper', opener) } }} onDelete={() => {
             if (!selected) return
             apply(removeElement(selected.pageId, selected.elId))
@@ -233,6 +241,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
               : picker === 'paper' ? book.pages.find((p) => p.id === paperPage.current)?.bgPhotoId : undefined}
             onPick={picked} onCancel={() => setPicker(null)} returnFocusTo={pickerOpener} />
         )}
+        {bookStyle && <BookStylePanel onClose={() => setBookStyle(false)} returnFocusTo={bookStyleOpener} />}
         {confirmDelete && (
           <ConfirmDialog title={`Delete page ${confirmDelete.number}?`} confirmLabel="Delete page"
             message={`Page ${confirmDelete.number} and everything on it is removed. The book stays a multiple of 4 pages (blank notes pages are added or dropped at the end). You can undo it.`}

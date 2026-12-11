@@ -1,0 +1,151 @@
+// @vitest-environment happy-dom
+// The Book style panel: the four styles with previews, and the cover picker (design, cloth colour, illustration,
+// cover photo). Each change is one undo step; closing returns focus to the button that opened it.
+import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
+import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { Book, Element, Page, PageKind } from '../../src/core/model'
+import { newBook } from '../../src/core/model'
+import { CLOTH_COLOURS } from '../../src/core/style'
+import type { AssetSource } from '../../src/ui/assets'
+import { Editor } from '../../src/ui/Editor/Editor'
+import { BookProvider, useBook } from '../../src/ui/useBook'
+
+afterEach(() => cleanup())
+
+const pg = (id: string, kind: PageKind, extra: Partial<Page> = {}, elements: Element[] = []): Page => ({ id, kind, background: 'lined', elements, ...extra })
+
+const assets: AssetSource = { photoUrl: async () => 'data:image/png;base64,AAAA', userStickerUrl: async () => null, saveUserSticker: vi.fn() }
+
+const hero: Element = { id: 'h', type: 'photo', role: 'cover-hero', photoId: 'a.jpg', box: { x: 40, y: 60, w: 100, h: 80 }, rotation: -3, crop: { x: 0, y: 0, w: 1, h: 1 }, frame: 'polaroid' } as Element
+const title: Element = { id: 't', type: 'text', role: 'title', text: 'Trip', box: { x: 20, y: 20, w: 160, h: 20 }, rotation: 0, font: 'caveat', sizePt: 40, color: '#fdf6e3', align: 'center' } as Element
+
+function setup({ withHero = true, spread = 0 }: { withHero?: boolean; spread?: number } = {}) {
+  const book: Book = {
+    ...newBook('T', 'A'),
+    photos: withHero ? [{ id: 'a.jpg', relPath: 'a.jpg', size: 1, takenAt: '2024-11-02T08:00:00' }, { id: 'b.jpg', relPath: 'b.jpg', size: 1, takenAt: '2024-11-03T08:00:00' }] : [],
+    pages: [
+      pg('cover', 'cover', { background: 'kraft' }, withHero ? [title, hero] : [title]),
+      pg('crew', 'crew'), pg('ded', 'dedication'), pg('c1', 'content'), pg('c2', 'content'), pg('n1', 'notes'), pg('x', 'content'),
+      pg('back', 'back', { background: 'kraft' }),
+    ],
+  }
+  let api!: ReturnType<typeof useBook>
+  function Probe() { api = useBook(); return null }
+  const r = render(
+    <BookProvider initial={book} folderKey="k" save={async () => {}}>
+      <Probe />
+      <Editor assets={assets} scale={2} stickers={[]} initialSpread={spread} />
+    </BookProvider>,
+  )
+  const page = (id: string) => api.book.pages.find((p) => p.id === id)!
+  const open = () => {
+    const btn = r.getByRole('button', { name: 'Book style' })
+    btn.focus()
+    fireEvent.click(btn)
+    return r.getByRole('dialog', { name: 'Book style' })
+  }
+  return { ...r, api: () => api, page, open }
+}
+
+describe('book-style', () => {
+  it('clicking Scrapbook applies it, and undo restores the book in one step', () => {
+    const t = setup()
+    const before = t.api().book
+    const panel = t.open()
+    const diary = within(panel).getByRole('button', { name: /Diary/ })
+    expect(diary.getAttribute('aria-pressed')).toBe('true')
+    // Each style shows its cover and a content page as previews.
+    expect(within(diary).getAllByTestId('style-preview')).toHaveLength(2)
+    const scrap = within(panel).getByRole('button', { name: /Scrapbook/ })
+    expect(scrap.getAttribute('aria-pressed')).toBe('false')
+    fireEvent.click(scrap)
+    expect(t.api().book.theme).toBe('scrapbook')
+    expect(t.api().book.cover?.design).toBe('illustrated')
+    expect(t.page('c1').background).toBe('dotted')
+    expect(within(panel).getByRole('button', { name: /Scrapbook/ }).getAttribute('aria-pressed')).toBe('true')
+    expect(within(panel).getByRole('button', { name: /Diary/ }).getAttribute('aria-pressed')).toBe('false')
+    act(() => t.api().undo())
+    expect(t.api().book).toBe(before)
+    expect(t.api().canUndo).toBe(false)
+  })
+
+  it('the photo cover is disabled with a reason when the book has no hero', () => {
+    const t = setup({ withHero: false })
+    const panel = t.open()
+    const design = within(panel).getByRole('radiogroup', { name: 'Design' })
+    expect(within(design).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Kraft', 'Cloth', 'Photo', 'Illustrated'])
+    const photo = within(design).getByRole('radio', { name: 'Photo' })
+    expect(photo.getAttribute('aria-disabled')).toBe('true')
+    expect(photo.getAttribute('title')).toBe('Add a photo to the book first')
+    fireEvent.click(photo)
+    expect(t.api().book.cover?.design ?? 'kraft').toBe('kraft')
+    expect(t.api().canUndo).toBe(false)
+  })
+
+  it('the photo cover is offered when the book has a hero', () => {
+    const t = setup()
+    const panel = t.open()
+    const photo = within(within(panel).getByRole('radiogroup', { name: 'Design' })).getByRole('radio', { name: 'Photo' })
+    expect(photo.getAttribute('aria-disabled')).toBeNull()
+    fireEvent.click(photo)
+    expect(t.api().book.cover?.design).toBe('photo')
+    expect(t.page('cover')).toMatchObject({ background: 'photo', bgPhotoId: 'a.jpg' })
+  })
+
+  it('choosing Cloth then Forest sets cover and back paper', () => {
+    const t = setup()
+    const panel = t.open()
+    expect(within(panel).queryByRole('radiogroup', { name: 'Cloth colour' })).toBeNull()
+    fireEvent.click(within(within(panel).getByRole('radiogroup', { name: 'Design' })).getByRole('radio', { name: 'Cloth' }))
+    const cloth = within(panel).getByRole('radiogroup', { name: 'Cloth colour' })
+    expect(within(cloth).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Navy', 'Forest', 'Burgundy', 'Mustard', 'Charcoal', 'Taupe'])
+    fireEvent.click(within(cloth).getByRole('radio', { name: 'Forest' }))
+    expect(t.page('cover')).toMatchObject({ background: 'cloth', paperColor: CLOTH_COLOURS.forest })
+    expect(t.page('back')).toMatchObject({ background: 'cloth', paperColor: CLOTH_COLOURS.forest })
+    expect(within(within(panel).getByRole('radiogroup', { name: 'Cloth colour' })).getByRole('radio', { name: 'Forest' }).getAttribute('aria-checked')).toBe('true')
+    // Two changes, two undo steps.
+    let n = 0
+    while (t.api().canUndo) { act(() => t.api().undo()); n++ }
+    expect(n).toBe(2)
+  })
+
+  it('Illustrated shows the six illustrations with labels, and picking one sets it', () => {
+    const t = setup()
+    const panel = t.open()
+    fireEvent.click(within(within(panel).getByRole('radiogroup', { name: 'Design' })).getByRole('radio', { name: 'Illustrated' }))
+    const art = within(panel).getByRole('radiogroup', { name: 'Illustration' })
+    expect(within(art).getAllByRole('radio').map((r) => r.textContent)).toEqual(['Mountains', 'Beach', 'City', 'Forest', 'Desert', 'Snow'])
+    expect(art.querySelectorAll('img')).toHaveLength(6)
+    fireEvent.click(within(art).getByRole('radio', { name: 'Beach' }))
+    expect(t.page('cover').illustration).toBe('beach')
+  })
+
+  it('Cover photo opens the picker and changes the hero photo', () => {
+    const t = setup()
+    const panel = t.open()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Cover photo' }))
+    const picker = t.getByRole('dialog', { name: 'Choose a photo' })
+    fireEvent.click(within(picker).getByRole('button', { name: 'b.jpg' }))
+    expect(t.queryByRole('dialog', { name: 'Choose a photo' })).toBeNull()
+    expect(t.page('cover').elements.find((e) => e.id === 'h')).toMatchObject({ photoId: 'b.jpg' })
+    expect(t.getByRole('dialog', { name: 'Book style' })).toBeTruthy()
+  })
+
+  it('closing returns focus to the Book style button', () => {
+    const t = setup()
+    const panel = t.open()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Done' }))
+    expect(t.queryByRole('dialog', { name: 'Book style' })).toBeNull()
+    expect(document.activeElement).toBe(t.getByRole('button', { name: 'Book style' }))
+  })
+
+  it('Open Book style in the Inspector opens the panel and returns focus to that button', () => {
+    const t = setup()
+    const open = t.getByRole('button', { name: 'Open Book style' })
+    open.focus()
+    fireEvent.click(open)
+    const panel = t.getByRole('dialog', { name: 'Book style' })
+    fireEvent.click(within(panel).getByRole('button', { name: 'Done' }))
+    expect(document.activeElement).toBe(t.getByRole('button', { name: 'Open Book style' }))
+  })
+})

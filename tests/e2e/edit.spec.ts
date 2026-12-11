@@ -1,9 +1,12 @@
 import { expect, test, type Page } from '@playwright/test'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { PDFDocument } from 'pdf-lib'
 
 const TRIP = fileURLToPath(new URL('../fixtures/trip', import.meta.url))
 const SHOT = fileURLToPath(new URL('../../.local/task-7-editor-spread.png', import.meta.url))
 const COVER_SHOT = fileURLToPath(new URL('../../.local/task-7-editor-cover.png', import.meta.url))
+const LOCAL = fileURLToPath(new URL('../../.local/', import.meta.url))
 
 async function openTrip(page: Page) {
   const chooser = page.waitForEvent('filechooser')
@@ -76,5 +79,52 @@ test('build a book, edit a caption and add a sticker; autosave restores them aft
   await expect(pages.first()).toHaveAttribute('data-index', '0')
   await expect(pages.first().locator('[data-testid="el"][data-type="photo"]').getByTestId('caption')).toHaveText('Base camp at last')
   await expect(pages.first().locator('img[data-sticker-id="tw:1f3d4"]')).toHaveCount(2)
+  expect(errors).toEqual([])
+})
+
+test('restyle to Vintage, set a page to watercolour, export: the PDF downloads and its pages count is unchanged', async ({ page }) => {
+  test.setTimeout(120_000)
+  mkdirSync(LOCAL, { recursive: true })
+  await page.addInitScript(() => { delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker })
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.goto('/')
+  await openTrip(page)
+  await expect(page.getByTestId('status')).toHaveAttribute('data-phase', 'done', { timeout: 20_000 })
+  await page.getByRole('button', { name: 'Build book' }).click()
+  const editor = page.getByTestId('editor')
+  await expect(editor).toBeVisible()
+  const pageCount = async () => Number(await editor.getAttribute('data-pages'))
+  const start = await pageCount()
+
+  // Restyle the whole book from the toolbar; the panel's Done returns focus to the button.
+  const open = page.getByRole('button', { name: 'Book style', exact: true })
+  await open.click()
+  const panel = page.getByRole('dialog', { name: 'Book style' })
+  await expect(panel).toBeVisible()
+  await panel.getByRole('button', { name: /Vintage/ }).click()
+  await expect(panel.getByRole('button', { name: /Vintage/ })).toHaveAttribute('aria-pressed', 'true')
+  await panel.getByRole('button', { name: 'Done' }).click()
+  await expect(panel).toHaveCount(0)
+  await expect(open).toBeFocused()
+
+  // A content spread: the right-hand page is active; give it watercolour paper.
+  await page.getByRole('button', { name: 'Next spread' }).click()
+  await page.getByRole('button', { name: 'Next spread' }).click()
+  const right = page.getByTestId('spread').getByTestId('page').nth(1)
+  await expect(right).toHaveAttribute('data-kind', 'content')
+  await page.getByRole('radiogroup', { name: 'Paper type' }).getByRole('radio', { name: 'Watercolour' }).click()
+  await expect(page.getByRole('radiogroup', { name: 'Paper type' }).getByRole('radio', { name: 'Watercolour' })).toHaveAttribute('aria-checked', 'true')
+  expect(await pageCount()).toBe(start)
+
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  await expect(page.getByTestId('export-plan')).toHaveText(new RegExp(`^1 PDF, ${start} pages each`))
+  const download = page.waitForEvent('download', { timeout: 60_000 })
+  await page.getByRole('button', { name: 'Export PDFs' }).click()
+  const d = await download
+  await d.saveAs(LOCAL + 'e2e-book-style.pdf')
+  const pdf = await PDFDocument.load(readFileSync(LOCAL + 'e2e-book-style.pdf'))
+  expect(pdf.getPageCount()).toBe(start)
   expect(errors).toEqual([])
 })

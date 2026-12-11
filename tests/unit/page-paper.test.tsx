@@ -193,13 +193,13 @@ describe('page-paper', () => {
     expect(document.activeElement).toBe(within(t.getByRole('radiogroup', { name: 'Tint' })).getByRole('radio', { name: 'White' }))
   })
 
-  it('the cover and back point to Book style; the button only with onOpenBookStyle', () => {
+  it('the cover and back point to Book style; the button only with onOpenBookStyle (the Editor passes it)', () => {
     const t = setup({ spread: 0 })
     expect(t.getByRole('heading', { name: 'Page 1 paper' })).toBeTruthy()
     expect(t.getByText('Change the cover in Book style')).toBeTruthy()
     expect(t.queryByRole('radiogroup', { name: 'Paper type' })).toBeNull()
     expect(t.queryByRole('button', { name: /Use on all/ })).toBeNull()
-    expect(t.queryByRole('button', { name: 'Open Book style' })).toBeNull()
+    expect(t.getByRole('button', { name: 'Open Book style' })).toBeTruthy()
     cleanup()
 
     const onOpen = vi.fn()
@@ -213,5 +213,14 @@ describe('page-paper', () => {
     const btn = r.getByRole('button', { name: 'Open Book style' })
     fireEvent.click(btn)
     expect(onOpen).toHaveBeenCalledWith(btn)
+    cleanup()
+
+    const bare = render(
+      <BookProvider initial={book} folderKey="k" save={async () => {}}>
+        <Inspector selection={null} onDelete={() => {}} page={book.pages[1]} pageNumber={2} />
+      </BookProvider>,
+    )
+    expect(bare.getByText('Change the cover in Book style')).toBeTruthy()
+    expect(bare.queryByRole('button', { name: 'Open Book style' })).toBeNull()
   })
 })

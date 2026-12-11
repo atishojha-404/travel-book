@@ -62,10 +62,10 @@ export function photoPatch(page: Page, change: { bgPhotoId?: string; bgFade?: nu
 const paperOfPage = (p: Page): PaperPatch => ({ background: p.background, paperColor: p.paperColor, bgPhotoId: p.bgPhotoId, bgFade: p.bgFade })
 const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
-interface SwatchOption<T> { value: T; label: string; style: CSSProperties; icon?: ReactNode; disabled?: boolean; title?: string }
+export interface SwatchOption<T> { value: T; label: string; style: CSSProperties; icon?: ReactNode; disabled?: boolean; title?: string }
 
 /** A labelled radiogroup of swatches. `by` says whether a click (or Space/Enter) or an arrow key chose it. */
-function SwatchGroup<T extends string>({ label, options, value, onSelect, className }: {
+export function SwatchGroup<T extends string>({ label, options, value, onSelect, className }: {
   label: string; options: SwatchOption<T>[]; value: T | null; className?: string
   onSelect(v: T, el: HTMLElement, by: 'pointer' | 'key'): void
 }) {

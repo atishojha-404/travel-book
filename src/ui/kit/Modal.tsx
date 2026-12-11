@@ -14,6 +14,8 @@ export interface ModalProps {
   label?: string
   labelledBy?: string
   className?: string
+  /** Extra class for the backdrop, e.g. a clear one for a panel whose changes show live behind it. */
+  backdropClassName?: string
   onClose(): void
   /** Focused again when the dialog unmounts, if it is still in the document. */
   returnFocusTo?: RefObject<HTMLElement | null> | HTMLElement | null
@@ -25,7 +27,7 @@ export interface ModalProps {
  * A modal dialog: the box takes focus on open, Tab and Shift+Tab stay inside, Escape closes, and so does a
  * click on the backdrop that also started there (so dragging a slider out of the box does not close it).
  */
-export function Modal({ label, labelledBy, className, onClose, returnFocusTo, children, 'data-testid': testId }: ModalProps) {
+export function Modal({ label, labelledBy, className, backdropClassName, onClose, returnFocusTo, children, 'data-testid': testId }: ModalProps) {
   const box = useRef<HTMLDivElement>(null)
   // The latest callbacks, so the window listener and the unmount cleanup never see stale ones.
   const close = useRef(onClose)
@@ -74,7 +76,7 @@ export function Modal({ label, labelledBy, className, onClose, returnFocusTo, ch
   }
 
   return (
-    <div className="tb-dialog-backdrop" onKeyDown={trap}
+    <div className={cx('tb-dialog-backdrop', backdropClassName)} onKeyDown={trap}
       onPointerDown={(e) => { downOnBackdrop.current = e.target === e.currentTarget }}
       onClick={(e) => {
         const started = downOnBackdrop.current

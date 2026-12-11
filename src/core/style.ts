@@ -90,14 +90,29 @@ export function filmHoles(w: number, h: number): Box[] {
 
 /** The picture window of a photo element (mm, relative to the box's top-left): card border, caption strip and film bands excluded. */
 export function pictureWindowBox(el: { box: Box; frame: FrameId }): Box {
+  const r = rawWindowBox(el)
+  return el.frame === 'polaroid' || el.frame === 'border' || el.frame === 'film' ? { ...r, w: Math.max(1, r.w), h: Math.max(1, r.h) } : r
+}
+
+/**
+ * False when the frame leaves the picture no room (a card smaller than its insets, or a zero-size box). Such a
+ * photo shows no picture, nor the missing placeholder, on screen or in print, though its frame and caption still draw.
+ */
+export function pictureWindowHasRoom(el: { box: Box; frame: FrameId }): boolean {
+  const r = rawWindowBox(el)
+  return r.w > 0 && r.h > 0
+}
+
+/** The picture window before pictureWindowBox floors framed windows at 1 mm. */
+function rawWindowBox(el: { box: Box; frame: FrameId }): Box {
   const { w, h } = el.box
   switch (el.frame) {
     case 'polaroid':
-      return { x: POLAROID_INSET.side, y: POLAROID_INSET.top, w: Math.max(1, w - 2 * POLAROID_INSET.side), h: Math.max(1, h - POLAROID_INSET.top - POLAROID_INSET.bottom) }
+      return { x: POLAROID_INSET.side, y: POLAROID_INSET.top, w: w - 2 * POLAROID_INSET.side, h: h - POLAROID_INSET.top - POLAROID_INSET.bottom }
     case 'border':
-      return { x: BORDER_MM, y: BORDER_MM, w: Math.max(1, w - 2 * BORDER_MM), h: Math.max(1, h - 2 * BORDER_MM) }
+      return { x: BORDER_MM, y: BORDER_MM, w: w - 2 * BORDER_MM, h: h - 2 * BORDER_MM }
     case 'film':
-      return { x: FILM.side, y: FILM.band * h, w: Math.max(1, w - 2 * FILM.side), h: Math.max(1, h * (1 - 2 * FILM.band)) }
+      return { x: FILM.side, y: FILM.band * h, w: w - 2 * FILM.side, h: h * (1 - 2 * FILM.band) }
     default:
       return { x: 0, y: 0, w, h }
   }

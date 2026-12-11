@@ -11,7 +11,7 @@ import type { Book, Box, Element, FilterId, FontId, IllustrationId, Page } from 
 import { BAND_FRACTION, BAND_OPACITY, DOT_DIAMETER_MM, WEAVE_PITCH_MM, WEAVE_WIDTH_MM, paperSpec, type PaperSpec } from '../paper'
 import {
   CREW_FACE_RING_MM, FILM, LINE_PITCH_MM, LINE_WIDTH_MM, PHOTO_MISSING_BG, PHOTO_MISSING_INK,
-  POLAROID_CARD, POLAROID_INSET, STAMP, TAPE_OPACITY, TAPE_TORN, filmHoles, pictureWindowBox,
+  POLAROID_CARD, POLAROID_INSET, STAMP, TAPE_OPACITY, TAPE_TORN, filmHoles, pictureWindowBox, pictureWindowHasRoom,
   roundedRadius, stampFontMm,
 } from '../style'
 import { captionLook } from '../styles'
@@ -328,9 +328,9 @@ async function drawPhoto(ctx: DrawContext, el: Extract<Element, { type: 'photo' 
     case 'polaroid': {
       const I = POLAROID_INSET
       // The same window, measured from the card edges as the PDF always has, so old books print byte-identically
-      // (frameRect differs in the last bits). A card too small for its insets keeps the helper's clamped window.
-      if (winMm.w === el.box.w - 2 * I.side) { win.x = mmToPt(I.side); win.w = w - mmToPt(2 * I.side) }
-      if (winMm.h === el.box.h - I.top - I.bottom) { win.y = mmToPt(I.bottom); win.h = h - mmToPt(I.top + I.bottom) }
+      // (frameRect differs in the last bits). Only used when the window has room (see below), so no clamping applies.
+      win.x = mmToPt(I.side); win.w = w - mmToPt(2 * I.side)
+      win.y = mmToPt(I.bottom); win.h = h - mmToPt(I.top + I.bottom)
       page.drawRectangle({ x: 0, y: 0, width: w, height: h, color: color(POLAROID_CARD) })
       if (el.caption) {
         // The caption follows the book's style; Diary's is Caveat in INK_BLUE at POLAROID_CAPTION_MM, as before.
@@ -359,6 +359,8 @@ async function drawPhoto(ctx: DrawContext, el: Extract<Element, { type: 'photo' 
       clipPath = ellipse(w / 2, h / 2, w / 2, h / 2)
       break
   }
+  // A window with no room draws no picture, no placeholder and reports nothing missing, as before frames existed.
+  if (!pictureWindowHasRoom(el)) return
   // Rounded and round clip the picture (or the placeholder) in the element's own, rotated frame, like the crew face.
   if (clipPath) page.pushOperators(pushGraphicsState(), ...clipPath, clip(), endPath())
   const img = await embedImage(ctx, el.photoId, el.crop, winMm, el.filter)

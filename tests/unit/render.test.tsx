@@ -337,6 +337,22 @@ describe('photo frames and filters', () => {
   }
   const win = (root: HTMLElement) => (root.querySelector('[data-testid="photo-img"]')?.parentElement ?? root.querySelector('[data-testid="photo-missing"]')) as HTMLElement
 
+  it('draws no picture when the frame leaves the window no room', async () => {
+    const ok: Element = { ...photo('none'), id: 'ok' }
+    const tiny = (frame: FrameId, w: number, h: number, photoId: string): Element =>
+      ({ ...photo(frame, photoId), id: 't', box: { x: 100, y: 10, w, h } })
+    for (const t of [tiny('polaroid', 5, 10, 'have.jpg'), tiny('polaroid', 5, 10, 'gone.jpg'), tiny('border', 4, 20, 'have.jpg'), tiny('film', 2, 20, 'gone.jpg')]) {
+      const b = bookWith([ok, t])
+      const r = render(<AssetContext.Provider value={assets({ 'have.jpg': 'data:image/jpeg;base64,AAAA' })}><PageView page={b.pages[0]} book={b} scale={2} /></AssetContext.Provider>)
+      await waitFor(() => expect(r.container.querySelector('[data-id="ok"] [data-testid="photo-img"]')).toBeTruthy())
+      await new Promise((res) => setTimeout(res, 20))
+      const root = r.container.querySelector('[data-id="t"]') as HTMLElement
+      expect(root.querySelector('[data-testid="photo-img"], [data-testid="photo-missing"]')).toBeNull()
+      if (t.type === 'photo' && t.frame === 'polaroid') expect(root.querySelector('[data-testid="caption"]')?.textContent).toBe('Hi')
+      r.unmount()
+    }
+  })
+
   it('FilterDefs matches FILTERS', () => {
     const { container } = render(<FilterDefs />)
     const svg = container.querySelector('svg') as SVGSVGElement

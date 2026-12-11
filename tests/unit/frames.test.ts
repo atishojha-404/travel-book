@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { FrameId } from '../../src/core/model'
-import { filmHoles, pictureWindow, pictureWindowBox, roundedRadius } from '../../src/core/style'
+import { filmHoles, pictureWindow, pictureWindowBox, pictureWindowHasRoom, roundedRadius } from '../../src/core/style'
 
 const box = { x: 5, y: 6, w: 60, h: 80 }
 const win = (frame: FrameId) => pictureWindowBox({ box, frame })
@@ -24,6 +24,21 @@ describe('frame geometry', () => {
     for (const f of ['polaroid', 'border', 'film'] as const) {
       const w = pictureWindowBox({ box: tiny, frame: f })
       expect(w.w).toBeGreaterThanOrEqual(1); expect(w.h).toBeGreaterThanOrEqual(1)
+    }
+  })
+  it('a window squeezed to nothing by its frame has no room', () => {
+    const room = (frame: FrameId, w: number, h: number) => pictureWindowHasRoom({ box: { x: 0, y: 0, w, h }, frame })
+    expect(room('polaroid', 60, 80)).toBe(true)
+    expect(room('polaroid', 5, 30)).toBe(false) // 5 - 2×3 side
+    expect(room('polaroid', 30, 15)).toBe(false) // 15 - 3 top - 12 bottom
+    expect(room('polaroid', 6.1, 15.1)).toBe(true)
+    expect(room('border', 5, 20)).toBe(false)
+    expect(room('border', 5.1, 5.1)).toBe(true)
+    expect(room('film', 2, 20)).toBe(false)
+    expect(room('film', 3, 3)).toBe(true)
+    for (const f of ['none', 'rounded', 'round'] as const) {
+      expect(room(f, 3, 3)).toBe(true)
+      expect(room(f, 0, 3)).toBe(false)
     }
   })
   it('rounded radius', () => {

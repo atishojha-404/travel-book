@@ -2,7 +2,7 @@ import { useState, type CSSProperties } from 'react'
 import type { Box, Element, FilterId, StyleId } from '../../core/model'
 import { usePhotoUrl } from '../assets'
 import { fill } from './common'
-import { CREW_FACE_RING_MM, FILM, PHOTO_MISSING_BG, PHOTO_MISSING_INK, POLAROID_CARD, POLAROID_INSET, PT_TO_MM, coverFit, filmHoles, pictureWindowBox, roundedRadius } from '../../core/style'
+import { CREW_FACE_RING_MM, FILM, PHOTO_MISSING_BG, PHOTO_MISSING_INK, POLAROID_CARD, POLAROID_INSET, PT_TO_MM, coverFit, filmHoles, pictureWindowBox, pictureWindowHasRoom, roundedRadius } from '../../core/style'
 import { captionLook } from '../../core/styles'
 import { filterCss } from './FilterDefs'
 import { FONT_STACK } from './fonts'
@@ -53,7 +53,9 @@ export function PhotoEl({ el, scale, theme }: { el: Photo; scale: number; theme:
       style={{ inset: 0, borderRadius: '50%', border: `${b}px solid #fff`, boxShadow: '0 1px 3px #0003' }} />
   }
   const win = pictureWindowBox(el)
-  const picture = (style: CSSProperties) =>
+  // No picture (nor placeholder) when the frame leaves it no room, as the PDF.
+  const room = pictureWindowHasRoom(el)
+  const picture = (style: CSSProperties) => room &&
     <Picture photoId={el.photoId} crop={el.crop} w={win.w * scale} h={win.h * scale} scale={scale} filter={el.filter} style={style} />
   // The window inside a card or strip, placed in px from the shared mm geometry.
   const placed: CSSProperties = { left: win.x * scale, top: win.y * scale, width: win.w * scale, height: win.h * scale }

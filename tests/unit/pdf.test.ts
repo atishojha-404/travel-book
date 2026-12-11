@@ -664,6 +664,28 @@ describe('photo frames and filters', () => {
     expect(text).not.toContain(await glyphOps('Kyanjin', 'caveat', mmToPt(POLAROID_CAPTION_MM), wPt))
   })
 
+  test('a polaroid too small for its window prints the card and caption but no picture', async () => {
+    for (const [b, id] of [[{ x: 20, y: 20, w: 5, h: 10 }, 'p1'], [{ x: 20, y: 20, w: 5, h: 10 }, 'gone'], [{ x: 20, y: 20, w: 5, h: 40 }, 'p1'], [{ x: 20, y: 20, w: 30, h: 14 }, 'p1']] as const) {
+      const { text, events, missing, loadImage } = await drawOne(photo('a', id, b, { frame: 'polaroid', caption: 'Hi', filter: 'sepia' }))
+      expect(loadImage).not.toHaveBeenCalled()
+      expect(missing).toEqual([])
+      expect(text).not.toContain(' Do')
+      expect(text).not.toContain(rg(PHOTO_MISSING_BG))
+      expect(events).not.toContainEqual({ page: 0, type: 'text', text: 'Photo missing' })
+      expect(text).toContain(rg(POLAROID_CARD))
+      expect(events).toContainEqual({ page: 0, type: 'text', text: 'Hi' })
+    }
+  })
+
+  test('no frame prints a picture into a window with no room', async () => {
+    for (const [frame, b] of [['border', { x: 20, y: 20, w: 4, h: 20 }], ['film', { x: 20, y: 20, w: 2, h: 20 }], ['none', { x: 20, y: 20, w: 0, h: 20 }], ['round', { x: 20, y: 20, w: 10, h: 0 }]] as const) {
+      const { text, missing, loadImage } = await drawOne(photo('a', 'gone', b, { frame }))
+      expect(loadImage).not.toHaveBeenCalled()
+      expect(missing).toEqual([])
+      expect(text).not.toContain(rg(PHOTO_MISSING_BG))
+    }
+  })
+
   test('missing round photo is clipped and unfiltered', async () => {
     const { text, events, missing, loadImage } = await drawOne(photo('a', 'gone', box, { frame: 'round', filter: 'sepia', rotation: 10 }))
     expect(loadImage).toHaveBeenCalled()

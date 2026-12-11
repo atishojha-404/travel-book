@@ -58,10 +58,52 @@ export function visibleRect(crop: Box, nat: { w: number; h: number }, win: { w: 
 
 const FULL: Box = { x: 0, y: 0, w: 1, h: 1 }
 
-/** Size (mm) of the picture window of a photo element: a polaroid's card border and caption strip excluded. */
+/** White border width (mm) of the 'border' frame. */
+export const BORDER_MM = 2.5
+/** Film strip: colour, hole colour, band height as a fraction of the box height, side inset (mm). */
+export const FILM = { color: '#1c1c1c', hole: '#efe9dd', band: 0.14, side: 1 } as const
+
+/** Corner radius (mm) of the 'rounded' frame. */
+export function roundedRadius(w: number, h: number): number {
+  return Math.min(0.08 * Math.min(w, h), 6)
+}
+
+/** Sprocket holes of a film strip (mm, box coordinates, top-left origin), top band then bottom band. */
+export function filmHoles(w: number, h: number): Box[] {
+  const band = FILM.band * h
+  const hh = 0.5 * band, hw = 0.35 * band, gap = hw
+  const usable = w - 2 * FILM.side
+  if (hw <= 0 || usable < hw) return []
+  const n = Math.floor((usable + gap) / (hw + gap))
+  const span = n * hw + (n - 1) * gap
+  const x0 = (w - span) / 2
+  const out: Box[] = []
+  for (const bandTop of [0, h - band]) {
+    const y = bandTop + (band - hh) / 2
+    for (let i = 0; i < n; i++) out.push({ x: x0 + i * (hw + gap), y, w: hw, h: hh })
+  }
+  return out
+}
+
+/** The picture window of a photo element (mm, relative to the box's top-left): card border, caption strip and film bands excluded. */
+export function pictureWindowBox(el: { box: Box; frame: FrameId }): Box {
+  const { w, h } = el.box
+  switch (el.frame) {
+    case 'polaroid':
+      return { x: POLAROID_INSET.side, y: POLAROID_INSET.top, w: Math.max(1, w - 2 * POLAROID_INSET.side), h: Math.max(1, h - POLAROID_INSET.top - POLAROID_INSET.bottom) }
+    case 'border':
+      return { x: BORDER_MM, y: BORDER_MM, w: Math.max(1, w - 2 * BORDER_MM), h: Math.max(1, h - 2 * BORDER_MM) }
+    case 'film':
+      return { x: FILM.side, y: FILM.band * h, w: Math.max(1, w - 2 * FILM.side), h: Math.max(1, h * (1 - 2 * FILM.band)) }
+    default:
+      return { x: 0, y: 0, w, h }
+  }
+}
+
+/** Size (mm) of the picture window of a photo element. */
 export function pictureWindow(el: { box: Box; frame: FrameId }): { w: number; h: number } {
-  if (el.frame !== 'polaroid') return { w: el.box.w, h: el.box.h }
-  return { w: Math.max(1, el.box.w - 2 * POLAROID_INSET.side), h: Math.max(1, el.box.h - POLAROID_INSET.top - POLAROID_INSET.bottom) }
+  const { w, h } = pictureWindowBox(el)
+  return { w, h }
 }
 
 /** A crop as the editor's crop tool sees it: centre (fractions of the image) and zoom (1 = cover-fit of the whole image). */

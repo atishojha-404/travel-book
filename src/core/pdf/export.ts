@@ -37,8 +37,8 @@ export async function buildPdf(book: Book, s: ExportSettings, deps: ExportDeps, 
     page.setMediaBox(0, 0, W, H)
     page.setBleedBox(0, 0, W, H)
     page.setTrimBox(trim.x, trim.y, trim.w, trim.h)
-    drawBackground(page, book, p.background)
     const ctx = { doc, page, pageIndex: i, book, deps, dpi: EXPORT_DPI[s.quality], quality: JPEG_QUALITY[s.quality], cache, embedded }
+    await drawBackground(ctx, p)
     for (const el of p.elements) await drawElement(ctx, el)
     run.onPage?.()
   }

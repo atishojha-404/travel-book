@@ -51,6 +51,37 @@ describe('PageView', () => {
     expect((kraft.container.querySelector('[data-testid="page"]') as HTMLElement).style.background).toMatch(/#6b4a2b|rgb\(107, 74, 43\)/)
   })
 
+  it('an old lined page\'s CSS is unchanged', () => {
+    const b = bookWith([])
+    const { container } = render(<PageView page={b.pages[0]} book={b} scale={3} />)
+    const p = container.querySelector('[data-testid="page"]') as HTMLElement
+    expect(p.style.backgroundColor).toMatch(/#f3ead8|rgb\(243, 234, 216\)/)
+    expect(p.style.backgroundImage).toBe('repeating-linear-gradient(to bottom, transparent 0, transparent 23px, rgba(70, 100, 150, 0.16) 23px, rgba(70, 100, 150, 0.16) 24px)')
+  })
+
+  it('dotted and grid pages draw a pattern at 8 mm pitch', () => {
+    for (const background of ['dotted', 'grid'] as const) {
+      const b = bookWith([])
+      const page = { ...b.pages[0], background }
+      const { container } = render(<PageView page={page} book={b} scale={3} />)
+      const p = container.querySelector('[data-testid="page"]') as HTMLElement
+      expect(p.style.backgroundImage).toContain('24px')
+      expect(p.style.backgroundImage).toContain(background === 'dotted' ? 'radial-gradient' : 'repeating-linear-gradient(to right')
+      cleanup()
+    }
+  })
+
+  it('a tinted page and a cloth page use their base colour', () => {
+    const b = bookWith([])
+    const tinted = render(<PageView page={{ ...b.pages[0], paperColor: '#e6edf5' }} book={b} scale={3} />)
+    expect((tinted.container.querySelector('[data-testid="page"]') as HTMLElement).style.backgroundColor).toMatch(/#e6edf5|rgb\(230, 237, 245\)/)
+    cleanup()
+    const cloth = render(<PageView page={{ ...b.pages[0], background: 'cloth', paperColor: '#2c3e5c' }} book={b} scale={3} />)
+    const c = cloth.container.querySelector('[data-testid="page"]') as HTMLElement
+    expect(c.style.backgroundColor).toMatch(/#2c3e5c|rgb\(44, 62, 92\)/)
+    expect(c.style.backgroundImage).toContain('3px')
+  })
+
   it('shows a polaroid with its caption, and "Photo missing" when there is no thumbnail', async () => {
     const b = bookWith([
       { id: 'a', type: 'photo', box: { x: 10, y: 10, w: 60, h: 72 }, rotation: 3, photoId: 'have.jpg', crop: { x: 0, y: 0, w: 1, h: 1 }, frame: 'polaroid', caption: 'Summit!' },

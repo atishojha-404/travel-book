@@ -2,7 +2,8 @@ import { Fragment, type CSSProperties, type HTMLAttributes, type ReactNode } fro
 import type { Book, Element, Page } from '../../core/model'
 import { pageSide } from '../../core/layout/spreads'
 import { bleedBox, safeBox } from '../../core/units'
-import { KRAFT, LINE_ALPHA, LINE_PITCH_MM, LINE_RGB, LINE_WIDTH_MM, PAPER, PLAIN_PAPER } from '../../core/style'
+import { DOT_DIAMETER_MM, WEAVE_PITCH_MM, WEAVE_WIDTH_MM, paperSpec } from '../../core/paper'
+import { LINE_ALPHA, LINE_PITCH_MM, LINE_RGB, LINE_WIDTH_MM } from '../../core/style'
 import { boxStyle } from './common'
 import { PhotoEl } from './PhotoEl'
 import { StampEl } from './StampEl'
@@ -10,15 +11,36 @@ import { StickerEl } from './StickerEl'
 import { TapeEl } from './TapeEl'
 import { TextEl } from './TextEl'
 
-export function background(bg: Page['background'], scale: number): CSSProperties {
-  if (bg === 'kraft') return { background: KRAFT }
-  if (bg === 'plain') return { background: PLAIN_PAPER }
+export function background(page: Page, book: Book, scale: number): CSSProperties {
+  const spec = paperSpec(page, book)
+  const kind = page.background
+  if (kind === 'kraft' || kind === 'plain') return { background: spec.base }
   const p = LINE_PITCH_MM * scale
   const lw = Math.max(1, LINE_WIDTH_MM * scale)
   const ink = `rgba(${LINE_RGB.join(', ')}, ${LINE_ALPHA})`
-  return {
-    backgroundColor: PAPER,
-    backgroundImage: `repeating-linear-gradient(to bottom, transparent 0, transparent ${p - lw}px, ${ink} ${p - lw}px, ${ink} ${p}px)`,
+  const hLines = `repeating-linear-gradient(to bottom, transparent 0, transparent ${p - lw}px, ${ink} ${p - lw}px, ${ink} ${p}px)`
+  switch (spec.pattern) {
+    case 'dots': {
+      const r = Math.max(0.5, (DOT_DIAMETER_MM / 2) * scale)
+      return {
+        backgroundColor: spec.base,
+        backgroundImage: `radial-gradient(circle at ${p / 2}px ${p / 2}px, ${ink} 0, ${ink} ${r}px, transparent ${r}px, transparent ${p}px)`,
+        backgroundSize: `${p}px ${p}px`,
+        backgroundPosition: `${p / 2}px ${p / 2}px`,
+      }
+    }
+    case 'grid': {
+      const vLines = `repeating-linear-gradient(to right, transparent 0, transparent ${p - lw}px, ${ink} ${p - lw}px, ${ink} ${p}px)`
+      return { backgroundColor: spec.base, backgroundImage: `${hLines}, ${vLines}` }
+    }
+    case 'weave': {
+      const wp = WEAVE_PITCH_MM * scale
+      const wl = Math.max(1, WEAVE_WIDTH_MM * scale)
+      const line = (dir: string) => `repeating-linear-gradient(${dir}, transparent 0, transparent ${wp - wl}px, ${spec.ink} ${wp - wl}px, ${spec.ink} ${wp}px)`
+      return { backgroundColor: spec.base, backgroundImage: `${line('to bottom')}, ${line('to right')}` }
+    }
+    case 'lines': return { backgroundColor: spec.base, backgroundImage: hLines }
+    default: return { backgroundColor: spec.base } // textures, photo and illustration: Tasks 4-6
   }
 }
 
@@ -52,7 +74,7 @@ export function PageView({ page, book, scale, showGuides = false, renderElement,
   const safe = safeBox(book, side)
   return (
     <div data-testid="page" data-page-id={page.id} data-index={index} data-side={side} data-kind={page.kind}
-      style={{ position: 'relative', width: w * scale, height: h * scale, flex: 'none', ...background(page.background, scale), ...style }} {...rest}>
+      style={{ position: 'relative', width: w * scale, height: h * scale, flex: 'none', ...background(page, book, scale), ...style }} {...rest}>
       {page.elements.map((el) => {
         const content = <ElementContent el={el} book={book} scale={scale} />
         return renderElement

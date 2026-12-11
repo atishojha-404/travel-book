@@ -104,3 +104,13 @@ export function blend(rgb: readonly [number, number, number], alpha: number, und
   const u = [1, 3, 5].map((i) => parseInt(under.slice(i, i + 2), 16))
   return '#' + rgb.map((c, i) => Math.round(alpha * c + (1 - alpha) * u[i]).toString(16).padStart(2, '0')).join('')
 }
+
+// ---- Paper tints and cloth colours ---------------------------------------------------------------
+/** Tints for lined, dotted, grid and plain paper (name → '#rrggbb'). */
+export const PAPER_TINTS: Record<string, string> = {
+  cream: '#f3ead8', white: '#fffdf8', blue: '#e6edf5', green: '#e8f0e3', blush: '#f6e6e1', grey: '#ececea',
+}
+/** Cloth colours (name → '#rrggbb'). */
+export const CLOTH_COLOURS: Record<string, string> = {
+  navy: '#2c3e5c', forest: '#2f4f3a', burgundy: '#6e2a35', mustard: '#c39a3a', charcoal: '#3a3a3c', sand: '#cbb994',
+}

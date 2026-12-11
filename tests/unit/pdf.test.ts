@@ -1,11 +1,13 @@
 import { readFileSync } from 'node:fs'
 import { unzipSync } from 'fflate'
-import { PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream } from 'pdf-lib'
+import { PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, type PDFContentStream } from 'pdf-lib'
 import sharp from 'sharp'
 import { describe, expect, test, vi } from 'vitest'
 import { layoutDedicationPage } from '../../src/core/layout/diary'
 import { newBook, type Book, type Element, type ExportSettings, type FontId, type Page } from '../../src/core/model'
+import { drawBackground, newAssetCache } from '../../src/core/pdf/draw'
 import { buildPdf, exportAll, fileNameFor, plannedCopies, type ExportDeps, type TraceEvent } from '../../src/core/pdf/export'
+import { paperSpec } from '../../src/core/paper'
 import { planImage } from '../../src/core/pdf/image'
 import { mmToPt } from '../../src/core/units'
 import type { TripFolder } from '../../src/platform/folder'
@@ -341,5 +343,36 @@ describe('stickers', () => {
     expect(await deps.loadSticker('user:u2')).toEqual({ kind: 'svg', text: '<svg viewBox="0 0 1 1"/>' })
     expect(getSticker).toHaveBeenCalledWith('k', 'u2')
     expect(await deps.loadSticker('user:nope')).toBeNull()
+  })
+})
+
+describe('pdf paper backgrounds', () => {
+  const pageOf = (background: Page['background'], paperColor?: string): Page => ({ id: 'x', kind: 'content', background, elements: [], ...(paperColor ? { paperColor } : {}) })
+  async function stream(background: Page['background'], paperColor?: string): Promise<string> {
+    const book = sampleBook()
+    const doc = await PDFDocument.create()
+    const page = doc.addPage([mmToPt(book.trim.w + 2 * book.bleed), mmToPt(book.trim.h + 2 * book.bleed)])
+    const p = pageOf(background, paperColor)
+    await drawBackground({ doc, page, pageIndex: 0, book, deps: {} as ExportDeps, dpi: 100, quality: 0.8, cache: newAssetCache(), embedded: new Map() }, p)
+    const contents = page.node.normalizedEntries().Contents
+    return contents.asArray().map((ref) => Buffer.from((doc.context.lookup(ref) as PDFContentStream).getUnencodedContents()).toString('latin1')).join('\n')
+  }
+  const rg = (hex: string) => [1, 3, 5].map((i) => +(parseInt(hex.slice(i, i + 2), 16) / 255)).join(' ') + ' rg'
+  const colours = (s: string) => new Set(s.match(/[\d.]+ [\d.]+ [\d.]+ rg/g))
+
+  test('dotted, grid and cloth pages fill the bleed box with the base colour and draw pattern rectangles or circles in the ink colour', async () => {
+    const dotted = await stream('dotted', '#e6edf5')
+    expect(dotted).toContain(' c\n') // circles are Bezier curves
+    expect(colours(dotted).size).toBe(2)
+    const grid = await stream('grid')
+    expect((grid.match(/\nf\n/g) ?? []).length).toBeGreaterThan(40) // rectangles are filled paths
+    expect(colours(grid).size).toBe(2)
+    const cloth = await stream('cloth', '#2c3e5c')
+    expect(colours(cloth).size).toBe(2)
+    expect((cloth.match(/\nf\n/g) ?? []).length).toBeGreaterThan(400)
+    // Base and ink are the paper spec's colours.
+    for (const [text, base, ink] of [[dotted, '#e6edf5', paperSpec(pageOf('dotted', '#e6edf5'), sampleBook()).ink], [cloth, '#2c3e5c', paperSpec(pageOf('cloth', '#2c3e5c'), sampleBook()).ink]]) {
+      expect(colours(text)).toEqual(new Set([rg(base), rg(ink)]))
+    }
   })
 })

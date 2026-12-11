@@ -7,9 +7,10 @@ import {
   popGraphicsState, pushGraphicsState, rgb, type Color, type PDFImage,
 } from 'pdf-lib'
 import type { Book, Box, Element, FontId, Page } from '../model'
+import { DOT_DIAMETER_MM, WEAVE_PITCH_MM, WEAVE_WIDTH_MM, paperSpec } from '../paper'
 import {
-  CREW_FACE_RING_MM, INK_BLUE, KRAFT, LINE_ALPHA, LINE_PITCH_MM, LINE_RGB, LINE_WIDTH_MM, PAPER, PHOTO_MISSING_BG, PHOTO_MISSING_INK,
-  PLAIN_PAPER, POLAROID_CAPTION_MM, POLAROID_CARD, POLAROID_INSET, STAMP, TAPE_OPACITY, TAPE_TORN, blend, stampFontMm,
+  CREW_FACE_RING_MM, INK_BLUE, LINE_PITCH_MM, LINE_WIDTH_MM, PHOTO_MISSING_BG, PHOTO_MISSING_INK,
+  POLAROID_CAPTION_MM, POLAROID_CARD, POLAROID_INSET, STAMP, TAPE_OPACITY, TAPE_TORN, stampFontMm,
 } from '../style'
 import { mmToPt, pxForMm } from '../units'
 import { multiply, normalizeColor, parseSvg, type Matrix } from './svg'
@@ -65,17 +66,35 @@ export function color(c: string): Color {
 
 // ---- Page ----------------------------------------------------------------------------------------
 
-/** Background over the whole bleed box; ruled lines as on screen (opaque, pre-blended over the paper). */
-export function drawBackground(page: PDFPage, book: Book, bg: Page['background']) {
-  const { width, height } = page.getSize()
-  const base = bg === 'kraft' ? KRAFT : bg === 'plain' ? PLAIN_PAPER : PAPER
-  page.drawRectangle({ x: 0, y: 0, width, height, color: color(base) })
-  if (bg !== 'lined') return
-  const ink = color(blend(LINE_RGB, LINE_ALPHA, PAPER))
-  for (let k = 1; k * LINE_PITCH_MM - LINE_WIDTH_MM < book.trim.h + book.bleed; k++) {
-    // The line's bottom edge sits on k × pitch (trim coordinates, y down).
-    const bottom = height - mmToPt(book.bleed + k * LINE_PITCH_MM)
-    page.drawRectangle({ x: 0, y: bottom, width, height: mmToPt(LINE_WIDTH_MM), color: ink })
+/**
+ * Background over the whole bleed box, from the shared paper description: the base colour, then the pattern
+ * as opaque rectangles or circles in the pre-blended ink (lines, dots, grid, weave).
+ */
+export async function drawBackground(ctx: DrawContext, page: Page): Promise<void> {
+  const { page: pdf, book } = ctx
+  const spec = paperSpec(page, book)
+  const { width, height } = pdf.getSize()
+  pdf.drawRectangle({ x: 0, y: 0, width, height, color: color(spec.base) })
+  if (!spec.pattern) return
+  const ink = color(spec.ink)
+  const bleed = book.bleed
+  // Trim coordinates (mm, y down) → PDF pt.
+  const px = (x: number) => mmToPt(bleed + x)
+  const py = (y: number) => height - mmToPt(bleed + y)
+  const hLine = (bottomMm: number, lw: number) => pdf.drawRectangle({ x: 0, y: py(bottomMm), width, height: mmToPt(lw), color: ink })
+  const vLine = (rightMm: number, lw: number) => pdf.drawRectangle({ x: px(rightMm - lw), y: 0, width: mmToPt(lw), height, color: ink })
+  if (spec.pattern === 'lines' || spec.pattern === 'grid') {
+    // The line's bottom (right) edge sits on k × pitch.
+    for (let k = 1; k * LINE_PITCH_MM - LINE_WIDTH_MM < book.trim.h + bleed; k++) hLine(k * LINE_PITCH_MM, LINE_WIDTH_MM)
+    if (spec.pattern === 'grid') for (let k = 1; k * LINE_PITCH_MM - LINE_WIDTH_MM < book.trim.w + bleed; k++) vLine(k * LINE_PITCH_MM, LINE_WIDTH_MM)
+  } else if (spec.pattern === 'dots') {
+    const r = mmToPt(DOT_DIAMETER_MM / 2)
+    for (let j = -Math.floor(bleed / LINE_PITCH_MM); j * LINE_PITCH_MM <= book.trim.h + bleed; j++)
+      for (let i = -Math.floor(bleed / LINE_PITCH_MM); i * LINE_PITCH_MM <= book.trim.w + bleed; i++)
+        pdf.drawCircle({ x: px(i * LINE_PITCH_MM), y: py(j * LINE_PITCH_MM), size: r, color: ink })
+  } else {
+    for (let k = 1; k * WEAVE_PITCH_MM - WEAVE_WIDTH_MM < book.trim.h + bleed; k++) hLine(k * WEAVE_PITCH_MM, WEAVE_WIDTH_MM)
+    for (let k = 1; k * WEAVE_PITCH_MM - WEAVE_WIDTH_MM < book.trim.w + bleed; k++) vLine(k * WEAVE_PITCH_MM, WEAVE_WIDTH_MM)
   }
 }
 

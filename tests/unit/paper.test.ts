@@ -2,6 +2,8 @@ import { statSync } from 'node:fs'
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import { newBook, type Page, type PaperKind } from '../../src/core/model'
+import { PAPER_SIZE, ROSE } from '../../scripts/paper-constants'
+import { PAGE_PRESETS } from '../../src/core/units'
 import { paperSpec } from '../../src/core/paper'
 import { KRAFT, LINE_ALPHA, LINE_RGB, PAPER, PLAIN_PAPER, blend } from '../../src/core/style'
 
@@ -47,11 +49,24 @@ describe('paper', () => {
     expect(paperSpec(pg('plain', { illustration: 'beach' }), book).illustration).toBe('beach')
   })
 
-  it('texture files exist, are JPEG and under 300 KB', async () => {
+  it('texture files exist, are 2400x2400 JPEG and under 600 KB', async () => {
     for (const name of ['watercolour', 'map']) {
       const file = `public/papers/${name}.jpg`
-      expect(statSync(file).size).toBeLessThan(300 * 1024)
-      expect((await sharp(file).metadata()).format).toBe('jpeg')
+      expect(statSync(file).size).toBeLessThan(600 * 1024)
+      const meta = await sharp(file).metadata()
+      expect(meta).toMatchObject({ format: 'jpeg', width: PAPER_SIZE, height: PAPER_SIZE })
+    }
+  })
+
+  it('the compass rose stays inside the cover-fit crop of every page preset (bleed box)', () => {
+    for (const [name, { w, h }] of Object.entries(PAGE_PRESETS)) {
+      const bw = w + 2 * 3, bh = h + 2 * 3 // default bleed
+      const visX = Math.min(1, bh / bw), visY = Math.min(1, bw / bh) // fraction of the square master kept
+      const [x0, x1] = [(1 - visX) / 2, (1 + visX) / 2], [y0, y1] = [(1 - visY) / 2, (1 + visY) / 2]
+      expect(ROSE.cx - ROSE.r, name).toBeGreaterThanOrEqual(x0)
+      expect(ROSE.cx + ROSE.r, name).toBeLessThanOrEqual(x1)
+      expect(ROSE.cy - ROSE.r, name).toBeGreaterThanOrEqual(y0)
+      expect(ROSE.cy + ROSE.r, name).toBeLessThanOrEqual(y1)
     }
   })
 })

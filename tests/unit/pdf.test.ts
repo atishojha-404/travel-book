@@ -388,7 +388,7 @@ describe('pdf paper backgrounds', () => {
     test('a watercolour page embeds the texture once per document, cover-fitted to the bleed box', async () => {
       const load = vi.fn(async () => new Uint8Array(loadPaper()))
       const pdf = await build({ loadPaper: load }, [wc('a'), wc('b')])
-      expect(images(pdf)).toEqual([{ w: 1050, h: 1485 }])
+      expect(images(pdf)).toEqual([{ w: 2400, h: 2400 }])
       // Cover-fit and clip, read from an unsaved page's content stream.
       const book = sampleBook()
       const W = mmToPt(book.trim.w + 2 * book.bleed), H = mmToPt(book.trim.h + 2 * book.bleed)
@@ -406,7 +406,7 @@ describe('pdf paper backgrounds', () => {
       expect(dy).toBeLessThanOrEqual(0.01)
       expect(dx + dw).toBeGreaterThanOrEqual(W - 0.01)
       expect(dy + dh).toBeGreaterThanOrEqual(H - 0.01)
-      expect(Math.abs(dw / dh - 1050 / 1485)).toBeLessThan(1e-6)
+      expect(Math.abs(dw / dh - 1)).toBeLessThan(1e-6)
       expect(text).toMatch(/re\nW\nn/) // clipped to the page box
       expect(load).toHaveBeenCalledTimes(2) // once for the built PDF (two pages), once for the direct draw
     })

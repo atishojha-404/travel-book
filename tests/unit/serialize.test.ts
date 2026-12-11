@@ -257,6 +257,17 @@ describe('relink', () => {
     expect(r.book.crew[0].facePhotoId).toBe('moved/a.jpg')
   })
 
+  it('relinks a page\'s background photo (a photo cover or photo paper), so the next save keeps it', () => {
+    const b: Book = { ...sample(), pages: [
+      { id: 'cv', kind: 'cover', background: 'photo', bgPhotoId: 'a.jpg', bgFade: 0, elements: [] },
+      { id: 'p2', kind: 'content', background: 'photo', bgPhotoId: 'c.jpg', bgFade: 0.35, elements: [] },
+    ] }
+    const r = relink(b, [item('moved/a.jpg', 100, null), item('sub/b.jpg', 200, null), item('c.jpg', 300, null)])
+    expect(r.book.pages[0].bgPhotoId).toBe('moved/a.jpg')
+    expect(r.book.pages[1].bgPhotoId).toBe('c.jpg')
+    expect(fromJson(toJson(r.book)).pages[0].bgPhotoId).toBe('moved/a.jpg')
+  })
+
   it('prefers name + size over takenAt + size', () => {
     const b = sample()
     const r = relink(b, [

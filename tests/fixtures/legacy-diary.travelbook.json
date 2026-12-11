@@ -1,0 +1,268 @@
+{
+  "version": 1,
+  "savedAt": "2025-03-14T09:30:00.000Z",
+  "title": "Goa with the gang",
+  "author": "Atish",
+  "dateRange": [
+    "2024-11-02",
+    "2024-11-04"
+  ],
+  "theme": "diary",
+  "trim": {
+    "h": 203.2,
+    "preset": "8in",
+    "w": 203.2
+  },
+  "bleed": 3,
+  "safe": 5,
+  "gutterSafe": 15,
+  "photos": [
+    {
+      "id": "IMG_0001.JPG",
+      "relPath": "IMG_0001.JPG",
+      "size": 120345,
+      "takenAt": "2024-11-02T08:15:00"
+    },
+    {
+      "id": "beach/IMG_0002.JPG",
+      "relPath": "beach/IMG_0002.JPG",
+      "size": 98012,
+      "takenAt": "2024-11-03T17:40:00"
+    }
+  ],
+  "picks": [
+    "IMG_0001.JPG",
+    "beach/IMG_0002.JPG"
+  ],
+  "crew": [
+    {
+      "id": "m1",
+      "faceCrop": {
+        "h": 0.4,
+        "w": 0.3,
+        "x": 0.35,
+        "y": 0.1
+      },
+      "facePhotoId": "IMG_0001.JPG",
+      "name": "Asha",
+      "nickname": "Ash",
+      "note": "For the sunrise swim."
+    }
+  ],
+  "pages": [
+    {
+      "id": "cover",
+      "kind": "cover",
+      "background": "kraft",
+      "elements": [
+        {
+          "id": "t1",
+          "type": "text",
+          "align": "center",
+          "box": {
+            "h": 20,
+            "w": 173.2,
+            "x": 15,
+            "y": 20
+          },
+          "color": "#fdf6e3",
+          "font": "caveat",
+          "role": "title",
+          "rotation": 0,
+          "sizePt": 44,
+          "text": "Goa with the gang"
+        },
+        {
+          "id": "h1",
+          "type": "photo",
+          "box": {
+            "h": 100,
+            "w": 85,
+            "x": 59,
+            "y": 50
+          },
+          "caption": "",
+          "crop": {
+            "h": 1,
+            "w": 1,
+            "x": 0,
+            "y": 0
+          },
+          "frame": "polaroid",
+          "photoId": "beach/IMG_0002.JPG",
+          "role": "cover-hero",
+          "rotation": -2
+        },
+        {
+          "id": "tp1",
+          "type": "tape",
+          "box": {
+            "h": 8,
+            "w": 30,
+            "x": 86.6,
+            "y": 46
+          },
+          "color": "#f4d03f",
+          "rotation": 3
+        }
+      ]
+    },
+    {
+      "id": "crew",
+      "kind": "crew",
+      "background": "lined",
+      "elements": [
+        {
+          "id": "ct",
+          "type": "text",
+          "align": "left",
+          "box": {
+            "h": 12,
+            "w": 138.2,
+            "x": 5,
+            "y": 5
+          },
+          "color": "#3b3a36",
+          "font": "caveat",
+          "role": "title",
+          "rotation": 0,
+          "sizePt": 26,
+          "text": "Who was on this trip"
+        },
+        {
+          "id": "cs",
+          "type": "stamp",
+          "box": {
+            "h": 10,
+            "w": 22,
+            "x": 166.2,
+            "y": 6
+          },
+          "color": "#a23b2a",
+          "lines": [
+            "CREW",
+            "2024"
+          ],
+          "rotation": 4
+        },
+        {
+          "id": "cf",
+          "type": "photo",
+          "box": {
+            "h": 40,
+            "w": 40,
+            "x": 20,
+            "y": 30
+          },
+          "crop": {
+            "h": 0.4,
+            "w": 0.3,
+            "x": 0.35,
+            "y": 0.1
+          },
+          "frame": "none",
+          "photoId": "IMG_0001.JPG",
+          "role": "crew-face",
+          "rotation": 0
+        }
+      ]
+    },
+    {
+      "id": "ded",
+      "kind": "dedication",
+      "background": "lined",
+      "elements": [
+        {
+          "id": "dn",
+          "type": "text",
+          "align": "left",
+          "box": {
+            "h": 30,
+            "w": 150,
+            "x": 20,
+            "y": 40
+          },
+          "color": "#3b3a36",
+          "font": "kalam",
+          "role": "dedication-note",
+          "rotation": 0,
+          "sizePt": 14,
+          "text": "For the sunrise swim. नमस्ते"
+        }
+      ]
+    },
+    {
+      "id": "d1",
+      "kind": "content",
+      "background": "lined",
+      "day": 1,
+      "elements": [
+        {
+          "id": "dh",
+          "type": "text",
+          "align": "left",
+          "box": {
+            "h": 12,
+            "w": 120,
+            "x": 15,
+            "y": 5
+          },
+          "color": "#3b3a36",
+          "font": "caveat",
+          "role": "day-heading",
+          "rotation": 0,
+          "sizePt": 22,
+          "text": "Day 1 · Saturday"
+        },
+        {
+          "id": "p1",
+          "type": "photo",
+          "box": {
+            "h": 90,
+            "w": 75,
+            "x": 30,
+            "y": 30
+          },
+          "caption": "Morning",
+          "crop": {
+            "h": 1,
+            "w": 0.75,
+            "x": 0.125,
+            "y": 0
+          },
+          "frame": "polaroid",
+          "photoId": "IMG_0001.JPG",
+          "rotation": 2
+        },
+        {
+          "id": "s1",
+          "type": "sticker",
+          "box": {
+            "h": 18,
+            "w": 18,
+            "x": 150,
+            "y": 160
+          },
+          "rotation": -8,
+          "stickerId": "tw:1f3d6"
+        }
+      ]
+    },
+    {
+      "id": "n1",
+      "kind": "notes",
+      "background": "plain",
+      "elements": []
+    },
+    {
+      "id": "back",
+      "kind": "back",
+      "background": "kraft",
+      "elements": []
+    }
+  ],
+  "cameraOffsetsMin": {
+    "Fixture Cam": 90
+  },
+  "userStickers": []
+}

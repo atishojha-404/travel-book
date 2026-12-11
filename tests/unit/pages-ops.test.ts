@@ -115,6 +115,14 @@ describe('insertPageAfter', () => {
     expect(b.pages[11].id).toBe('back')
   })
 
+  it('with no content page before it, the new page takes the style\'s content paper', () => {
+    const minimal: Book = { ...sample(), theme: 'minimal' }
+    const b = insertPageAfter(2)(minimal) // after the dedication
+    expect(b.pages[3]).toMatchObject({ kind: 'content', background: 'plain', elements: [] })
+    expect(b.pages[3].paperColor).toBeUndefined() // white is plain's default
+    expect(insertPageAfter(2)(sample()).pages[3]).toMatchObject({ kind: 'content', background: 'lined' }) // Diary as before
+  })
+
   it('never goes after the back page or before the cover', () => {
     const end = insertPageAfter(99)(sample())
     expect(end.pages.at(-1)!.id).toBe('back')

@@ -74,12 +74,11 @@ function keepSides(b: Book, before: Page[], after: Page[]): Page[] {
 }
 
 const PAPER_KEYS = ['background', 'paperColor', 'bgPhotoId', 'bgFade'] as const
-/** The paper fields of a page (its background, colour and photo); 'lined' when there is no page to copy from. */
-function paperOf(p: Page | undefined): Pick<Page, 'background' | 'paperColor' | 'bgPhotoId' | 'bgFade'> {
-  if (!p) return { background: 'lined' }
+/** The paper fields of a page or patch (its background, colour and photo), without the undefined ones. */
+export function paperOf(p: PaperPatch): PaperPatch {
   const out: Record<string, unknown> = {}
   for (const k of PAPER_KEYS) if (p[k] !== undefined) out[k] = p[k]
-  return out as ReturnType<typeof paperOf>
+  return out as PaperPatch
 }
 
 export type PaperPatch = Pick<Page, 'background'> & Partial<Pick<Page, 'paperColor' | 'bgPhotoId' | 'bgFade'>>
@@ -97,12 +96,13 @@ export const setPagePaper = (pageId: string, patch: PaperPatch): Op => b =>
 export const setPaperForKind = (kind: PageKind, patch: PaperPatch): Op => b =>
   ({ ...b, pages: b.pages.map(p => (p.kind === kind ? withPaper(p, patch) : p)) })
 
-/** A blank content page (paper copied from the nearest content page before it, else lined) after `afterIndex` (never before the cover or after the back page), then re-padded. */
+/** A blank content page (paper copied from the nearest content page before it, else the style's content paper) after `afterIndex` (never before the cover or after the back page), then re-padded. */
 export const insertPageAfter = (afterIndex: number): Op => b => {
   const n = b.pages.length
   const backAt = n && b.pages[n - 1].kind === 'back' ? n - 1 : n
   const at = Math.min(Math.max(afterIndex + 1, n ? 1 : 0), backAt)
-  const page: Page = { id: uid(), kind: 'content', ...paperOf(b.pages.slice(0, at).reverse().find(p => p.kind === 'content')), elements: [] }
+  const prev = b.pages.slice(0, at).reverse().find(p => p.kind === 'content')
+  const page: Page = { id: uid(), kind: 'content', ...(prev ? paperOf(prev) : stylePaper(b.theme, 'content')), elements: [] }
   return { ...b, pages: keepSides(b, b.pages, repad([...b.pages.slice(0, at), page, ...b.pages.slice(at)], stylePaper(b.theme, 'notes'))) }
 }
 

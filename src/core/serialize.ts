@@ -305,6 +305,7 @@ export function relink(book: Book, items: MediaItem[]): RelinkResult {
       crew: book.crew.map((c) => (c.facePhotoId && remap.has(c.facePhotoId) ? { ...c, facePhotoId: re(c.facePhotoId) } : c)),
       pages: book.pages.map((pg) => ({
         ...pg,
+        ...(pg.bgPhotoId && remap.has(pg.bgPhotoId) ? { bgPhotoId: re(pg.bgPhotoId) } : {}),
         elements: pg.elements.map((e) => (e.type === 'photo' && remap.has(e.photoId) ? { ...e, photoId: re(e.photoId) } : e)),
       })),
     },

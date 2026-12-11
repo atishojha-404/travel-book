@@ -102,10 +102,13 @@ export function PageView({ page, book, scale, showGuides = false, renderElement,
       style={{ position: 'relative', width: w * scale, height: h * scale, flex: 'none', ...background(page, book, scale), ...style }} {...rest}>
       {spec.photo && <PhotoPaper book={book} photo={spec.photo} band={spec.band} />}
       {spec.illustration && (
-        // The lower two thirds of the trim; contain + bottom keeps the aspect and sits on the bottom edge
-        // (full width, or two thirds tall and centred) — the same box the PDF gets from illustrationBox.
-        <img src={illustrationUrl(spec.illustration)} alt="" draggable={false} data-testid="paper-illustration"
-          style={{ ...layer, left: 0, bottom: 0, width: '100%', height: `${(ILLUSTRATION_MAX_FRACTION * 100).toFixed(4)}%`, objectFit: 'contain', objectPosition: 'center bottom', userSelect: 'none' }} />
+        // A bleed-box-wide box two thirds of the trim tall, on the bleed box's bottom edge; contain + bottom keeps
+        // the aspect (full bleed width, or two thirds tall and centred) — the box the PDF gets from illustrationBox.
+        // The page shows the trim, so the part in the bleed is clipped off.
+        <div data-testid="paper-illustration-clip" style={{ ...layer, inset: 0, overflow: 'hidden' }}>
+          <img src={illustrationUrl(spec.illustration)} alt="" draggable={false} data-testid="paper-illustration"
+            style={{ ...layer, left: -book.bleed * scale, bottom: -book.bleed * scale, width: (w + 2 * book.bleed) * scale, height: ILLUSTRATION_MAX_FRACTION * h * scale, objectFit: 'contain', objectPosition: 'center bottom', userSelect: 'none' }} />
+        </div>
       )}
       {page.elements.map((el) => {
         const content = <ElementContent el={el} book={book} scale={scale} />

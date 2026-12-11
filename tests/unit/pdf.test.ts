@@ -500,20 +500,24 @@ describe('pdf paper backgrounds', () => {
       expect(load2).toHaveBeenCalledTimes(1)
     })
 
-    test('the illustration is full trim width, bottom-aligned to the trim, two thirds tall on a square trim', async () => {
+    test('the illustration sits on the bleed bottom, capped at two thirds of the trim tall and centred, on a square trim', async () => {
       const svg = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="10 20 300 200"><rect x="10" y="20" width="300" height="200" fill="#123456"/></svg>'
       const { text, book, H } = await draw({ loadIllustration: async () => svg })
       const m = /(-?[\d.]+) 0 0 (-?[\d.]+) (-?[\d.]+) (-?[\d.]+) cm\n1 0 0 -1 0 0 cm/.exec(text)!
       const [a, d, e, f] = [+m[1], +m[2], +m[3], +m[4]]
-      const s = mmToPt(book.trim.w) / 300
+      // The bleed width (209.2 mm) at 3:2 would be taller than 2/3 of the 203.2 mm trim, so it is capped at
+      // that height: 2/3 trim tall, trim wide, centred in the bleed box (so on the trim's sides).
+      const hMm = (2 / 3) * book.trim.h
+      const s = mmToPt(hMm) / 200
       expect(a).toBeCloseTo(s, 4)
       expect(d).toBeCloseTo(-s, 4)
-      // SVG (10, 20) lands on the trim's left edge, two thirds of the way up from the trim bottom.
+      // SVG (10, 20), the top-left, lands at the trim's left edge, 2/3 trim height above the bleed bottom.
       expect(e + 10 * a).toBeCloseTo(mmToPt(book.bleed), 3)
-      expect(f + 20 * d).toBeCloseTo(H - mmToPt(book.bleed + book.trim.h / 3), 3)
-      // SVG (310, 220) lands on the trim's bottom-right corner.
+      expect(f + 20 * d).toBeCloseTo(mmToPt(hMm), 3)
+      expect(H - (f + 20 * d)).toBeGreaterThan(0)
+      // SVG (310, 220), the bottom-right, lands on the bleed box's bottom edge at the trim's right edge.
       expect(e + 310 * a).toBeCloseTo(mmToPt(book.bleed + book.trim.w), 3)
-      expect(f + 220 * d).toBeCloseTo(mmToPt(book.bleed), 3)
+      expect(f + 220 * d).toBeCloseTo(0, 3)
       expect(text).toContain(rg('#123456'))
     })
 

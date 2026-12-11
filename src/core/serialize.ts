@@ -2,6 +2,7 @@
 // The file is the Book itself ("version": 1) plus two optional top-level extras that are not part of the
 // Book: `savedAt` (ISO time of the save, used to tell a newer autosave from the file) and `userStickerData`
 // (sticker id -> data URL, embedded when the book is downloaded from a read-only folder).
+import { ILLUSTRATIONS } from './illustrations'
 import type { MediaItem } from './media'
 import type { Book, Box, PhotoRef } from './model'
 import { MAX_TRIM_MM, MIN_TRIM_MM, PRINT_MARGIN_LIMITS, SIZE_PT_LIMITS } from './units'
@@ -63,7 +64,6 @@ const isBox = (v: unknown): boolean => isObj(v) && isNum(v.x) && isNum(v.y) && i
 const ELEMENT_TYPES = ['photo', 'text', 'sticker', 'tape', 'stamp']
 const PAGE_KINDS = ['cover', 'crew', 'dedication', 'content', 'notes', 'back']
 const BACKGROUNDS = ['lined', 'dotted', 'grid', 'plain', 'kraft', 'cloth', 'watercolour', 'map', 'photo']
-const ILLUSTRATIONS = ['mountains', 'beach', 'city', 'forest', 'desert', 'snow']
 const COVER_DESIGNS = ['kraft', 'cloth', 'photo', 'illustrated']
 const STYLES = ['diary', 'minimal', 'vintage', 'scrapbook']
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/
@@ -71,8 +71,8 @@ const FONTS = ['caveat', 'kalam', 'special-elite', 'patrick-hand', 'shadows', 'a
 const ALIGNS = ['left', 'center', 'right']
 const TEXT_ROLES = ['title', 'dates', 'day-heading', 'crew-name', 'crew-nickname', 'dedication-name', 'dedication-note', 'dedication-signature']
 const PHOTO_ROLES = ['crew-face', 'cover-hero']
-const inList = (list: string[], v: unknown): boolean => isStr(v) && list.includes(v)
-const optIn = (list: string[], v: unknown): boolean => v === undefined || inList(list, v)
+const inList = (list: readonly string[], v: unknown): boolean => isStr(v) && list.includes(v)
+const optIn = (list: readonly string[], v: unknown): boolean => v === undefined || inList(list, v)
 
 /**
  * Size limits: a project file is untrusted input. stringChars is also the editor's limit for one text

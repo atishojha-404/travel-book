@@ -150,7 +150,7 @@ async function drawPhotoPaper(ctx: DrawContext, photo: { photoId: string; fade: 
   }
 }
 
-/** A cover illustration as vector shapes in illustrationBox (full trim width, bottom-aligned, at most 2/3 tall). */
+/** A cover illustration as vector shapes in illustrationBox (bleed-box wide, on the bleed bottom, at most 2/3 trim tall). */
 async function drawIllustration(ctx: DrawContext, id: IllustrationId, height: number) {
   let src = ctx.cache.illustrations.get(id)
   if (!src) {
@@ -164,7 +164,7 @@ async function drawIllustration(ctx: DrawContext, id: IllustrationId, height: nu
   if (!svg) return
   const { book } = ctx
   const [minX, minY, vw, vh] = svg.viewBox
-  const box = illustrationBox(book.trim, vw / vh)
+  const box = illustrationBox(book.trim, book.bleed, vw / vh)
   const s = mmToPt(box.w) / vw
   // SVG user space (y down) → page pt (y up): (minX, minY) goes to the box's top-left corner.
   drawShapes(ctx.page, svg, [s, 0, 0, -s, mmToPt(book.bleed + box.x) - minX * s, height - mmToPt(book.bleed + box.y) + minY * s])

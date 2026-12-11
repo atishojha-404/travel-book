@@ -85,17 +85,17 @@ describe('paper', () => {
     }
   })
 
-  it('an illustration spans the trim width, bottom-aligned, at most two thirds of the trim tall', () => {
-    // 3:2 on a square trim: full width, 2/3 tall, flush with the bottom.
-    expect(illustrationBox({ w: 210, h: 210 }, 1.5)).toEqual({ x: 0, y: 70, w: 210, h: 140 })
-    // Portrait: full width, shorter than 2/3.
-    const p = illustrationBox({ w: 150, h: 300 }, 1.5)
-    expect(p).toEqual({ x: 0, y: 200, w: 150, h: 100 })
-    // Landscape: width-fit would be too tall, so it is 2/3 tall and centred.
-    const l = illustrationBox({ w: 300, h: 150 }, 1.5)
-    expect(l.h).toBeCloseTo(100, 9)
-    expect(l.w).toBeCloseTo(150, 9)
-    expect(l.x).toBeCloseTo(75, 9)
-    expect(l.y + l.h).toBeCloseTo(150, 9)
+  it('an illustration spans the bleed-box width on the bleed bottom, at most two thirds of the trim tall', () => {
+    const close = (b: { x: number; y: number; w: number; h: number }, e: typeof b) => {
+      for (const k of ['x', 'y', 'w', 'h'] as const) expect(b[k], k).toBeCloseTo(e[k], 9)
+    }
+    // No bleed: 3:2 on a square trim is full width and exactly 2/3 tall, flush with the bottom.
+    close(illustrationBox({ w: 210, h: 210 }, 0, 1.5), { x: 0, y: 70, w: 210, h: 140 })
+    // Square trim, 3 mm bleed: the bleed width (216) would be 144 tall > 140, so 140 tall, 210 wide, centred.
+    close(illustrationBox({ w: 210, h: 210 }, 3, 1.5), { x: 0, y: 73, w: 210, h: 140 })
+    // Portrait: the full bleed width (156), 104 tall, on the bleed bottom (303).
+    close(illustrationBox({ w: 150, h: 300 }, 3, 1.5), { x: -3, y: 199, w: 156, h: 104 })
+    // Landscape: capped at 2/3 of the trim height (100), centred in the bleed box, on the bleed bottom.
+    close(illustrationBox({ w: 300, h: 150 }, 3, 1.5), { x: 75, y: 53, w: 150, h: 100 })
   })
 })

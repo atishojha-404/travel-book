@@ -197,11 +197,17 @@ describe('illustration', () => {
     expect(img).toBeTruthy()
     expect(img.getAttribute('src')).toMatch(/illustrations\/mountains\.svg$/)
     expect(img.alt).toBe('')
-    // The box is the lower two thirds of the trim; contain + bottom keeps the aspect, flush with the bottom edge.
-    expect(img.style.left).toBe('0px')
-    expect(img.style.bottom).toBe('0px')
-    expect(img.style.width).toBe('100%')
-    expect(img.style.height).toBe(`${(200 / 3).toFixed(4)}%`)
+    // The box is bleed-box wide and 2/3 of the trim tall, on the bleed box's bottom edge (trim origin, scale 2);
+    // contain + bottom keeps the aspect. The bleed part is clipped by the page-sized wrapper.
+    const { bleed, trim } = b
+    expect(img.style.left).toBe(`${-bleed * 2}px`)
+    expect(img.style.bottom).toBe(`${-bleed * 2}px`)
+    expect(img.style.width).toBe(`${(trim.w + 2 * bleed) * 2}px`)
+    expect(parseFloat(img.style.height)).toBeCloseTo((2 / 3) * trim.h * 2, 4)
+    const clip = img.parentElement as HTMLElement
+    expect(clip.dataset.testid).toBe('paper-illustration-clip')
+    expect(clip.style.overflow).toBe('hidden')
+    expect(parseFloat(clip.style.inset)).toBe(0)
     expect(img.style.objectFit).toBe('contain')
     expect(img.style.objectPosition).toBe('center bottom')
     expect(img.style.pointerEvents).toBe('none')
@@ -209,7 +215,7 @@ describe('illustration', () => {
     // Below the elements.
     const page = container.querySelector('[data-testid="page"]')!
     const kids = Array.from(page.children)
-    expect(kids.indexOf(img)).toBeLessThan(kids.indexOf(container.querySelector('[data-testid="el"]')!))
+    expect(kids.indexOf(clip)).toBeLessThan(kids.indexOf(container.querySelector('[data-testid="el"]')!))
   })
 
   it('a page without an illustration has no illustration image', () => {

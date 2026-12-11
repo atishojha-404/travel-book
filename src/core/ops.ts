@@ -252,11 +252,14 @@ export const setPhotoFrame = (pageId: string, elId: string, frame: FrameId): Op 
 
 /** One photo's colour filter; `null` goes back to the original (the key is removed). Crew faces never change. */
 export const setPhotoFilter = (pageId: string, elId: string, filter: FilterId | null): Op => b =>
-  withPhotoEl(b, pageId, elId, e => {
-    if (e.role === 'crew-face' || e.filter === (filter ?? undefined)) return e
-    if (filter === null) { const { filter: _drop, ...rest } = e; return rest }
-    return { ...e, filter }
-  })
+  withPhotoEl(b, pageId, elId, e => (e.role === 'crew-face' ? e : withFilter(e, filter)))
+
+/** `e` with `filter` set, or its key removed for `null`; the same object when nothing changes. */
+function withFilter(e: PhotoEl, filter: FilterId | null): PhotoEl {
+  if (e.filter === (filter ?? undefined)) return e
+  if (filter === null) { const { filter: _drop, ...rest } = e; return rest }
+  return { ...e, filter }
+}
 
 /** Apply `fn` to every photo except crew faces (the cover photo included); untouched pages keep their identity. */
 function mapPhotos(b: Book, fn: (e: PhotoEl) => PhotoEl): Book {
@@ -282,8 +285,4 @@ export const setAllPhotoFrames = (frame: FrameId): Op => b =>
 
 /** "Use on all photos": one filter (or none) for every photo except crew faces. One undo step. */
 export const setAllPhotoFilters = (filter: FilterId | null): Op => b =>
-  mapPhotos(b, e => {
-    if (e.filter === (filter ?? undefined)) return e
-    if (filter === null) { const { filter: _drop, ...rest } = e; return rest }
-    return { ...e, filter }
-  })
+  mapPhotos(b, e => withFilter(e, filter))

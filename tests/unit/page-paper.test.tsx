@@ -99,23 +99,55 @@ describe('page-paper', () => {
     expect(t.getByRole('button', { name: 'Use on all notes pages' })).toBeTruthy()
   })
 
-  it('choosing Photo opens the picker; the picked photo becomes bgPhotoId; focus returns', () => {
+  it('choosing Photo only opens the picker; cancelling leaves the book unchanged', () => {
     const t = setup()
+    const before = t.api().book
     const photo = within(t.types()).getByRole('radio', { name: 'Photo' })
     fireEvent.click(photo)
-    expect(t.page('c2')).toMatchObject({ background: 'photo', bgFade: 0.35 })
+    expect(t.api().book).toBe(before)
     const dialog = t.getByRole('dialog', { name: 'Choose a photo' })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'b.jpg' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
     expect(t.queryByRole('dialog')).toBeNull()
-    expect(t.page('c2')).toMatchObject({ background: 'photo', bgPhotoId: 'b.jpg', bgFade: 0.35 })
+    expect(t.api().book).toBe(before)
+    expect(t.api().canUndo).toBe(false)
     expect(document.activeElement).toBe(within(t.types()).getByRole('radio', { name: 'Photo' }))
-    // Choose photo reopens it and returns focus to itself.
+  })
+
+  it('picking a photo makes it the paper in one undo step, keeping the tint as its fallback; focus returns', () => {
+    const t = setup()
+    fireEvent.click(within(t.types()).getByRole('radio', { name: 'Photo' }))
+    fireEvent.click(within(t.getByRole('dialog', { name: 'Choose a photo' })).getByRole('button', { name: 'b.jpg' }))
+    expect(t.queryByRole('dialog')).toBeNull()
+    expect(t.page('c2')).toEqual({ id: 'c2', kind: 'content', background: 'photo', paperColor: '#f3ead8', bgPhotoId: 'b.jpg', bgFade: 0.35, elements: [] })
+    expect(document.activeElement).toBe(within(t.types()).getByRole('radio', { name: 'Photo' }))
+    // Choose photo reopens it, keeps the fade and tint, and returns focus to itself.
     const choose = t.getByRole('button', { name: 'Choose photo' })
     fireEvent.click(choose)
     fireEvent.click(within(t.getByRole('dialog', { name: 'Choose a photo' })).getByRole('button', { name: 'a.jpg' }))
-    expect(t.page('c2').bgPhotoId).toBe('a.jpg')
+    expect(t.page('c2')).toMatchObject({ bgPhotoId: 'a.jpg', bgFade: 0.35, paperColor: '#f3ead8' })
     expect(document.activeElement).toBe(t.getByRole('button', { name: 'Choose photo' }))
     expect(t.queryByRole('radiogroup', { name: 'Tint' })).toBeNull()
+    expect(t.undoSteps()).toBe(2)
+    expect(t.page('c2')).toMatchObject({ background: 'lined' })
+  })
+
+  it('a photo page keeps only a tint of the paper tints as its fallback', () => {
+    const pages = (extra: Partial<Page>) => [pg('cover', 'cover', { background: 'kraft' }), pg('crew', 'crew'), pg('ded', 'dedication'), pg('c1', 'content'), pg('c2', 'content', extra), pg('n1', 'notes'), pg('x', 'content'), pg('back', 'back', { background: 'kraft' })]
+    for (const [extra, colour] of [
+      [{ background: 'dotted', paperColor: '#e6edf5' }, '#e6edf5'], // blue stays
+      [{ background: 'plain' }, undefined], // white is photo paper's own default
+      [{ background: 'cloth', paperColor: '#2c3e5c' }, undefined], // a cloth colour is not a tint
+      [{ background: 'kraft' }, undefined],
+      [{ background: 'map' }, undefined],
+    ] as [Partial<Page>, string | undefined][]) {
+      const t = setup({ pages: pages(extra) })
+      fireEvent.click(within(t.types()).getByRole('radio', { name: 'Photo' }))
+      fireEvent.click(within(t.getByRole('dialog', { name: 'Choose a photo' })).getByRole('button', { name: 'a.jpg' }))
+      expect(t.page('c2'), extra.background).toMatchObject({ background: 'photo', bgPhotoId: 'a.jpg', bgFade: 0.35 })
+      expect(t.page('c2').paperColor, extra.background).toBe(colour)
+      expect(t.undoSteps()).toBe(1)
+      cleanup()
+    }
   })
 
   it('a missing background photo shows "Photo missing — choose another"', () => {
@@ -174,14 +206,25 @@ describe('page-paper', () => {
     expect(t.page('c2').background).toBe('dotted')
     fireEvent.keyDown(dotted, { key: 'ArrowLeft' })
     expect(t.page('c2').background).toBe('lined')
+    // Arrowing onto Photo only moves focus: no photo page without a photo, and no modal popping up.
+    const before = t.api().book
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' }) // wraps to the last
-    expect(t.page('c2').background).toBe('photo')
-    expect(t.queryByRole('dialog')).toBeNull() // arrowing onto Photo does not open a modal
-    fireEvent.keyDown(document.activeElement!, { key: 'Home' })
-    expect(t.page('c2').background).toBe('lined')
+    const photo = within(t.types()).getByRole('radio', { name: 'Photo' })
+    expect(document.activeElement).toBe(photo)
+    expect(t.api().book).toBe(before)
+    expect(t.queryByRole('dialog')).toBeNull()
+    fireEvent.keyDown(photo, { key: 'ArrowLeft' })
+    expect(t.page('c2').background).toBe('map')
     fireEvent.keyDown(document.activeElement!, { key: 'End' })
-    expect(t.page('c2').background).toBe('photo')
+    expect(document.activeElement).toBe(within(t.types()).getByRole('radio', { name: 'Photo' }))
+    expect(t.page('c2').background).toBe('map')
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' })
+    expect(t.page('c2').background).toBe('lined')
+    // Enter or Space on Photo (a button's click) opens the picker.
+    fireEvent.keyDown(document.activeElement!, { key: 'End' })
+    fireEvent.click(document.activeElement!)
+    expect(t.getByRole('dialog', { name: 'Choose a photo' })).toBeTruthy()
+    fireEvent.click(within(t.getByRole('dialog', { name: 'Choose a photo' })).getByRole('button', { name: 'Cancel' }))
     expect(t.page('c2').background).toBe('lined')
     // The tint group too.
     const tint = t.getByRole('radiogroup', { name: 'Tint' })

@@ -19,10 +19,10 @@ const assets: AssetSource = { photoUrl: async () => 'data:image/png;base64,AAAA'
 const hero: Element = { id: 'h', type: 'photo', role: 'cover-hero', photoId: 'a.jpg', box: { x: 40, y: 60, w: 100, h: 80 }, rotation: -3, crop: { x: 0, y: 0, w: 1, h: 1 }, frame: 'polaroid' } as Element
 const title: Element = { id: 't', type: 'text', role: 'title', text: 'Trip', box: { x: 20, y: 20, w: 160, h: 20 }, rotation: 0, font: 'caveat', sizePt: 40, color: '#fdf6e3', align: 'center' } as Element
 
-function setup({ withHero = true, spread = 0 }: { withHero?: boolean; spread?: number } = {}) {
+function setup({ withHero = true, withPhotos = withHero, spread = 0 }: { withHero?: boolean; withPhotos?: boolean; spread?: number } = {}) {
   const book: Book = {
     ...newBook('T', 'A'),
-    photos: withHero ? [{ id: 'a.jpg', relPath: 'a.jpg', size: 1, takenAt: '2024-11-02T08:00:00' }, { id: 'b.jpg', relPath: 'b.jpg', size: 1, takenAt: '2024-11-03T08:00:00' }] : [],
+    photos: withPhotos ? [{ id: 'a.jpg', relPath: 'a.jpg', size: 1, takenAt: '2024-11-02T08:00:00' }, { id: 'b.jpg', relPath: 'b.jpg', size: 1, takenAt: '2024-11-03T08:00:00' }] : [],
     pages: [
       pg('cover', 'cover', { background: 'kraft' }, withHero ? [title, hero] : [title]),
       pg('crew', 'crew'), pg('ded', 'dedication'), pg('c1', 'content'), pg('c2', 'content'), pg('n1', 'notes'), pg('x', 'content'),
@@ -80,6 +80,16 @@ describe('book-style', () => {
     fireEvent.click(photo)
     expect(t.api().book.cover?.design ?? 'kraft').toBe('kraft')
     expect(t.api().canUndo).toBe(false)
+  })
+
+  it('with photos but no cover photo, the photo cover asks for a cover photo first', () => {
+    const t = setup({ withHero: false, withPhotos: true })
+    const panel = t.open()
+    const photo = within(within(panel).getByRole('radiogroup', { name: 'Design' })).getByRole('radio', { name: 'Photo' })
+    expect(photo.getAttribute('aria-disabled')).toBe('true')
+    expect(photo.getAttribute('title')).toBe('Choose a cover photo first')
+    const cover = within(panel).getByRole('button', { name: 'Cover photo' }) as HTMLButtonElement
+    expect(cover.disabled).toBe(false)
   })
 
   it('the photo cover is offered when the book has a hero', () => {

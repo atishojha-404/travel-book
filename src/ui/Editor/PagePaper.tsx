@@ -47,15 +47,25 @@ function currentSwatch(page: Pick<Page, 'background' | 'paperColor'>, kind: Pape
   return Object.keys(into).find((k) => into[k].toLowerCase() === cur) ?? null
 }
 
-/** The paper a page gets when its type is switched: the tint stays if the new type offers it, else the default. */
+/**
+ * The paper a page gets when its type is switched: the tint stays if the new type offers it, else the default. Photo
+ * paper keeps the page's tint (one of the paper tints) as the colour shown when the photo is missing.
+ */
 export function patchForType(page: Page, kind: PaperKind): PaperPatch {
-  if (kind === 'photo') return { background: 'photo', bgFade: DEFAULT_FADE }
+  if (kind === 'photo') {
+    const tint = swatchesFor(page.background) === PAPER_TINTS ? currentSwatch(page) : null
+    return { ...tinted('photo', tint ? PAPER_TINTS[tint] : paperBase('photo')), bgFade: DEFAULT_FADE }
+  }
   const keep = currentSwatch(page, kind)
   return keep ? tinted(kind, swatchesFor(kind)![keep]) : { background: kind }
 }
 
-/** A page's photo paper with the given changes (the fallback tint and the rest kept). */
+/**
+ * A page's photo paper with the given changes: on a photo page the fallback tint and the rest are kept; any other page
+ * becomes photo paper (patchForType) in the same step, so picking a photo is one undo step.
+ */
 export function photoPatch(page: Page, change: { bgPhotoId?: string; bgFade?: number }): PaperPatch {
+  if (page.background !== 'photo') return { ...patchForType(page, 'photo'), ...change }
   return { background: 'photo', paperColor: page.paperColor, bgPhotoId: page.bgPhotoId, bgFade: page.bgFade ?? DEFAULT_FADE, ...change }
 }
 
@@ -141,8 +151,10 @@ export function PagePaper({ page, pageNumber, onChoosePhoto, onOpenBookStyle }: 
     ...(kind === 'photo' && noPhotos ? { disabled: true, title: 'Add a photo to the book first' } : {}),
   }))
   const setType = (kind: PaperKind, el: HTMLElement, by: 'pointer' | 'key') => {
+    // Photo changes nothing until a photo is picked (cancel leaves the page as it was). Arrowing onto it only moves
+    // focus, so no modal pops up; Enter, Space or a click opens the picker.
+    if (kind === 'photo') { if (by === 'pointer') onChoosePhoto?.(el); return }
     apply(setPagePaper(page.id, patchForType(page, kind)))
-    if (kind === 'photo' && by === 'pointer') onChoosePhoto?.(el) // arrowing past Photo does not pop up a modal
   }
 
   const colours = swatchesFor(page.background)

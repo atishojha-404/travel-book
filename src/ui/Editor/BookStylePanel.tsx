@@ -62,7 +62,7 @@ export function BookStylePanel({ onClose, returnFocusTo }: Props) {
     value: d, label,
     style: swatch(coverPaper({ design: d, clothColor: d === 'cloth' ? clothHex ?? CLOTH_COLOURS.charcoal : undefined })),
     icon: d === 'photo' ? <ImageIcon className="tb-paper__icon" /> : d === 'illustrated' ? artIcon(illustration ?? 'mountains') : undefined,
-    ...(d === 'photo' && !heroId ? { disabled: true, title: 'Add a photo to the book first' } : {}),
+    ...(d === 'photo' && !heroId ? { disabled: true, title: book.photos.length ? 'Choose a cover photo first' : 'Add a photo to the book first' } : {}),
   }))
   const clothOptions: SwatchOption<string>[] = Object.entries(CLOTH_COLOURS).map(([name, hex]) =>
     ({ value: name, label: capitalise(name), style: swatch({ background: 'cloth', paperColor: hex }) }))

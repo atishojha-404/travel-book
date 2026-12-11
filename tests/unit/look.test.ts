@@ -180,4 +180,16 @@ describe('look', () => {
     expect(cover(il).illustration).toBe('snow')
     expect(title(il).color).toBe(DIARY_INK)
   })
+
+  it('autoLayout with a photo cover and no picks falls back to kraft', () => {
+    const ph = setCoverDesign('photo')(laidOut())
+    expect(ph.cover?.design).toBe('photo')
+    const re = autoLayout({ ...ph, picks: [] }, items(8))
+    expect(re.cover).toEqual({ design: 'kraft' })
+    expect(cover(re).background).toBe('kraft')
+    expect(cover(re).bgPhotoId).toBeUndefined()
+    expect(back(re).background).toBe('kraft')
+    expect(back(re).paperColor).toBeUndefined()
+    expect(title(re).color).toBe(CREAM)
+  })
 })

@@ -279,13 +279,15 @@ export function autoLayout(book: Book, items: MediaItem[]): Book {
   // Date range spans every dated item, picked or not.
   const times = items.map((i) => correctedTime(i, offsets)).filter((d): d is Date => d !== null).map((d) => d.getTime()).sort((a, b) => a - b)
   const dateRange: Book['dateRange'] = times.length ? [isoDate(new Date(times[0])), isoDate(new Date(times[times.length - 1]))] : null
-  const next: Book = { ...book, dateRange }
+  let next: Book = { ...book, dateRange }
 
   const days = groupByDay(items.filter((i) => picked.has(i.id)), offsets).filter((g) => g.date !== 'undated' && g.items.length)
   const hero = days[0]?.items[0]
 
   // The cover design and its options are book-level and survive a re-layout; the cloth colour lives on the cover page.
-  const design = currentCover(book)
+  let design = currentCover(book)
+  // A photo cover needs a photo: with no hero, fall back to kraft so there is never a photo background without one.
+  if (design === 'photo' && !hero) { design = 'kraft'; next = { ...next, cover: { design: 'kraft' } } }
   const oldCover = book.pages.find((p) => p.kind === 'cover')
   const opts: CoverOptions = {
     clothColor: oldCover?.background === 'cloth' ? oldCover.paperColor : undefined,

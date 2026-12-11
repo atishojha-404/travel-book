@@ -1,9 +1,38 @@
 # Travel Book
 
-Turn a folder of trip photos into an editable, diary-style photo book, and export print-ready
-PDFs: one copy per person, each with their own dedication page.
+**Open the app: [atishojha-404.github.io/travel-book](https://atishojha-404.github.io/travel-book/)**
 
-It is a static website that runs entirely in your browser.
+Turn a folder of trip photos into an editable, diary-style photo book, and export print-ready
+PDFs: one copy per person on the trip, each with their own dedication page.
+
+It is a static website that runs entirely in your browser. There is nothing to install, no
+account to make, and your photos are never uploaded.
+
+## What it does
+
+- **Picks your best photos.** Open the trip folder and the app suggests the strongest shots:
+  sharp, well exposed, with near-duplicates left out. You can change any choice,
+  and fix a camera whose clock was wrong.
+- **Builds the book for you.** Photos are laid out day by day as taped polaroids with captions,
+  after a cover and a crew page. You get a finished first draft in one click.
+- **Makes it personal for each friend.** Add everyone on the trip with a nickname, a face photo
+  and a dedication note. Each person gets their own copy with their own dedication page.
+- **Lets you edit everything.** Drag, resize and rotate photos; write captions and notes; add
+  stickers, stamps and washi tape; add or delete pages; undo and redo.
+- **Gives the book its own look.**
+  - Four whole-book styles: Diary, Minimal, Vintage and Scrapbook.
+  - Covers in kraft, cloth (six colours), a full-bleed trip photo, or an illustrated travel scene
+    (mountains, beach, city, forest, desert, snow).
+  - Page papers: lined, dotted, grid, plain, kraft, cloth, watercolour, old map, or one of your
+    own photos faded behind the page; plain papers come in six tints.
+  - Eight fonts, from handwriting to typewriter to clean serif, including Devanagari.
+- **Exports print-ready PDFs.** Proper bleed and trim boxes, photos at 300 dpi, page count padded
+  to a multiple of four, text drawn as vector outlines. A smaller "screen" version is there for
+  sharing on a phone.
+- **Keeps your work.** The book is saved next to your photos as `travelbook.json`, with an
+  autosave in the browser, so you can come back and keep editing later.
+
+Works in Chrome and Edge (best), Firefox and Safari; see [Browser support](#browser-support).
 
 ## Privacy
 
@@ -33,6 +62,10 @@ saved as `travelbook.json` in your trip folder (and, as a backup, in your browse
    dedication note. Each person gets their own dedication page in their copy.
 4. **Build book**, then edit: drag, resize and rotate photos; edit captions and text; add stickers,
    stamps and tape; undo/redo. Save with the Save button or Ctrl+S (autosave also runs).
+   - **Book style** (toolbar) changes the whole book's style and its cover. Text and colours you
+     changed by hand are kept.
+   - To change one page's paper, click an empty part of the page: the paper choices appear in
+     the panel on the right, with a button to use the same paper on every page of that kind.
 5. **Export**: choose the quality and whether to make one PDF per person and/or a plain copy.
 
 ## Printing tips
@@ -80,6 +113,17 @@ npm run e2e      # browser tests (Playwright); first run: npx playwright install
 npm run check    # type-check + unit tests + e2e: run this before committing
 ```
 
+Built with React, TypeScript and Vite. How the code is laid out:
+
+- `src/core`: the book itself, with no browser code. The data model, page layout, the editing
+  operations behind undo, the styles, and the PDF writer (pdf-lib, with HarfBuzz for text).
+- `src/platform`: the browser side. Reading the trip folder, decoding JPEG, HEIC and DNG
+  photos, saving, and the background workers that make thumbnails and PDFs.
+- `src/ui`: the React screens. Each page is drawn once on screen (`src/ui/render`) and once in
+  the PDF (`src/core/pdf`) from the same description, so the two match.
+- `scripts/`: the generators for the watercolour and old-map paper textures.
+- Design notes for each feature are in `docs/superpowers/specs/`.
+
 `tests/fixtures/make-trip.ts` regenerates the synthetic fixture trip. The e2e suite also builds
 the site with `VITE_BASE=/travel-book/` and runs the whole journey from that sub-path, as GitHub
 Pages serves it.
@@ -110,6 +154,7 @@ Travel Book is licensed under the [MIT License](LICENSE). It builds on:
 | [React](https://react.dev) | MIT | User interface. |
 | [Twemoji](https://github.com/jdecked/twemoji) graphics | CC-BY 4.0 | Stickers. |
 | [Caveat](https://fonts.google.com/specimen/Caveat) and [Kalam](https://fonts.google.com/specimen/Kalam) | SIL OFL 1.1 | Handwriting fonts. |
+| [Patrick Hand](https://fonts.google.com/specimen/Patrick+Hand), [Shadows Into Light](https://fonts.google.com/specimen/Shadows+Into+Light), [Amatic SC](https://fonts.google.com/specimen/Amatic+SC), [Playfair Display](https://fonts.google.com/specimen/Playfair+Display), [Nunito](https://fonts.google.com/specimen/Nunito) | SIL OFL 1.1 | Fonts for the book styles. |
 | [Special Elite](https://fonts.google.com/specimen/Special+Elite) | Apache-2.0 | Stamp font. |
 | [pillow-heif](https://github.com/bigcat88/pillow_heif) test image | BSD-3-Clause | One HEIC test fixture. |
 

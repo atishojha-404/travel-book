@@ -10,7 +10,7 @@ import { photoForPage } from '../../core/layout/diary'
 import { pageSide } from '../../core/layout/spreads'
 import { safeBox } from '../../core/units'
 import { AssetContext, type AssetSource } from '../assets'
-import { INK_BLUE, STAMP_RED, TAPE_YELLOW } from '../../core/style'
+import { STYLES, currentCover, pickTapeColor, roleDefault, sizeFactor } from '../../core/styles'
 import { installFonts } from '../render/fonts'
 import { useStickerManifest, type StickerDef } from '../stickers'
 import { useBook } from '../useBook'
@@ -176,12 +176,15 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
           <div role="group" aria-label="Add to the page" className="tb-editor__group">
             <Button size="sm" variant="ghost" icon={<Type />} onClick={() => addCentred((cx, cy, w) => {
               const bw = Math.min(80, w)
-              return { id: uid(), type: 'text', box: { x: cx - bw / 2, y: cy - 6, w: bw, h: 12 }, rotation: 0, text: 'Dear diary…', font: 'caveat', sizePt: 22, color: INK_BLUE, align: 'center' }
+              const { font, color } = roleDefault(book.theme, currentCover(book), null, false)
+              return { id: uid(), type: 'text', box: { x: cx - bw / 2, y: cy - 6, w: bw, h: 12 }, rotation: 0, text: 'Dear diary…', font, sizePt: 22 * sizeFactor(null, font), color, align: 'center' }
             })}>Add text</Button>
             <Button size="sm" variant="ghost" icon={<Stamp />} onClick={() => addCentred((cx, cy) =>
-              ({ id: uid(), type: 'stamp', box: { x: cx - 18, y: cy - 8, w: 36, h: 16 }, rotation: -4, lines: ['VISITED', new Date().getFullYear().toString()], color: STAMP_RED }))}>Add stamp</Button>
-            <Button size="sm" variant="ghost" icon={<Bandage />} onClick={() => addCentred((cx, cy) =>
-              ({ id: uid(), type: 'tape', box: { x: cx - 18, y: cy - 3.5, w: 36, h: 7 }, rotation: -6, color: TAPE_YELLOW }))}>Add tape</Button>
+              ({ id: uid(), type: 'stamp', box: { x: cx - 18, y: cy - 8, w: 36, h: 16 }, rotation: -4, lines: ['VISITED', new Date().getFullYear().toString()], color: STYLES[book.theme].stamp[0] }))}>Add stamp</Button>
+            <Button size="sm" variant="ghost" icon={<Bandage />} onClick={() => addCentred((cx, cy) => {
+              const id = uid()
+              return { id, type: 'tape', box: { x: cx - 18, y: cy - 3.5, w: 36, h: 7 }, rotation: -6, color: pickTapeColor(book.theme, id) }
+            })}>Add tape</Button>
             <Button size="sm" variant="ghost" icon={<ImagePlus />} onClick={(e) => openPicker('add', e.currentTarget)} disabled={!target}
               title={target ? `Add a photo to page ${targetNo}` : undefined}>Add photo</Button>
           </div>

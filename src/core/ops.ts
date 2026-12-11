@@ -84,7 +84,7 @@ function paperOf(p: Page | undefined): Pick<Page, 'background' | 'paperColor' | 
 export type PaperPatch = Pick<Page, 'background'> & Partial<Pick<Page, 'paperColor' | 'bgPhotoId' | 'bgFade'>>
 
 /** The page with its paper fields replaced by the patch (fields the patch lacks are removed); `illustration` is never touched. */
-function withPaper(p: Page, patch: PaperPatch): Page {
+export function withPaper(p: Page, patch: PaperPatch): Page {
   const { background: _b, paperColor: _c, bgPhotoId: _i, bgFade: _f, ...rest } = p
   void _b; void _c; void _i; void _f
   return { ...rest, ...paperOf({ ...p, ...patch, paperColor: patch.paperColor, bgPhotoId: patch.bgPhotoId, bgFade: patch.bgFade }) }

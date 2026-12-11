@@ -4,6 +4,8 @@ import type { MediaItem } from '../../src/core/media'
 import { safeBox } from '../../src/core/units'
 import { DEDICATION_NOTE_MAX, autoLayout, estimateTextHeightMm, layoutCrewPage, layoutDedicationPage, rotatedBounds } from '../../src/core/layout/diary'
 import { padToMultipleOf4, pageSide } from '../../src/core/layout/spreads'
+import { CREAM, INK_BLUE } from '../../src/core/style'
+import { FONT_SCALE, pickTapeColor } from '../../src/core/styles'
 
 const p2 = (n: number) => String(n).padStart(2, '0')
 
@@ -261,5 +263,76 @@ describe('layout', () => {
       }),
     }))
     expect(summary).toMatchSnapshot()
+  })
+})
+
+describe('layout in a style', () => {
+  type TextEl = Extract<Element, { type: 'text' }>
+  const texts = (p: Page) => p.elements.filter((e): e is TextEl => e.type === 'text')
+
+  test('autoLayout in vintage gives map content pages and Special Elite headings', () => {
+    const k = FONT_SCALE['special-elite'] / FONT_SCALE.caveat
+    const diary = autoLayout({ ...bookWith(14), crew: [member(1)] }, items(14))
+    const out = autoLayout({ ...bookWith(14), crew: [member(1)], theme: 'vintage' }, items(14))
+    expect(out.pages.map((p) => p.kind)).toEqual(diary.pages.map((p) => p.kind))
+    for (const p of out.pages) {
+      const want = p.kind === 'content' || p.kind === 'notes' ? 'map' : p.kind === 'crew' || p.kind === 'dedication' ? 'lined' : 'kraft'
+      expect([p.background, p.paperColor], p.kind).toEqual([want, undefined])
+    }
+    expect(out.pages.some((p) => p.kind === 'notes')).toBe(true)
+    out.pages.forEach((p, i) => texts(p).forEach((t, j) => {
+      const d = texts(diary.pages[i])[j]
+      expect(t.font, `${p.kind} ${t.role}`).toBe('special-elite')
+      expect(t.color).toBe(p.kind === 'cover' ? CREAM : '#5a3e2b')
+      expect(t.sizePt).toBeCloseTo(d.sizePt * k, 6)
+    }))
+    const heading = out.pages.flatMap(texts).find((t) => t.role === 'day-heading')!
+    expect(heading).toMatchObject({ font: 'special-elite', color: '#5a3e2b' })
+    for (const p of out.pages) for (const e of p.elements) {
+      if (e.type === 'tape') expect(e.color).toBe('#c8a877')
+      if (e.type === 'stamp') expect(e.color).toBe('#8b2e1f')
+    }
+  })
+
+  test('autoLayout in scrapbook uses the illustrated cover, mixed tape and its papers', () => {
+    const out = autoLayout({ ...bookWith(14), theme: 'scrapbook', cover: { design: 'illustrated', illustration: 'mountains' } }, items(14))
+    const c = out.pages[0]
+    expect(texts(c).find((t) => t.role === 'title')).toMatchObject({ font: 'amatic', color: INK_BLUE })
+    for (const p of out.pages) {
+      if (p.kind === 'content' || p.kind === 'notes') expect([p.background, p.paperColor]).toEqual(['dotted', undefined])
+      if (p.kind === 'crew' || p.kind === 'dedication') expect([p.background, p.paperColor]).toEqual(['grid', undefined])
+      for (const e of p.elements) if (e.type === 'tape') expect(e.color).toBe(pickTapeColor('scrapbook', e.id))
+    }
+  })
+
+  test('per-person dedication pages use the book\'s style', () => {
+    const book = { ...bookWith(1), theme: 'scrapbook' as const }
+    const p = layoutDedicationPage(book, member(1, { note: 'Thanks!' }))
+    expect([p.background, p.paperColor]).toEqual(['grid', undefined])
+    const t = texts(p)
+    const h = FONT_SCALE.amatic / FONT_SCALE.caveat
+    const label = t.find((e) => !e.role)!
+    expect(label).toMatchObject({ text: 'This copy belongs to', font: 'amatic', color: INK_BLUE })
+    expect(label.sizePt).toBeCloseTo(22 * h, 6)
+    expect(t.find((e) => e.role === 'dedication-name')).toMatchObject({ font: 'amatic', color: INK_BLUE, sizePt: 40 * h })
+    expect(t.find((e) => e.role === 'dedication-signature')).toMatchObject({ font: 'amatic', color: INK_BLUE, sizePt: 22 * h })
+    const note = t.find((e) => e.role === 'dedication-note')!
+    expect(note).toMatchObject({ font: 'patrick-hand', color: INK_BLUE })
+    expect(note.sizePt).toBeCloseTo(16 * FONT_SCALE['patrick-hand'] / FONT_SCALE.kalam, 6)
+
+    const crew = layoutDedicationPage(book, null)
+    expect(texts(crew).find((e) => e.role === 'dedication-name')).toMatchObject({ font: 'amatic', sizePt: 34 * h })
+  })
+
+  test('a long dedication note in a style still fits its box', () => {
+    const note = 'Lorem ipsum dolor sit amet consectetur. '.repeat(15).slice(0, DEDICATION_NOTE_MAX)
+    for (const theme of ['minimal', 'vintage', 'scrapbook'] as const) {
+      for (const trim of [{ w: 148, h: 210, preset: 'A5' }, { w: 203.2, h: 203.2, preset: '8in' }]) {
+        const book = { ...bookWith(1), theme, trim }
+        const n = texts(layoutDedicationPage(book, member(1, { note }))).find((e) => e.role === 'dedication-note')!
+        expect(n.sizePt).toBeGreaterThanOrEqual(10)
+        expect(estimateTextHeightMm(note, n.sizePt, n.box.w), `${theme} ${trim.preset}`).toBeLessThanOrEqual(n.box.h)
+      }
+    }
   })
 })

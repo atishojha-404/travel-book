@@ -1,9 +1,9 @@
 import { groupByDay, correctedTime, type MediaItem } from '../media'
-import { uid, type Book, type Box, type CoverDesign, type CrewMember, type Element, type FontId, type IllustrationId, type Page } from '../model'
+import { uid, type Book, type Box, type CoverDesign, type CrewMember, type Element, type IllustrationId, type Page, type TextRole } from '../model'
 import { FULL_MONTHS, MONTHS, shortDate } from '../dates'
-import { CLOTH_COLOURS, CREW_STAMP_RED, DIARY_INK, LINE_HEIGHT, PT_TO_MM, TAPE_YELLOW } from '../style'
+import { CLOTH_COLOURS, LINE_HEIGHT, PT_TO_MM } from '../style'
 import { safeBox } from '../units'
-import { backFor, coverPaper, currentCover, hash, roleDefault } from '../styles'
+import { STYLES, backFor, coverPaper, currentCover, hash, pickTapeColor, roleDefault, sizeFactor, stylePaper } from '../styles'
 import { padToMultipleOf4, pageSide } from './spreads'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
@@ -48,8 +48,21 @@ function formatRange([a, b]: [string, string]): string {
   return `${s.d} ${MONTHS[s.m]} ${s.y} – ${e.d} ${MONTHS[e.m]} ${e.y}`
 }
 
-const text = (box: Box, t: string, font: FontId, sizePt: number, extra: Partial<TextEl> = {}): TextEl =>
-  ({ id: uid(), type: 'text', box, rotation: 0, text: t, font, sizePt, color: DIARY_INK, align: 'center', ...extra })
+/**
+ * Generated text in the book's style: the font and colour its style (and cover design) give the role, and
+ * `diarySizePt` scaled for that font. `role` null is role-less generated text (heading font, ink).
+ */
+function text(book: Book, box: Box, t: string, role: TextRole | null, diarySizePt: number, extra: Partial<TextEl> = {}, coverDesign?: CoverDesign): TextEl {
+  const { font, color } = roleDefault(book.theme, coverDesign ?? currentCover(book), role, coverDesign !== undefined)
+  return {
+    id: uid(), type: 'text', box, rotation: 0, text: t, font, sizePt: diarySizePt * sizeFactor(role, font), color, align: 'center',
+    ...(role ? { role } : {}), ...extra,
+  }
+}
+
+/** A generated page with the style's paper for its kind. */
+const page = (book: Book, kind: Page['kind'], elements: Element[], day?: number): Page =>
+  ({ id: uid(), kind, ...stylePaper(book.theme, kind), elements, ...(day !== undefined ? { day } : {}) })
 
 /** Centre-square crop (fractions) of a photo, honouring EXIF orientation. */
 function squareCrop(item: PhotoItem | undefined): Box {
@@ -61,7 +74,7 @@ function squareCrop(item: PhotoItem | undefined): Box {
 }
 
 /** A tilted polaroid fitted (rotated bounds included) in the cell, with tape on its top edge. */
-function polaroid(cell: Box, item: PhotoItem, maxW: number, caption = ''): [PhotoEl, TapeEl] {
+function polaroid(book: Book, cell: Box, item: PhotoItem, maxW: number, caption = ''): [PhotoEl, TapeEl] {
   const rot = tiltFor(item.id)
   const tapeH = 7, margin = tapeH / 2 + 1 // tape pokes above the top edge
   const avail = { x: cell.x, y: cell.y + margin, w: cell.w, h: cell.h - margin }
@@ -78,7 +91,8 @@ function polaroid(cell: Box, item: PhotoItem, maxW: number, caption = ''): [Phot
   const topY = cy - (h / 2) * Math.cos(rr)
   const tw = w * 0.4
   const tapeRot = rot * 0.5 - Math.sign(rot) * 3
-  const tape: TapeEl = { id: uid(), type: 'tape', box: { x: topX - tw / 2, y: topY - tapeH / 2, w: tw, h: tapeH }, rotation: tapeRot, color: TAPE_YELLOW }
+  const tapeId = uid()
+  const tape: TapeEl = { id: tapeId, type: 'tape', box: { x: topX - tw / 2, y: topY - tapeH / 2, w: tw, h: tapeH }, rotation: tapeRot, color: pickTapeColor(book.theme, tapeId) }
   return [photo, tape]
 }
 
@@ -106,9 +120,6 @@ function chunk<T>(xs: T[]): T[][] {
   }
   return out
 }
-
-const page = (kind: Page['kind'], background: Page['background'], elements: Element[], day?: number): Page =>
-  ({ id: uid(), kind, background, elements, ...(day !== undefined ? { day } : {}) })
 
 export interface CoverOptions { clothColor?: string; illustration?: IllustrationId }
 
@@ -138,7 +149,7 @@ export function coverSpots(book: Book, design: CoverDesign, hasDates: boolean): 
 export function coverHero(book: Book, design: CoverDesign, item: PhotoItem, hasDates: boolean): [PhotoEl, TapeEl] | null {
   const spot = coverSpots(book, design, hasDates).hero
   if (!spot) return null
-  const [p, tape] = polaroid(spot.cell, item, spot.maxW)
+  const [p, tape] = polaroid(book, spot.cell, item, spot.maxW)
   return [{ ...p, role: 'cover-hero' }, tape]
 }
 
@@ -149,10 +160,9 @@ export function layoutCover(book: Book, hero: MediaItem | undefined, design: Cov
   const s = safeBox(book, 'right')
   const els: Element[] = []
   const spots = coverSpots(book, design, !!book.dateRange)
-  const ink = (r: 'title' | 'dates') => roleDefault(book.theme, design, r, true).color
-  els.push(text(spots.title, book.title, 'caveat', Math.min(48, spots.title.h * 2.2), { role: 'title', color: ink('title') }))
+  els.push(text(book, spots.title, book.title, 'title', Math.min(48, spots.title.h * 2.2), {}, design))
   if (book.dateRange) {
-    els.push(text(spots.dates, formatRange(book.dateRange), 'caveat', Math.min(24, spots.dates.h * 2), { role: 'dates', color: ink('dates') }))
+    els.push(text(book, spots.dates, formatRange(book.dateRange), 'dates', Math.min(24, spots.dates.h * 2), {}, design))
   }
   if (hero) {
     const h = coverHero(book, design, hero, !!book.dateRange)
@@ -172,9 +182,9 @@ export function layoutCrewPage(book: Book): Page {
   const s = safeBox(book, 'left')
   const els: Element[] = []
   const headH = 12
-  els.push(text({ x: s.x, y: s.y, w: s.w - 30, h: headH }, 'Who was on this trip', 'caveat', 26, { role: 'title', align: 'left' }))
+  els.push(text(book, { x: s.x, y: s.y, w: s.w - 30, h: headH }, 'Who was on this trip', 'title', 26, { align: 'left' }))
   const year = book.dateRange ? book.dateRange[0].slice(0, 4) : null
-  els.push({ id: uid(), type: 'stamp', box: { x: s.x + s.w - 24, y: s.y + 1, w: 22, h: 10 }, rotation: 4, lines: year ? ['CREW', year] : ['CREW'], color: CREW_STAMP_RED })
+  els.push({ id: uid(), type: 'stamp', box: { x: s.x + s.w - 24, y: s.y + 1, w: 22, h: 10 }, rotation: 4, lines: year ? ['CREW', year] : ['CREW'], color: STYLES[book.theme].stamp.at(-1)! })
 
   const crew = book.crew.slice(0, MAX_CREW)
   if (crew.length) {
@@ -192,11 +202,11 @@ export function layoutCrewPage(book: Book): Page {
         els.push({ id: uid(), type: 'photo', box: { x: fx, y: cell.y + 1, w: d, h: d }, rotation: 0, photoId: m.facePhotoId, crop: m.faceCrop ?? { x: 0, y: 0, w: 1, h: 1 }, frame: 'none', role: 'crew-face' })
       }
       const ty = cell.y + 1 + d + 1
-      els.push(text({ x: cell.x, y: ty, w: cell.w, h: nameH }, m.name, 'caveat', Math.max(6, nameH * 2.2), { role: 'crew-name' }))
-      if (m.nickname) els.push(text({ x: cell.x, y: ty + nameH, w: cell.w, h: nickH }, m.nickname, 'caveat', Math.max(5, nickH * 2), { role: 'crew-nickname' }))
+      els.push(text(book, { x: cell.x, y: ty, w: cell.w, h: nameH }, m.name, 'crew-name', Math.max(6, nameH * 2.2)))
+      if (m.nickname) els.push(text(book, { x: cell.x, y: ty + nameH, w: cell.w, h: nickH }, m.nickname, 'crew-nickname', Math.max(5, nickH * 2)))
     })
   }
-  return page('crew', 'lined', els)
+  return page(book, 'crew', els)
 }
 
 export const DEDICATION_NOTE_MAX = 400
@@ -235,12 +245,13 @@ export function layoutDedicationPage(book: Book, member: CrewMember | null): Pag
   const note = member?.note?.trim()
   const author = book.author.trim()
   const labelH = 12, nameH = 20, sigH = author ? 12 : 0, gap = 6
-  let noteSize = 16
+  // The note starts at 16 pt in Kalam, scaled for the style's body font.
+  let noteSize = 16 * sizeFactor('dedication-note', STYLES[book.theme].bodyFont)
   let noteH = 0
   if (note) {
     noteH = Math.min(40, s.h * 0.25)
     // Shrink to fit, 10 pt minimum; DEDICATION_NOTE_MAX keeps even that within the box.
-    while (noteSize > 10 && estimateTextHeightMm(note, noteSize, s.w) > noteH) noteSize--
+    while (noteSize > 10 && estimateTextHeightMm(note, noteSize, s.w) > noteH) noteSize = Math.max(10, noteSize - 1)
   }
   // The signature row (and the gap above it) only exists when there is an author to sign.
   const sigBlock = author ? sigH : -gap
@@ -250,14 +261,14 @@ export function layoutDedicationPage(book: Book, member: CrewMember | null): Pag
   let y = s.y + Math.max(0, (s.h - total) / 2)
   const row = (h: number): Box => ({ x: s.x, y, w: s.w, h })
   if (member) {
-    els.push(text(row(labelH), 'This copy belongs to', 'caveat', 22)); y += labelH
-    els.push(text(row(nameH), member.name, 'caveat', 40, { role: 'dedication-name' })); y += nameH + gap
-    if (note) { els.push(text(row(noteH), note, 'kalam', noteSize, { role: 'dedication-note' })); y += noteH + gap }
+    els.push(text(book, row(labelH), 'This copy belongs to', null, 22)); y += labelH
+    els.push(text(book, row(nameH), member.name, 'dedication-name', 40)); y += nameH + gap
+    if (note) { els.push(text(book, row(noteH), note, 'dedication-note', 16, { sizePt: noteSize })); y += noteH + gap }
   } else {
-    els.push(text(row(nameH), 'This book belongs to the crew', 'caveat', 34, { role: 'dedication-name' })); y += nameH + gap
+    els.push(text(book, row(nameH), 'This book belongs to the crew', 'dedication-name', 34)); y += nameH + gap
   }
-  if (author) els.push(text(row(sigH), `— ${author}`, 'caveat', 22, { role: 'dedication-signature', align: 'right' }))
-  return page('dedication', 'lined', els)
+  if (author) els.push(text(book, row(sigH), `— ${author}`, 'dedication-signature', 22, { align: 'right' }))
+  return page(book, 'dedication', els)
 }
 
 /** A photo added by hand: an upright polaroid of the whole photo (cover-fit), centred in the page's safe box. */
@@ -303,14 +314,17 @@ export function autoLayout(book: Book, items: MediaItem[]): Book {
       let area = s
       if (pi === 0) {
         const hh = 12
-        els.push(text({ x: s.x, y: s.y, w: s.w, h: hh }, `Day ${g.day} · ${shortDate(g.date)}`, 'caveat', 26, { role: 'day-heading', align: 'left' }))
+        els.push(text(next, { x: s.x, y: s.y, w: s.w, h: hh }, `Day ${g.day} · ${shortDate(g.date)}`, 'day-heading', 26, { align: 'left' }))
         area = { x: s.x, y: s.y + hh + 2, w: s.w, h: s.h - hh - 2 }
       }
       const cells = cellsFor(group.length as 1 | 2 | 3, area)
-      group.forEach((it, i) => els.push(...polaroid(cells[i], byId.get(it.id)!, 90, dayCaption(g.day, g.date))))
-      pages.push(page('content', 'lined', els, g.day))
+      group.forEach((it, i) => els.push(...polaroid(next, cells[i], byId.get(it.id)!, 90, dayCaption(g.day, g.date))))
+      pages.push(page(next, 'content', els, g.day))
     })
   }
   pages.push({ id: uid(), kind: 'back', ...defined(backFor({ design, clothColor: cover.paperColor })), elements: [] })
-  return { ...next, pages: padToMultipleOf4(pages) }
+  // Padding notes pages take the style's notes paper.
+  const notes = stylePaper(next.theme, 'notes')
+  const padded = padToMultipleOf4(pages).map((p) => (p.kind === 'notes' ? { id: p.id, kind: p.kind, ...notes, elements: p.elements } : p))
+  return { ...next, pages: padded }
 }

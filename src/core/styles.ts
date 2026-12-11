@@ -1,6 +1,7 @@
 // The four whole-book styles as data, plus the pure helpers that cover switching and one-click restyling use.
-import type { Book, CoverDesign, Element, FontId, IllustrationId, PageKind, StyleId, TextRole } from './model'
+import type { Book, CoverDesign, Element, FontId, IllustrationId, Page, PageKind, StyleId, TextRole } from './model'
 import type { PaperPatch } from './ops'
+import { paperBase } from './paper'
 import { CLOTH_COLOURS, CREAM, CREW_STAMP_RED, DIARY_INK, INK_BLUE, PAPER, PLAIN_PAPER, STAMP_RED, TAPE_YELLOW } from './style'
 
 type TextEl = Extract<Element, { type: 'text' }>
@@ -70,6 +71,25 @@ export const STYLES: Record<StyleId, StyleDef> = {
   }),
 }
 
+/**
+ * A style's paper for a page kind as written onto pages: the colour is left out when it is the background's default,
+ * so pages laid out in Diary carry no `paperColor`, as they did before styles.
+ */
+export function stylePaper(style: StyleId, kind: PageKind): PaperPatch {
+  const p = STYLES[style].paper[kind]
+  if (p.paperColor === undefined || p.paperColor.toLowerCase() !== paperBase(p.background).toLowerCase()) return p
+  const { paperColor: _c, ...rest } = p
+  void _c
+  return rest
+}
+
+/** Whether a page shows the given paper: same background, effective colour, photo and fade. */
+export function samePaper(page: Pick<Page, 'background' | 'paperColor' | 'bgPhotoId' | 'bgFade'>, p: PaperPatch): boolean {
+  return page.background === p.background
+    && paperBase(page.background, page.paperColor).toLowerCase() === paperBase(p.background, p.paperColor).toLowerCase()
+    && page.bgPhotoId === p.bgPhotoId && page.bgFade === p.bgFade
+}
+
 export const currentCover = (book: Book): CoverDesign => book.cover?.design ?? 'kraft'
 
 /** FNV-1a hash with a final mix; stable across runs. */
@@ -92,6 +112,10 @@ export function roleDefault(style: StyleId, cover: CoverDesign, role: TextRole |
   const onCream = onCover && (role === 'title' || role === 'dates') && cover !== 'illustrated'
   return { font, color: onCream ? CREAM : s.ink }
 }
+
+/** Size factor for generated text of a role in a font: its FONT_SCALE over that of Diary's font for the role. */
+export const sizeFactor = (role: TextRole | null, font: FontId): number =>
+  FONT_SCALE[font] / FONT_SCALE[role === 'dedication-note' ? 'kalam' : 'caveat']
 
 interface Look { style: StyleId; cover: CoverDesign }
 

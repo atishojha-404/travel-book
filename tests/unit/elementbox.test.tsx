@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Book, Element, Page } from '../../src/core/model'
 import { newBook } from '../../src/core/model'
 import { updateElement } from '../../src/core/ops'
+import { pickTapeColor } from '../../src/core/styles'
 import { LIMITS } from '../../src/core/serialize'
 import { createAssetSource, type AssetSource } from '../../src/ui/assets'
 import { Editor } from '../../src/ui/Editor/Editor'
@@ -168,6 +169,19 @@ describe('editor keyboard without element focus', () => {
     ;(document.activeElement as HTMLElement | null)?.blur()
     fireEvent.keyDown(document.body, { key: 'Delete' })
     expect(t.api().book.pages[0].elements).toHaveLength(0)
+  })
+
+  it('Add text, Add stamp and Add tape use the book style\'s defaults', () => {
+    const t = setup([])
+    const add = (name: string) => { fireEvent.click(t.getByRole('button', { name })); return t.api().book.pages[0].elements.at(-1)! }
+    expect(add('Add text')).toMatchObject({ font: 'caveat', sizePt: 22, color: '#3b3a36' })
+    expect(add('Add stamp')).toMatchObject({ color: '#b5452f' })
+    expect(add('Add tape')).toMatchObject({ color: '#f4d03f' })
+    act(() => t.api().apply((b) => ({ ...b, theme: 'scrapbook' })))
+    expect(add('Add text')).toMatchObject({ font: 'amatic', sizePt: 22 * 1.25, color: '#2b3a67' })
+    expect(add('Add stamp')).toMatchObject({ color: '#2a8c82' })
+    const tp = add('Add tape')
+    expect(tp.type === 'tape' && tp.color).toBe(pickTapeColor('scrapbook', tp.id))
   })
 
   it('arrow keys nudge an element just added from the toolbar', () => {

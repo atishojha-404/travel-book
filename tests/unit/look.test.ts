@@ -2,8 +2,10 @@ import { describe, expect, it } from 'vitest'
 import { newBook, type Book, type Element, type Page } from '../../src/core/model'
 import type { MediaItem } from '../../src/core/media'
 import { autoLayout, rotatedBounds } from '../../src/core/layout/diary'
-import { coverHeroId, setCoverDesign, setCoverPhoto } from '../../src/core/look'
-import { CLOTH_COLOURS, CREAM, DIARY_INK, PAPER } from '../../src/core/style'
+import { applyStyle, coverHeroId, setCoverDesign, setCoverPhoto } from '../../src/core/look'
+import { History, setPagePaper, setPaperForKind } from '../../src/core/ops'
+import { CLOTH_COLOURS, CREAM, CREW_STAMP_RED, DIARY_INK, INK_BLUE, PAPER, PAPER_TINTS, PLAIN_PAPER, STAMP_RED } from '../../src/core/style'
+import { FONT_SCALE, STYLES } from '../../src/core/styles'
 import { safeBox } from '../../src/core/units'
 
 type TextEl = Extract<Element, { type: 'text' }>
@@ -191,5 +193,151 @@ describe('look', () => {
     expect(back(re).background).toBe('kraft')
     expect(back(re).paperColor).toBeUndefined()
     expect(title(re).color).toBe(CREAM)
+  })
+
+  describe('applyStyle', () => {
+    const texts = (b: Book) => b.pages.flatMap((p) => p.elements.filter((e): e is TextEl => e.type === 'text').map((e) => ({ page: p.kind, e })))
+    const byRole = (b: Book, r: string) => texts(b).filter((t) => t.e.role === r).map((t) => t.e)
+    const of = <T extends Element['type']>(b: Book, type: T) => b.pages.flatMap((p) => p.elements.filter((e): e is Extract<Element, { type: T }> => e.type === type).map((e) => ({ page: p.kind, e })))
+    const paper = (p: Page) => ({ background: p.background, paperColor: p.paperColor, bgPhotoId: p.bgPhotoId, bgFade: p.bgFade })
+    const onPage = (b: Book, pageId: string, el: Element): Book => ({ ...b, pages: b.pages.map((p) => (p.id === pageId ? { ...p, elements: [...p.elements, el] } : p)) })
+    const withEl = (b: Book, id: string, patch: Partial<Element>): Book =>
+      ({ ...b, pages: b.pages.map((p) => ({ ...p, elements: p.elements.map((e) => (e.id === id ? { ...e, ...patch } as Element : e)) })) })
+    const stamp = (id: string, color: string): Element => ({ id, type: 'stamp', box: { x: 20, y: 20, w: 30, h: 12 }, rotation: 0, lines: ['HI'], color })
+    const tape = (id: string, color: string): Element => ({ id, type: 'tape', box: { x: 30, y: 30, w: 30, h: 7 }, rotation: 0, color })
+    const userText = (id: string): Element => ({ id, type: 'text', box: { x: 20, y: 60, w: 60, h: 12 }, rotation: 0, text: 'Mine', font: 'caveat', sizePt: 22, color: INK_BLUE, align: 'center' })
+
+    it("applyStyle('minimal') restyles generated text, papers, tape and the cover in one new Book", () => {
+      const content = (b: Book) => b.pages.find((p) => p.kind === 'content')!
+      const b = laidOut()
+      const withStamp = onPage(b, content(b).id, stamp('s1', STAMP_RED))
+      const h = new History(withStamp)
+      h.apply(applyStyle('minimal'))
+      const m = h.current
+      expect(m).not.toBe(withStamp)
+      expect(m.theme).toBe('minimal')
+      expect(m.cover).toEqual({ design: 'cloth' })
+      expect([cover(m).background, cover(m).paperColor]).toEqual(['cloth', CLOTH_COLOURS.charcoal])
+      expect([back(m).background, back(m).paperColor]).toEqual(['cloth', CLOTH_COLOURS.charcoal])
+      for (const p of m.pages.filter((p) => p.kind !== 'cover' && p.kind !== 'back')) expect(paper(p), p.kind).toEqual({ background: 'plain', paperColor: undefined, bgPhotoId: undefined, bgFade: undefined })
+      // plain's default base is PLAIN_PAPER, so the colour is left implicit
+      expect(STYLES.minimal.paper.content.paperColor).toBe(PLAIN_PAPER)
+
+      const k = FONT_SCALE.playfair / FONT_SCALE.caveat
+      expect(title(m)).toMatchObject({ font: 'playfair', color: CREAM })
+      expect(title(m).sizePt).toBeCloseTo(title(b).sizePt * k, 6)
+      expect(role(m, 'dates')).toMatchObject({ font: 'playfair', color: CREAM })
+      for (const r of ['day-heading', 'crew-name', 'crew-nickname', 'dedication-name', 'dedication-signature']) {
+        const before = byRole(withStamp, r), after = byRole(m, r)
+        expect(after.length, r).toBe(before.length)
+        after.forEach((e, i) => { expect(e, r).toMatchObject({ font: 'playfair', color: '#222222' }); expect(e.sizePt).toBeCloseTo(before[i].sizePt * k, 6) })
+      }
+      expect(byRole(m, 'day-heading').length).toBeGreaterThan(0)
+      for (const { e } of of(m, 'tape')) expect(e.color).toBe('#d9d9d6')
+      for (const { e } of of(m, 'stamp')) expect(e.color).toBe(CLOTH_COLOURS.charcoal)
+      expect(hero(m)!.photoId).toBe(hero(b)!.photoId)
+
+      // One undo step brings the whole book back.
+      expect(h.undo()).toBe(true)
+      expect(h.current).toBe(withStamp)
+      expect(h.canUndo).toBe(false)
+    })
+
+    it('untouched cover text ends at the new (style, cover) defaults; hand-changed properties stay', () => {
+      const b = withTitle(laidOut(), { color: '#ff0000' })
+      const s = applyStyle('scrapbook')(b)
+      expect(s.cover).toEqual({ design: 'illustrated', illustration: 'mountains' })
+      expect(cover(s).illustration).toBe('mountains')
+      // title: font follows the style, hand-picked colour stays
+      expect(title(s)).toMatchObject({ font: 'amatic', color: '#ff0000' })
+      // dates untouched: amatic, and ink (not cream) on the illustrated cover
+      expect(role(s, 'dates')).toMatchObject({ font: 'amatic', color: INK_BLUE })
+      // a hand-changed font stays, the untouched colour moves
+      const b2 = withTitle(laidOut(), { font: 'kalam' })
+      const s2 = applyStyle('scrapbook')(b2)
+      expect(title(s2)).toMatchObject({ font: 'kalam', color: INK_BLUE, sizePt: title(b2).sizePt })
+      // kraft → kraft: only the font changes, title stays cream
+      const v = applyStyle('vintage')(laidOut())
+      expect(title(v)).toMatchObject({ font: 'special-elite', color: CREAM })
+    })
+
+    it('hand-set paper, user text and a hand-picked tape colour survive applyStyle', () => {
+      let b = laidOut()
+      const contents = b.pages.filter((p) => p.kind === 'content')
+      b = setPagePaper(contents[0].id, { background: 'dotted', paperColor: PAPER_TINTS.blush })(b)
+      b = setPaperForKind('notes', { background: 'grid', paperColor: PAPER_TINTS.green })(b)
+      b = onPage(b, contents[1].id, userText('u1'))
+      b = onPage(b, contents[1].id, tape('t1', '#ff00ff'))
+      b = onPage(b, contents[1].id, stamp('s1', '#123456'))
+      const dh = byRole(b, 'day-heading')[0]
+      b = withEl(b, dh.id, { color: '#00aa00' })
+
+      const v = applyStyle('vintage')(b)
+      const pg = (id: string) => v.pages.find((p) => p.id === id)!
+      expect(paper(pg(contents[0].id))).toEqual({ background: 'dotted', paperColor: PAPER_TINTS.blush, bgPhotoId: undefined, bgFade: undefined })
+      for (const p of v.pages.filter((p) => p.kind === 'notes')) expect([p.background, p.paperColor]).toEqual(['grid', PAPER_TINTS.green])
+      // untouched content pages get the old map; crew and dedication stay lined (vintage's crew paper)
+      expect(paper(pg(contents[1].id))).toEqual({ background: 'map', paperColor: undefined, bgPhotoId: undefined, bgFade: undefined })
+      for (const k of ['crew', 'dedication']) { const p = v.pages.find((p) => p.kind === k)!; expect([p.background, p.paperColor], k).toEqual(['lined', undefined]) }
+
+      const find = (id: string) => v.pages.flatMap((p) => p.elements).find((e) => e.id === id)!
+      expect(find('u1')).toEqual(userText('u1'))
+      expect(find('t1')).toEqual(tape('t1', '#ff00ff'))
+      expect(find('s1')).toEqual(stamp('s1', '#123456'))
+      expect(find(dh.id)).toMatchObject({ font: 'special-elite', color: '#00aa00' })
+      // generated tape moves to the vintage tan
+      expect(of(v, 'tape').filter((t) => t.e.id !== 't1').every((t) => t.e.color === '#c8a877')).toBe(true)
+    })
+
+    it('stamps: the crew stamp gets the last colour of the new style, others the first', () => {
+      const b0 = laidOut()
+      const content = b0.pages.find((p) => p.kind === 'content')!
+      const b = onPage(b0, content.id, stamp('s1', STAMP_RED))
+      const stampOn = (x: Book, kind: string) => of(x, 'stamp').find((s) => s.page === kind)!.e.color
+      expect(stampOn(b, 'crew')).toBe(CREW_STAMP_RED)
+      const s = applyStyle('scrapbook')(b)
+      expect([stampOn(s, 'crew'), stampOn(s, 'content')]).toEqual(['#2a8c82', '#2a8c82'])
+      const d = applyStyle('diary')(s)
+      expect([stampOn(d, 'crew'), stampOn(d, 'content')]).toEqual([CREW_STAMP_RED, STAMP_RED])
+    })
+
+    it('diary → scrapbook → diary round trip', () => {
+      let b = laidOut()
+      const contents = b.pages.filter((p) => p.kind === 'content')
+      b = setPagePaper(contents[0].id, { background: 'grid', paperColor: PAPER_TINTS.blue })(b)
+      b = onPage(b, contents[1].id, userText('u1'))
+      b = onPage(b, contents[1].id, tape('t1', '#ff00ff'))
+      b = withTitle(b, { color: '#ff0000' })
+      const dh = byRole(b, 'day-heading')[1]
+      b = withEl(b, dh.id, { font: 'nunito' })
+
+      const s = applyStyle('scrapbook')(b)
+      expect(s.theme).toBe('scrapbook')
+      const d = applyStyle('diary')(s)
+      expect(d.theme).toBe('diary')
+      expect(d.cover).toEqual({ design: 'kraft' })
+
+      const sizes = (x: Book) => x.pages.flatMap((p) => p.elements.map((e) => (e.type === 'text' ? e.sizePt : 0)))
+      const noSize = (x: Book) => x.pages.map((p) => ({ ...p, elements: p.elements.map((e) => (e.type === 'text' ? { ...e, sizePt: 0 } : e)) }))
+      expect(noSize(d)).toEqual(noSize(b))
+      const [sb, sd] = [sizes(b), sizes(d)]
+      expect(sd.length).toBe(sb.length)
+      sd.forEach((v, i) => expect(Math.abs(v - sb[i])).toBeLessThan(0.01))
+      // hand-edited text really went through scrapbook unchanged
+      const sh = s.pages.flatMap((p) => p.elements).find((e) => e.id === dh.id) as TextEl
+      expect(sh.font).toBe('nunito')
+    })
+
+    it('a pre-book-look project restyled to diary is deep-equal to itself', () => {
+      const laid = laidOut()
+      // As saved before this work: no `cover`, theme 'diary', pages with no paperColor or new fields.
+      const { cover: _c, ...old } = laid
+      void _c
+      const legacy: Book = JSON.parse(JSON.stringify({ ...old, theme: 'diary' }))
+      const copy: Book = JSON.parse(JSON.stringify(legacy))
+      const out = applyStyle('diary')(legacy)
+      expect(out).toBe(legacy)
+      expect(out).toEqual(copy)
+    })
   })
 })

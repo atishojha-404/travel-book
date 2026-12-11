@@ -1,9 +1,10 @@
-// Book-level look: switching the cover design (and its cloth colour or illustration) while keeping the user's work.
+// Book-level look: switching the cover design (and its cloth colour or illustration), and applying a whole-book
+// style, while keeping the user's work.
 import { coverHero, coverSpots, rotatedBounds } from './layout/diary'
-import type { Book, CoverDesign, Element, IllustrationId, Page } from './model'
-import { setPagePaper, updateElement, type Op } from './ops'
+import type { Book, CoverDesign, Element, IllustrationId, Page, StyleId } from './model'
+import { setPagePaper, updateElement, withPaper, type Op } from './ops'
 import { CLOTH_COLOURS } from './style'
-import { backFor, coverPaper, currentCover, restyleText } from './styles'
+import { STYLES, backFor, coverPaper, currentCover, pickTapeColor, restyleText, samePaper, stylePaper } from './styles'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
 type TextEl = Extract<Element, { type: 'text' }>
@@ -118,4 +119,33 @@ export const setCoverPhoto = (photoId: string): Op => b => {
   const made = coverHero(b, design, { id: photoId }, hasDates)
   if (!made) return b
   return { ...b, pages: b.pages.map((p) => (p === page ? { ...p, elements: insertHero(p.elements, made) } : p)) }
+}
+
+const inList = (list: string[], c: string) => list.some((x) => x.toLowerCase() === c.toLowerCase())
+
+/**
+ * Apply a whole-book style in one step. Generated text, papers, tape and stamps still at the old style's values move
+ * to the new style's; anything changed by hand stays. The style's cover design is always applied (through
+ * setCoverDesign, so the hero and the user's cover elements are kept). The current style returns the same book.
+ */
+export const applyStyle = (id: StyleId): Op => b => {
+  if (id === b.theme) return b
+  const from = STYLES[b.theme], to = STYLES[id]
+  const cover = currentCover(b)
+  // First the style change with the cover design held, then the cover design change within the new style: text
+  // untouched by hand lands on the new (style, cover) defaults, and each hand-changed property is kept.
+  const pages = b.pages.map((p): Page => {
+    const onCover = p.kind === 'cover'
+    const elements = p.elements.map((e): Element => {
+      if (e.type === 'text') return restyleText(e, { style: b.theme, cover }, { style: id, cover }, onCover)
+      if (e.type === 'tape' && inList(from.tape, e.color)) return { ...e, color: pickTapeColor(id, e.id) }
+      if (e.type === 'stamp' && inList(from.stamp, e.color)) return { ...e, color: p.kind === 'crew' ? to.stamp.at(-1)! : to.stamp[0] }
+      return e
+    })
+    // Cover and back paper follow the cover design below.
+    const paperKept = onCover || p.kind === 'back' || !samePaper(p, from.paper[p.kind])
+    const next = elements.every((e, i) => e === p.elements[i]) ? p : { ...p, elements }
+    return paperKept ? next : withPaper(next, stylePaper(id, p.kind))
+  })
+  return setCoverDesign(to.cover.design, { clothColor: to.cover.clothColor, illustration: to.cover.illustration })({ ...b, theme: id, pages })
 }

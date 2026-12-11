@@ -27,18 +27,21 @@ export const BAND_FRACTION = 0.32
 /** Dot diameter (mm). */
 export const DOT_DIAMETER_MM = 0.6
 
+/** The opaque fill a background has with a tint (or, with none, its default). Kraft and the textures ignore the tint. */
+export function paperBase(kind: Page['background'], tint?: string): string {
+  switch (kind) {
+    case 'kraft': return KRAFT
+    case 'plain': return tint ?? PLAIN_PAPER
+    case 'cloth': return tint ?? CLOTH_COLOURS.charcoal
+    case 'photo': return tint ?? PLAIN_PAPER
+    case 'watercolour': case 'map': return PAPER
+    default: return tint ?? PAPER // lined, dotted, grid
+  }
+}
+
 export function paperSpec(page: Page, _book: Book): PaperSpec {
   const kind = page.background
-  const tint = page.paperColor
-  let base: string
-  switch (kind) {
-    case 'kraft': base = KRAFT; break
-    case 'plain': base = tint ?? PLAIN_PAPER; break
-    case 'cloth': base = tint ?? CLOTH_COLOURS.charcoal; break
-    case 'photo': base = tint ?? PLAIN_PAPER; break
-    case 'watercolour': case 'map': base = PAPER; break
-    default: base = tint ?? PAPER // lined, dotted, grid
-  }
+  const base = paperBase(kind, page.paperColor)
   const pattern = kind === 'lined' ? 'lines' : kind === 'dotted' ? 'dots' : kind === 'grid' ? 'grid' : kind === 'cloth' ? 'weave' : null
   const ink = pattern === 'weave' ? blend([0, 0, 0], WEAVE_ALPHA, base) : blend(LINE_RGB, LINE_ALPHA, base)
   const isCover = page.kind === 'cover'

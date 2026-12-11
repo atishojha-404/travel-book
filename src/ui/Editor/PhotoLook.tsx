@@ -66,12 +66,12 @@ export function PhotoLook({ el, onFrame, onFilter, onAllFrames, onAllFilters }: 
   return (
     <div className="tb-look">
       <SwatchGroup label="Frame" options={frameOptions} value={el.frame} onSelect={(v) => onFrame(v)} className="tb-look__options" />
-      <Button size="sm" variant="ghost" className="tb-look__all" aria-label="Use this frame on all photos" onClick={() => onAllFrames(el.frame)}>
-        Use on all photos
+      <Button size="sm" variant="ghost" className="tb-look__all" onClick={() => onAllFrames(el.frame)}>
+        Use this frame on all photos
       </Button>
       <SwatchGroup label="Filter" options={filterOptions} value={filter} onSelect={(v) => onFilter(toFilter(v))} className="tb-look__options" />
-      <Button size="sm" variant="ghost" className="tb-look__all" aria-label="Use this filter on all photos" onClick={() => onAllFilters(el.filter ?? null)}>
-        Use on all photos
+      <Button size="sm" variant="ghost" className="tb-look__all" onClick={() => onAllFilters(el.filter ?? null)}>
+        Use this filter on all photos
       </Button>
     </div>
   )

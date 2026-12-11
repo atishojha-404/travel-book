@@ -63,7 +63,7 @@ const isBox = (v: unknown): boolean => isObj(v) && isNum(v.x) && isNum(v.y) && i
 const ELEMENT_TYPES = ['photo', 'text', 'sticker', 'tape', 'stamp']
 const PAGE_KINDS = ['cover', 'crew', 'dedication', 'content', 'notes', 'back']
 const BACKGROUNDS = ['lined', 'kraft', 'plain']
-const FONTS = ['caveat', 'kalam', 'special-elite']
+const FONTS = ['caveat', 'kalam', 'special-elite', 'patrick-hand', 'shadows', 'amatic', 'playfair', 'nunito']
 const ALIGNS = ['left', 'center', 'right']
 const TEXT_ROLES = ['title', 'dates', 'day-heading', 'crew-name', 'crew-nickname', 'dedication-name', 'dedication-note', 'dedication-signature']
 const PHOTO_ROLES = ['crew-face', 'cover-hero']

@@ -1,12 +1,12 @@
 // Properties of the selected element. Typed fields commit on blur / Enter (not per keystroke),
 // so each edit is one undo step.
 import { Crop, MousePointerClick, Replace, Trash2 } from 'lucide-react'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import type { Box, Element, FontId } from '../../core/model'
 import { setCrop, updateElement } from '../../core/ops'
 import { pictureWindow } from '../../core/style'
 import { LIMITS } from '../../core/serialize'
-import { FONT_LABEL } from '../render/fonts'
+import { FONT_LABEL, FONT_STACK } from '../render/fonts'
 import { Button, cx } from '../kit'
 import { useBook } from '../useBook'
 import { CropTool } from './CropTool'
@@ -51,12 +51,12 @@ function Field({ label, value, onCommit, multiline, type = 'text', min, max, ste
   )
 }
 
-function Select<T extends string>({ label, value, options, onChange }: { label: string; value: T; options: [T, string][]; onChange(v: T): void }) {
+function Select<T extends string>({ label, value, options, onChange, optionStyle }: { label: string; value: T; options: [T, string][]; onChange(v: T): void; optionStyle?(v: T): CSSProperties }) {
   return (
     <label className="tb-editor__field">
       <span>{label}</span>
       <select aria-label={label} value={value} onChange={(e) => onChange(e.target.value as T)} className="tb-select">
-        {options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        {options.map(([v, l]) => <option key={v} value={v} style={optionStyle?.(v)}>{l}</option>)}
       </select>
     </label>
   )
@@ -97,7 +97,7 @@ function Fields({ el, patch, onDelete, onReplacePhoto, onCrop }: FieldsProps) {
       {el.type === 'text' && (
         <>
           <Field label="Text" multiline maxLength={LIMITS.stringChars} value={el.text} onCommit={(text) => patch({ text })} />
-          <Select<FontId> label="Font" value={el.font} options={(Object.keys(FONT_LABEL) as FontId[]).map((f) => [f, FONT_LABEL[f]])} onChange={(font) => patch({ font })} />
+          <Select<FontId> label="Font" value={el.font} options={(Object.keys(FONT_LABEL) as FontId[]).map((f) => [f, FONT_LABEL[f]])} onChange={(font) => patch({ font })} optionStyle={(f) => ({ fontFamily: FONT_STACK[f] })} />
           <Field label="Size (pt)" type="number" min={4} max={200} step={1} value={String(el.sizePt)}
             onCommit={(v) => { const n = num(v, 4, 200); if (n !== null) patch({ sizePt: n }) }} />
           <Field label="Colour" type="color" value={el.color} onCommit={(color) => patch({ color })} />

@@ -12,6 +12,11 @@ const FONT_FILES: Record<FontId, string> = {
   caveat: 'Caveat-VariableFont_wght.ttf',
   kalam: 'Kalam-Regular.ttf',
   'special-elite': 'SpecialElite-Regular.ttf',
+  'patrick-hand': 'PatrickHand-Regular.ttf',
+  shadows: 'ShadowsIntoLight-Regular.ttf',
+  amatic: 'AmaticSC-Bold.ttf',
+  playfair: 'PlayfairDisplay-VariableFont_wght.ttf',
+  nunito: 'Nunito-VariableFont_wght.ttf',
 }
 
 const base = (): string => import.meta.env.BASE_URL

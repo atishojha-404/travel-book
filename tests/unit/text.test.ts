@@ -73,3 +73,21 @@ describe('layoutText', () => {
     for (const l of long.lines) expect(l.width).toBeLessThanOrEqual(40 + 1e-6)
   })
 })
+
+describe('bundled fonts', () => {
+  const FILES = [
+    'Caveat-VariableFont_wght.ttf', 'Kalam-Regular.ttf', 'SpecialElite-Regular.ttf', 'PatrickHand-Regular.ttf',
+    'ShadowsIntoLight-Regular.ttf', 'AmaticSC-Bold.ttf', 'PlayfairDisplay-VariableFont_wght.ttf', 'Nunito-VariableFont_wght.ttf',
+  ]
+  test('every bundled font shapes Latin text to a non-empty path, and Devanagari falls back to Kalam', () => {
+    expect(FILES).toHaveLength(8)
+    for (const file of FILES) {
+      const f = font(file)
+      expect(shapeToPath('Hello', f, 12).d, file).not.toBe('')
+      if (file === 'Kalam-Regular.ttf') continue
+      const runs = glyphRuns('नमस्ते', f, kalam)
+      expect(runs.length, file).toBeGreaterThan(0)
+      for (const r of runs) expect(r.font === kalam, file).toBe(true)
+    }
+  })
+})

@@ -6,9 +6,23 @@ export const FONT_STACK: Record<FontId, string> = {
   caveat: "'Caveat', 'Kalam', cursive",
   kalam: "'Kalam', cursive",
   'special-elite': "'Special Elite', 'Kalam', monospace",
+  'patrick-hand': "'Patrick Hand', 'Kalam', cursive",
+  shadows: "'Shadows Into Light', 'Kalam', cursive",
+  amatic: "'Amatic SC', 'Kalam', cursive",
+  playfair: "'Playfair Display', 'Kalam', serif",
+  nunito: "'Nunito', 'Kalam', sans-serif",
 }
 
-export const FONT_LABEL: Record<FontId, string> = { caveat: 'Caveat', kalam: 'Kalam', 'special-elite': 'Special Elite' }
+export const FONT_LABEL: Record<FontId, string> = {
+  caveat: 'Caveat',
+  kalam: 'Kalam',
+  'special-elite': 'Special Elite',
+  'patrick-hand': 'Patrick Hand',
+  shadows: 'Shadows Into Light',
+  amatic: 'Amatic SC',
+  playfair: 'Playfair Display',
+  nunito: 'Nunito',
+}
 
 let injected = false
 
@@ -26,6 +40,11 @@ export function installFonts(): void {
     face('Kalam', 'Kalam-Regular.ttf', '400'),
     face('Kalam', 'Kalam-Bold.ttf', '700'),
     face('Special Elite', 'SpecialElite-Regular.ttf', '400'),
+    face('Patrick Hand', 'PatrickHand-Regular.ttf', '400'),
+    face('Shadows Into Light', 'ShadowsIntoLight-Regular.ttf', '400'),
+    face('Amatic SC', 'AmaticSC-Bold.ttf', '700'),
+    face('Playfair Display', 'PlayfairDisplay-VariableFont_wght.ttf', '400 700'),
+    face('Nunito', 'Nunito-VariableFont_wght.ttf', '400 700'),
   ].join('\n')
   document.head.appendChild(style)
 }

@@ -14,7 +14,8 @@ your computer; none of these components send anything anywhere.
 | React | MIT | User interface. |
 | Lucide icons (lucide-react) | ISC (some icons from Feather: MIT) | Interface icons. |
 | Twemoji graphics | CC-BY 4.0 | Stickers. |
-| Caveat and Kalam | SIL OFL 1.1 | Handwriting fonts. |
+| Caveat, Kalam, Patrick Hand, Shadows Into Light and Amatic SC | SIL OFL 1.1 | Handwriting fonts. |
+| Playfair Display and Nunito | SIL OFL 1.1 | Serif and sans-serif fonts. |
 | Special Elite | Apache-2.0 | Stamp font. |
 | pillow-heif test image | BSD-3-Clause | One HEIC test fixture (development only, not shipped). |
 
@@ -31,6 +32,8 @@ The files are unmodified.
 
 ## Fonts
 
-Caveat, Kalam and Special Elite come from https://github.com/google/fonts, unmodified. Caveat and
-Kalam are under the SIL Open Font License 1.1, Special Elite under the Apache License 2.0; the
-licence texts are in `../fonts/` (`Caveat-OFL.txt`, `Kalam-OFL.txt`, `SpecialElite-LICENSE.txt`).
+Caveat, Kalam, Special Elite, Patrick Hand, Shadows Into Light, Amatic SC, Playfair Display and Nunito
+come from https://github.com/google/fonts, unmodified. All are under the SIL Open Font License 1.1
+except Special Elite, which is under the Apache License 2.0; the licence texts are in `../fonts/`
+(`Caveat-OFL.txt`, `Kalam-OFL.txt`, `PatrickHand-OFL.txt`, `ShadowsIntoLight-OFL.txt`, `AmaticSC-OFL.txt`,
+`PlayfairDisplay-OFL.txt`, `Nunito-OFL.txt`, `SpecialElite-LICENSE.txt`).

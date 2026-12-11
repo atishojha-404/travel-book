@@ -15,6 +15,11 @@ const fonts: Record<FontId, ArrayBuffer> = {
   caveat: buf('public/fonts/Caveat-VariableFont_wght.ttf'),
   kalam: buf('public/fonts/Kalam-Regular.ttf'),
   'special-elite': buf('public/fonts/SpecialElite-Regular.ttf'),
+  'patrick-hand': buf('public/fonts/PatrickHand-Regular.ttf'),
+  shadows: buf('public/fonts/ShadowsIntoLight-Regular.ttf'),
+  amatic: buf('public/fonts/AmaticSC-Bold.ttf'),
+  playfair: buf('public/fonts/PlayfairDisplay-VariableFont_wght.ttf'),
+  nunito: buf('public/fonts/Nunito-VariableFont_wght.ttf'),
 }
 const print: ExportSettings = { quality: 'print', coverMode: 'same-pdf', perPerson: true, includePlainCopy: true }
 const screen: ExportSettings = { ...print, quality: 'screen' }

@@ -8,6 +8,7 @@ import { spreadCount, spreadPages } from '../../src/ui/Editor/SpreadView'
 import { coverFit, PT_TO_MM } from '../../src/core/style'
 import { missingFontPx } from '../../src/ui/render/PhotoEl'
 import { PageView } from '../../src/ui/render/PageView'
+import { FONT_LABEL, FONT_STACK } from '../../src/ui/render/fonts'
 
 afterEach(cleanup)
 
@@ -99,5 +100,13 @@ describe('missingFontPx', () => {
     expect(missingFontPx(2000, scale)).toBeCloseTo(14 * PT_TO_MM * scale)
     const wMm = 35, wPt = (wMm * 72) / 25.4
     expect(missingFontPx(wMm * scale, scale)).toBeCloseTo((wPt / 10) * PT_TO_MM * scale)
+  })
+})
+
+describe('font stacks', () => {
+  it('every FontId has a CSS stack ending in the Kalam fallback', () => {
+    expect(Object.keys(FONT_STACK)).toHaveLength(8)
+    expect(Object.keys(FONT_LABEL)).toHaveLength(8)
+    for (const stack of Object.values(FONT_STACK)) expect(stack).toContain("'Kalam'")
   })
 })

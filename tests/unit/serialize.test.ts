@@ -53,6 +53,15 @@ describe('toJson / fromJson', () => {
     expect('savedAt' in p.book).toBe(false)
   })
 
+  it('accepts text in each of the 8 fonts', () => {
+    const fonts = ['caveat', 'kalam', 'special-elite', 'patrick-hand', 'shadows', 'amatic', 'playfair', 'nunito'] as const
+    for (const font of fonts) {
+      const b = sample()
+      b.pages[0].elements = [{ id: 'x', type: 'text', box: { x: 10, y: 10, w: 50, h: 10 }, rotation: 0, text: 'Hi', font, sizePt: 12, color: '#000000', align: 'left' }]
+      expect(fromJson(toJson(b)).pages[0].elements[0]).toMatchObject({ font })
+    }
+  })
+
   it('accepts a file without the optional fields', () => {
     const p = parseProject(toJson(sample()))
     expect(p.savedAt).toBeNull()

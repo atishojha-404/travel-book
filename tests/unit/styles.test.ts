@@ -111,6 +111,7 @@ describe('styles', () => {
   })
 
   it('every style ink has contrast ≥ 4.5:1 on every paper base that style uses', () => {
+    // 'map' and 'watercolour' have no paperColor: they are checked against PAPER (their base), since the texture itself is pale.
     const base = (b: { background: string; paperColor?: string }) =>
       b.background === 'kraft' ? KRAFT : b.paperColor ?? (b.background === 'plain' ? PLAIN_PAPER : PAPER)
     for (const id of Object.keys(STYLES) as StyleId[]) {
@@ -122,6 +123,7 @@ describe('styles', () => {
   })
 
   it('cover text CREAM has contrast ≥ 4.5:1 on kraft and every cloth colour', () => {
+    expect(Object.keys(CLOTH_COLOURS)).toEqual(['navy', 'forest', 'burgundy', 'mustard', 'charcoal', 'taupe'])
     expect(contrast(CREAM, KRAFT)).toBeGreaterThanOrEqual(4.5)
     for (const [n, c] of Object.entries(CLOTH_COLOURS)) expect(contrast(CREAM, c), n).toBeGreaterThanOrEqual(4.5)
   })

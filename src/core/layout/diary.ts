@@ -323,8 +323,5 @@ export function autoLayout(book: Book, items: MediaItem[]): Book {
     })
   }
   pages.push({ id: uid(), kind: 'back', ...defined(backFor({ design, clothColor: cover.paperColor })), elements: [] })
-  // Padding notes pages take the style's notes paper.
-  const notes = stylePaper(next.theme, 'notes')
-  const padded = padToMultipleOf4(pages).map((p) => (p.kind === 'notes' ? { id: p.id, kind: p.kind, ...notes, elements: p.elements } : p))
-  return { ...next, pages: padded }
+  return { ...next, pages: padToMultipleOf4(pages, stylePaper(next.theme, 'notes')) }
 }

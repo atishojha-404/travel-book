@@ -2,6 +2,7 @@
 // code so the Export screen can show the plan without loading HarfBuzz.
 import { layoutDedicationPage } from '../layout/diary'
 import { padToMultipleOf4 } from '../layout/spreads'
+import { stylePaper } from '../styles'
 import type { Book, CrewMember, ExportSettings, Page } from '../model'
 
 /** The book's pages for one copy: the dedication placeholder becomes `member`'s page (plain copy: as is). */
@@ -13,7 +14,7 @@ export function pagesForCopy(book: Book, member: CrewMember | null): Page[] {
     const added = p.elements.filter((e) => !(e.type === 'text' && e.role?.startsWith('dedication-')))
     return { ...p, elements: [...personal.elements, ...added] }
   })
-  return padToMultipleOf4(pages)
+  return padToMultipleOf4(pages, stylePaper(book.theme, 'notes'))
 }
 
 // ---- Files ---------------------------------------------------------------------------------------

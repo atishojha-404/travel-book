@@ -1,6 +1,7 @@
 import { pageSide, repad } from './layout/spreads'
 import type { Book, Box, Element, Page, PageKind } from './model'
 import { uid } from './model'
+import { stylePaper } from './styles'
 import { PRINT_MARGIN_LIMITS } from './units'
 
 export { PRINT_MARGIN_LIMITS }
@@ -102,7 +103,7 @@ export const insertPageAfter = (afterIndex: number): Op => b => {
   const backAt = n && b.pages[n - 1].kind === 'back' ? n - 1 : n
   const at = Math.min(Math.max(afterIndex + 1, n ? 1 : 0), backAt)
   const page: Page = { id: uid(), kind: 'content', ...paperOf(b.pages.slice(0, at).reverse().find(p => p.kind === 'content')), elements: [] }
-  return { ...b, pages: keepSides(b, b.pages, repad([...b.pages.slice(0, at), page, ...b.pages.slice(at)])) }
+  return { ...b, pages: keepSides(b, b.pages, repad([...b.pages.slice(0, at), page, ...b.pages.slice(at)], stylePaper(b.theme, 'notes'))) }
 }
 
 const isBlankNotes = (p: Page) => p.kind === 'notes' && !p.elements.length
@@ -123,7 +124,7 @@ export function canDeletePage(b: Book, pageId: string): boolean {
 export const deletePage = (pageId: string): Op => b => {
   const p = b.pages.find(x => x.id === pageId)
   if (!p || !canDeletePage(b, pageId)) return b
-  return { ...b, pages: keepSides(b, b.pages, repad(b.pages.filter(x => x.id !== pageId))) }
+  return { ...b, pages: keepSides(b, b.pages, repad(b.pages.filter(x => x.id !== pageId), stylePaper(b.theme, 'notes'))) }
 }
 
 const FULL_CROP: Box = { x: 0, y: 0, w: 1, h: 1 }

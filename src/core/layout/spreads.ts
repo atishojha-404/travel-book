@@ -1,13 +1,16 @@
 import { uid, type Page } from '../model'
+import type { PaperPatch } from '../ops'
+
+const LINED: PaperPatch = { background: 'lined' }
 
 /** Page 1 (index 0) is a right-hand page; sides alternate from there. */
 export const pageSide = (index: number): 'left' | 'right' => (index % 2 === 0 ? 'right' : 'left')
 
-/** Pad to a multiple of 4 by inserting blank `notes` pages before the final (back) page. */
-export function padToMultipleOf4(pages: Page[]): Page[] {
+/** Pad to a multiple of 4 by inserting blank `notes` pages, with the given paper, before the final (back) page. */
+export function padToMultipleOf4(pages: Page[], notesPaper: PaperPatch = LINED): Page[] {
   const missing = (4 - (pages.length % 4)) % 4
   if (missing === 0 || pages.length === 0) return pages
-  const notes: Page[] = Array.from({ length: missing }, () => ({ id: uid(), kind: 'notes', background: 'lined', elements: [] }))
+  const notes: Page[] = Array.from({ length: missing }, () => ({ id: uid(), kind: 'notes', ...notesPaper, elements: [] }))
   return [...pages.slice(0, -1), ...notes, pages[pages.length - 1]]
 }
 
@@ -18,7 +21,7 @@ const isEmptyNotes = (p: Page) => p.kind === 'notes' && p.elements.length === 0
  * end (before the back page) are dropped first; only as many new ones as needed are added. Unchanged when the
  * count is already right.
  */
-export function repad(pages: Page[]): Page[] {
+export function repad(pages: Page[], notesPaper: PaperPatch = LINED): Page[] {
   const back = pages.length && pages[pages.length - 1].kind === 'back' ? 1 : 0
   const end = pages.length - back
   let cut = end
@@ -26,5 +29,5 @@ export function repad(pages: Page[]): Page[] {
   const avail = end - cut
   const keep = Math.min(avail, (4 - ((cut + back) % 4)) % 4)
   if (keep === avail && pages.length % 4 === 0) return pages
-  return padToMultipleOf4([...pages.slice(0, cut + keep), ...pages.slice(end)])
+  return padToMultipleOf4([...pages.slice(0, cut + keep), ...pages.slice(end)], notesPaper)
 }

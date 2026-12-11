@@ -3,7 +3,7 @@ import { newBook, type Book, type Element, type Page } from '../../src/core/mode
 import type { MediaItem } from '../../src/core/media'
 import { autoLayout, rotatedBounds } from '../../src/core/layout/diary'
 import { applyStyle, coverHeroId, setCoverDesign, setCoverPhoto } from '../../src/core/look'
-import { History, setPagePaper, setPaperForKind } from '../../src/core/ops'
+import { History, deletePage, insertPageAfter, setPagePaper, setPaperForKind } from '../../src/core/ops'
 import { CLOTH_COLOURS, CREAM, CREW_STAMP_RED, DIARY_INK, INK_BLUE, PAPER, PAPER_TINTS, PLAIN_PAPER, STAMP_RED } from '../../src/core/style'
 import { FONT_SCALE, STYLES } from '../../src/core/styles'
 import { safeBox } from '../../src/core/units'
@@ -326,6 +326,30 @@ describe('look', () => {
       // hand-edited text really went through scrapbook unchanged
       const sh = s.pages.flatMap((p) => p.elements).find((e) => e.id === dh.id) as TextEl
       expect(sh.font).toBe('nunito')
+    })
+
+    it('in a scrapbook book, adding a page pads with dotted notes pages, and applyStyle(\'minimal\') then turns them plain white', () => {
+      const sb = applyStyle('scrapbook')(laidOut())
+      const notesOf = (x: Book) => x.pages.filter((p) => p.kind === 'notes')
+      const before = new Set(notesOf(sb).map((p) => p.id))
+      const lastContent = sb.pages.map((p) => p.kind).lastIndexOf('content')
+      const added = insertPageAfter(lastContent)(sb)
+      const fresh = notesOf(added).filter((p) => !before.has(p.id))
+      expect(fresh.length).toBeGreaterThan(0)
+      for (const p of notesOf(added)) expect(paper(p)).toEqual({ background: 'dotted', paperColor: undefined, bgPhotoId: undefined, bgFade: undefined })
+      const m = applyStyle('minimal')(added)
+      for (const p of notesOf(m)) expect([p.background, p.paperColor]).toEqual(['plain', undefined])
+      // deleting a page pads the same way
+      const newPage = added.pages[lastContent + 1]
+      const del = deletePage(newPage.id)(insertPageAfter(lastContent)(added))
+      for (const p of notesOf(del)) expect(paper(p).background).toBe('dotted')
+    })
+
+    it('in a diary book, padding notes pages stay lined with no colour', () => {
+      const b = laidOut()
+      const lastContent = b.pages.map((p) => p.kind).lastIndexOf('content')
+      const added = insertPageAfter(lastContent)(b)
+      for (const p of added.pages.filter((p) => p.kind === 'notes')) expect(p).toEqual({ id: p.id, kind: 'notes', background: 'lined', elements: [] })
     })
 
     it('a pre-book-look project restyled to diary is deep-equal to itself', () => {

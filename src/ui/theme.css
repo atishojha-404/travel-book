@@ -2567,3 +2567,83 @@ input[type='radio'] {
   margin: 0;
   padding-inline-start: var(--tb-space-5);
 }
+
+/* Photo look (Inspector, a photo selected): frame drawings and filtered thumbnails in the paper swatch grid. */
+.tb-look__options .tb-paper__swatch {
+  width: 40px;
+  height: 40px;
+}
+
+.tb-look__all {
+  margin: calc(-1 * var(--tb-space-2)) 0 var(--tb-space-3);
+}
+
+.tb-look__thumb {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.tb-look__thumb--empty {
+  background: var(--tb-surface-2);
+}
+
+/* Frame drawings: a stand-in picture (sky over land), printed colours whatever the app theme. */
+.tb-look__frame {
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
+  width: 26px;
+  height: 30px;
+}
+
+.tb-look__pic {
+  flex: 1;
+  background: linear-gradient(#8fb8d8 0 55%, #7a9a5a 55%);
+}
+
+.tb-look__frame--polaroid {
+  padding: 2px 2px 7px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+}
+
+.tb-look__frame--border {
+  padding: 2px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
+}
+
+.tb-look__frame--rounded .tb-look__pic {
+  border-radius: 5px;
+}
+
+.tb-look__frame--round {
+  width: 30px;
+}
+
+.tb-look__frame--round .tb-look__pic {
+  border-radius: 50%;
+}
+
+.tb-look__frame--film {
+  width: 34px;
+  height: 30px;
+  padding: 0 2px;
+}
+
+/* Four rounded holes in each band (the bands are the swatch's own dark film colour). */
+.tb-look__holes {
+  display: flex;
+  justify-content: space-around;
+  align-items: center;
+  height: 6px;
+}
+
+.tb-look__holes > span {
+  width: 3px;
+  height: 3px;
+  border-radius: 1px;
+  background: #efe9dd;
+}

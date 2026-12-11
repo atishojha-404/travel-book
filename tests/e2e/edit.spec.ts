@@ -1,7 +1,8 @@
 import { expect, test, type Page } from '@playwright/test'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
-import { PDFDocument } from 'pdf-lib'
+import { PDFDocument, PDFDict, PDFName, PDFNumber, PDFRawStream, PDFRef } from 'pdf-lib'
+import sharp from 'sharp'
 
 const TRIP = fileURLToPath(new URL('../fixtures/trip', import.meta.url))
 const SHOT = fileURLToPath(new URL('../../.local/task-7-editor-spread.png', import.meta.url))
@@ -126,5 +127,91 @@ test('restyle to Vintage, set a page to watercolour, export: the PDF downloads a
   await d.saveAs(LOCAL + 'e2e-book-style.pdf')
   const pdf = await PDFDocument.load(readFileSync(LOCAL + 'e2e-book-style.pdf'))
   expect(pdf.getPageCount()).toBe(start)
+  expect(errors).toEqual([])
+})
+
+/** Mean R, G, B of the centre 40% (by width and height) of an image. */
+async function centreMean(bytes: Buffer | Uint8Array): Promise<number[]> {
+  const img = sharp(bytes)
+  const { width = 0, height = 0 } = await img.metadata()
+  const w = Math.max(1, Math.round(width * 0.4)), h = Math.max(1, Math.round(height * 0.4))
+  const centre = await img.removeAlpha().extract({ left: Math.round((width - w) / 2), top: Math.round((height - h) / 2), width: w, height: h }).toBuffer()
+  // stats() reads the input image, not the pipeline's result: take it from the extracted region's own buffer.
+  const stats = await sharp(centre).stats()
+  return stats.channels.slice(0, 3).map((c) => c.mean)
+}
+
+/** The JPEG image XObjects drawn directly on one PDF page, with their pixel sizes. */
+function pageJpegs(pdf: PDFDocument, index: number): { w: number; h: number; bytes: Uint8Array }[] {
+  const xobjects = pdf.getPage(index).node.Resources()?.lookup(PDFName.of('XObject'), PDFDict)
+  if (!xobjects) return []
+  const out: { w: number; h: number; bytes: Uint8Array }[] = []
+  for (const [, ref] of xobjects.entries()) {
+    const obj = pdf.context.lookup(ref as PDFRef)
+    if (!(obj instanceof PDFRawStream)) continue
+    const d = obj.dict
+    if (d.get(PDFName.of('Subtype')) !== PDFName.of('Image') || d.get(PDFName.of('Filter')) !== PDFName.of('DCTDecode')) continue
+    out.push({ w: (d.get(PDFName.of('Width')) as PDFNumber).asNumber(), h: (d.get(PDFName.of('Height')) as PDFNumber).asNumber(), bytes: obj.contents })
+  }
+  return out
+}
+
+test('sepia round photo exports and matches the screen', async ({ page }) => {
+  test.setTimeout(120_000)
+  mkdirSync(LOCAL, { recursive: true })
+  await page.addInitScript(() => { delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker })
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.goto('/')
+  await openTrip(page)
+  await expect(page.getByTestId('status')).toHaveAttribute('data-phase', 'done', { timeout: 20_000 })
+  await page.getByRole('button', { name: 'Build book' }).click()
+  await expect(page.getByTestId('editor')).toBeVisible()
+
+  // The first content page's first photo.
+  await page.getByRole('button', { name: 'Next spread' }).click()
+  await page.getByRole('button', { name: 'Next spread' }).click()
+  const content = page.getByTestId('spread').locator('[data-testid="page"][data-kind="content"]').first()
+  await expect(content).toBeVisible()
+  const pageIndex = Number(await content.getAttribute('data-index'))
+  const photo = content.locator('[data-testid="el"][data-type="photo"]').first()
+  await photo.click()
+  await page.getByRole('radiogroup', { name: 'Frame' }).getByRole('radio', { name: 'Round', exact: true }).click()
+  await page.getByRole('radiogroup', { name: 'Filter' }).getByRole('radio', { name: 'Sepia' }).click()
+  await expect(page.getByRole('radiogroup', { name: 'Filter' }).getByRole('radio', { name: 'Sepia' })).toHaveAttribute('aria-checked', 'true')
+  const img = photo.getByTestId('photo-img')
+  await expect(img).toBeVisible()
+  await expect(img).toHaveCSS('filter', 'url("#tb-filter-sepia")')
+
+  // The photo window on screen: the image's clipping box (the whole element for Round).
+  const win = img.locator('..')
+  const shot = await win.screenshot({ path: LOCAL + 'e2e-sepia-round-screen.png' })
+  const screen = await centreMean(shot)
+  // Unrotated sizes (the element may be tilted): the window in mm from the page's px per mm (8 in trim).
+  const [winPx, pagePx] = await Promise.all([win.evaluate((n: HTMLElement) => ({ w: n.offsetWidth, h: n.offsetHeight })), content.evaluate((n: HTMLElement) => n.offsetWidth)])
+  const winMm = { w: (winPx.w / pagePx) * 203.2, h: (winPx.h / pagePx) * 203.2 }
+
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  await page.getByRole('radio', { name: /Print/ }).check()
+  const download = page.waitForEvent('download', { timeout: 60_000 })
+  await page.getByRole('button', { name: 'Export PDFs' }).click()
+  const d = await download
+  await d.saveAs(LOCAL + 'e2e-sepia-round.pdf')
+  const pdf = await PDFDocument.load(readFileSync(LOCAL + 'e2e-sepia-round.pdf'))
+
+  // The window's JPEG is the window at 300 dpi, or smaller with the same shape when the photo has fewer pixels
+  // (no upscaling): the image on that page whose aspect is closest to the window's.
+  const want = { w: (winMm.w / 25.4) * 300, h: (winMm.h / 25.4) * 300 }
+  const jpegs = pageJpegs(pdf, pageIndex)
+  expect(jpegs.length).toBeGreaterThan(0)
+  const off = (j: { w: number; h: number }) => Math.abs(Math.log((j.w / j.h) / (want.w / want.h)))
+  const best = jpegs.reduce((a, b) => (off(b) < off(a) ? b : a))
+  expect(off(best)).toBeLessThan(0.02)
+  expect(best.w).toBeLessThanOrEqual(Math.round(want.w) + 1)
+  writeFileSync(LOCAL + 'e2e-sepia-round-print.jpg', best.bytes)
+  const print = await centreMean(best.bytes)
+  writeFileSync(LOCAL + 'e2e-sepia-round.txt', `screen ${screen.map((v) => v.toFixed(1))}\nprint ${print.map((v) => v.toFixed(1))}\nwindow ${want.w.toFixed(1)}x${want.h.toFixed(1)} px, image ${best.w}x${best.h}\n`)
+  for (let c = 0; c < 3; c++) expect(Math.abs(screen[c] - print[c])).toBeLessThanOrEqual(12)
   expect(errors).toEqual([])
 })

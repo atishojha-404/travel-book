@@ -2,8 +2,8 @@
 // so each edit is one undo step.
 import { Crop, MousePointerClick, Replace, Trash2 } from 'lucide-react'
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import type { Box, Element, FontId, FrameId, Page } from '../../core/model'
-import { setCrop, updateElement } from '../../core/ops'
+import type { Box, Element, FontId, Page } from '../../core/model'
+import { setAllPhotoFilters, setAllPhotoFrames, setCrop, setPhotoFilter, setPhotoFrame, updateElement } from '../../core/ops'
 import { pictureWindow } from '../../core/style'
 import { LIMITS } from '../../core/serialize'
 import { FONT_LABEL, FONT_STACK } from '../render/fonts'
@@ -11,6 +11,7 @@ import { Button, cx } from '../kit'
 import { useBook } from '../useBook'
 import { CropTool } from './CropTool'
 import { PagePaper } from './PagePaper'
+import { PhotoLook, type PhotoLookProps } from './PhotoLook'
 import type { Selection } from './SpreadView'
 
 interface FieldProps {
@@ -98,7 +99,13 @@ export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumbe
               onChoosePhoto={onChoosePaperPhoto} onOpenBookStyle={onOpenBookStyle} />}
           </>
         : <Fields key={el.id} el={el} patch={(p) => apply(updateElement(selection.pageId, el.id, p))} onDelete={onDelete}
-            onReplacePhoto={onReplacePhoto} onCrop={(crop) => apply(setCrop(selection.pageId, el.id, crop))} />}
+            onReplacePhoto={onReplacePhoto} onCrop={(crop) => apply(setCrop(selection.pageId, el.id, crop))}
+            look={{
+              onFrame: (frame) => apply(setPhotoFrame(selection.pageId, el.id, frame)),
+              onFilter: (filter) => apply(setPhotoFilter(selection.pageId, el.id, filter)),
+              onAllFrames: (frame) => apply(setAllPhotoFrames(frame)),
+              onAllFilters: (filter) => apply(setAllPhotoFilters(filter)),
+            }} />}
     </aside>
   )
 }
@@ -106,9 +113,12 @@ export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumbe
 const label = (el: Element): string =>
   el.type === 'photo' ? 'Photo' : el.type === 'text' ? 'Text' : el.type === 'sticker' ? 'Sticker' : el.type === 'tape' ? 'Washi tape' : 'Stamp'
 
-interface FieldsProps { el: Element; patch(p: Partial<Element>): void; onDelete(): void; onReplacePhoto?(opener: HTMLElement): void; onCrop(crop: Box): void }
+interface FieldsProps {
+  el: Element; patch(p: Partial<Element>): void; onDelete(): void; onReplacePhoto?(opener: HTMLElement): void; onCrop(crop: Box): void
+  look: Omit<PhotoLookProps, 'el'>
+}
 
-function Fields({ el, patch, onDelete, onReplacePhoto, onCrop }: FieldsProps) {
+function Fields({ el, patch, onDelete, onReplacePhoto, onCrop, look }: FieldsProps) {
   const [cropping, setCropping] = useState(false)
   return (
     <div>
@@ -124,9 +134,7 @@ function Fields({ el, patch, onDelete, onReplacePhoto, onCrop }: FieldsProps) {
       )}
       {el.type === 'photo' && (
         <>
-          {el.role !== 'crew-face' && (
-            <Select<FrameId> label="Frame" value={el.frame} options={[['polaroid', 'Polaroid'], ['none', 'None']]} onChange={(frame) => patch({ frame })} />
-          )}
+          {el.role !== 'crew-face' && <PhotoLook el={el} {...look} />}
           {el.frame === 'polaroid' && el.role !== 'crew-face' && (
             <Field label="Caption" maxLength={LIMITS.stringChars} value={el.caption ?? ''} onCommit={(caption) => patch({ caption })} />
           )}
@@ -137,7 +145,7 @@ function Fields({ el, patch, onDelete, onReplacePhoto, onCrop }: FieldsProps) {
               <Button size="sm" icon={<Crop />} aria-expanded={cropping} onClick={() => setCropping((c) => !c)}>Adjust crop</Button>
             </div>
           )}
-          {cropping && el.role !== 'crew-face' && <CropTool key={el.photoId} photoId={el.photoId} crop={el.crop} win={pictureWindow(el)} onCommit={onCrop} />}
+          {cropping && el.role !== 'crew-face' && <CropTool key={el.photoId} photoId={el.photoId} crop={el.crop} win={pictureWindow(el)} filter={el.filter} onCommit={onCrop} />}
         </>
       )}
       {el.type === 'stamp' && (

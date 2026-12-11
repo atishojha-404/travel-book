@@ -3,16 +3,18 @@
 // element centre, rotate, translate back → draw → pop. Inside the frame the units are pt, the origin
 // is the box's bottom-left corner and y points up (PDF convention).
 import {
-  PDFDocument, PDFPage, appendBezierCurve, clip, closePath, concatTransformationMatrix, endPath, moveTo,
-  popGraphicsState, pushGraphicsState, rectangle, rgb, type Color, type PDFImage,
+  PDFDocument, PDFPage, appendBezierCurve, clip, closePath, concatTransformationMatrix, endPath, fill, lineTo, moveTo,
+  popGraphicsState, pushGraphicsState, rectangle, rgb, setFillingColor, type Color, type PDFImage, type PDFOperator,
 } from 'pdf-lib'
 import { illustrationBox } from '../illustrations'
-import type { Book, Box, Element, FontId, IllustrationId, Page } from '../model'
+import type { Book, Box, Element, FilterId, FontId, IllustrationId, Page } from '../model'
 import { BAND_FRACTION, BAND_OPACITY, DOT_DIAMETER_MM, WEAVE_PITCH_MM, WEAVE_WIDTH_MM, paperSpec, type PaperSpec } from '../paper'
 import {
-  CREW_FACE_RING_MM, INK_BLUE, LINE_PITCH_MM, LINE_WIDTH_MM, PHOTO_MISSING_BG, PHOTO_MISSING_INK,
-  POLAROID_CAPTION_MM, POLAROID_CARD, POLAROID_INSET, STAMP, TAPE_OPACITY, TAPE_TORN, stampFontMm,
+  CREW_FACE_RING_MM, FILM, LINE_PITCH_MM, LINE_WIDTH_MM, PHOTO_MISSING_BG, PHOTO_MISSING_INK,
+  POLAROID_CAPTION_MM, POLAROID_CARD, POLAROID_INSET, STAMP, TAPE_OPACITY, TAPE_TORN, filmHoles, pictureWindowBox,
+  roundedRadius, stampFontMm,
 } from '../style'
+import { FONT_SCALE, STYLES } from '../styles'
 import { bleedBox, mmToPt, pxForMm } from '../units'
 import { multiply, normalizeColor, parseSvg, type Matrix, type SvgDrawing } from './svg'
 import { layoutText, shapeToPath, type TextLayout } from './text'
@@ -21,8 +23,11 @@ export type StickerSource = { kind: 'svg'; text: string } | { kind: 'png'; bytes
 export interface TraceEvent { page: number; type: 'text' | 'sticker'; text?: string; id?: string; vector?: true }
 
 export interface ExportDeps {
-  /** JPEG of the part of the photo shown in the window (`crop` cover-fit), at most `targetPx`; null if missing/undecodable. */
-  loadImage(photoId: string, crop: Box, targetPx: { w: number; h: number }, quality: number): Promise<Uint8Array | null>
+  /**
+   * JPEG of the part of the photo shown in the window (`crop` cover-fit), at most `targetPx`, with `filter`'s colour
+   * matrix applied to its pixels when given (omitted for an unfiltered photo); null if missing/undecodable.
+   */
+  loadImage(photoId: string, crop: Box, targetPx: { w: number; h: number }, quality: number, filter?: FilterId): Promise<Uint8Array | null>
   /** 'tw:…' bundled SVG or 'user:…' upload (PNG or SVG). */
   loadSticker(id: string): Promise<StickerSource | null>
   /** Rasterises an SVG the vector reader cannot handle (PNG bytes); optional. */
@@ -236,12 +241,14 @@ function drawCentredLine(ctx: DrawContext, text: string, font: FontId, sizePt: n
 
 // ---- Photos --------------------------------------------------------------------------------------
 
-function embedImage(ctx: DrawContext, photoId: string, crop: Box, winMm: { w: number; h: number }): Promise<PDFImage | null> {
+function embedImage(ctx: DrawContext, photoId: string, crop: Box, winMm: { w: number; h: number }, filter?: FilterId): Promise<PDFImage | null> {
   const px = { w: Math.max(1, Math.round(pxForMm(winMm.w, ctx.dpi))), h: Math.max(1, Math.round(pxForMm(winMm.h, ctx.dpi))) }
-  const key = `${photoId}|${crop.x},${crop.y},${crop.w},${crop.h}|${px.w}x${px.h}|${ctx.quality}`
+  // The filter is part of the key (the same photo can print in two treatments); an unfiltered key is unchanged.
+  const key = `${photoId}|${crop.x},${crop.y},${crop.w},${crop.h}|${px.w}x${px.h}|${ctx.quality}${filter ? `|${filter}` : ''}`
   let blob = ctx.cache.images.get(key)
   if (!blob) {
-    blob = ctx.deps.loadImage(photoId, crop, px, ctx.quality).then((b) => (b ? new Blob([b as BlobPart]) : null), () => null)
+    const load = filter ? ctx.deps.loadImage(photoId, crop, px, ctx.quality, filter) : ctx.deps.loadImage(photoId, crop, px, ctx.quality)
+    blob = load.then((b) => (b ? new Blob([b as BlobPart]) : null), () => null)
     ctx.cache.images.set(key, blob)
   }
   let img = ctx.embedded.get(key)
@@ -263,8 +270,11 @@ function drawMissing(ctx: DrawContext, x: number, y: number, w: number, h: numbe
   drawCentredLine(ctx, 'Photo missing', 'kalam', sizePt, x + 2, y, Math.max(1, w - 4), h, color(PHOTO_MISSING_INK), 1.15)
 }
 
+/** Quarter-circle Bézier control distance, as a fraction of the radius. */
+const KAPPA = 0.5522847498
+
 function ellipse(cx: number, cy: number, rx: number, ry: number) {
-  const k = 0.5522847498
+  const k = KAPPA
   return [
     moveTo(cx + rx, cy),
     appendBezierCurve(cx + rx, cy + ry * k, cx + rx * k, cy + ry, cx, cy + ry),
@@ -273,6 +283,29 @@ function ellipse(cx: number, cy: number, rx: number, ry: number) {
     appendBezierCurve(cx + rx * k, cy - ry, cx + rx, cy - ry * k, cx + rx, cy),
     closePath(),
   ]
+}
+
+/** Rounded rectangle (bottom-left at x, y; corner radius r): 4 lines and 4 quarter Béziers. */
+function roundedRect(x: number, y: number, w: number, h: number, r: number): PDFOperator[] {
+  r = Math.max(0, Math.min(r, w / 2, h / 2))
+  const k = r * (1 - KAPPA), x1 = x + w, y1 = y + h
+  return [
+    moveTo(x + r, y),
+    lineTo(x1 - r, y),
+    appendBezierCurve(x1 - k, y, x1, y + k, x1, y + r),
+    lineTo(x1, y1 - r),
+    appendBezierCurve(x1, y1 - k, x1 - k, y1, x1 - r, y1),
+    lineTo(x + r, y1),
+    appendBezierCurve(x + k, y1, x, y1 - k, x, y1 - r),
+    lineTo(x, y + r),
+    appendBezierCurve(x, y + k, x + k, y, x + r, y),
+    closePath(),
+  ]
+}
+
+/** A mm box (top-left origin, y down, relative to the element box) in the element frame (pt, bottom-left origin, y up). */
+function frameRect(b: Box, h: number) {
+  return { x: mmToPt(b.x), y: h - mmToPt(b.y + b.h), w: mmToPt(b.w), h: mmToPt(b.h) }
 }
 
 async function drawPhoto(ctx: DrawContext, el: Extract<Element, { type: 'photo' }>, w: number, h: number) {
@@ -288,21 +321,50 @@ async function drawPhoto(ctx: DrawContext, el: Extract<Element, { type: 'photo' 
     page.pushOperators(popGraphicsState())
     return
   }
-  let win = { x: 0, y: 0, w, h } // pt, frame coordinates
-  let winMm = { w: el.box.w, h: el.box.h }
-  if (el.frame === 'polaroid') {
-    const I = POLAROID_INSET
-    page.drawRectangle({ x: 0, y: 0, width: w, height: h, color: color(POLAROID_CARD) })
-    win = { x: mmToPt(I.side), y: mmToPt(I.bottom), w: w - mmToPt(2 * I.side), h: h - mmToPt(I.top + I.bottom) }
-    winMm = { w: el.box.w - 2 * I.side, h: el.box.h - I.top - I.bottom }
-    if (el.caption) {
-      drawCentredLine(ctx, el.caption, 'caveat', mmToPt(POLAROID_CAPTION_MM), mmToPt(I.side), 0, w - mmToPt(2 * I.side), mmToPt(I.bottom), color(INK_BLUE), 1)
+  const winMm = pictureWindowBox(el)
+  const win = frameRect(winMm, h)
+  let clipPath: PDFOperator[] | null = null
+  switch (el.frame) {
+    case 'polaroid': {
+      const I = POLAROID_INSET
+      // The same window, measured from the card edges as the PDF always has, so old books print byte-identically
+      // (frameRect differs in the last bits). A card too small for its insets keeps the helper's clamped window.
+      if (winMm.w === el.box.w - 2 * I.side) { win.x = mmToPt(I.side); win.w = w - mmToPt(2 * I.side) }
+      if (winMm.h === el.box.h - I.top - I.bottom) { win.y = mmToPt(I.bottom); win.h = h - mmToPt(I.top + I.bottom) }
+      page.drawRectangle({ x: 0, y: 0, width: w, height: h, color: color(POLAROID_CARD) })
+      if (el.caption) {
+        // The caption follows the book's style; Diary's is Caveat in INK_BLUE at POLAROID_CAPTION_MM, as before.
+        const cap = STYLES[ctx.book.theme].caption
+        const sizePt = mmToPt(POLAROID_CAPTION_MM * FONT_SCALE[cap.font])
+        drawCentredLine(ctx, el.caption, cap.font, sizePt, mmToPt(I.side), 0, w - mmToPt(2 * I.side), mmToPt(I.bottom), color(cap.color), 1)
+      }
+      break
     }
+    case 'border':
+      page.drawRectangle({ x: 0, y: 0, width: w, height: h, color: color(POLAROID_CARD) })
+      break
+    case 'film': {
+      page.drawRectangle({ x: 0, y: 0, width: w, height: h, color: color(FILM.color) })
+      const holes = filmHoles(el.box.w, el.box.h).flatMap((b) => {
+        const r = frameRect(b, h)
+        return [...roundedRect(r.x, r.y, r.w, r.h, mmToPt(FILM.holeRadius * b.w)), fill()]
+      })
+      if (holes.length) page.pushOperators(pushGraphicsState(), setFillingColor(color(FILM.hole)), ...holes, popGraphicsState())
+      break
+    }
+    case 'rounded':
+      clipPath = roundedRect(0, 0, w, h, mmToPt(roundedRadius(el.box.w, el.box.h)))
+      break
+    case 'round':
+      clipPath = ellipse(w / 2, h / 2, w / 2, h / 2)
+      break
   }
-  if (winMm.w <= 0 || winMm.h <= 0) return
-  const img = await embedImage(ctx, el.photoId, el.crop, winMm)
+  // Rounded and round clip the picture (or the placeholder) in the element's own, rotated frame, like the crew face.
+  if (clipPath) page.pushOperators(pushGraphicsState(), ...clipPath, clip(), endPath())
+  const img = await embedImage(ctx, el.photoId, el.crop, winMm, el.filter)
   if (img) page.drawImage(img, { x: win.x, y: win.y, width: win.w, height: win.h })
   else { fail(); drawMissing(ctx, win.x, win.y, win.w, win.h) }
+  if (clipPath) page.pushOperators(popGraphicsState())
 }
 
 // ---- Stickers ------------------------------------------------------------------------------------

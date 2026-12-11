@@ -80,7 +80,7 @@ export function PhotoEl({ el, scale, theme }: { el: Photo; scale: number; theme:
       return (
         <div style={{ ...fill, background: FILM.color, boxShadow: SHADOW }}>
           {filmHoles(el.box.w, el.box.h).map((b, i) => (
-            <div key={i} data-testid="film-hole" style={{ position: 'absolute', left: b.x * scale, top: b.y * scale, width: b.w * scale, height: b.h * scale, background: FILM.hole }} />
+            <div key={i} data-testid="film-hole" style={{ position: 'absolute', left: b.x * scale, top: b.y * scale, width: b.w * scale, height: b.h * scale, borderRadius: FILM.holeRadius * b.w * scale, background: FILM.hole }} />
           ))}
           {picture(placed)}
         </div>

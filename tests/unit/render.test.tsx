@@ -399,6 +399,8 @@ describe('photo frames and filters', () => {
     expect(h0.style.background).toMatch(/#efe9dd|rgb\(239, 233, 221\)/)
     expect(parseFloat(h0.style.left)).toBeCloseTo(want[0].x * 2)
     expect(parseFloat(h0.style.width)).toBeCloseTo(want[0].w * 2)
+    // Rounded holes, the same radius as the PDF draws.
+    expect(parseFloat(h0.style.borderRadius)).toBeCloseTo(FILM.holeRadius * want[0].w * 2)
     const w = win(root)
     expect(parseFloat(w.style.left)).toBeCloseTo(FILM.side * 2)
     expect(parseFloat(w.style.top)).toBeCloseTo(FILM.band * box.h * 2)

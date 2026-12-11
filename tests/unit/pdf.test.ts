@@ -1,15 +1,18 @@
 import { readFileSync } from 'node:fs'
 import { unzipSync } from 'fflate'
-import { PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, type PDFContentStream } from 'pdf-lib'
+import { PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, rgb, type PDFContentStream } from 'pdf-lib'
 import sharp from 'sharp'
 import { describe, expect, test, vi } from 'vitest'
 import { layoutDedicationPage } from '../../src/core/layout/diary'
 import { newBook, type Book, type Element, type ExportSettings, type FontId, type Page } from '../../src/core/model'
-import { drawBackground, newAssetCache } from '../../src/core/pdf/draw'
+import { drawBackground, drawElement, newAssetCache, type DrawContext } from '../../src/core/pdf/draw'
 import { buildPdf, exportAll, fileNameFor, plannedCopies, type ExportDeps, type TraceEvent } from '../../src/core/pdf/export'
 import { paperSpec } from '../../src/core/paper'
 import { planImage } from '../../src/core/pdf/image'
-import { mmToPt } from '../../src/core/units'
+import { mmToPt, pxForMm } from '../../src/core/units'
+import { FILM, INK_BLUE, PHOTO_MISSING_BG, POLAROID_CAPTION_MM, POLAROID_CARD, POLAROID_INSET, filmHoles } from '../../src/core/style'
+import { FONT_SCALE } from '../../src/core/styles'
+import { layoutText } from '../../src/core/pdf/text'
 import type { TripFolder } from '../../src/platform/folder'
 
 const buf = (path: string) => { const b = readFileSync(path); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer }
@@ -67,7 +70,7 @@ async function pngBytes() {
 }
 
 function fakeDeps(trace?: (e: TraceEvent) => void) {
-  const loadImage = vi.fn(async (photoId: string, _crop: unknown, px: { w: number; h: number }, _q: number) =>
+  const loadImage = vi.fn(async (photoId: string, _crop: unknown, px: { w: number; h: number }, _q: number, _filter?: string) =>
     photoId === 'gone' ? null : new Uint8Array(await sharp({ create: { width: px.w, height: px.h, channels: 3, background: '#4a7' } }).jpeg().toBuffer()))
   const loadSticker = vi.fn(async (id: string) => id.startsWith('tw:')
     ? { kind: 'svg' as const, text: readFileSync(`public/stickers/${id.slice(3)}.svg`, 'utf8') }
@@ -538,5 +541,135 @@ describe('pdf paper backgrounds', () => {
       const { text } = await draw({ loadIllustration: async () => { throw new Error('not called') } }, { ...cover, illustration: undefined })
       expect((text.match(/\nf\n/g) ?? []).length).toBe(1)
     })
+  })
+})
+
+describe('photo frames and filters', () => {
+  const rg = (hex: string) => [1, 3, 5].map((i) => +(parseInt(hex.slice(i, i + 2), 16) / 255)).join(' ') + ' rg'
+  const contentOf = (doc: PDFDocument, page: ReturnType<PDFDocument['addPage']>) =>
+    page.node.normalizedEntries().Contents.asArray().map((ref) => Buffer.from((doc.context.lookup(ref) as PDFContentStream).getUnencodedContents()).toString('latin1')).join('\n')
+
+  /** Draws one element on a fresh page (300 dpi, quality 0.8) and returns its content stream and what was asked for. */
+  async function drawOne(el: Element, theme: Book['theme'] = 'diary') {
+    const book = sampleBook()
+    book.theme = theme
+    const doc = await PDFDocument.create()
+    const page = doc.addPage([mmToPt(book.trim.w + 2 * book.bleed), mmToPt(book.trim.h + 2 * book.bleed)])
+    const events: TraceEvent[] = []
+    const missing: string[] = []
+    const f = fakeDeps((e) => events.push(e))
+    const ctx: DrawContext = { doc, page, pageIndex: 0, book, deps: { ...f.deps, onMissing: (id) => missing.push(id) }, dpi: 300, quality: 0.8, cache: newAssetCache(), embedded: new Map() }
+    await drawElement(ctx, el)
+    return { text: contentOf(doc, page), loadImage: f.loadImage, cache: ctx.cache, events, missing }
+  }
+
+  /** The path operators of `text` shaped in `font` at `sizePt`, as drawSvgPath writes them for a caption line. */
+  async function glyphOps(text: string, font: FontId, sizePt: number, wPt: number): Promise<string> {
+    const layout = layoutText(text, { primary: fonts[font], fallback: fonts.kalam }, sizePt, wPt, 'center', 1, false)
+    const doc = await PDFDocument.create()
+    const page = doc.addPage([100, 100])
+    page.drawSvgPath(layout.lines[0].d, { x: 0, y: 0, color: rgb(0, 0, 0) })
+    const ops = contentOf(doc, page).split('\n')
+    // Between the transform/colour set-up and the fill.
+    return ops.slice(ops.findIndex((l) => / m$/.test(l)), ops.lastIndexOf('f')).join('\n')
+  }
+
+  const before = (text: string, a: RegExp | string, b: string) => {
+    const i = typeof a === 'string' ? text.indexOf(a) : text.search(a)
+    return i >= 0 && i < text.indexOf(b)
+  }
+  const box = { x: 40, y: 40, w: 40, h: 60 }
+
+  test('an unfiltered photo keeps today\'s image cache key and loadImage gets no filter argument', async () => {
+    const { loadImage, cache } = await drawOne(photo('a', 'p1', box))
+    const px = `${Math.round(pxForMm(40, 300))}x${Math.round(pxForMm(60, 300))}`
+    expect([...cache.images.keys()]).toEqual([`p1|0,0,1,1|${px}|0.8`])
+    expect(loadImage.mock.calls).toHaveLength(1)
+    expect(loadImage.mock.calls[0]).toHaveLength(4)
+  })
+
+  test('loadImage receives the filter', async () => {
+    const { loadImage, cache } = await drawOne(photo('a', 'p1', box, { filter: 'sepia' }))
+    expect(loadImage.mock.calls[0][4]).toBe('sepia')
+    expect([...cache.images.keys()][0]).toMatch(/\|sepia$/)
+  })
+
+  test('same photo, two filters, two images', async () => {
+    const b = newBook('T', '')
+    b.photos = [{ id: 'p1', relPath: 'a.jpg', size: 1, takenAt: null }]
+    b.pages = [{ id: 'c', kind: 'content', background: 'plain', elements: [
+      photo('a', 'p1', { x: 10, y: 10, w: 50, h: 40 }, { filter: 'bw' }),
+      photo('b', 'p1', { x: 10, y: 80, w: 50, h: 40 }),
+    ] }]
+    const f = fakeDeps()
+    const pdf = await PDFDocument.load(await buildPdf(b, print, f.deps, null))
+    const calls = f.loadImage.mock.calls.filter((c) => c[0] === 'p1')
+    expect(calls).toHaveLength(2)
+    expect(calls.map((c) => c[4])).toEqual(expect.arrayContaining(['bw', undefined]))
+    expect(images(pdf)).toHaveLength(2)
+  })
+
+  test('round frame clips with an ellipse in the rotated element frame', async () => {
+    const { text } = await drawOne(photo('a', 'p1', box, { frame: 'round', rotation: 17 }))
+    expect(text).toContain(' Do')
+    expect(before(text, 'W\nn', ' Do')).toBe(true)
+    // The clip comes after the three frame transforms (centre, rotation, back), so it rotates with the photo.
+    const head = text.slice(0, text.indexOf('W\nn'))
+    expect((head.match(/ cm\n/g) ?? []).length).toBe(3)
+    expect((head.match(/ c\n/g) ?? []).length).toBe(4) // four quarter Béziers
+    const c = Math.cos((-17 * Math.PI) / 180)
+    expect(head).toMatch(new RegExp(`^${c.toFixed(4)}\\d* -?[\\d.]+ -?[\\d.]+ ${c.toFixed(4)}\\d* 0 0 cm$`, 'm')) // the rotation
+  })
+
+  test('rounded frame clips with a rounded rectangle', async () => {
+    const { text } = await drawOne(photo('a', 'p1', box, { frame: 'rounded', rotation: -5 }))
+    expect(before(text, 'W\nn', ' Do')).toBe(true)
+    const head = text.slice(0, text.indexOf('W\nn'))
+    expect((head.match(/ c\n/g) ?? []).length).toBe(4)
+    expect((head.match(/ l\n/g) ?? []).length).toBe(4)
+  })
+
+  test('film draws the strip and the rounded holes, then the image', async () => {
+    const { text } = await drawOne(photo('a', 'p1', box, { frame: 'film' }))
+    const head = text.slice(0, text.indexOf(' Do'))
+    const holes = filmHoles(box.w, box.h)
+    expect(holes.length).toBeGreaterThan(0)
+    expect((head.match(/\nf\n/g) ?? []).length).toBe(1 + holes.length) // strip, then one fill per hole
+    expect(before(text, rg(FILM.color), rg(FILM.hole))).toBe(true)
+    expect((head.match(/ c\n/g) ?? []).length).toBe(4 * holes.length) // rounded holes
+  })
+
+  test('border draws the card, then the image in the window', async () => {
+    const { text, loadImage } = await drawOne(photo('a', 'p1', box, { frame: 'border' }))
+    expect(before(text, rg(POLAROID_CARD), ' Do')).toBe(true)
+    expect(loadImage.mock.calls[0][2]).toEqual({ w: Math.round(pxForMm(35, 300)), h: Math.round(pxForMm(55, 300)) })
+  })
+
+  test('a Diary polaroid caption is still Caveat in INK_BLUE at POLAROID_CAPTION_MM', async () => {
+    const pol = { x: 20, y: 20, w: 56, h: 67.2 }
+    const { text, events } = await drawOne(photo('a', 'p1', pol, { frame: 'polaroid', caption: 'Kyanjin' }))
+    expect(text).toContain(rg(INK_BLUE))
+    expect(text).toContain(await glyphOps('Kyanjin', 'caveat', mmToPt(POLAROID_CAPTION_MM), mmToPt(pol.w - 2 * POLAROID_INSET.side)))
+    expect(events).toContainEqual({ page: 0, type: 'text', text: 'Kyanjin' })
+  })
+
+  test('minimal caption uses nunito in its colour and size', async () => {
+    const pol = { x: 20, y: 20, w: 56, h: 67.2 }
+    const { text, events } = await drawOne(photo('a', 'p1', pol, { frame: 'polaroid', caption: 'Kyanjin' }), 'minimal')
+    expect(events).toContainEqual({ page: 0, type: 'text', text: 'Kyanjin' })
+    expect(text).toContain(rg('#222222'))
+    expect(text).not.toContain(rg(INK_BLUE))
+    const wPt = mmToPt(pol.w - 2 * POLAROID_INSET.side)
+    expect(text).toContain(await glyphOps('Kyanjin', 'nunito', mmToPt(POLAROID_CAPTION_MM * FONT_SCALE.nunito), wPt))
+    expect(text).not.toContain(await glyphOps('Kyanjin', 'caveat', mmToPt(POLAROID_CAPTION_MM), wPt))
+  })
+
+  test('missing round photo is clipped and unfiltered', async () => {
+    const { text, events, missing, loadImage } = await drawOne(photo('a', 'gone', box, { frame: 'round', filter: 'sepia', rotation: 10 }))
+    expect(loadImage).toHaveBeenCalled()
+    expect(missing).toEqual(['gone'])
+    expect(events).toContainEqual({ page: 0, type: 'text', text: 'Photo missing' })
+    expect(text).not.toContain(' Do')
+    expect(before(text, 'W\nn', rg(PHOTO_MISSING_BG))).toBe(true)
   })
 })

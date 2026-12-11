@@ -3,7 +3,7 @@
 // the bundled paper textures and cover illustrations,
 // and the diary fonts. Everything stays on this machine.
 import type { MediaItem } from '../core/media'
-import type { Book, Box, FontId } from '../core/model'
+import type { Book, Box, FilterId, FontId } from '../core/model'
 import type { ExportDeps, StickerSource } from '../core/pdf/draw'
 import { encodeWindow, type ExportImageJob, type ExportImageResult } from './exportImage'
 import type { TripFolder } from './folder'
@@ -54,14 +54,16 @@ export async function createExportDeps(o: ExportDepsOptions): Promise<ExportDeps
   return {
     fonts,
     // One photo at a time, decoded in a worker: the full-resolution bitmap is closed before the next one.
-    async loadImage(photoId: string, crop: Box, target: { w: number; h: number }, quality: number) {
+    async loadImage(photoId: string, crop: Box, target: { w: number; h: number }, quality: number, filter?: FilterId) {
       const item = byId.get(photoId)
       const relPath = item?.relPath ?? o.book.photos.find((p) => p.id === photoId)?.relPath
       if (!item || !relPath) return null
       try {
         const file = await fileAt(relPath)
         if (!file) return null
-        return await (worker ? worker.run({ file, kind: item.kind, crop, target, quality }) : encodeWindow(file, item.kind, crop, target, quality))
+        // `filter` only when set, so an unfiltered job is the same message as before.
+        const job = { file, kind: item.kind, crop, target, quality, ...(filter ? { filter } : {}) }
+        return await (worker ? worker.run(job) : encodeWindow(file, item.kind, crop, target, quality, filter))
       } catch {
         return null // missing or undecodable (e.g. a DNG without a preview): drawn as "Photo missing"
       }

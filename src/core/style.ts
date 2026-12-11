@@ -60,8 +60,11 @@ const FULL: Box = { x: 0, y: 0, w: 1, h: 1 }
 
 /** White border width (mm) of the 'border' frame. */
 export const BORDER_MM = 2.5
-/** Film strip: colour, hole colour, band height as a fraction of the box height, side inset (mm). */
-export const FILM = { color: '#1c1c1c', hole: '#efe9dd', band: 0.14, side: 1 } as const
+/**
+ * Film strip: colour, hole colour, band height as a fraction of the box height, side inset (mm), and the
+ * sprocket holes' corner radius as a fraction of the hole width.
+ */
+export const FILM = { color: '#1c1c1c', hole: '#efe9dd', band: 0.14, side: 1, holeRadius: 0.2 } as const
 
 /** Corner radius (mm) of the 'rounded' frame. */
 export function roundedRadius(w: number, h: number): number {

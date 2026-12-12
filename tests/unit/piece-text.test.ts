@@ -2,6 +2,7 @@ import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
 import { fitSlot, type PieceFonts } from '../../src/core/pieceText'
 import type { Part } from '../../src/core/pieces'
+import { shapeToPath } from '../../src/core/pdf/text'
 import { mmToPt } from '../../src/core/units'
 
 const buf = (path: string) => { const b = readFileSync(path); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer }
@@ -31,10 +32,21 @@ describe('fitSlot', () => {
     expect(f.lines.length * f.lineHeightPt).toBeLessThanOrEqual(mmToPt(12) + 1e-6)
   })
 
-  test('the cut line really ends in an ellipsis', () => {
-    const plain = fitSlot(slot({ text: 'Kathmandu '.repeat(30).trim() }), fonts)!
-    const ell = fitSlot(slot({ text: 'Kathmandu '.repeat(30).trim() + '…' }), fonts)!
-    expect(plain.lines[1].d).toBe(ell.lines[1].d)
+  test('the cut line is the kept text plus an ellipsis, not the bare text', () => {
+    const sizePt = mmToPt(5) * 0.7
+    const w = (t: string) => shapeToPath(t, fonts.caveat!, sizePt, fonts.kalam).width
+    const wMm = (w('Kathmandu…') + 0.5) / mmToPt(1)
+    const f = fitSlot(slot({ maxLines: 1, box: { x: 0, y: 0, w: wMm, h: 12 }, text: 'Kathmandu Kathmandu Kathmandu' }), fonts)!
+    expect(f.lines).toHaveLength(1)
+    expect(f.sizePt).toBeCloseTo(sizePt, 6)
+    expect(f.lines[0].d).toBe(shapeToPath('Kathmandu…', fonts.caveat!, sizePt, fonts.kalam).d)
+    expect(f.lines[0].d).not.toBe(shapeToPath('Kathmandu', fonts.caveat!, sizePt, fonts.kalam).d)
+  })
+
+  test('text that fits the width in a box shorter than a line gets no ellipsis', () => {
+    const f = fitSlot(slot({ box: { x: 0, y: 0, w: 40, h: 1 }, maxLines: 1, text: 'Pokhara' }), fonts)!
+    expect(f.lines).toHaveLength(1)
+    expect(f.lines[0].d).toBe(shapeToPath('Pokhara', fonts.caveat!, f.sizePt, fonts.kalam).d)
   })
 
   test('a 2-line slot only tall enough for one line at 70% gives 1 line ending in an ellipsis', () => {
@@ -60,6 +72,9 @@ describe('fitSlot', () => {
   test('Devanagari draws through the Kalam fallback', () => {
     const f = fitSlot(slot({ text: 'पोखरा' }), fonts)!
     expect(f.lines[0].d).not.toBe('')
+    expect(f.lines[0].d).toBe(shapeToPath('पोखरा', fonts.kalam!, f.sizePt).d)
+    const without = fitSlot(slot({ text: 'पोखरा' }), { caveat: fonts.caveat })!
+    expect(without.lines[0].d).not.toBe(f.lines[0].d)
   })
 
   test('lines are vertically centred in the box', () => {

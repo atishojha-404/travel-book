@@ -60,6 +60,8 @@ export function fitSlot(slot: Slot, fonts: PieceFonts): FittedText | null {
   const sizePt = (mmToPt(slot.sizeMm) * pct) / 100
   const n = Math.max(1, Math.min(slot.maxLines, Math.floor((heightPt + 1e-6) / l.lineHeight)))
   const kept = l.lines.slice(0, n)
+  // Nothing was dropped (a box shorter than one line, holding text that fits): no ellipsis.
+  if (l.lines.length <= n) return result(l, sizePt, plain(l))
   const last = kept[kept.length - 1]
   let g = graphemes(last.text)
   let shaped = shapeToPath('…', primary, sizePt, fallback)

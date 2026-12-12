@@ -29,7 +29,7 @@ export function rotatedBounds(box: Box, rotationDeg: number): Box {
 }
 
 /** Stable tilt in 2..6 degrees, sign and size both derived from the photo id. */
-const tiltFor = (id: string): number => {
+export const tiltFor = (id: string): number => {
   const h = hash(id)
   return (h & 1 ? 1 : -1) * (2 + ((h >>> 1) % 4000) / 1000)
 }
@@ -74,26 +74,43 @@ function squareCrop(item: PhotoItem | undefined): Box {
   return w >= h ? { x: (1 - h / w) / 2, y: 0, w: h / w, h: 1 } : { x: 0, y: (1 - w / h) / 2, w: 1, h: w / h }
 }
 
-/** A tilted polaroid fitted (rotated bounds included) in the cell, with tape on its top edge. */
-function polaroid(book: Book, cell: Box, item: PhotoItem, maxW: number, caption = ''): [PhotoEl, TapeEl] {
-  const rot = tiltFor(item.id)
-  const tapeH = 7, margin = tapeH / 2 + 1 // tape pokes above the top edge
+const TAPE_H = 7
+
+/**
+ * Where a polaroid at rotation `rot` sits in a cell: as large as fits (rotated bounds included, at most `maxW`
+ * wide), leaving room above for its tape. `cx`, `cy` are the box's centre.
+ */
+export function polaroidFit(cell: Box, rot: number, maxW: number): { box: Box; cx: number; cy: number } {
+  const margin = TAPE_H / 2 + 1 // tape pokes above the top edge
   const avail = { x: cell.x, y: cell.y + margin, w: cell.w, h: cell.h - margin }
   const r = (Math.abs(rot) * Math.PI) / 180
   const c = Math.cos(r), s = Math.sin(r)
   const w = Math.max(1, Math.min(maxW, avail.w / (c + POLAROID_ASPECT * s), avail.h / (s + POLAROID_ASPECT * c)))
   const h = w * POLAROID_ASPECT
   const cx = avail.x + avail.w / 2, cy = avail.y + avail.h / 2
-  const box = { x: cx - w / 2, y: cy - h / 2, w, h }
-  const photo: PhotoEl = { id: uid(), type: 'photo', box, rotation: rot, photoId: item.id, crop: squareCrop(item), frame: 'polaroid', caption }
-  // top-centre of the rotated polaroid
+  return { box: { x: cx - w / 2, y: cy - h / 2, w, h }, cx, cy }
+}
+
+/** Top-centre of a w x h box centred on (cx, cy) and rotated `rot` degrees about its centre. */
+export function topCentre(cx: number, cy: number, h: number, rot: number): { x: number; y: number } {
   const rr = (rot * Math.PI) / 180
-  const topX = cx + (h / 2) * Math.sin(rr)
-  const topY = cy - (h / 2) * Math.cos(rr)
+  return { x: cx + (h / 2) * Math.sin(rr), y: cy - (h / 2) * Math.cos(rr) }
+}
+
+/** Box and rotation of the tape on the top edge of a w x h photo centred on (cx, cy) at rotation `rot`. */
+export function tapeFit(cx: number, cy: number, w: number, h: number, rot: number): { box: Box; rotation: number } {
+  const top = topCentre(cx, cy, h, rot)
   const tw = w * 0.4
-  const tapeRot = rot * 0.5 - Math.sign(rot) * 3
+  return { box: { x: top.x - tw / 2, y: top.y - TAPE_H / 2, w: tw, h: TAPE_H }, rotation: rot * 0.5 - Math.sign(rot) * 3 }
+}
+
+/** A tilted polaroid fitted (rotated bounds included) in the cell, with tape on its top edge. */
+function polaroid(book: Book, cell: Box, item: PhotoItem, maxW: number, caption = ''): [PhotoEl, TapeEl] {
+  const rot = tiltFor(item.id)
+  const { box, cx, cy } = polaroidFit(cell, rot, maxW)
+  const photo: PhotoEl = { id: uid(), type: 'photo', box, rotation: rot, photoId: item.id, crop: squareCrop(item), frame: 'polaroid', caption }
   const tapeId = uid()
-  const tape: TapeEl = { id: tapeId, type: 'tape', box: { x: topX - tw / 2, y: topY - tapeH / 2, w: tw, h: tapeH }, rotation: tapeRot, color: pickTapeColor(book.theme, tapeId) }
+  const tape: TapeEl = { id: tapeId, type: 'tape', ...tapeFit(cx, cy, box.w, box.h, rot), color: pickTapeColor(book.theme, tapeId) }
   return [photo, tape]
 }
 

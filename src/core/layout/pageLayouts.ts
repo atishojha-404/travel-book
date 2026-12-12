@@ -1,6 +1,11 @@
-import type { Box } from '../model'
+import type { Book, Box, Element, Page } from '../model'
+import type { Op } from '../ops'
 import { hash } from '../styles'
-import { cellsFor } from './diary'
+import { safeBox } from '../units'
+import { cellsFor, polaroidFit, tapeFit, tiltFor, topCentre } from './diary'
+import { pageSide } from './spreads'
+
+type PhotoEl = Extract<Element, { type: 'photo' }>
 
 export type LayoutId = 'full' | 'centre' | 'side' | 'stacked' | 'overlap' | 'big2' | 'row3' | 'grid4' | 'big3' | 'grid6' | 'scatter'
 export interface Cell { box: Box; rotation?: number }
@@ -88,4 +93,114 @@ export function layoutCells(id: LayoutId, area: Box, n: number, ids: string[]): 
       if (ids.length !== n) throw new Error('scatter needs one id per photo')
       return scatterCells(area, n, ids)
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Applying a layout to a page
+
+/** Box centres this close in y (mm) count as one row in reading order. */
+const ROW_MM = 10
+/** Tape whose centre is this close (mm) to a photo's rotated top-centre belongs to that photo. */
+const TAPE_MM = 6
+/** Non-polaroid frames fill their cell inset by this much (mm) on each side. */
+const INSET_MM = 2
+
+const mid = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 })
+
+/** The photos a layout moves (those with no role), in reading order: rows top to bottom, then left to right. */
+export function layoutPhotos(page: Page): PhotoEl[] {
+  const photos = page.elements.filter((e): e is PhotoEl => e.type === 'photo' && !e.role)
+  const byY = photos.slice().sort((a, b) => mid(a.box).y - mid(b.box).y)
+  const rows: PhotoEl[][] = []
+  for (const p of byY) {
+    const row = rows.at(-1)
+    if (row && mid(p.box).y - mid(row[0].box).y <= ROW_MM) row.push(p)
+    else rows.push([p])
+  }
+  return rows.flatMap(r => r.sort((a, b) => mid(a.box).x - mid(b.box).x))
+}
+
+/**
+ * The area a layout fills: the page's safe box, starting 2 mm below its heading. The heading is the lowest-bottomed
+ * day-heading or title text whose top lies in the top quarter of the safe box.
+ */
+export function layoutArea(book: Book, page: Page, pageIndex: number): Box {
+  const s = safeBox(book, pageSide(pageIndex))
+  let bottom = -Infinity
+  for (const e of page.elements) {
+    if (e.type !== 'text' || (e.role !== 'day-heading' && e.role !== 'title')) continue
+    if (e.box.y <= s.y + s.h / 4) bottom = Math.max(bottom, e.box.y + e.box.h)
+  }
+  if (bottom === -Infinity) return s
+  const y = Math.max(s.y, bottom + 2)
+  return { x: s.x, y, w: s.w, h: Math.max(1, s.y + s.h - y) }
+}
+
+/** The photo whose rotated top-centre is nearest a tape's centre, if within TAPE_MM. */
+function tapeOwner(tape: Box, photos: PhotoEl[]): PhotoEl | undefined {
+  const c = mid(tape)
+  let best: PhotoEl | undefined, bestD = TAPE_MM
+  for (const p of photos) {
+    const m = mid(p.box)
+    const t = topCentre(m.x, m.y, p.box.h, p.rotation)
+    const d = Math.hypot(t.x - c.x, t.y - c.y)
+    if (d <= bestD) { best = p; bestD = d }
+  }
+  return best
+}
+
+/**
+ * Rearrange a content page's layout photos into a layout. Only the photos' boxes and rotations change, and their
+ * own tape moves with them (or goes, for a frame other than polaroid). Everything else on the page, every photo's
+ * crop, frame, filter and caption, and the element order are kept.
+ */
+export const applyLayout = (pageId: string, id: LayoutId): Op => b => {
+  const pi = b.pages.findIndex(p => p.id === pageId)
+  const page = b.pages[pi]
+  if (!page || page.kind !== 'content') return b
+  const photos = layoutPhotos(page)
+  if (!layoutsFor(photos.length).includes(id)) return b
+
+  // Overlap assigns by array order (later is drawn on top, so it gets the lower-right cell); the rest by reading order.
+  const order = id === 'overlap' ? page.elements.filter((e): e is PhotoEl => photos.includes(e as PhotoEl)) : photos
+  const cells = layoutCells(id, layoutArea(b, page, pi), order.length, order.map(p => p.id))
+  const fit = id === 'full' || id === 'centre' ? Infinity : 90
+
+  const placed = new Map<string, { box: Box; rotation: number; tape?: { box: Box; rotation: number } }>()
+  order.forEach((p, i) => {
+    const cell = cells[i]
+    if (p.frame === 'polaroid') {
+      const rot = cell.rotation ?? (STRAIGHT.has(id) ? 0 : tiltFor(p.id))
+      const { box, cx, cy } = polaroidFit(cell.box, rot, fit)
+      placed.set(p.id, { box, rotation: rot, tape: tapeFit(cx, cy, box.w, box.h, rot) })
+    } else {
+      const c = cell.box
+      placed.set(p.id, { box: { x: c.x + INSET_MM, y: c.y + INSET_MM, w: c.w - 2 * INSET_MM, h: c.h - 2 * INSET_MM }, rotation: cell.rotation ?? 0 })
+    }
+  })
+
+  // Tape ownership is decided where the photos are now, before the move; role photos can own tape too (it stays).
+  const allPhotos = page.elements.filter((e): e is PhotoEl => e.type === 'photo')
+  const elements: Element[] = []
+  for (const e of page.elements) {
+    if (e.type === 'photo') {
+      const at = placed.get(e.id)
+      elements.push(at ? { ...e, box: at.box, rotation: at.rotation } : e)
+    } else if (e.type === 'tape') {
+      const owner = tapeOwner(e.box, allPhotos)
+      const at = owner && placed.get(owner.id)
+      if (!at) elements.push(e)
+      else if (at.tape) elements.push({ ...e, ...at.tape })
+      // else: the photo is not a polaroid, so its tape goes
+    } else elements.push(e)
+  }
+
+  const same = elements.length === page.elements.length && elements.every((e, i) => {
+    const o = page.elements[i]
+    return e === o || (e.box.x === o.box.x && e.box.y === o.box.y && e.box.w === o.box.w && e.box.h === o.box.h && e.rotation === o.rotation)
+  })
+  if (same) return b
+  const pages = b.pages.slice()
+  pages[pi] = { ...page, elements }
+  return { ...b, pages }
 }

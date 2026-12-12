@@ -11,3 +11,8 @@ Source: https://github.com/jdecked/twemoji (`assets/svg/`, branch `main`), downl
 bundled sticker's id is `tw:<codepoints>`.
 
 `index.json` (id, label, category, file) was written for this project.
+
+The travel-piece icons `26c5.svg`, `2601.svg`, `1f327.svg`, `1f32c.svg`, `1f62b.svg`, `1f914.svg` and
+`1f97e.svg` are from the same Twemoji source and licence, downloaded 2026-12-12 and unmodified. They are
+used only on travel pieces (weather, mood and distance icons) and are not listed in `index.json`, so they do
+not appear in the sticker tray.

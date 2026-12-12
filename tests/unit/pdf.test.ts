@@ -1,13 +1,17 @@
+import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { unzipSync } from 'fflate'
-import { PDFDict, PDFDocument, PDFName, PDFNumber, PDFRawStream, rgb, type PDFContentStream } from 'pdf-lib'
+import { PDFDict, PDFDocument, PDFName, PDFNumber, PDFPage, PDFRawStream, decodePDFRawStream, rgb, type PDFContentStream } from 'pdf-lib'
 import sharp from 'sharp'
 import { describe, expect, test, vi } from 'vitest'
 import { layoutDedicationPage } from '../../src/core/layout/diary'
-import { newBook, type Book, type Element, type ExportSettings, type FontId, type Page } from '../../src/core/model'
+import { newBook, type Book, type Element, type ExportSettings, type FontId, type Page, type PieceEl } from '../../src/core/model'
 import { drawBackground, drawElement, newAssetCache, type DrawContext } from '../../src/core/pdf/draw'
 import { buildPdf, exportAll, fileNameFor, plannedCopies, type ExportDeps, type TraceEvent } from '../../src/core/pdf/export'
 import { paperSpec } from '../../src/core/paper'
+import { PIECE_SIZE, pieceParts, type Part } from '../../src/core/pieces'
+import { fitSlot } from '../../src/core/pieceText'
+import { parseProject } from '../../src/core/serialize'
 import { planImage } from '../../src/core/pdf/image'
 import { mmToPt, pxForMm } from '../../src/core/units'
 import { FILM, INK_BLUE, PHOTO_MISSING_BG, POLAROID_CAPTION_MM, POLAROID_CARD, POLAROID_INSET, filmHoles } from '../../src/core/style'
@@ -695,3 +699,143 @@ describe('photo frames and filters', () => {
     expect(before(text, 'W\nn', rg(PHOTO_MISSING_BG))).toBe(true)
   })
 })
+
+describe('travel pieces', () => {
+  const contentOf = (doc: PDFDocument, page: ReturnType<PDFDocument['addPage']>) =>
+    page.node.normalizedEntries().Contents.asArray().map((ref) => Buffer.from((doc.context.lookup(ref) as PDFContentStream).getUnencodedContents()).toString('latin1')).join('\n')
+  const boarding = (extra: Partial<PieceEl> = {}): PieceEl => ({
+    id: 'bp', type: 'piece', kind: 'boarding', rotation: 0, color: '#2a8c82',
+    box: { x: 20, y: 30, w: PIECE_SIZE.boarding.w, h: PIECE_SIZE.boarding.h },
+    fields: { from: 'KTM', to: 'PKR', flight: 'YT 671', seat: '12A', date: '3 Nov', name: 'Atish' }, ...extra,
+  })
+
+  async function drawOne(el: Element, theme: Book['theme'] = 'diary') {
+    const book = sampleBook()
+    book.theme = theme
+    const doc = await PDFDocument.create()
+    const page = doc.addPage([mmToPt(book.trim.w + 2 * book.bleed), mmToPt(book.trim.h + 2 * book.bleed)])
+    const events: TraceEvent[] = []
+    const f = fakeDeps((e) => events.push(e))
+    const ctx: DrawContext = { doc, page, pageIndex: 0, book, deps: f.deps, dpi: 300, quality: 0.8, cache: newAssetCache(), embedded: new Map() }
+    await drawElement(ctx, el)
+    return { text: contentOf(doc, page), events, loadSticker: f.loadSticker }
+  }
+
+  test('a boarding pass on a content page traces each of its values', async () => {
+    const b = sampleBook()
+    b.pages[2].elements.push(boarding())
+    const events: TraceEvent[] = []
+    await buildPdf(b, print, fakeDeps((e) => events.push(e)).deps, null)
+    const texts = events.filter((e) => e.page === 2 && e.type === 'text').map((e) => e.text)
+    for (const t of ['KTM', 'PKR', 'YT 671', '12A', '3 Nov', 'Atish', 'BOARDING PASS', 'FLIGHT']) expect(texts).toContain(t)
+  })
+
+  test('the plane is the bundled 2708 sticker, loaded once and drawn as vectors', async () => {
+    const { events, loadSticker } = await drawOne(boarding())
+    expect(loadSticker.mock.calls.map((c) => c[0])).toEqual(['tw:2708'])
+    expect(events).toContainEqual({ page: 0, type: 'sticker', id: 'tw:2708', vector: true })
+  })
+
+  test('a long value is traced whole even when it prints cut', async () => {
+    const long = 'Kathmandu '.repeat(30).trim()
+    const { events } = await drawOne(boarding({ fields: { from: long } }))
+    expect(events).toContainEqual({ page: 0, type: 'text', text: long })
+  })
+
+  test('slot lines are the glyph paths fitSlot gives the screen, at its offsets flipped to y-up', async () => {
+    const el = boarding()
+    const spy = vi.spyOn(PDFPage.prototype, 'drawSvgPath')
+    try {
+      await drawOne(el)
+      const calls = spy.mock.calls.map(([d, o]) => ({ d, x: o?.x ?? 0, y: o?.y ?? 0 }))
+      const h = mmToPt(el.box.h)
+      const slots = pieceParts(el, 'diary').filter((p): p is Extract<Part, { shape: 'slot' }> => p.shape === 'slot')
+      expect(slots.length).toBeGreaterThan(6)
+      for (const s of slots) {
+        const fit = fitSlot(s, fonts)!
+        expect(fit.lines.length).toBeGreaterThan(0)
+        fit.lines.forEach((l, i) => {
+          const c = calls.find((k) => k.d === l.d)
+          expect(c, `${s.text} line ${i}`).toBeTruthy()
+          expect(c!.x).toBeCloseTo(mmToPt(s.box.x) + l.x, 6)
+          expect(c!.y).toBeCloseTo(h - (mmToPt(s.box.y + fit.top) + fit.baselinePt + i * fit.lineHeightPt), 6)
+        })
+      }
+    } finally { spy.mockRestore() }
+  })
+
+  test('draws the band in the accent, white text on it, and dashed perforations', async () => {
+    const { text } = await drawOne(boarding())
+    const rg = (hex: string) => [1, 3, 5].map((i) => +(parseInt(hex.slice(i, i + 2), 16) / 255)).join(' ') + ' rg'
+    expect(text).toContain(rg('#2a8c82'))
+    expect(text).toContain('1 1 1 rg')
+    expect(text).toMatch(/\[[\d.]+ [\d.]+\] 0 d/) // a dash array
+  })
+
+  test('a rotated piece draws everything inside its rotation', async () => {
+    const { text } = await drawOne(boarding({ rotation: 17 }))
+    const ops = text.split('\n').filter((o) => o !== '')
+    const c = Math.cos((-17 * Math.PI) / 180)
+    expect(ops[2]).toMatch(new RegExp(`^${c.toFixed(4)}\\d* -?[\\d.]+ -?[\\d.]+ ${c.toFixed(4)}\\d* 0 0 cm$`))
+    // The frame's q is only closed by the last Q: every paint operator runs inside the rotation.
+    let depth = 0
+    ops.forEach((op, i) => {
+      if (op === 'q') depth++
+      else if (op === 'Q') depth--
+      else if (/^(f|S|B)$| Do$/.test(op)) expect(depth, `op ${i}`).toBeGreaterThan(0)
+      if (i < ops.length - 1) expect(depth, `op ${i}`).toBeGreaterThan(0)
+    })
+    expect(depth).toBe(0)
+    expect(ops.filter((o) => /^(f|B|S)$/.test(o)).length).toBeGreaterThan(20)
+  })
+
+  test('every kind draws, with icons through loadSticker', async () => {
+    for (const kind of ['ticket', 'boarding', 'postcard', 'tag', 'day'] as const) {
+      const el: PieceEl = { id: kind, type: 'piece', kind, rotation: 0, color: '#a23b2a', box: { x: 10, y: 10, ...PIECE_SIZE[kind] },
+        fields: { title: 'Train', place: 'Pokhara', date: '3 Nov', number: '042', message: 'Hi', to: 'Home', name: 'Atish', from: 'KTM', weather: 'rain', mood: 'tired', distance: '12 km' } }
+      const { events, text } = await drawOne(el)
+      expect(text, kind).toMatch(/\nf\n|\nB\n/)
+      expect(events.some((e) => e.type === 'text'), kind).toBe(true)
+      if (kind === 'day') expect(events.filter((e) => e.type === 'sticker').map((e) => e.id)).toEqual(['tw:1f4cd', 'tw:1f327', 'tw:1f634', 'tw:1f97e'])
+    }
+  })
+
+  test('a piece on the cover and on the crew page is drawn there too', async () => {
+    const b = sampleBook()
+    const crew: Page = { id: 'crew', kind: 'crew', background: 'lined', elements: [boarding({ id: 'b2', fields: { from: 'CREW' } })] }
+    b.pages.splice(1, 0, crew)
+    b.pages[0].elements.push(boarding({ fields: { from: 'COVER' } }))
+    const events: TraceEvent[] = []
+    await buildPdf(b, print, fakeDeps((e) => events.push(e)).deps, null)
+    expect(events).toContainEqual({ page: 0, type: 'text', text: 'COVER' })
+    expect(events).toContainEqual({ page: 1, type: 'text', text: 'CREW' })
+    expect(events).toContainEqual({ page: 1, type: 'sticker', id: 'tw:2708', vector: true })
+  })
+
+  test('a legacy Diary book prints exactly as before (same trace, same content streams)', async () => {
+    const { book } = parseProject(readFileSync('tests/fixtures/legacy-diary.travelbook.json', 'utf8'))
+    const events: TraceEvent[] = []
+    const pdf = await PDFDocument.load(await buildPdf(book, print, fakeDeps((e) => events.push(e)).deps, null))
+    const streams = pdf.getPages().map((p) => p.node.normalizedEntries().Contents.asArray().map((ref) => {
+      const s = pdf.context.lookup(ref)
+      return Buffer.from(s instanceof PDFRawStream ? decodePDFRawStream(s).decode() : (s as PDFContentStream).getUnencodedContents()).toString('latin1')
+    }).join('\n'))
+    const hash = createHash('sha256').update(streams.join('\n--page--\n')).digest('hex')
+    expect({ events, hash }).toEqual(LEGACY_PRINT)
+  })
+})
+
+/** Captured from the exporter before pieces were printed (commit c0ddf57): a book without pieces must not change. */
+const LEGACY_PRINT = {
+  events: [
+    { page: 0, type: 'text', text: 'Goa with the gang' },
+    { page: 1, type: 'text', text: 'Who was on this trip' },
+    { page: 1, type: 'text', text: 'CREW' },
+    { page: 1, type: 'text', text: '2024' },
+    { page: 2, type: 'text', text: 'For the sunrise swim. नमस्ते' },
+    { page: 3, type: 'text', text: 'Day 1 · Saturday' },
+    { page: 3, type: 'text', text: 'Morning' },
+    { page: 3, type: 'sticker', id: 'tw:1f3d6', vector: true },
+  ],
+  hash: '894e35529a5007232548edf1c7b193088663326d92a59e3342a861c25f88ff2f',
+}

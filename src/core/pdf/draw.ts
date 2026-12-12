@@ -8,6 +8,8 @@ import {
 } from 'pdf-lib'
 import { illustrationBox } from '../illustrations'
 import type { Book, Box, Element, FilterId, FontId, IllustrationId, Page } from '../model'
+import { icon, pieceParts } from '../pieces'
+import { fitSlot } from '../pieceText'
 import { BAND_FRACTION, BAND_OPACITY, DOT_DIAMETER_MM, WEAVE_PITCH_MM, WEAVE_WIDTH_MM, paperSpec, type PaperSpec } from '../paper'
 import {
   CREW_FACE_RING_MM, FILM, LINE_PITCH_MM, LINE_WIDTH_MM, PHOTO_MISSING_BG, PHOTO_MISSING_INK,
@@ -202,7 +204,7 @@ export async function drawElement(ctx: DrawContext, el: Element) {
     case 'sticker': return inFrame(ctx, el.box, el.rotation, (w, h) => drawSticker(ctx, el, w, h))
     case 'tape': return inFrame(ctx, el.box, el.rotation, (w, h) => drawTape(ctx, el, w, h))
     case 'stamp': return inFrame(ctx, el.box, el.rotation, (w, h) => drawStamp(ctx, el, w, h))
-    case 'piece': return // drawn by a later task
+    case 'piece': return inFrame(ctx, el.box, el.rotation, (w, h) => drawPiece(ctx, el, w, h))
   }
 }
 
@@ -372,24 +374,32 @@ async function drawPhoto(ctx: DrawContext, el: Extract<Element, { type: 'photo' 
 
 // ---- Stickers ------------------------------------------------------------------------------------
 
-async function drawSticker(ctx: DrawContext, el: Extract<Element, { type: 'sticker' }>, w: number, h: number) {
-  let src = ctx.cache.stickers.get(el.stickerId)
-  if (!src) { src = ctx.deps.loadSticker(el.stickerId).catch(() => null); ctx.cache.stickers.set(el.stickerId, src) }
+function drawSticker(ctx: DrawContext, el: Extract<Element, { type: 'sticker' }>, w: number, h: number) {
+  return drawStickerId(ctx, el.stickerId, el.box, w, h)
+}
+
+/**
+ * Sticker `id` contained in a w × h pt box whose bottom-left is the current origin (`mm` is the same box in mm, for
+ * the rasterising size). Loaded once per export run through the shared cache; traced, or reported missing.
+ */
+async function drawStickerId(ctx: DrawContext, id: string, mm: { w: number; h: number }, w: number, h: number) {
+  let src = ctx.cache.stickers.get(id)
+  if (!src) { src = ctx.deps.loadSticker(id).catch(() => null); ctx.cache.stickers.set(id, src) }
   const s = await src
-  const missing = () => ctx.deps.onMissingSticker?.(el.stickerId)
+  const missing = () => ctx.deps.onMissingSticker?.(id)
   if (!s) { missing(); return }
-  const px = { w: Math.max(1, Math.round(pxForMm(el.box.w, ctx.dpi))), h: Math.max(1, Math.round(pxForMm(el.box.h, ctx.dpi))) }
+  const px = { w: Math.max(1, Math.round(pxForMm(mm.w, ctx.dpi))), h: Math.max(1, Math.round(pxForMm(mm.h, ctx.dpi))) }
   if (s.kind === 'svg') {
     const svg = parseSvg(s.text)
     if (svg) {
       drawSvg(ctx.page, svg, w, h)
-      ctx.deps.trace?.({ page: ctx.pageIndex, type: 'sticker', id: el.stickerId, vector: true })
+      ctx.deps.trace?.({ page: ctx.pageIndex, type: 'sticker', id, vector: true })
       return
     }
     const png = await ctx.deps.rasterizeSvg?.(s.text, px).catch(() => null)
     if (!png || !(await drawContained(ctx, png, w, h))) { missing(); return }
   } else if (!(await drawContained(ctx, s.bytes, w, h))) { missing(); return }
-  ctx.deps.trace?.({ page: ctx.pageIndex, type: 'sticker', id: el.stickerId })
+  ctx.deps.trace?.({ page: ctx.pageIndex, type: 'sticker', id })
 }
 
 /** Image scaled to fit inside w × h, centred (CSS object-fit: contain). False if the bytes are not a usable image. */
@@ -439,4 +449,80 @@ function drawStamp(ctx: DrawContext, el: Extract<Element, { type: 'stamp' }>, w:
   const blockH = layout.lines.length * layout.lineHeight
   drawLines(ctx, layout, b, h - (h - blockH) / 2, ink, STAMP.opacity)
   for (const l of el.lines) ctx.deps.trace?.({ page: ctx.pageIndex, type: 'text', text: l })
+}
+
+// ---- Travel pieces -------------------------------------------------------------------------------
+
+/** Path numbers: 4 decimals of a mm, never in exponent form (the SVG path reader wants plain decimals). */
+const n4 = (v: number) => String(+v.toFixed(4))
+
+/** SVG `<rect rx>` as a path, starting where SVG starts it (x + r, y) and going the same way, so dashes line up. */
+function rectPath(b: Box, radius: number): string {
+  const r = Math.max(0, Math.min(radius, b.w / 2, b.h / 2))
+  const x0 = b.x, y0 = b.y, x1 = b.x + b.w, y1 = b.y + b.h
+  if (r === 0) return `M${n4(x0)} ${n4(y0)} L${n4(x1)} ${n4(y0)} L${n4(x1)} ${n4(y1)} L${n4(x0)} ${n4(y1)} Z`
+  const k = r * (1 - KAPPA)
+  const p = (...v: number[]) => v.map(n4).join(' ')
+  return [
+    `M${p(x0 + r, y0)}`, `L${p(x1 - r, y0)}`, `C${p(x1 - k, y0, x1, y0 + k, x1, y0 + r)}`,
+    `L${p(x1, y1 - r)}`, `C${p(x1, y1 - k, x1 - k, y1, x1 - r, y1)}`,
+    `L${p(x0 + r, y1)}`, `C${p(x0 + k, y1, x0, y1 - k, x0, y1 - r)}`,
+    `L${p(x0, y0 + r)}`, `C${p(x0, y0 + k, x0 + k, y0, x0 + r, y0)}`, 'Z',
+  ].join(' ')
+}
+
+/** SVG `<circle>` as four quarter Béziers, starting at (cx + r, cy) like SVG. */
+function circlePath(cx: number, cy: number, r: number): string {
+  const k = r * KAPPA
+  const p = (...v: number[]) => v.map(n4).join(' ')
+  return [
+    `M${p(cx + r, cy)}`, `C${p(cx + r, cy + k, cx + k, cy + r, cx, cy + r)}`, `C${p(cx - k, cy + r, cx - r, cy + k, cx - r, cy)}`,
+    `C${p(cx - r, cy - k, cx - k, cy - r, cx, cy - r)}`, `C${p(cx + k, cy - r, cx + r, cy - k, cx + r, cy)}`, 'Z',
+  ].join(' ')
+}
+
+/**
+ * A travel piece from the same parts the editor draws (pieceParts), in order. Shapes are SVG paths in mm, y down
+ * from the piece's top-left: drawSvgPath at the frame's top-left with scale pt-per-mm (its own y flip turns y down
+ * into the frame's y up), so line widths and dashes are in mm as on screen. Icons are the bundled stickers in their
+ * box; text is fitSlot's glyph lines at FittedText's offsets, flipped to y up.
+ */
+async function drawPiece(ctx: DrawContext, el: Extract<Element, { type: 'piece' }>, _w: number, h: number) {
+  const { page } = ctx
+  const s = mmToPt(1)
+  const shape = (d: string, p: { fill?: string; stroke?: string; strokeW?: number; dash?: number[] }) => {
+    if (!p.fill && !p.stroke) return
+    page.drawSvgPath(d, {
+      x: 0, y: h, scale: s,
+      ...(p.fill ? { color: color(p.fill) } : {}),
+      ...(p.stroke ? { borderColor: color(p.stroke), borderWidth: p.strokeW ?? 1 } : {}),
+      ...(p.stroke && p.dash ? { borderDashArray: p.dash } : {}),
+    })
+  }
+  for (const p of pieceParts(el, ctx.book.theme)) {
+    switch (p.shape) {
+      case 'rect': shape(rectPath(p.box, p.radius), p); break
+      case 'path': shape(p.d, p); break
+      case 'line': shape(`M${n4(p.from.x)} ${n4(p.from.y)} L${n4(p.to.x)} ${n4(p.to.y)}`, { ...p, fill: undefined }); break
+      case 'circle': shape(circlePath(p.centre.x, p.centre.y, p.r), p); break
+      case 'icon': {
+        const b = frameRect(p.box, h)
+        page.pushOperators(pushGraphicsState(), concatTransformationMatrix(1, 0, 0, 1, b.x, b.y))
+        try { await drawStickerId(ctx, icon(p.twemoji), p.box, b.w, b.h) } finally { page.pushOperators(popGraphicsState()) }
+        break
+      }
+      case 'slot': {
+        const fit = fitSlot(p, ctx.deps.fonts)
+        if (fit) {
+          const ink = color(p.color)
+          const y0 = mmToPt(p.box.y + fit.top) + fit.baselinePt
+          fit.lines.forEach((l, i) => {
+            if (l.d) page.drawSvgPath(l.d, { x: mmToPt(p.box.x) + l.x, y: h - (y0 + i * fit.lineHeightPt), color: ink })
+          })
+        }
+        ctx.deps.trace?.({ page: ctx.pageIndex, type: 'text', text: p.text })
+        break
+      }
+    }
+  }
 }

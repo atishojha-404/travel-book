@@ -240,3 +240,56 @@ describe('piece Inspector', () => {
     expect(t.pieces()).toHaveLength(0)
   })
 })
+
+describe('keys inside the Inspector', () => {
+  const dayEl = (t: ReturnType<typeof setup>) => t.container.querySelector('[data-testid="el"][data-type="piece"]')
+  it('ArrowRight on a Weather swatch changes the weather only: no nudge, one undo step', () => {
+    const t = setup()
+    t.add('Day details')
+    const before = t.pieces()[0].box
+    const sunny = within(t.inspector().getByRole('radiogroup', { name: 'Weather' })).getByRole('radio', { name: 'Sunny' })
+    sunny.focus()
+    fireEvent.keyDown(sunny, { key: 'ArrowRight' })
+    expect(t.pieces()[0].fields.weather).not.toBe('sunny')
+    expect(t.pieces()[0].box).toEqual(before)
+    expect(t.undoSteps()).toBe(2) // the add and the weather change, no nudge
+  })
+
+  it('Backspace and Delete on a focused swatch do not delete the piece', () => {
+    const t = setup()
+    t.add('Day details')
+    const sunny = within(t.inspector().getByRole('radiogroup', { name: 'Weather' })).getByRole('radio', { name: 'Sunny' })
+    sunny.focus()
+    fireEvent.keyDown(sunny, { key: 'Backspace' })
+    fireEvent.keyDown(sunny, { key: 'Delete' })
+    expect(t.pieces()).toHaveLength(1)
+  })
+
+  it('still nudges and deletes from the page', () => {
+    const t = setup()
+    t.add('Day details')
+    const before = t.pieces()[0].box
+    const el = dayEl(t) as HTMLElement
+    el.focus()
+    fireEvent.keyDown(el, { key: 'ArrowRight' })
+    expect(t.pieces()[0].box.x).toBeCloseTo(before.x + 1)
+    fireEvent.keyDown(document.body, { key: 'Backspace' })
+    expect(t.pieces()).toHaveLength(0)
+  })
+
+  it('an event already handled (defaultPrevented) is ignored by the editor', () => {
+    const t = setup()
+    t.add('Day details')
+    const before = t.pieces()[0].box
+    const ev = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true })
+    ev.preventDefault()
+    act(() => { document.body.dispatchEvent(ev) })
+    expect(t.pieces()[0].box).toEqual(before)
+  })
+
+  it('a piece is named by its kind', () => {
+    const t = setup()
+    t.add('Boarding pass')
+    expect(t.getByRole('button', { name: 'Boarding pass element' })).toBeTruthy()
+  })
+})

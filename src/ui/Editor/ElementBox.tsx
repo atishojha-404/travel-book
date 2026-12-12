@@ -6,6 +6,7 @@
 import { useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import type { Box, Element, StyleId } from '../../core/model'
 import { moveElement, updateElement } from '../../core/ops'
+import { PIECE_LABEL } from '../../core/pieces'
 import { LIMITS } from '../../core/serialize'
 import { boxStyle } from '../render/common'
 import { POLAROID_INSET } from '../../core/style'
@@ -150,7 +151,7 @@ export function ElementBox({ el, pageId, scale, selected, onSelect, children }: 
   }
 
   return (
-    <div ref={root} tabIndex={0} role="button" aria-label={`${el.type} element`} aria-pressed={selected}
+    <div ref={root} tabIndex={0} role="button" aria-label={`${el.type === 'piece' ? PIECE_LABEL[el.kind] : el.type} element`} aria-pressed={selected}
       data-testid="el" data-id={el.id} data-type={el.type} data-selected={selected || undefined}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
       onPointerCancel={() => { gesture.current = null; setPreview(null) }}

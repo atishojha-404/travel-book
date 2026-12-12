@@ -192,3 +192,19 @@ describe('photo look', () => {
     expect(document.activeElement).toBe(within(t.filters()).getByRole('radio', { name: 'Original' }))
   })
 })
+
+describe('keys in a photo swatch group', () => {
+  it('ArrowRight and Backspace on a Frame swatch change the frame only: no nudge, no delete', () => {
+    const t = setup()
+    t.select('e1')
+    const before = t.find('e1').box
+    const polaroid = within(t.frames()).getByRole('radio', { name: 'Polaroid' })
+    polaroid.focus()
+    fireEvent.keyDown(polaroid, { key: 'ArrowRight' })
+    expect(t.find('e1').frame).toBe('border')
+    expect(t.find('e1').box).toEqual(before)
+    fireEvent.keyDown(document.activeElement!, { key: 'Backspace' })
+    expect(t.find('e1')).toBeTruthy()
+    expect(t.undoSteps()).toBe(1)
+  })
+})

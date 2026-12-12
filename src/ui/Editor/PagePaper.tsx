@@ -87,6 +87,7 @@ export function SwatchGroup<T extends string>({ label, options, value, onSelect,
       : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : null
     if (to === null || n === 0) return
     e.preventDefault()
+    e.stopPropagation() // the Editor's shortcuts (nudge, delete) are not for a swatch
     const o = enabled[to]
     const el = refs.current.get(o.value)!
     el.focus()

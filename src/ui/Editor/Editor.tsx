@@ -90,7 +90,8 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (isTyping(e.target) || dialogOpen()) return
+      if (e.defaultPrevented || isTyping(e.target) || dialogOpen()) return
+      if (e.target instanceof Element && e.target.closest('[aria-label="Inspector"]')) return // the panel's controls own their keys
       const mod = e.ctrlKey || e.metaKey
       if (e.key === 'Escape') setSelection(null)
       else if (selected && !mod && !e.altKey && (e.key === 'Delete' || e.key === 'Backspace')) {

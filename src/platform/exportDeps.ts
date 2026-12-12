@@ -10,7 +10,7 @@ import type { TripFolder } from './folder'
 import { illustrationUrl, paperUrl } from '../ui/render/paperAssets'
 import { getUserSticker } from './store'
 
-const FONT_FILES: Record<FontId, string> = {
+export const FONT_FILES: Record<FontId, string> = {
   caveat: 'Caveat-VariableFont_wght.ttf',
   kalam: 'Kalam-Regular.ttf',
   'special-elite': 'SpecialElite-Regular.ttf',
@@ -29,8 +29,22 @@ async function fetchBytes(url: string): Promise<ArrayBuffer> {
   return r.arrayBuffer()
 }
 
+const fontCache = new Map<FontId, Promise<ArrayBuffer>>()
+
+/** One font file, fetched once per session and shared by the export and the editor's travel pieces. */
+export function loadFont(id: FontId): Promise<ArrayBuffer> {
+  let p = fontCache.get(id)
+  if (!p) {
+    p = fetchBytes(`${base()}fonts/${FONT_FILES[id]}`)
+    p.catch(() => fontCache.delete(id)) // a failed fetch is tried again next time
+    fontCache.set(id, p)
+  }
+  return p
+}
+
 export async function loadFonts(): Promise<Record<FontId, ArrayBuffer>> {
-  const entries = await Promise.all(Object.entries(FONT_FILES).map(async ([id, f]) => [id, await fetchBytes(`${base()}fonts/${f}`)] as const))
+  const ids = Object.keys(FONT_FILES) as FontId[]
+  const entries = await Promise.all(ids.map(async (id) => [id, await loadFont(id)] as const))
   return Object.fromEntries(entries) as Record<FontId, ArrayBuffer>
 }
 

@@ -126,3 +126,23 @@ describe('filters in the export', () => {
     expect([...out.slice(0, 4)]).toEqual([200, 100, 50, 255])
   })
 })
+
+describe('loadFont', () => {
+  test('fetches each font once per session, shared by loadFonts; a failed fetch is tried again', async () => {
+    const urls: string[] = []
+    let fail = true
+    vi.stubGlobal('fetch', async (url: string) => {
+      urls.push(url)
+      if (url.endsWith('Kalam-Regular.ttf') && fail) { fail = false; return new Response(null, { status: 500 }) }
+      return new Response(new Uint8Array([1, 2, 3]))
+    })
+    const { loadFont, loadFonts, FONT_FILES } = await import('../../src/platform/exportDeps')
+    await expect(loadFont('kalam')).rejects.toThrow()
+    const k = await loadFont('kalam')
+    expect(await loadFont('kalam')).toBe(k)
+    const all = await loadFonts()
+    expect(all.kalam).toBe(k)
+    expect(urls.filter((u) => u.endsWith('Kalam-Regular.ttf'))).toHaveLength(2)
+    expect(urls).toHaveLength(Object.keys(FONT_FILES).length + 1)
+  })
+})

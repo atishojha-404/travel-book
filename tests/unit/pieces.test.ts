@@ -151,6 +151,18 @@ describe('pieceParts (the one description both renderers draw)', () => {
     for (const label of ['FLIGHT', 'SEAT', 'DATE', 'NAME']) slot(parts, label)
   })
 
+  it('field slots carry their field key; fixed labels have none', () => {
+    for (const kind of PIECE_KINDS) {
+      const ss = slots(pieceParts(piece(kind), 'diary'))
+      const keyed = ss.filter((s) => s.key !== undefined).map((s) => s.key)
+      expect(keyed, kind).toEqual(PIECE_FIELDS[kind].map((f) => f.key))
+    }
+    const b = pieceParts(piece('boarding'), 'diary')
+    expect(slot(b, 'KTM').key).toBe('from')
+    expect(slot(b, 'BOARDING PASS').key).toBeUndefined()
+    expect(slot(pieceParts(piece('day'), 'diary'), 'Rain').key).toBe('weather')
+  })
+
   it('empty fields leave their slot out but keep the rest in place', () => {
     const all = pieceParts(piece('boarding'), 'minimal')
     const noSeat = pieceParts(piece('boarding', 1, { ...full.boarding, seat: '' }), 'minimal')

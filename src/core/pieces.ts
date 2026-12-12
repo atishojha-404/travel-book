@@ -98,7 +98,8 @@ export type Part =
   | { shape: 'circle'; centre: Pt; r: number; fill?: string; stroke?: string; strokeW?: number }
   /** `twemoji` is the codepoint file name, e.g. '2708'; `icon()` gives its sticker id. */
   | { shape: 'icon'; box: Rect; twemoji: string }
-  | { shape: 'slot'; box: Rect; text: string; font: FontId; sizeMm: number; maxLines: number; align: Align; color: string }
+  /** `key` is the field a slot shows (absent for fixed labels such as 'NO.'). */
+  | { shape: 'slot'; box: Rect; text: string; font: FontId; sizeMm: number; maxLines: number; align: Align; color: string; key?: string }
 
 /** The bundled sticker id of a Twemoji file name. */
 export const icon = (id: string): string => `tw:${id}`
@@ -140,15 +141,18 @@ function notch(cx: number, y: number, r: number, dir: 1 | -1, leftToRight: boole
 interface Fonts { heading: FontId; body: FontId; ink: string }
 
 /** A text slot; `big` picks the heading font. Size is in Caveat-equivalent mm, multiplied by the font's scale. */
-function slot(f: Fonts, box: Rect, text: string, big: boolean, size: number, opts: { maxLines?: number; align?: Align; color?: string } = {}): Draft {
+function slot(f: Fonts, box: Rect, text: string, big: boolean, size: number, opts: { maxLines?: number; align?: Align; color?: string; key?: string } = {}): Draft {
   const font = big ? f.heading : f.body
-  return { shape: 'slot', box, text, font, sizeMm: size * FONT_SCALE[font], maxLines: opts.maxLines ?? 1, align: opts.align ?? 'left', color: opts.color ?? f.ink }
+  return {
+    shape: 'slot', box, text, font, sizeMm: size * FONT_SCALE[font], maxLines: opts.maxLines ?? 1, align: opts.align ?? 'left', color: opts.color ?? f.ink,
+    ...(opts.key !== undefined ? { key: opts.key } : {}),
+  }
 }
 
 /** Slots for field values; an empty value draws nothing. */
 const field = (f: Fonts, el: PieceEl, key: string, box: Rect, big: boolean, size: number, opts?: Parameters<typeof slot>[5]): Draft[] => {
   const text = el.fields[key] ?? ''
-  return text === '' ? [] : [slot(f, box, text, big, size, opts)]
+  return text === '' ? [] : [slot(f, box, text, big, size, { ...opts, key })]
 }
 
 function ticket(el: PieceEl, f: Fonts): Draft[] {
@@ -242,11 +246,11 @@ const choiceOf = (list: PieceChoice[], id: string | undefined) => list.find((c) 
 function day(el: PieceEl, f: Fonts): Draft[] {
   const { w, h } = PIECE_SIZE.day, i = EDGE / 2, top = 2.5, rowH = 7.25
   const weather = choiceOf(WEATHER, el.fields.weather), mood = choiceOf(MOOD, el.fields.mood)
-  const rows: { twemoji: string; text: string; big: boolean; maxLines: number }[] = []
-  if (el.fields.place) rows.push({ twemoji: '1f4cd', text: el.fields.place, big: true, maxLines: 2 })
-  if (weather) rows.push({ twemoji: weather.twemoji, text: weather.label, big: false, maxLines: 1 })
-  if (mood) rows.push({ twemoji: mood.twemoji, text: mood.label, big: false, maxLines: 1 })
-  if (el.fields.distance) rows.push({ twemoji: '1f97e', text: el.fields.distance, big: false, maxLines: 1 })
+  const rows: { key: string; twemoji: string; text: string; big: boolean; maxLines: number }[] = []
+  if (el.fields.place) rows.push({ key: 'place', twemoji: '1f4cd', text: el.fields.place, big: true, maxLines: 2 })
+  if (weather) rows.push({ key: 'weather', twemoji: weather.twemoji, text: weather.label, big: false, maxLines: 1 })
+  if (mood) rows.push({ key: 'mood', twemoji: mood.twemoji, text: mood.label, big: false, maxLines: 1 })
+  if (el.fields.distance) rows.push({ key: 'distance', twemoji: '1f97e', text: el.fields.distance, big: false, maxLines: 1 })
   return [
     { shape: 'rect', box: { x: i, y: i, w: w - EDGE, h: h - EDGE }, radius: 1.5, fill: WHITE, stroke: el.color, strokeW: EDGE },
     { shape: 'rect', box: { x: 1.6, y: 1.6, w: w - 3.2, h: h - 3.2 }, radius: 0.8, stroke: tint(el.color, 0.6), strokeW: 0.25 },
@@ -254,7 +258,7 @@ function day(el: PieceEl, f: Fonts): Draft[] {
       const y = top + k * rowH
       return [
         { shape: 'icon', box: { x: 4.5, y: y + 1, w: 5.25, h: 5.25 }, twemoji: row.twemoji },
-        slot(f, { x: 12, y, w: w - 16, h: rowH }, row.text, row.big, row.big ? 4.6 : 4.2, { maxLines: row.maxLines }),
+        slot(f, { x: 12, y, w: w - 16, h: rowH }, row.text, row.big, row.big ? 4.6 : 4.2, { maxLines: row.maxLines, key: row.key }),
       ]
     }),
   ]

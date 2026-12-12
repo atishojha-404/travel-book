@@ -2686,6 +2686,21 @@ input[type='radio'] {
   outline-offset: -2px;
 }
 
+/* A menu item that cannot be chosen now: dimmed, with its reason as a small second line. */
+.tb-menu__item--disabled {
+  cursor: default;
+}
+
+.tb-menu__item--disabled > span:first-child {
+  color: var(--tb-muted);
+}
+
+.tb-menu__reason {
+  display: block;
+  color: var(--tb-muted);
+  font-size: var(--tb-fs-xs);
+}
+
 /* Weather and Mood in the Inspector: the Twemoji in a light swatch, with its label. */
 .tb-piece__choices .tb-paper__swatch {
   background: var(--tb-surface);

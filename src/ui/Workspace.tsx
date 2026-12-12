@@ -137,7 +137,7 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
               onBuild={() => (hasPages ? setConfirmRebuild(true) : build())} onTrim={changeTrim} />
           )}
           {tab === 'crew' && <CrewScreen items={items} />}
-          {tab === 'edit' && hasPages && <Editor assets={assets} initialSpread={spread} onSpreadChange={setSpread} />}
+          {tab === 'edit' && hasPages && <Editor assets={assets} items={items} initialSpread={spread} onSpreadChange={setSpread} />}
           {/* Kept mounted once opened, so a running export survives a look at another tab. */}
           {exportOpened && hasPages && (
             <div style={{ display: tab === 'export' ? 'contents' : 'none' }}>

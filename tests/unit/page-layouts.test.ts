@@ -34,7 +34,7 @@ describe('layoutCells', () => {
     it(`${id} gives ${n} cells inside the area (${area.w}x${area.h})`, () => {
       const cells = layoutCells(id, area, n, ids(n))
       expect(cells).toHaveLength(n)
-      const tol = id === 'scatter' ? 0.15 : 0
+      const tol = id === 'scatter' ? 0.02 : 0 // Scattered may overflow by 2%, less than the safe margin
       const ox = area.w * tol + 1e-6, oy = area.h * tol + 1e-6
       for (const { box } of cells) {
         expect(box.x).toBeGreaterThanOrEqual(area.x - ox)
@@ -215,7 +215,7 @@ describe('applyLayout', () => {
       const n = applyLayout(PAGE_ID, id)(b)
       for (const p of ['p1', 'p2', 'p3']) {
         const e = byId(n, p), r = rotatedBounds(e.box, e.rotation)
-        const tol = id === 'scatter' ? 0.15 : 0 // scattered cells may overhang the area a little
+        const tol = id === 'scatter' ? 0.02 : 0 // Scattered may overflow by 2%, less than the safe margin // scattered cells may overhang the area a little
         expect(r.x).toBeGreaterThanOrEqual(area.x - area.w * tol - 1e-6)
         expect(r.y).toBeGreaterThanOrEqual(area.y - area.h * tol - 1e-6)
         expect(r.x + r.w).toBeLessThanOrEqual(area.x + area.w + area.w * tol + 1e-6)

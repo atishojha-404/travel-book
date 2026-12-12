@@ -277,3 +277,72 @@ test('a boarding pass and day details print with their text', async ({ page }) =
   expect(texts).toContain('Pokhara')
   expect(errors).toEqual([])
 })
+
+test('a chosen layout and special pages print', async ({ page }) => {
+  test.setTimeout(120_000)
+  mkdirSync(LOCAL, { recursive: true })
+  await page.addInitScript(() => {
+    delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker
+    ;(window as { __tbTrace?: unknown[] }).__tbTrace = []
+  })
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.goto('/')
+  await openTrip(page)
+  await expect(page.getByTestId('status')).toHaveAttribute('data-phase', 'done', { timeout: 20_000 })
+
+  // A crew member, so Crew awards can be chosen.
+  await page.getByRole('button', { name: 'Crew', exact: true }).click()
+  await page.getByRole('textbox', { name: 'New person name' }).fill('Asha')
+  await page.getByRole('button', { name: 'Add person' }).click()
+  await page.getByRole('button', { name: 'Pick', exact: true }).click()
+  await page.getByRole('button', { name: 'Build book' }).click()
+  await expect(page.getByTestId('editor')).toBeVisible()
+
+  // The first content page with photos: click its paper, then pick Grid of four (or the first layout it offers).
+  const inspector = page.getByRole('complementary', { name: 'Inspector' })
+  const layouts = inspector.getByRole('group', { name: 'Layout' })
+  const next = page.getByRole('button', { name: 'Next spread' })
+  let photoPage = null
+  for (let i = 0; i < 6 && !photoPage; i++) {
+    await next.click()
+    const withPhotos = page.getByTestId('spread').locator('[data-testid="page"][data-kind="content"]')
+      .filter({ has: page.locator('[data-testid="el"][data-type="photo"]') })
+    if (await withPhotos.count()) photoPage = withPhotos.first()
+  }
+  expect(photoPage).not.toBeNull()
+  await photoPage!.click({ position: { x: 4, y: 4 } })
+  await expect(layouts).toBeVisible()
+  const grid = layouts.getByRole('button', { name: 'Grid of four' })
+  const choice = (await grid.count()) ? grid : layouts.getByRole('button').first()
+  const photos = photoPage!.locator('[data-testid="el"][data-type="photo"]')
+  const before = await photos.first().boundingBox()
+  await choice.click()
+  await expect.poll(async () => JSON.stringify(await photos.first().boundingBox())).not.toBe(JSON.stringify(before))
+
+  // Trip stats, then Crew awards by keyboard (Arrow Up opens on the last item).
+  const special = page.getByRole('button', { name: 'Special page' })
+  const pagesBefore = Number(await page.getByTestId('editor').getAttribute('data-pages'))
+  await special.click()
+  await page.getByRole('menu', { name: 'Special page' }).getByRole('menuitem', { name: 'Trip stats' }).click()
+  await expect(page.getByTestId('spread')).toContainText('Our trip in numbers')
+  await special.focus()
+  await page.keyboard.press('ArrowUp')
+  await expect(page.getByRole('menuitem', { name: 'Crew awards' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(special).toBeFocused()
+  await expect(page.getByTestId('spread')).toContainText('Chief navigator')
+  expect(Number(await page.getByTestId('editor').getAttribute('data-pages'))).toBeGreaterThan(pagesBefore)
+
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  const download = page.waitForEvent('download', { timeout: 60_000 })
+  await page.getByRole('button', { name: 'Export PDFs' }).click()
+  const d = await download
+  await d.saveAs(LOCAL + 'e2e-special-pages.pdf')
+  const trace = await page.evaluate(() => (window as unknown as { __tbTrace: { type: string; text?: string }[] }).__tbTrace)
+  const texts = trace.filter((e) => e.type === 'text').map((e) => e.text)
+  expect(texts).toContain('Our trip in numbers')
+  expect(texts).toContain('Chief navigator')
+  expect(errors).toEqual([])
+})

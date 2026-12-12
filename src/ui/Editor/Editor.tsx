@@ -2,11 +2,13 @@
 // elements. Keyboard (ignored while typing in a field; undo/redo live in the Workspace nav): Escape deselects, Delete/Backspace removes the selection, arrows nudge it 1 mm
 // (Shift 5 mm; a burst of nudges is one undo step). Handled here against the selection, not
 // element focus, so they work right after adding from the tray or toolbar.
-import { Bandage, Check, ChevronLeft, ChevronRight, FileMinus2, FilePlus2, ImagePlus, Palette, Ruler, Stamp, Ticket, TriangleAlert, Type } from 'lucide-react'
-import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
-import { PIECE_KINDS, uid, type Element, type Page, type PieceKind } from '../../core/model'
+import { Bandage, Check, ChevronLeft, ChevronRight, FileMinus2, FilePlus2, ImagePlus, Palette, Ruler, Sparkles, Stamp, Ticket, TriangleAlert, Type } from 'lucide-react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { PIECE_KINDS, uid, type Element, type Page } from '../../core/model'
+import type { MediaItem } from '../../core/media'
 import { addElement, addUserSticker, canDeletePage, deletePage, insertPageAfter, moveElement, removeElement, setPagePaper, setPhoto, type Op } from '../../core/ops'
 import { photoForPage } from '../../core/layout/diary'
+import { SPECIAL_LABEL, insertSpecial, specialDisabled, type SpecialKind } from '../../core/layout/specialPages'
 import { PIECE_LABEL, newPiece } from '../../core/pieces'
 import { pageSide } from '../../core/layout/spreads'
 import { safeBox } from '../../core/units'
@@ -21,6 +23,7 @@ import { Button, IconButton } from '../kit'
 import { dialogOpen, isTyping } from '../keys'
 import { BookStylePanel } from './BookStylePanel'
 import { Inspector } from './Inspector'
+import { MenuButton } from './MenuButton'
 import { photoPatch } from './PagePaper'
 import { PhotoPicker } from './PhotoPicker'
 import { SpreadView, spreadCount, spreadPages, type Selection } from './SpreadView'
@@ -34,6 +37,8 @@ interface Props {
   /** Fixed px/mm (tests); otherwise the spread is fitted to the available space. */
   scale?: number
   stickers?: StickerDef[]
+  /** The trip's media (Best moments picks its photos from them). */
+  items?: MediaItem[]
   /** Lets the host keep the spread across leaving and re-entering the editor. */
   initialSpread?: number
   onSpreadChange?(spread: number): void
@@ -42,7 +47,10 @@ interface Props {
 /** Spread that shows page `i` (page 1 alone on spread 0, then pairs). */
 const spreadOf = (i: number): number => (i <= 0 ? 0 : Math.floor((i + 1) / 2))
 
-export function Editor({ assets, scale: fixedScale, stickers: given, initialSpread = 0, onSpreadChange }: Props) {
+const SPECIAL_KINDS: SpecialKind[] = ['stats', 'packing', 'moments', 'awards']
+const NO_ITEMS: MediaItem[] = []
+
+export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_ITEMS, initialSpread = 0, onSpreadChange }: Props) {
   const { book, apply, saveState } = useBook()
   const stickers = useStickerManifest(given)
   const [spread, setSpread] = useState(initialSpread)
@@ -146,17 +154,21 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
     setSpread(n); setSelection(null); onSpreadChange?.(n)
   }
 
-  /** A blank content page after the current spread (before the back page at the latest); shows it. */
-  function addPage() {
+  /** Insert pages after the current spread (before the back page at the latest) with `make`; shows the first new one. */
+  function insertAfterSpread(make: (after: number) => Op) {
     const [a, b] = spreadPages(book.pages.length, cur)
-    const after = Math.max(a ?? -1, b ?? -1)
-    const next = insertPageAfter(after)(book)
+    const next = make(Math.max(a ?? -1, b ?? -1))(book)
     if (next === book) return
     apply(() => next)
     const added = next.pages.findIndex((p) => !book.pages.some((q) => q.id === p.id) && p.kind === 'content')
     setActivePage(next.pages[added]?.id ?? null)
     go(spreadOf(added), next.pages.length)
   }
+
+  /** A blank content page after the current spread; shows it. */
+  const addPage = () => insertAfterSpread(insertPageAfter)
+  /** A special page (or pages, for a long crew) after the current spread; shows the first. */
+  const addSpecial = (kind: SpecialKind) => insertAfterSpread((after) => insertSpecial(kind, after, items))
 
   function picked(photoId: string) {
     const mode = picker
@@ -196,7 +208,8 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
             })}>Add text</Button>
             <Button size="sm" variant="ghost" icon={<Stamp />} onClick={() => addCentred((cx, cy) =>
               ({ id: uid(), type: 'stamp', box: { x: cx - 18, y: cy - 8, w: 36, h: 16 }, rotation: -4, lines: ['VISITED', new Date().getFullYear().toString()], color: STYLES[book.theme].stamp[0] }))}>Add stamp</Button>
-            <AddPieceMenu onOpen={() => ensurePieceFonts(book.theme)}
+            <MenuButton label="Add piece" icon={<Ticket />} onOpen={() => ensurePieceFonts(book.theme)}
+              items={PIECE_KINDS.map((kind) => ({ key: kind, label: PIECE_LABEL[kind] }))}
               onChoose={(kind) => addCentred((x, y, _w, page) => newPiece(kind, book, page, { x, y }))} />
             <Button size="sm" variant="ghost" icon={<Bandage />} onClick={() => addCentred((cx, cy) => {
               const id = uid()
@@ -207,6 +220,9 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
           </div>
           <div role="group" aria-label="Pages" className="tb-editor__group">
             <Button size="sm" variant="ghost" icon={<FilePlus2 />} onClick={addPage} title="Add a blank page after these pages">Add page</Button>
+            <MenuButton label="Special page" icon={<Sparkles />} title="Add a ready-made page after these pages"
+              items={SPECIAL_KINDS.map((kind) => ({ key: kind, label: SPECIAL_LABEL[kind], disabled: specialDisabled(kind, book) }))}
+              onChoose={addSpecial} />
             <Button size="sm" variant="ghost" icon={<FileMinus2 />} disabled={fixed} onClick={() => target && setConfirmDelete({ id: target.id, number: targetNo })}
               title={!fixed ? `Delete page ${targetNo} (click a page to choose it)` : target?.kind === 'notes'
                 ? 'Blank notes pages at the end keep the book a multiple of 4 pages' : 'The cover, crew, dedication and back pages stay in the book'}>Delete page</Button>
@@ -259,64 +275,5 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
         )}
       </div>
     </AssetContext.Provider>
-  )
-}
-
-
-/**
- * The Add piece menu button (ARIA menu button pattern): Enter, Space, a click or Arrow Down opens it with the first
- * item focused (Arrow Up: the last); arrows, Home and End move, Enter or Space chooses, Escape closes. Focus goes
- * back to the button. Keys pressed in the menu stay there, so they never nudge or deselect the element.
- */
-function AddPieceMenu({ onOpen, onChoose }: { onOpen(): void; onChoose(kind: PieceKind): void }) {
-  const [open, setOpen] = useState<number | null>(null) // the item to focus on opening
-  const button = useRef<HTMLButtonElement>(null)
-  const items = useRef<(HTMLDivElement | null)[]>([])
-  const menuId = useId(), buttonId = useId()
-
-  useEffect(() => { if (open !== null) items.current[open]?.focus() }, [open])
-  useEffect(() => {
-    if (open === null) return
-    const away = (e: PointerEvent) => {
-      const t = e.target as Node
-      if (!button.current?.contains(t) && !document.getElementById(menuId)?.contains(t)) setOpen(null)
-    }
-    document.addEventListener('pointerdown', away)
-    return () => document.removeEventListener('pointerdown', away)
-  }, [open, menuId])
-
-  const show = (at: number) => { onOpen(); setOpen(at) }
-  const close = () => { setOpen(null); button.current?.focus() }
-  const choose = (kind: PieceKind) => { close(); onChoose(kind) }
-
-  const onMenuKey = (e: ReactKeyboardEvent<HTMLDivElement>, i: number) => {
-    e.stopPropagation()
-    const n = PIECE_KINDS.length
-    const to = e.key === 'ArrowDown' ? (i + 1) % n : e.key === 'ArrowUp' ? (i - 1 + n) % n
-      : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : null
-    if (to !== null) { e.preventDefault(); items.current[to]?.focus() }
-    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(PIECE_KINDS[i]) }
-    else if (e.key === 'Escape') { e.preventDefault(); close() }
-    else if (e.key === 'Tab') setOpen(null)
-  }
-
-  return (
-    <div className="tb-menu">
-      <Button ref={button} id={buttonId} size="sm" variant="ghost" icon={<Ticket />}
-        aria-haspopup="menu" aria-expanded={open !== null} aria-controls={open !== null ? menuId : undefined}
-        onClick={() => (open === null ? show(0) : setOpen(null))}
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); show(e.key === 'ArrowDown' ? 0 : PIECE_KINDS.length - 1) }
-        }}>Add piece</Button>
-      {open !== null && (
-        <div id={menuId} role="menu" aria-labelledby={buttonId} className="tb-menu__list">
-          {PIECE_KINDS.map((kind, i) => (
-            <div key={kind} role="menuitem" tabIndex={-1} className="tb-menu__item"
-              ref={(el) => { items.current[i] = el }}
-              onClick={() => choose(kind)} onKeyDown={(e) => onMenuKey(e, i)}>{PIECE_LABEL[kind]}</div>
-          ))}
-        </div>
-      )}
-    </div>
   )
 }

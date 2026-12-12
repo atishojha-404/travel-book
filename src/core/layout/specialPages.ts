@@ -6,6 +6,7 @@ import { uid, type Book, type Box, type Element, type Page, type PieceKind } fro
 import { shortDate } from '../dates'
 import { insertIndex, insertPagesAfter, type Op } from '../ops'
 import { newPiece } from '../pieces'
+import { LINE_HEIGHT, PT_TO_MM } from '../style'
 import { STYLES, stylePaper } from '../styles'
 import { safeBox } from '../units'
 import { MAX_CREW, crewCell, crewFace, formatRange, polaroid, text } from './diary'
@@ -48,6 +49,14 @@ const HEAD_H = 12
 /** Gap (mm) between the title and what is below it: the gap layoutArea leaves under a heading. */
 const HEAD_GAP = 2
 const MEMBERS_PER_PAGE = 9
+/** Diary pt per mm of box height for one line of text that fills its box (line height 1.15, a little to spare). */
+const FILL = 2.3
+
+/**
+ * The largest diary pt at which `t` fits on one line `w` mm wide, taking an average glyph as `em` of the font size
+ * (generous for the hand fonts, so a restyled font that runs wider still fits).
+ */
+const fitWidth = (t: string, w: number, em: number): number => (w * 0.92) / (Math.max(1, t.length) * em * PT_TO_MM)
 
 const other = (s: Side): Side => (s === 'left' ? 'right' : 'left')
 
@@ -118,16 +127,18 @@ function statsPage(book: Book, side: Side): Page {
   const stampBand = STAMP.h + 2 * STAMP.margin
   const a = belowTitle(s)
   const grid = { ...a, h: a.h - stampBand }
+  // Cards are as tall as two rows allow (three when needed) and at most 0.8 of their width: big, not stretched.
   const rows = Math.ceil(cards.length / 2)
-  const cw = grid.w / 2, ch = Math.min(grid.h / 3, cw * 0.6)
+  const cw = grid.w / 2, ch = Math.min(grid.h / Math.max(2, rows), cw * 0.8)
   const top = grid.y + (grid.h - ch * rows) / 2
   cards.forEach((c, i) => {
     const r = Math.floor(i / 2), col = i % 2
     const inRow = Math.min(2, cards.length - r * 2)
     const x = grid.x + (grid.w - cw * inRow) / 2 + col * cw, y = top + r * ch
-    const numH = ch * 0.6, labelH = ch * 0.25
-    els.push(text(book, { x, y: y + ch * 0.05, w: cw, h: numH }, c.value, 'title', Math.min(72, numH * 2.2)))
-    els.push(text(book, { x, y: y + ch * 0.05 + numH, w: cw, h: labelH }, c.label, 'body', Math.min(16, labelH * 1.6)))
+    const numH = ch * 0.64, labelH = ch * 0.22
+    // The number fills its box: as tall as one line allows, narrowed only when a long value (a year range) needs it.
+    els.push(text(book, { x, y: y + ch * 0.04, w: cw, h: numH }, c.value, 'title', Math.min(120, numH * FILL, fitWidth(c.value, cw, 0.55))))
+    els.push(text(book, { x, y: y + ch * 0.04 + numH, w: cw, h: labelH }, c.label, 'body', Math.min(20, labelH * FILL, fitWidth(c.label, cw, 0.5))))
   })
   // A wink in the bottom outer corner, kept clear of the binding: rotated bounds stay inside the safe box.
   const sx = side === 'right' ? s.x + s.w - STAMP.w - STAMP.margin : s.x + STAMP.margin
@@ -151,8 +162,12 @@ function packingPage(book: Book, side: Side): Page {
     { id: uid(), type: 'sticker', stickerId: 'tw:1f392', rotation: 8, box: { x: s.x + s.w - st - m, y: s.y + m, w: st, h: st } },
   ]
   const top = s.y + Math.max(HEAD_H, st + m) + HEAD_GAP + 4
-  els.push(text(book, { x: s.x + 6, y: top, w: s.w - 12, h: Math.min(90, s.y + s.h - top) },
-    PACKING_LINES.map(l => `– ${l}`).join('\n'), 'body', 18, { align: 'left' }))
+  // Eight lines at a size that reads like the diary's handwriting, shrunk only if the page is short. The 1.5 allows
+  // for a restyle to the body font that runs largest (FONT_SCALE over Kalam's).
+  const h = Math.min(110, s.y + s.h - top)
+  const pt = Math.min(22, h / (PACKING_LINES.length * LINE_HEIGHT * PT_TO_MM * 1.5))
+  els.push(text(book, { x: s.x + 6, y: top, w: s.w - 12, h },
+    PACKING_LINES.map(l => `– ${l}`).join('\n'), 'body', pt, { align: 'left' }))
   return page(book, els)
 }
 
@@ -212,11 +227,21 @@ function awardsPages(book: Book, side: Side): Page[] {
     const members = crew.slice(k * MEMBERS_PER_PAGE, (k + 1) * MEMBERS_PER_PAGE)
     const area = { x: s.x, y: s.y + HEAD_H + 3, w: s.w, h: s.h - HEAD_H - 3 } // the crew page's grid area
     const els: Element[] = [title(book, s, 'awards')]
+    const awardOf = (i: number) => AWARDS[(k * MEMBERS_PER_PAGE + i) % AWARDS.length]
+    const cells = members.map((_, i) => crewCell(area, members.length, i, true))
+    // An award gets the room left in its cell below the name (up to 8 mm), so it reads at diary scale. All awards
+    // on a page share one size: the largest at which the longest still fits on one line.
+    const rowH = area.h / Math.ceil(members.length / 3)
+    const boxes = cells.map((at, i) => {
+      const cellBottom = area.y + (Math.floor(i / 3) + 1) * rowH
+      return { ...at.second, h: Math.max(at.second.h, Math.min(8, cellBottom - at.second.y - 0.5)) }
+    })
+    const awardPt = Math.max(5, Math.min(16, ...boxes.map((b, i) => Math.min(b.h * 2, fitWidth(awardOf(i), b.w, 0.55)))))
     members.forEach((m, i) => {
-      const at = crewCell(area, members.length, i, true)
+      const at = cells[i]
       if (m.facePhotoId) els.push(crewFace({ ...m, facePhotoId: m.facePhotoId }, at.face))
       els.push(text(book, at.name, m.name, 'crew-name', Math.max(6, at.name.h * 2.2)))
-      els.push(text(book, at.second, AWARDS[(k * MEMBERS_PER_PAGE + i) % AWARDS.length], 'body', Math.max(5, at.second.h * 2)))
+      els.push(text(book, boxes[i], awardOf(i), 'body', awardPt))
     })
     out.push(page(book, els))
   }

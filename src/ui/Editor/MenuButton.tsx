@@ -1,0 +1,92 @@
+// A toolbar menu button (ARIA menu button pattern), shared by Add piece and Special page. Enter, Space, a click or
+// Arrow Down opens it with the first item focused (Arrow Up: the last); arrows (wrapping), Home and End move, Enter or
+// Space chooses, Escape closes. Focus goes back to the button. Keys pressed in the menu stay there, so they never
+// nudge or deselect the selected element. A disabled item keeps its place in the arrow order and shows its reason
+// under the label, but choosing it does nothing and the menu stays open.
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { Button } from '../kit'
+
+export interface MenuItem<K extends string> {
+  key: K
+  label: string
+  /** Why the item cannot be chosen now (shown under its label), or null/undefined when it can. */
+  disabled?: string | null
+}
+
+interface Props<K extends string> {
+  label: string
+  icon: ReactNode
+  items: readonly MenuItem<K>[]
+  title?: string
+  onOpen?(): void
+  onChoose(key: K): void
+}
+
+export function MenuButton<K extends string>({ label, icon, items, title, onOpen, onChoose }: Props<K>) {
+  const [open, setOpen] = useState<number | null>(null) // the item to focus on opening
+  const button = useRef<HTMLButtonElement>(null)
+  const refs = useRef<(HTMLDivElement | null)[]>([])
+  const menuId = useId(), buttonId = useId()
+
+  useEffect(() => { if (open !== null) refs.current[open]?.focus() }, [open])
+  useEffect(() => {
+    if (open === null) return
+    const away = (e: PointerEvent) => {
+      const t = e.target as Node
+      if (!button.current?.contains(t) && !document.getElementById(menuId)?.contains(t)) setOpen(null)
+    }
+    document.addEventListener('pointerdown', away)
+    return () => document.removeEventListener('pointerdown', away)
+  }, [open, menuId])
+
+  const show = (at: number) => { onOpen?.(); setOpen(at) }
+  const close = () => { setOpen(null); button.current?.focus() }
+  const choose = (item: MenuItem<K>) => {
+    if (item.disabled) return
+    close(); onChoose(item.key)
+  }
+
+  const onMenuKey = (e: ReactKeyboardEvent<HTMLDivElement>, i: number) => {
+    e.stopPropagation()
+    const n = items.length
+    const to = e.key === 'ArrowDown' ? (i + 1) % n : e.key === 'ArrowUp' ? (i - 1 + n) % n
+      : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : null
+    if (to !== null) { e.preventDefault(); refs.current[to]?.focus() }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(items[i]) }
+    else if (e.key === 'Escape') { e.preventDefault(); close() }
+    else if (e.key === 'Tab') setOpen(null)
+  }
+
+  return (
+    <div className="tb-menu">
+      <Button ref={button} id={buttonId} size="sm" variant="ghost" icon={icon} title={title}
+        aria-haspopup="menu" aria-expanded={open !== null} aria-controls={open !== null ? menuId : undefined}
+        onClick={() => (open === null ? show(0) : setOpen(null))}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); show(e.key === 'ArrowDown' ? 0 : items.length - 1) }
+        }}>{label}</Button>
+      {open !== null && (
+        <div id={menuId} role="menu" aria-labelledby={buttonId} className="tb-menu__list">
+          {items.map((item, i) => (
+            <MenuEntry key={item.key} item={item} setRef={(el) => { refs.current[i] = el }}
+              onClick={() => choose(item)} onKeyDown={(e) => onMenuKey(e, i)} />
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}
+
+function MenuEntry<K extends string>({ item, setRef, onClick, onKeyDown }: {
+  item: MenuItem<K>; setRef(el: HTMLDivElement | null): void; onClick(): void; onKeyDown(e: ReactKeyboardEvent<HTMLDivElement>): void
+}) {
+  const reasonId = useId()
+  const off = !!item.disabled
+  return (
+    <div role="menuitem" tabIndex={-1} ref={setRef} onClick={onClick} onKeyDown={onKeyDown}
+      className={off ? 'tb-menu__item tb-menu__item--disabled' : 'tb-menu__item'}
+      {...(off ? { 'aria-disabled': true, 'aria-label': item.label, 'aria-describedby': reasonId } : {})}>
+      {off ? <><span>{item.label}</span><span id={reasonId} className="tb-menu__reason">{item.disabled}</span></> : item.label}
+    </div>
+  )
+}

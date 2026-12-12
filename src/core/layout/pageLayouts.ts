@@ -50,11 +50,12 @@ const jitter = (id: string, axis: string): number => ((hash(id + axis) >>> 0) % 
 function scatterCells(a: Box, n: number, ids: string[]): Cell[] {
   const cols = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / cols)
   const base = grid(a, cols, rows)
-  // a box may overflow the area by at most 15% of the area on each side
-  const mx = a.w * 0.15, my = a.h * 0.15
+  // A box may overflow the area by at most 2% of it on each side: less than the safe margin, so a photo never runs
+  // off the page (15% sent the top and outer photos past the trim on a 4-photo page). Photos overlap instead.
+  const mx = a.w * 0.02, my = a.h * 0.02
   return Array.from({ length: n }, (_, i) => {
     const b = base[i], id = ids[i]
-    const w = b.w * 1.15, h = b.h * 1.15
+    const w = Math.min(b.w * 1.15, a.w + 2 * mx), h = Math.min(b.h * 1.15, a.h + 2 * my)
     const clamp = (v: number, lo: number, hi: number) => Math.min(hi, Math.max(lo, v))
     const cx = clamp(b.x + b.w / 2 + jitter(id, 'x') * 0.12 * b.w, a.x - mx + w / 2, a.x + a.w + mx - w / 2)
     const cy = clamp(b.y + b.h / 2 + jitter(id, 'y') * 0.12 * b.h, a.y - my + h / 2, a.y + a.h + my - h / 2)

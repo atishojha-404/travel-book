@@ -41,7 +41,7 @@ const parts = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); r
 /** Draft caption of a day's photos ("Day 2 · 6 Nov"); the user rewrites it. */
 const dayCaption = (day: number, iso: string): string => { const p = parts(iso); return `Day ${day} · ${p.d} ${MONTHS[p.m]}` }
 
-function formatRange([a, b]: [string, string]): string {
+export function formatRange([a, b]: [string, string]): string {
   const s = parts(a), e = parts(b)
   if (a === b) return `${s.d} ${FULL_MONTHS[s.m]} ${s.y}`
   if (s.y === e.y && s.m === e.m) return `${s.d} – ${e.d} ${FULL_MONTHS[s.m]} ${s.y}`
@@ -53,7 +53,7 @@ function formatRange([a, b]: [string, string]): string {
  * Generated text in the book's style: the font and colour its style (and cover design) give the role, and
  * `diarySizePt` scaled for that font. `role` null is role-less generated text (heading font, ink).
  */
-function text(book: Book, box: Box, t: string, role: TextRole | null, diarySizePt: number, extra: Partial<TextEl> = {}, coverDesign?: CoverDesign): TextEl {
+export function text(book: Book, box: Box, t: string, role: TextRole | null, diarySizePt: number, extra: Partial<TextEl> = {}, coverDesign?: CoverDesign): TextEl {
   const { font, color } = roleDefault(book.theme, coverDesign ?? currentCover(book), role, coverDesign !== undefined)
   return {
     id: uid(), type: 'text', box, rotation: 0, text: t, font, sizePt: diarySizePt * sizeFactor(role, font), color, align: 'center',
@@ -104,9 +104,8 @@ export function tapeFit(cx: number, cy: number, w: number, h: number, rot: numbe
   return { box: { x: top.x - tw / 2, y: top.y - TAPE_H / 2, w: tw, h: TAPE_H }, rotation: rot * 0.5 - Math.sign(rot) * 3 }
 }
 
-/** A tilted polaroid fitted (rotated bounds included) in the cell, with tape on its top edge. */
-function polaroid(book: Book, cell: Box, item: PhotoItem, maxW: number, caption = ''): [PhotoEl, TapeEl] {
-  const rot = tiltFor(item.id)
+/** A polaroid fitted (rotated bounds included) in the cell, with tape on its top edge; tilted by tiltFor unless `rot` is given. */
+export function polaroid(book: Book, cell: Box, item: PhotoItem, maxW: number, caption = '', rot = tiltFor(item.id)): [PhotoEl, TapeEl] {
   const { box, cx, cy } = polaroidFit(cell, rot, maxW)
   const photo: PhotoEl = { id: uid(), type: 'photo', box, rotation: rot, photoId: item.id, crop: squareCrop(item), frame: 'polaroid', caption }
   const tapeId = uid()
@@ -193,6 +192,31 @@ export function layoutCover(book: Book, hero: MediaItem | undefined, design: Cov
   return { id: uid(), kind: 'cover', ...paperOf(paper), elements: els, ...(design === 'illustrated' ? { illustration: opts.illustration ?? 'mountains' } : {}) }
 }
 
+/**
+ * Where member `i` of `count` sits in the crew grid over `area`: 3 to a row, a short last row centred. The face is a
+ * d x d square at the top of the cell, then the name row, then the second row (nickname or award; 0 high when absent).
+ */
+export function crewCell(area: Box, count: number, i: number, second: boolean): { face: Box; name: Box; second: Box } {
+  const rows = Math.ceil(count / 3)
+  const cw = area.w / 3, ch = area.h / rows
+  const r = Math.floor(i / 3), c = i % 3
+  const inRow = Math.min(3, count - r * 3)
+  const cell = { x: area.x + (area.w - cw * inRow) / 2 + c * cw, y: area.y + r * ch, w: cw, h: ch }
+  const nameH = Math.min(8, ch * 0.2), nickH = second ? Math.min(6, ch * 0.15) : 0
+  const d = Math.max(4, Math.min(cell.w * 0.85, ch - nameH - nickH - 2, 40))
+  const fx = cell.x + (cell.w - d) / 2
+  const ty = cell.y + 1 + d + 1
+  return {
+    face: { x: fx, y: cell.y + 1, w: d, h: d },
+    name: { x: cell.x, y: ty, w: cell.w, h: nameH },
+    second: { x: cell.x, y: ty + nameH, w: cell.w, h: nickH },
+  }
+}
+
+/** A crew member's face photo (role 'crew-face') in `box`. */
+export const crewFace = (m: CrewMember & { facePhotoId: string }, box: Box): PhotoEl =>
+  ({ id: uid(), type: 'photo', box, rotation: 0, photoId: m.facePhotoId, crop: m.faceCrop ?? { x: 0, y: 0, w: 1, h: 1 }, frame: 'none', role: 'crew-face' })
+
 export function layoutCrewPage(book: Book): Page {
   const s = safeBox(book, 'left')
   const els: Element[] = []
@@ -204,21 +228,11 @@ export function layoutCrewPage(book: Book): Page {
   const crew = book.crew.slice(0, MAX_CREW)
   if (crew.length) {
     const area = { x: s.x, y: s.y + headH + 3, w: s.w, h: s.h - headH - 3 }
-    const rows = Math.ceil(crew.length / 3)
-    const cw = area.w / 3, ch = area.h / rows
     crew.forEach((m, i) => {
-      const r = Math.floor(i / 3), c = i % 3
-      const inRow = Math.min(3, crew.length - r * 3)
-      const cell = { x: area.x + (area.w - cw * inRow) / 2 + c * cw, y: area.y + r * ch, w: cw, h: ch }
-      const nameH = Math.min(8, ch * 0.2), nickH = m.nickname ? Math.min(6, ch * 0.15) : 0
-      const d = Math.max(4, Math.min(cell.w * 0.85, ch - nameH - nickH - 2, 40))
-      const fx = cell.x + (cell.w - d) / 2
-      if (m.facePhotoId) {
-        els.push({ id: uid(), type: 'photo', box: { x: fx, y: cell.y + 1, w: d, h: d }, rotation: 0, photoId: m.facePhotoId, crop: m.faceCrop ?? { x: 0, y: 0, w: 1, h: 1 }, frame: 'none', role: 'crew-face' })
-      }
-      const ty = cell.y + 1 + d + 1
-      els.push(text(book, { x: cell.x, y: ty, w: cell.w, h: nameH }, m.name, 'crew-name', Math.max(6, nameH * 2.2)))
-      if (m.nickname) els.push(text(book, { x: cell.x, y: ty + nameH, w: cell.w, h: nickH }, m.nickname, 'crew-nickname', Math.max(5, nickH * 2)))
+      const at = crewCell(area, crew.length, i, !!m.nickname)
+      if (m.facePhotoId) els.push(crewFace({ ...m, facePhotoId: m.facePhotoId }, at.face))
+      els.push(text(book, at.name, m.name, 'crew-name', Math.max(6, at.name.h * 2.2)))
+      if (m.nickname) els.push(text(book, at.second, m.nickname, 'crew-nickname', Math.max(5, at.second.h * 2)))
     })
   }
   return page(book, 'crew', els)

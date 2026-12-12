@@ -4,7 +4,7 @@ import { newBook } from '../../src/core/model'
 import type { MediaItem } from '../../src/core/media'
 import { autoLayout } from '../../src/core/layout/diary'
 import {
-  History, addElement, deletePage, insertPageAfter, moveElement, removeElement,
+  History, addElement, deletePage, insertPageAfter, insertPagesAfter, moveElement, removeElement,
   setAllPhotoFilters, setAllPhotoFrames, setPagePaper, setPaperForKind, setPhotoFilter, setPhotoFrame, setPicks, setPieceField, setTrim, updateElement,
 } from '../../src/core/ops'
 
@@ -192,6 +192,31 @@ describe('paper ops', () => {
     expect(n.pages[2]).toMatchObject({ kind: 'content', background: 'grid', paperColor: '#eeeeee' })
     const m = insertPageAfter(0)({ ...b, pages: [cover] })
     expect(m.pages.find(p => p.kind === 'content')).toMatchObject({ background: 'lined' })
+  })
+
+  it('insertPagesAfter places pages like insertPageAfter, with its paper, and re-pads', () => {
+    const cover: Page = { id: 'c', kind: 'cover', background: 'kraft', elements: [] }
+    const back: Page = { id: 'b', kind: 'back', background: 'kraft', elements: [] }
+    const b = { ...newBook('T', 'A'), pages: [cover, { ...page('p1'), background: 'grid' as const, paperColor: '#eeeeee' }, page('p2'), back] }
+    const built: Page[] = [
+      { id: 'x1', kind: 'content', background: 'photo', bgPhotoId: 'ph', bgFade: 0.5, elements: [tape('t1')] },
+      { id: 'x2', kind: 'content', background: 'lined', elements: [] },
+    ]
+    for (const after of [-1, 0, 1, 2, 3, 9]) {
+      const one = insertPageAfter(after)(b)
+      const at = one.pages.findIndex(p => !b.pages.some(o => o.id === p.id))
+      const n = insertPagesAfter(after, built)(b)
+      expect(n.pages.slice(at, at + 2).map(p => p.id)).toEqual(['x1', 'x2'])
+      const { id: _i, elements: _e, kind: _k, ...paper } = one.pages[at]
+      for (const p of n.pages.slice(at, at + 2)) {
+        const { id: _pi, elements: _pe, kind: _pk, ...got } = p
+        expect(got).toEqual(paper)
+      }
+      expect(n.pages[at].elements).toEqual(built[0].elements)
+      expect(n.pages.length % 4).toBe(0)
+      expect(n.pages.at(-1)!.id).toBe('b')
+    }
+    expect(insertPagesAfter(1, [])(b)).toBe(b)
   })
 })
 

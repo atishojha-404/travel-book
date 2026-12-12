@@ -112,14 +112,40 @@ export const setPagePaper = (pageId: string, patch: PaperPatch): Op => b =>
 export const setPaperForKind = (kind: PageKind, patch: PaperPatch): Op => b =>
   ({ ...b, pages: b.pages.map(p => (p.kind === kind ? withPaper(p, patch) : p)) })
 
-/** A blank content page (paper copied from the nearest content page before it, else the style's content paper) after `afterIndex` (never before the cover or after the back page), then re-padded. */
-export const insertPageAfter = (afterIndex: number): Op => b => {
+/** The index a page inserted after `afterIndex` lands at: never before the cover or after the back page. */
+export function insertIndex(b: Book, afterIndex: number): number {
   const n = b.pages.length
   const backAt = n && b.pages[n - 1].kind === 'back' ? n - 1 : n
-  const at = Math.min(Math.max(afterIndex + 1, n ? 1 : 0), backAt)
+  return Math.min(Math.max(afterIndex + 1, n ? 1 : 0), backAt)
+}
+
+/** The paper of a page inserted at `at`: copied from the nearest content page before it, else the style's content paper. */
+function insertedPaper(b: Book, at: number): PaperPatch {
   const prev = b.pages.slice(0, at).reverse().find(p => p.kind === 'content')
-  const page: Page = { id: uid(), kind: 'content', ...(prev ? paperOf(prev) : stylePaper(b.theme, 'content')), elements: [] }
-  return { ...b, pages: keepSides(b, b.pages, repad([...b.pages.slice(0, at), page, ...b.pages.slice(at)], stylePaper(b.theme, 'notes'))) }
+  return prev ? paperOf(prev) : stylePaper(b.theme, 'content')
+}
+
+/** `pages` spliced in at `at`, then re-padded to a multiple of 4; see keepSides. */
+function placePages(b: Book, at: number, pages: Page[]): Book {
+  return { ...b, pages: keepSides(b, b.pages, repad([...b.pages.slice(0, at), ...pages, ...b.pages.slice(at)], stylePaper(b.theme, 'notes'))) }
+}
+
+/** A blank content page (paper as insertedPaper) after `afterIndex` (see insertIndex), then re-padded. */
+export const insertPageAfter = (afterIndex: number): Op => b => {
+  const at = insertIndex(b, afterIndex)
+  return placePages(b, at, [{ id: uid(), kind: 'content', ...insertedPaper(b, at), elements: [] }])
+}
+
+/**
+ * Ready-made pages after `afterIndex`, placed, papered and re-padded exactly as insertPageAfter places a blank one:
+ * each page's own paper is replaced by the paper Add page would give. Build them for the side of
+ * `insertIndex(b, afterIndex)` (alternating from there), as pages already placed are not shifted.
+ */
+export const insertPagesAfter = (afterIndex: number, pages: Page[]): Op => b => {
+  if (!pages.length) return b
+  const at = insertIndex(b, afterIndex)
+  const paper = insertedPaper(b, at)
+  return placePages(b, at, pages.map(p => withPaper(p, paper)))
 }
 
 const isBlankNotes = (p: Page) => p.kind === 'notes' && !p.elements.length

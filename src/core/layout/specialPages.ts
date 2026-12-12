@@ -1,0 +1,246 @@
+// Special pages: Trip stats, Packing list, Best moments and Crew awards. Each is built once, when added, from
+// ordinary elements (text, photo, tape, sticker, stamp) with the same text() helper and roles as the generated
+// pages, so it is fully editable, prints the same and follows a later style change. Stats are a snapshot.
+import { groupByDay, type MediaItem } from '../media'
+import { uid, type Book, type Box, type Element, type Page, type PieceKind } from '../model'
+import { shortDate } from '../dates'
+import { insertIndex, insertPagesAfter, type Op } from '../ops'
+import { newPiece } from '../pieces'
+import { STYLES, stylePaper } from '../styles'
+import { safeBox } from '../units'
+import { MAX_CREW, crewCell, crewFace, formatRange, polaroid, text } from './diary'
+import { STRAIGHT, layoutCells, layoutsFor, type LayoutId } from './pageLayouts'
+import { pageSide } from './spreads'
+
+export type SpecialKind = 'stats' | 'packing' | 'moments' | 'awards'
+type Side = 'left' | 'right'
+
+export const SPECIAL_LABEL: Record<SpecialKind, string> = {
+  stats: 'Trip stats', packing: 'Packing list', moments: 'Best moments', awards: 'Crew awards',
+}
+
+const TITLE: Record<SpecialKind, string> = {
+  stats: 'Our trip in numbers', packing: 'What we packed', moments: 'Best moments', awards: 'Crew awards',
+}
+
+export const PACKING_LINES = [
+  'Passport and tickets', 'Phone and charger', 'Camera', 'Comfortable shoes', 'Rain jacket', 'Sunscreen',
+  'Snacks for the road', 'Something to read',
+]
+
+export const AWARDS = [
+  'Chief navigator', 'Snack keeper', 'Early riser', 'Photographer in chief', 'Best travel playlist',
+  'Always lost, always happy', 'Bargain hunter', 'Last one to bed', 'Map reader', 'Keeper of the plan',
+]
+
+/** Why a special page cannot be added to this book (shown as the menu item's description), or null. */
+export function specialDisabled(kind: SpecialKind, book: Book): string | null {
+  if (kind === 'moments' && !book.picks.length) return 'Pick some photos first'
+  if (kind === 'awards' && !book.crew.length) return 'Add your crew first'
+  return null
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Shared geometry
+
+/** Height (mm) of the title row; the crew page's heading uses the same. */
+const HEAD_H = 12
+/** Gap (mm) between the title and what is below it: the gap layoutArea leaves under a heading. */
+const HEAD_GAP = 2
+const MEMBERS_PER_PAGE = 9
+
+const other = (s: Side): Side => (s === 'left' ? 'right' : 'left')
+
+/** The page title, top-left of the safe box, `w` wide (all of it by default). */
+const title = (book: Book, s: Box, kind: SpecialKind, w = s.w): Element =>
+  text(book, { x: s.x, y: s.y, w, h: HEAD_H }, TITLE[kind], 'title', 26, { align: 'left' })
+
+/** The safe box below the title row. */
+const belowTitle = (s: Box): Box => ({ x: s.x, y: s.y + HEAD_H + HEAD_GAP, w: s.w, h: s.h - HEAD_H - HEAD_GAP })
+
+/**
+ * A special page: a content page with the style's content paper. When it is inserted, insertPagesAfter replaces
+ * that paper with the paper Add page would give, so the builder's paper only matters for a page used on its own.
+ */
+const page = (book: Book, elements: Element[]): Page => ({ id: uid(), kind: 'content', ...stylePaper(book.theme, 'content'), elements })
+
+// ---------------------------------------------------------------------------------------------------------------
+// Trip stats
+
+const KM = /(\d+(?:[.,]\d+)?)\s*km\b/gi
+const PLACE_KINDS: readonly PieceKind[] = ['day', 'ticket', 'postcard']
+
+/** Whole calendar days from a to b inclusive ('YYYY-MM-DD'). */
+function calendarDays(a: string, b: string): number {
+  const t = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return Date.UTC(y, m - 1, d) }
+  return Math.round((t(b) - t(a)) / 86_400_000) + 1
+}
+
+/**
+ * The Trip stats cards in order: Days, Photos, Places, Kilometres, Crew and the dates (the year range as the
+ * number, the formatted range as the label). Cards with 0 or no data are left out.
+ */
+export function tripStats(book: Book): { label: string; value: string }[] {
+  const places = new Set<string>()
+  let km = 0
+  for (const p of book.pages) for (const e of p.elements) {
+    if (e.type !== 'piece') continue
+    if (PLACE_KINDS.includes(e.kind)) {
+      const place = e.fields.place?.trim()
+      const example = newPiece(e.kind, book, p, { x: 0, y: 0 }).fields.place?.trim()
+      if (place && place.toLowerCase() !== example?.toLowerCase()) places.add(place.toLowerCase())
+    }
+    if (e.kind === 'day' && e.fields.distance) {
+      for (const m of e.fields.distance.matchAll(KM)) km += Number(m[1].replace(',', '.'))
+    }
+  }
+  const range = book.dateRange
+  const [y0, y1] = range ? [range[0].slice(0, 4), range[1].slice(0, 4)] : ['', '']
+  const counts: [string, number][] = [
+    ['Days', range ? calendarDays(range[0], range[1]) : 0],
+    ['Photos', book.picks.length],
+    ['Places', places.size],
+    ['Kilometres', Math.round(km)],
+    ['Crew', book.crew.length],
+  ]
+  const out = counts.filter(([, n]) => n > 0).map(([label, n]) => ({ label, value: String(n) }))
+  if (range) out.push({ label: formatRange(range), value: y0 === y1 ? y0 : `${y0}–${y1}` })
+  return out
+}
+
+const STAMP = { w: 30, h: 12, rot: -6, margin: 3 }
+
+function statsPage(book: Book, side: Side): Page {
+  const s = safeBox(book, side)
+  const els: Element[] = [title(book, s, 'stats')]
+  const cards = tripStats(book)
+  // The grid sits between the title and a band at the bottom kept for the stamp; 2 columns, up to 3 rows.
+  const stampBand = STAMP.h + 2 * STAMP.margin
+  const a = belowTitle(s)
+  const grid = { ...a, h: a.h - stampBand }
+  const rows = Math.ceil(cards.length / 2)
+  const cw = grid.w / 2, ch = Math.min(grid.h / 3, cw * 0.6)
+  const top = grid.y + (grid.h - ch * rows) / 2
+  cards.forEach((c, i) => {
+    const r = Math.floor(i / 2), col = i % 2
+    const inRow = Math.min(2, cards.length - r * 2)
+    const x = grid.x + (grid.w - cw * inRow) / 2 + col * cw, y = top + r * ch
+    const numH = ch * 0.6, labelH = ch * 0.25
+    els.push(text(book, { x, y: y + ch * 0.05, w: cw, h: numH }, c.value, 'title', Math.min(72, numH * 2.2)))
+    els.push(text(book, { x, y: y + ch * 0.05 + numH, w: cw, h: labelH }, c.label, 'body', Math.min(16, labelH * 1.6)))
+  })
+  // A wink in the bottom outer corner, kept clear of the binding: rotated bounds stay inside the safe box.
+  const sx = side === 'right' ? s.x + s.w - STAMP.w - STAMP.margin : s.x + STAMP.margin
+  els.push({
+    id: uid(), type: 'stamp', box: { x: sx, y: s.y + s.h - STAMP.h - STAMP.margin, w: STAMP.w, h: STAMP.h },
+    rotation: STAMP.rot, lines: ['THE END?'], color: STYLES[book.theme].stamp[0],
+  })
+  return page(book, els)
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Packing list
+
+const STICKER_MM = 16
+
+function packingPage(book: Book, side: Side): Page {
+  const s = safeBox(book, side)
+  const st = STICKER_MM, m = 2
+  const els: Element[] = [
+    title(book, s, 'packing', s.w - st - 2 * m),
+    { id: uid(), type: 'sticker', stickerId: 'tw:1f392', rotation: 8, box: { x: s.x + s.w - st - m, y: s.y + m, w: st, h: st } },
+  ]
+  const top = s.y + Math.max(HEAD_H, st + m) + HEAD_GAP + 4
+  els.push(text(book, { x: s.x + 6, y: top, w: s.w - 12, h: Math.min(90, s.y + s.h - top) },
+    PACKING_LINES.map(l => `– ${l}`).join('\n'), 'body', 18, { align: 'left' }))
+  return page(book, els)
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Best moments
+
+interface Moment { item: MediaItem; caption: string }
+
+/** `k` indices spread evenly over 0..n-1 (k <= n). */
+const spread = (k: number, n: number): number[] => Array.from({ length: k }, (_, i) => (k === 1 ? 0 : Math.round((i * (n - 1)) / (k - 1))))
+
+/**
+ * Up to four picks: with 4 or more days, the first photo of days round(i × (D − 1) / 3); otherwise dated photos
+ * spread evenly in time order. Undated picks fill in, uncaptioned, only when fewer than four are dated.
+ */
+export function bestMoments(book: Book, items: MediaItem[]): Moment[] {
+  const picked = new Set(book.picks)
+  const groups = groupByDay(items.filter(i => picked.has(i.id)), book.cameraOffsetsMin)
+  const days = groups.filter(g => g.date !== 'undated')
+  const undated = groups.find(g => g.date === 'undated')?.items ?? []
+  const caption = (g: (typeof days)[number]) => `Day ${g.day} · ${shortDate(g.date)}`
+  let dated: Moment[]
+  if (days.length >= 4) {
+    dated = spread(4, days.length).map(d => ({ item: days[d].items[0], caption: caption(days[d]) }))
+  } else {
+    const all = days.flatMap(g => g.items.map(item => ({ item, caption: caption(g) })))
+    dated = spread(Math.min(4, all.length), all.length).map(i => all[i])
+  }
+  return [...dated, ...undated.slice(0, 4 - dated.length).map(item => ({ item, caption: '' }))]
+}
+
+function momentsPage(book: Book, items: MediaItem[], side: Side): Page {
+  const s = safeBox(book, side)
+  const els: Element[] = [title(book, s, 'moments')]
+  const picks = bestMoments(book, items)
+  if (picks.length) {
+    const id: LayoutId = picks.length === 4 ? 'grid4' : layoutsFor(picks.length)[0]
+    const cells = layoutCells(id, belowTitle(s), picks.length, picks.map(p => p.item.id))
+    // As applyLayout places polaroids: straight layouts at rotation 0, the one-photo layout as large as fits.
+    const maxW = id === 'full' ? Infinity : 90
+    picks.forEach((p, i) => {
+      const rot = STRAIGHT.has(id) ? 0 : undefined
+      els.push(...polaroid(book, cells[i].box, p.item, maxW, p.caption, rot))
+    })
+  }
+  return page(book, els)
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Crew awards
+
+function awardsPages(book: Book, side: Side): Page[] {
+  const crew = book.crew.slice(0, MAX_CREW)
+  const out: Page[] = []
+  for (let k = 0; k * MEMBERS_PER_PAGE < crew.length; k++) {
+    const s = safeBox(book, k % 2 ? other(side) : side)
+    const members = crew.slice(k * MEMBERS_PER_PAGE, (k + 1) * MEMBERS_PER_PAGE)
+    const area = { x: s.x, y: s.y + HEAD_H + 3, w: s.w, h: s.h - HEAD_H - 3 } // the crew page's grid area
+    const els: Element[] = [title(book, s, 'awards')]
+    members.forEach((m, i) => {
+      const at = crewCell(area, members.length, i, true)
+      if (m.facePhotoId) els.push(crewFace({ ...m, facePhotoId: m.facePhotoId }, at.face))
+      els.push(text(book, at.name, m.name, 'crew-name', Math.max(6, at.name.h * 2.2)))
+      els.push(text(book, at.second, AWARDS[(k * MEMBERS_PER_PAGE + i) % AWARDS.length], 'body', Math.max(5, at.second.h * 2)))
+    })
+    out.push(page(book, els))
+  }
+  return out
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+
+/**
+ * The pages of a special page kind, built for a page on `side` (later pages, for a long crew, alternate sides
+ * from there). Each is a `content` page with no day. `items` are the trip's media (Best moments only).
+ */
+export function buildSpecial(kind: SpecialKind, book: Book, items: MediaItem[], side: Side): Page[] {
+  switch (kind) {
+    case 'stats': return [statsPage(book, side)]
+    case 'packing': return [packingPage(book, side)]
+    case 'moments': return [momentsPage(book, items, side)]
+    case 'awards': return awardsPages(book, side)
+  }
+}
+
+/** Add a special page (or pages) where Add page would, with its paper, as one op. A disabled kind changes nothing. */
+export const insertSpecial = (kind: SpecialKind, afterIndex: number, items: MediaItem[]): Op => b => {
+  if (specialDisabled(kind, b)) return b
+  const side = pageSide(insertIndex(b, afterIndex))
+  return insertPagesAfter(afterIndex, buildSpecial(kind, b, items, side))(b)
+}

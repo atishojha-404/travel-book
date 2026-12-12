@@ -2647,3 +2647,56 @@ input[type='radio'] {
   border-radius: 1px;
   background: #efe9dd;
 }
+
+/* ---------- Travel pieces ---------- */
+/* The Add piece menu button's list, under the button. */
+.tb-menu {
+  position: relative;
+  display: inline-flex;
+}
+
+.tb-menu__list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 30;
+  min-width: 100%;
+  padding: var(--tb-space-1);
+  background: var(--tb-surface);
+  border: 1px solid var(--tb-border);
+  border-radius: var(--tb-radius-control);
+  box-shadow: var(--tb-shadow-md);
+}
+
+.tb-menu__item {
+  padding: 6px var(--tb-space-3);
+  border-radius: var(--tb-radius-control);
+  color: var(--tb-ink);
+  font-size: var(--tb-fs-sm);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.tb-menu__item:hover,
+.tb-menu__item:focus {
+  background: var(--tb-accent-tint);
+}
+
+.tb-menu__item:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Weather and Mood in the Inspector: the Twemoji in a light swatch, with its label. */
+.tb-piece__choices .tb-paper__swatch {
+  background: var(--tb-surface);
+}
+
+.tb-piece__icon {
+  width: 24px;
+  height: 24px;
+  display: block;
+}
+
+.tb-editor__field--short .tb-input {
+  width: 12ch;
+}

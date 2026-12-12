@@ -164,12 +164,13 @@ function ticket(el: PieceEl, f: Fonts): Draft[] {
     ['L', i, i + r], ['C', i, i + r - r * K, i + r - r * K, i, i + r, i], ['Z'],
   ]
   return [
-    { shape: 'path', cmds: card, fill: tint(el.color, 0.82), stroke: el.color, strokeW: EDGE },
-    { shape: 'rect', box: { x: 3, y: 3.5, w: stub - 6.5, h: h - 7 }, radius: 0.8, stroke: tint(el.color, 0.4), strokeW: 0.3 },
+    { shape: 'path', cmds: card, fill: tint(el.color, 0.86), stroke: el.color, strokeW: EDGE },
+    { shape: 'rect', box: { x: 3, y: 3, w: stub - 6, h: h - 6 }, radius: 0.8, stroke: tint(el.color, 0.4), strokeW: 0.3 },
     { shape: 'line', from: { x: stub, y: n + 1.5 }, to: { x: stub, y: h - n - 1.5 }, stroke: el.color, strokeW: 0.35, dash: [1.2, 0.9] },
-    ...field(f, el, 'title', { x: 5, y: 4.5, w: stub - 10.5, h: 12.5 }, true, 6.5, { maxLines: 2 }),
-    ...field(f, el, 'place', { x: 5, y: 17, w: stub - 10.5, h: 7.5 }, true, 3.8, { maxLines: 2 }),
-    ...field(f, el, 'date', { x: 5, y: 24.5, w: stub - 10.5, h: 4 }, false, 3.2),
+    // Title and place have room for two lines at 90% (diary): a long name wraps before it shrinks much.
+    ...field(f, el, 'title', { x: 5, y: 3.8, w: stub - 10.5, h: 13.2 }, true, 6.2, { maxLines: 2 }),
+    ...field(f, el, 'place', { x: 5, y: 17, w: stub - 10.5, h: 7.6 }, true, 3.6, { maxLines: 2 }),
+    ...field(f, el, 'date', { x: 5, y: 24.6, w: stub - 10.5, h: 3.8 }, false, 3.1),
     slot(f, { x: stub + 2, y: 9, w: w - stub - 4, h: 3.5 }, 'NO.', false, 2.4, { align: 'center' }),
     ...field(f, el, 'number', { x: stub + 2, y: 13, w: w - stub - 4, h: 8 }, false, 5.5, { align: 'center' }),
   ]
@@ -234,7 +235,7 @@ function tag(el: PieceEl, f: Fonts): Draft[] {
     { shape: 'line', from: { x: 4, y: y + 11.5 }, to: { x: w - 4, y: y + 11.5 }, stroke: tint(el.color, 0.3), strokeW: 0.3 },
   ]
   return [
-    { shape: 'path', cmds: shape, fill: tint(el.color, 0.72), stroke: el.color, strokeW: EDGE },
+    { shape: 'path', cmds: shape, fill: tint(el.color, 0.8), stroke: el.color, strokeW: EDGE },
     { shape: 'circle', centre: { x: w / 2, y: 9 }, r: 4, fill: tint(el.color, 0.35) },
     { shape: 'circle', centre: { x: w / 2, y: 9 }, r: 2.2, fill: WHITE, stroke: el.color, strokeW: 0.3 },
     ...entry(19, 'NAME', 'name'), ...entry(36, 'FROM', 'from'), ...entry(53, 'TO', 'to'),
@@ -244,7 +245,8 @@ function tag(el: PieceEl, f: Fonts): Draft[] {
 const choiceOf = (list: PieceChoice[], id: string | undefined) => list.find((c) => c.id === id)
 
 function day(el: PieceEl, f: Fonts): Draft[] {
-  const { w, h } = PIECE_SIZE.day, i = EDGE / 2, top = 2.5, rowH = 7.25
+  // The place row is taller, so a two-line place still prints at 80% or more; the other rows share the rest.
+  const { w, h } = PIECE_SIZE.day, i = EDGE / 2, top = 2.5, placeH = 8.5, rowH = 6.9
   const weather = choiceOf(WEATHER, el.fields.weather), mood = choiceOf(MOOD, el.fields.mood)
   const rows: { key: string; twemoji: string; text: string; big: boolean; maxLines: number }[] = []
   if (el.fields.place) rows.push({ key: 'place', twemoji: '1f4cd', text: el.fields.place, big: true, maxLines: 2 })
@@ -255,10 +257,11 @@ function day(el: PieceEl, f: Fonts): Draft[] {
     { shape: 'rect', box: { x: i, y: i, w: w - EDGE, h: h - EDGE }, radius: 1.5, fill: WHITE, stroke: el.color, strokeW: EDGE },
     { shape: 'rect', box: { x: 1.6, y: 1.6, w: w - 3.2, h: h - 3.2 }, radius: 0.8, stroke: tint(el.color, 0.6), strokeW: 0.25 },
     ...rows.flatMap((row, k): Draft[] => {
-      const y = top + k * rowH
+      const rh = row.key === 'place' ? placeH : rowH
+      const y = top + rows.slice(0, k).reduce((sum, r) => sum + (r.key === 'place' ? placeH : rowH), 0)
       return [
-        { shape: 'icon', box: { x: 4.5, y: y + 1, w: 5.25, h: 5.25 }, twemoji: row.twemoji },
-        slot(f, { x: 12, y, w: w - 16, h: rowH }, row.text, row.big, row.big ? 4.6 : 4.2, { maxLines: row.maxLines, key: row.key }),
+        { shape: 'icon', box: { x: 4.5, y: y + (rh - 5.25) / 2, w: 5.25, h: 5.25 }, twemoji: row.twemoji },
+        slot(f, { x: 12, y, w: w - 16, h: rh }, row.text, row.big, row.big ? 4.6 : 4.2, { maxLines: row.maxLines, key: row.key }),
       ]
     }),
   ]

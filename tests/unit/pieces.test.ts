@@ -173,11 +173,13 @@ describe('pieceParts (the one description both renderers draw)', () => {
   })
 
   it('day details with only weather shows one icon row, with its label, at the top row', () => {
-    const top = icons(pieceParts(piece('day'), 'diary'))[0]
+    // The place row is taller than the others, so compare where the rows start, not the icons.
+    const top = slots(pieceParts(piece('day'), 'diary'))[0]
     const parts = pieceParts(piece('day', 1, { weather: 'partly' }), 'diary')
     expect(icons(parts).map((p) => p.twemoji)).toEqual(['26c5'])
     expect(slots(parts).map((s) => s.text)).toEqual(['Partly cloudy'])
-    expect(icons(parts)[0].box).toEqual(top.box)
+    expect(slots(parts)[0].box.y).toBe(top.box.y)
+    expect(icons(parts)[0].box.x).toBe(icons(pieceParts(piece('day'), 'diary'))[0].box.x)
   })
 
   it('day details: full card has the four rows in order; bad choices hide their row; empty card is just a card', () => {

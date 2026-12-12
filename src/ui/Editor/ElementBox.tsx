@@ -1,5 +1,5 @@
-// One editable element: select, drag to move, corner handles to resize (Shift keeps the aspect),
-// a rotate handle, double-click to edit text inline. (Delete and arrow nudges are handled by the
+// One editable element: select, drag to move, corner handles to resize (Shift keeps the aspect; a travel
+// piece always keeps it), a rotate handle, double-click to edit text inline. (Delete and arrow nudges are handled by the
 // Editor against the selection, so they work without this element having focus.)
 // Drags preview locally and commit a single op on release, so each gesture is one undo step;
 // pointer travel under DRAG_THRESHOLD_PX is a click, not a gesture.
@@ -106,7 +106,7 @@ export function ElementBox({ el, pageId, scale, selected, onSelect, children }: 
       return { box: el.box, rotation: a === -180 ? 180 : a }
     }
     const dx = (e.clientX - g.x0) / scale, dy = (e.clientY - g.y0) / scale
-    return { box: resizeBox(el.box, el.rotation, g.corner, dx, dy, e.shiftKey), rotation: el.rotation }
+    return { box: resizeBox(el.box, el.rotation, g.corner, dx, dy, e.shiftKey || el.type === 'piece'), rotation: el.rotation }
   }
 
   function onPointerMove(e: PointerEvent<HTMLElement>) {

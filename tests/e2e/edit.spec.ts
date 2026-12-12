@@ -215,3 +215,65 @@ test('sepia round photo exports and matches the screen', async ({ page }) => {
   for (let c = 0; c < 3; c++) expect(Math.abs(screen[c] - print[c])).toBeLessThanOrEqual(12)
   expect(errors).toEqual([])
 })
+
+test('a boarding pass and day details print with their text', async ({ page }) => {
+  test.setTimeout(120_000)
+  mkdirSync(LOCAL, { recursive: true })
+  await page.addInitScript(() => {
+    delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker
+    ;(window as { __tbTrace?: unknown[] }).__tbTrace = []
+  })
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.goto('/')
+  await openTrip(page)
+  await expect(page.getByTestId('status')).toHaveAttribute('data-phase', 'done', { timeout: 20_000 })
+  await page.getByRole('button', { name: 'Build book' }).click()
+  await expect(page.getByTestId('editor')).toBeVisible()
+  await page.getByRole('button', { name: 'Next spread' }).click()
+  await page.getByRole('button', { name: 'Next spread' }).click()
+  const pieces = page.getByTestId('spread').locator('[data-testid="el"][data-type="piece"]')
+  const inspector = page.getByRole('complementary', { name: 'Inspector' })
+
+  // A boarding pass from the Add piece menu, then its From and To.
+  const add = page.getByRole('button', { name: 'Add piece' })
+  await add.click()
+  await page.getByRole('menu', { name: 'Add piece' }).getByRole('menuitem', { name: 'Boarding pass' }).click()
+  await expect(pieces).toHaveCount(1)
+  await expect(inspector.getByRole('heading', { name: 'Boarding pass' })).toBeVisible()
+  for (const [name, v] of [['From', 'KTM'], ['To', 'PKR']]) {
+    const f = inspector.getByRole('textbox', { name, exact: true })
+    await f.fill(v)
+    await f.press('Enter')
+  }
+  // Its text is drawn once HarfBuzz and the fonts have loaded.
+  await expect(pieces.first().locator('path[data-slot="from"]')).not.toHaveCount(0)
+
+  // Day details, with keyboard: Arrow Up opens on the last item.
+  await add.focus()
+  await page.keyboard.press('ArrowUp')
+  await expect(page.getByRole('menuitem', { name: 'Day details' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(pieces).toHaveCount(2)
+  await expect(add).toBeFocused()
+  const place = inspector.getByRole('textbox', { name: 'Place' })
+  await place.fill('Pokhara')
+  await place.press('Enter')
+  await expect(pieces.nth(1).locator('path[data-slot="place"]')).not.toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  const download = page.waitForEvent('download', { timeout: 60_000 })
+  await page.getByRole('button', { name: 'Export PDFs' }).click()
+  const d = await download
+  await d.saveAs(LOCAL + 'e2e-pieces.pdf')
+  const pdf = await PDFDocument.load(readFileSync(LOCAL + 'e2e-pieces.pdf'))
+  expect(pdf.getPageCount()).toBeGreaterThanOrEqual(4)
+
+  const trace = await page.evaluate(() => (window as unknown as { __tbTrace: { type: string; text?: string }[] }).__tbTrace)
+  const texts = trace.filter((e) => e.type === 'text').map((e) => e.text)
+  expect(texts).toContain('KTM')
+  expect(texts).toContain('PKR')
+  expect(texts).toContain('Pokhara')
+  expect(errors).toEqual([])
+})

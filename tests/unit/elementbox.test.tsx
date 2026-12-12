@@ -10,6 +10,7 @@ import { LIMITS } from '../../src/core/serialize'
 import { POLAROID_CAPTION_MM } from '../../src/core/style'
 import { createAssetSource, type AssetSource } from '../../src/ui/assets'
 import { Editor } from '../../src/ui/Editor/Editor'
+import { MIN_SIZE_MM } from '../../src/ui/Editor/ElementBox'
 import { UndoRedo } from '../../src/ui/UndoRedo'
 import { STICKER_MIME, type StickerDef } from '../../src/ui/stickers'
 import { BookProvider, useBook } from '../../src/ui/useBook'
@@ -88,6 +89,27 @@ describe('ElementBox', () => {
     expect(b.h).toBeCloseTo(20) // aspect 3:1 kept
     expect(b.x).toBeCloseTo(10) // top-left corner stays put
     expect(b.y).toBeCloseTo(20)
+  })
+
+  it('a piece keeps its aspect when resized without Shift, down to the minimum size', () => {
+    const piece: Element = { id: 'pc', type: 'piece', kind: 'boarding', box: { x: 10, y: 20, w: 96, h: 40 }, rotation: 0, fields: {}, color: '#2a8c82' }
+    const t = setup([piece])
+    const drag = (dx: number, dy: number) => {
+      t.select('pc')
+      const h = t.el('pc').querySelector('[data-handle="se"]') as HTMLElement
+      fireEvent.pointerDown(h, { clientX: 0, clientY: 0, button: 0, pointerId: 3 })
+      fireEvent.pointerMove(h, { clientX: dx, clientY: dy, pointerId: 3 })
+      fireEvent.pointerUp(h, { clientX: dx, clientY: dy, pointerId: 3 })
+      return t.find('pc')!.box
+    }
+    let b = drag(-100, -150) // -20 mm across, -30 mm down: the larger scale wins
+    expect(b.w / b.h).toBeCloseTo(96 / 40)
+    expect(b.w).toBeCloseTo(76)
+    expect(b.x).toBeCloseTo(10)
+    expect(b.y).toBeCloseTo(20)
+    b = drag(-2000, -2000) // far past the corner: the short side stops at the minimum
+    expect(b.h).toBeCloseTo(MIN_SIZE_MM)
+    expect(b.w / b.h).toBeCloseTo(96 / 40)
   })
 
   it('delete key removes selected', () => {

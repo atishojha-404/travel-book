@@ -2,16 +2,18 @@
 // elements. Keyboard (ignored while typing in a field; undo/redo live in the Workspace nav): Escape deselects, Delete/Backspace removes the selection, arrows nudge it 1 mm
 // (Shift 5 mm; a burst of nudges is one undo step). Handled here against the selection, not
 // element focus, so they work right after adding from the tray or toolbar.
-import { Bandage, Check, ChevronLeft, ChevronRight, FileMinus2, FilePlus2, ImagePlus, Palette, Ruler, Stamp, TriangleAlert, Type } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { uid, type Element } from '../../core/model'
+import { Bandage, Check, ChevronLeft, ChevronRight, FileMinus2, FilePlus2, ImagePlus, Palette, Ruler, Stamp, Ticket, TriangleAlert, Type } from 'lucide-react'
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
+import { PIECE_KINDS, uid, type Element, type Page, type PieceKind } from '../../core/model'
 import { addElement, addUserSticker, canDeletePage, deletePage, insertPageAfter, moveElement, removeElement, setPagePaper, setPhoto, type Op } from '../../core/ops'
 import { photoForPage } from '../../core/layout/diary'
+import { PIECE_LABEL, newPiece } from '../../core/pieces'
 import { pageSide } from '../../core/layout/spreads'
 import { safeBox } from '../../core/units'
 import { AssetContext, type AssetSource } from '../assets'
 import { STYLES, currentCover, pickTapeColor, roleDefault, sizeFactor } from '../../core/styles'
 import { installFonts } from '../render/fonts'
+import { ensurePieceFonts } from '../render/pieceFonts'
 import { useStickerManifest, type StickerDef } from '../stickers'
 import { useBook } from '../useBook'
 import { ConfirmDialog } from '../ConfirmDialog'
@@ -124,11 +126,11 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
   const stickerAt = (stickerId: string, cx: number, cy: number): Element =>
     ({ id: uid(), type: 'sticker', stickerId, rotation: 0, box: { x: cx - STICKER_SIZE_MM / 2, y: cy - STICKER_SIZE_MM / 2, w: STICKER_SIZE_MM, h: STICKER_SIZE_MM } })
 
-  function addCentred(make: (cx: number, cy: number, safeW: number) => Element, extra?: Op) {
+  function addCentred(make: (cx: number, cy: number, safeW: number, page: Page) => Element, extra?: Op) {
     const page = targetPage()
     if (!page) return
     const s = safeBox(book, pageSide(book.pages.indexOf(page)))
-    add(page.id, make(s.x + s.w / 2, s.y + s.h / 2, s.w), extra)
+    add(page.id, make(s.x + s.w / 2, s.y + s.h / 2, s.w, page), extra)
   }
 
   const addSticker = (stickerId: string, extra?: Op) => addCentred((cx, cy) => stickerAt(stickerId, cx, cy), extra)
@@ -193,6 +195,8 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
             })}>Add text</Button>
             <Button size="sm" variant="ghost" icon={<Stamp />} onClick={() => addCentred((cx, cy) =>
               ({ id: uid(), type: 'stamp', box: { x: cx - 18, y: cy - 8, w: 36, h: 16 }, rotation: -4, lines: ['VISITED', new Date().getFullYear().toString()], color: STYLES[book.theme].stamp[0] }))}>Add stamp</Button>
+            <AddPieceMenu onOpen={() => ensurePieceFonts(book.theme)}
+              onChoose={(kind) => addCentred((x, y, _w, page) => newPiece(kind, book, page, { x, y }))} />
             <Button size="sm" variant="ghost" icon={<Bandage />} onClick={() => addCentred((cx, cy) => {
               const id = uid()
               return { id, type: 'tape', box: { x: cx - 18, y: cy - 3.5, w: 36, h: 7 }, rotation: -6, color: pickTapeColor(book.theme, id) }
@@ -257,3 +261,61 @@ export function Editor({ assets, scale: fixedScale, stickers: given, initialSpre
   )
 }
 
+
+/**
+ * The Add piece menu button (ARIA menu button pattern): Enter, Space, a click or Arrow Down opens it with the first
+ * item focused (Arrow Up: the last); arrows, Home and End move, Enter or Space chooses, Escape closes. Focus goes
+ * back to the button. Keys pressed in the menu stay there, so they never nudge or deselect the element.
+ */
+function AddPieceMenu({ onOpen, onChoose }: { onOpen(): void; onChoose(kind: PieceKind): void }) {
+  const [open, setOpen] = useState<number | null>(null) // the item to focus on opening
+  const button = useRef<HTMLButtonElement>(null)
+  const items = useRef<(HTMLDivElement | null)[]>([])
+  const menuId = useId(), buttonId = useId()
+
+  useEffect(() => { if (open !== null) items.current[open]?.focus() }, [open])
+  useEffect(() => {
+    if (open === null) return
+    const away = (e: PointerEvent) => {
+      const t = e.target as Node
+      if (!button.current?.contains(t) && !document.getElementById(menuId)?.contains(t)) setOpen(null)
+    }
+    document.addEventListener('pointerdown', away)
+    return () => document.removeEventListener('pointerdown', away)
+  }, [open, menuId])
+
+  const show = (at: number) => { onOpen(); setOpen(at) }
+  const close = () => { setOpen(null); button.current?.focus() }
+  const choose = (kind: PieceKind) => { close(); onChoose(kind) }
+
+  const onMenuKey = (e: ReactKeyboardEvent<HTMLDivElement>, i: number) => {
+    e.stopPropagation()
+    const n = PIECE_KINDS.length
+    const to = e.key === 'ArrowDown' ? (i + 1) % n : e.key === 'ArrowUp' ? (i - 1 + n) % n
+      : e.key === 'Home' ? 0 : e.key === 'End' ? n - 1 : null
+    if (to !== null) { e.preventDefault(); items.current[to]?.focus() }
+    else if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); choose(PIECE_KINDS[i]) }
+    else if (e.key === 'Escape') { e.preventDefault(); close() }
+    else if (e.key === 'Tab') setOpen(null)
+  }
+
+  return (
+    <div className="tb-menu">
+      <Button ref={button} id={buttonId} size="sm" variant="ghost" icon={<Ticket />}
+        aria-haspopup="menu" aria-expanded={open !== null} aria-controls={open !== null ? menuId : undefined}
+        onClick={() => (open === null ? show(0) : setOpen(null))}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); show(e.key === 'ArrowDown' ? 0 : PIECE_KINDS.length - 1) }
+        }}>Add piece</Button>
+      {open !== null && (
+        <div id={menuId} role="menu" aria-labelledby={buttonId} className="tb-menu__list">
+          {PIECE_KINDS.map((kind, i) => (
+            <div key={kind} role="menuitem" tabIndex={-1} className="tb-menu__item"
+              ref={(el) => { items.current[i] = el }}
+              onClick={() => choose(kind)} onKeyDown={(e) => onMenuKey(e, i)}>{PIECE_LABEL[kind]}</div>
+          ))}
+        </div>
+      )}
+    </div>
+  )
+}

@@ -1,57 +1,21 @@
 // Properties of the selected element. Typed fields commit on blur / Enter (not per keystroke),
 // so each edit is one undo step.
 import { Crop, MousePointerClick, Replace, Trash2 } from 'lucide-react'
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useState, type CSSProperties } from 'react'
 import type { Box, Element, FontId, Page } from '../../core/model'
-import { setAllPhotoFilters, setAllPhotoFrames, setCrop, setPhotoFilter, setPhotoFrame, updateElement } from '../../core/ops'
+import { setAllPhotoFilters, setAllPhotoFrames, setCrop, setPhotoFilter, setPhotoFrame, setPieceField, updateElement } from '../../core/ops'
+import { PIECE_LABEL } from '../../core/pieces'
 import { pictureWindow } from '../../core/style'
 import { LIMITS } from '../../core/serialize'
 import { FONT_LABEL, FONT_STACK } from '../render/fonts'
-import { Button, cx } from '../kit'
+import { Button } from '../kit'
 import { useBook } from '../useBook'
 import { CropTool } from './CropTool'
+import { Field } from './Field'
 import { PagePaper } from './PagePaper'
 import { PhotoLook, type PhotoLookProps } from './PhotoLook'
+import { PieceFields } from './PieceFields'
 import type { Selection } from './SpreadView'
-
-interface FieldProps {
-  label: string
-  value: string
-  onCommit(v: string): void
-  multiline?: boolean
-  type?: 'text' | 'number' | 'color'
-  min?: number
-  max?: number
-  step?: number
-  maxLength?: number
-}
-
-/** A draft-holding input: commits on blur, Enter (Ctrl/Cmd+Enter in a textarea) and unmount. */
-function Field({ label, value, onCommit, multiline, type = 'text', min, max, step, maxLength }: FieldProps) {
-  const [draft, setDraft] = useState(value)
-  const focused = useRef(false)
-  const pending = useRef<{ v: string; commit: (v: string) => void } | null>(null)
-  useEffect(() => { if (!focused.current) setDraft(value) }, [value]) // undo/redo from elsewhere
-  useEffect(() => () => { const p = pending.current; if (p) p.commit(p.v) }, [])
-  const change = (v: string) => { setDraft(v); pending.current = v !== value ? { v, commit: onCommit } : null }
-  const commit = () => { const p = pending.current; pending.current = null; if (p) p.commit(p.v) }
-  const common = {
-    'aria-label': label, value: draft, maxLength,
-    onFocus: () => { focused.current = true },
-    onBlur: () => { focused.current = false; commit() },
-  }
-  return (
-    <label className="tb-editor__field">
-      <span>{label}</span>
-      {multiline
-        ? <textarea {...common} rows={3} className="tb-input" onChange={(e) => change(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey)) { e.preventDefault(); commit() } }} />
-        : <input {...common} type={type} min={min} max={max} step={step} className={cx('tb-input', type === 'color' && 'tb-editor__colour')}
-            onChange={(e) => change(e.target.value)}
-            onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); commit() } }} />}
-    </label>
-  )
-}
 
 function Select<T extends string>({ label, value, options, onChange, optionStyle }: { label: string; value: T; options: [T, string][]; onChange(v: T): void; optionStyle?(v: T): CSSProperties }) {
   return (
@@ -99,6 +63,7 @@ export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumbe
               onChoosePhoto={onChoosePaperPhoto} onOpenBookStyle={onOpenBookStyle} />}
           </>
         : <Fields key={el.id} el={el} patch={(p) => apply(updateElement(selection.pageId, el.id, p))} onDelete={onDelete}
+            onPieceField={(key, value) => apply(setPieceField(selection.pageId, el.id, key, value))}
             onReplacePhoto={onReplacePhoto} onCrop={(crop) => apply(setCrop(selection.pageId, el.id, crop))}
             look={{
               onFrame: (frame) => apply(setPhotoFrame(selection.pageId, el.id, frame)),
@@ -111,14 +76,15 @@ export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumbe
 }
 
 const label = (el: Element): string =>
-  el.type === 'photo' ? 'Photo' : el.type === 'text' ? 'Text' : el.type === 'sticker' ? 'Sticker' : el.type === 'tape' ? 'Washi tape' : 'Stamp'
+  el.type === 'photo' ? 'Photo' : el.type === 'text' ? 'Text' : el.type === 'sticker' ? 'Sticker' : el.type === 'tape' ? 'Washi tape'
+    : el.type === 'piece' ? PIECE_LABEL[el.kind] : 'Stamp'
 
 interface FieldsProps {
-  el: Element; patch(p: Partial<Element>): void; onDelete(): void; onReplacePhoto?(opener: HTMLElement): void; onCrop(crop: Box): void
+  el: Element; patch(p: Partial<Element>): void; onPieceField(key: string, value: string): void; onDelete(): void; onReplacePhoto?(opener: HTMLElement): void; onCrop(crop: Box): void
   look: Omit<PhotoLookProps, 'el'>
 }
 
-function Fields({ el, patch, onDelete, onReplacePhoto, onCrop, look }: FieldsProps) {
+function Fields({ el, patch, onPieceField, onDelete, onReplacePhoto, onCrop, look }: FieldsProps) {
   const [cropping, setCropping] = useState(false)
   return (
     <div>
@@ -155,6 +121,7 @@ function Fields({ el, patch, onDelete, onReplacePhoto, onCrop, look }: FieldsPro
           <Field label="Colour" type="color" value={el.color} onCommit={(color) => patch({ color })} />
         </>
       )}
+      {el.type === 'piece' && <PieceFields el={el} onField={onPieceField} onColor={(color) => patch({ color })} />}
       {el.type === 'tape' && <Field label="Colour" type="color" value={el.color} onCommit={(color) => patch({ color })} />}
       <Field label="Rotation (°)" type="number" min={-180} max={180} step={0.5} value={String(el.rotation)}
         onCommit={(v) => { const n = num(v, -180, 180); if (n !== null) patch({ rotation: n }) }} />

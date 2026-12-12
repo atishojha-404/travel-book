@@ -98,7 +98,7 @@ function polaroid(book: Book, cell: Box, item: PhotoItem, maxW: number, caption 
 }
 
 /** Split an area into 1, 2 or 3 cells for the one / two / three templates. */
-function cellsFor(n: 1 | 2 | 3, a: Box): Box[] {
+export function cellsFor(n: 1 | 2 | 3, a: Box): Box[] {
   if (n === 1) return [a]
   if (n === 2) {
     return a.h >= a.w

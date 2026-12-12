@@ -223,6 +223,24 @@ describe('look', () => {
     const tape = (id: string, color: string): Element => ({ id, type: 'tape', box: { x: 30, y: 30, w: 30, h: 7 }, rotation: 0, color })
     const userText = (id: string): Element => ({ id, type: 'text', box: { x: 20, y: 60, w: 60, h: 12 }, rotation: 0, text: 'Mine', font: 'caveat', sizePt: 22, color: INK_BLUE, align: 'center' })
 
+    const bodyText = (id: string, font: TextEl['font']): Element => ({ id, type: 'text', box: { x: 20, y: 80, w: 60, h: 10 }, rotation: 0, text: '– Camera', font, sizePt: 12, color: DIARY_INK, align: 'left', role: 'body' })
+
+    it("applyStyle('minimal') moves an untouched body text to the new body font and ink", () => {
+      const b = laidOut()
+      const pid = b.pages.find((p) => p.kind === 'content')!.id
+      const m = applyStyle('minimal')(onPage(b, pid, bodyText('bt', 'kalam')))
+      const [t] = byRole(m, 'body')
+      expect(t).toMatchObject({ font: 'nunito', color: '#222222' })
+      expect(t.sizePt).toBeCloseTo(12 * FONT_SCALE.nunito / FONT_SCALE.kalam, 6)
+    })
+
+    it('keeps a body text whose font was changed by hand', () => {
+      const b = laidOut()
+      const pid = b.pages.find((p) => p.kind === 'content')!.id
+      const m = applyStyle('minimal')(onPage(b, pid, bodyText('bt', 'amatic')))
+      expect(byRole(m, 'body')[0]).toMatchObject({ font: 'amatic', sizePt: 12, color: '#222222' })
+    })
+
     it("applyStyle('minimal') restyles generated text, papers, tape and the cover in one new Book", () => {
       const content = (b: Book) => b.pages.find((p) => p.kind === 'content')!
       const b = laidOut()

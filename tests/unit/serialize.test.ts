@@ -37,6 +37,12 @@ describe('toJson / fromJson', () => {
     expect(fromJson(toJson(b))).toEqual(b)
   })
 
+  it('round-trips a text with the body role', () => {
+    const b = sample()
+    b.pages[0].elements.push({ id: 'e3', type: 'text', box: { x: 1, y: 2, w: 3, h: 4 }, rotation: 0, text: 'Camera', font: 'kalam', sizePt: 12, color: '#000', align: 'left', role: 'body' })
+    expect(fromJson(toJson(b))).toEqual(b)
+  })
+
   it('is pretty and stable: key order does not depend on construction order', () => {
     const b = sample()
     const shuffled = { ...Object.fromEntries(Object.entries(b).reverse()) } as Book

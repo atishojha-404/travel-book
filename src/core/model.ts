@@ -7,7 +7,7 @@ export interface PhotoRef { id: string; relPath: string; size: number; takenAt: 
 export type FontId = 'caveat' | 'kalam' | 'special-elite' | 'patrick-hand' | 'shadows' | 'amatic' | 'playfair' | 'nunito'
 export type TextRole =
   | 'title' | 'dates' | 'day-heading' | 'crew-name' | 'crew-nickname'
-  | 'dedication-name' | 'dedication-note' | 'dedication-signature'
+  | 'dedication-name' | 'dedication-note' | 'dedication-signature' | 'body'
 export type FrameId = 'none' | 'polaroid' | 'border' | 'rounded' | 'round' | 'film'
 export const FRAMES: readonly FrameId[] = ['none', 'polaroid', 'border', 'rounded', 'round', 'film']
 export type FilterId = 'bw' | 'sepia' | 'faded' | 'warm' | 'cool' | 'vivid'

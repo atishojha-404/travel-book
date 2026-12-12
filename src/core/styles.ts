@@ -105,7 +105,7 @@ export const pickTapeColor = (style: StyleId, elId: string): string => {
 /** The font and colour a style gives a text role; `role === null` is text added from the toolbar. */
 export function roleDefault(style: StyleId, cover: CoverDesign, role: TextRole | null, onCover: boolean): { font: FontId; color: string } {
   const s = STYLES[style]
-  const font = role === 'dedication-note' ? s.bodyFont : s.headingFont
+  const font = role === 'dedication-note' || role === 'body' ? s.bodyFont : s.headingFont
   const onCream = onCover && (role === 'title' || role === 'dates') && cover !== 'illustrated'
   return { font, color: onCream ? CREAM : s.ink }
 }
@@ -118,7 +118,7 @@ export function captionLook(theme: StyleId): { font: FontId; color: string; size
 
 /** Size factor for generated text of a role in a font: its FONT_SCALE over that of Diary's font for the role. */
 export const sizeFactor = (role: TextRole | null, font: FontId): number =>
-  FONT_SCALE[font] / FONT_SCALE[role === 'dedication-note' ? 'kalam' : 'caveat']
+  FONT_SCALE[font] / FONT_SCALE[role === 'dedication-note' || role === 'body' ? 'kalam' : 'caveat']
 
 interface Look { style: StyleId; cover: CoverDesign }
 

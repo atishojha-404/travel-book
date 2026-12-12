@@ -3,6 +3,7 @@
 import { Crop, MousePointerClick, Replace, Trash2 } from 'lucide-react'
 import { useState, type CSSProperties } from 'react'
 import type { Box, Element, FontId, Page } from '../../core/model'
+import { applyLayout } from '../../core/layout/pageLayouts'
 import { setAllPhotoFilters, setAllPhotoFrames, setCrop, setPhotoFilter, setPhotoFrame, setPieceField, updateElement } from '../../core/ops'
 import { PIECE_LABEL } from '../../core/pieces'
 import { pictureWindow } from '../../core/style'
@@ -12,6 +13,7 @@ import { Button } from '../kit'
 import { useBook } from '../useBook'
 import { CropTool } from './CropTool'
 import { Field } from './Field'
+import { PageLayout } from './PageLayout'
 import { PagePaper } from './PagePaper'
 import { PhotoLook, type PhotoLookProps } from './PhotoLook'
 import { PieceFields } from './PieceFields'
@@ -59,6 +61,8 @@ export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumbe
               <MousePointerClick aria-hidden="true" className="tb-editor__empty-icon" />
               <p className="tb-hint">Click an element on the page to edit it. Double-click text to type in place.</p>
             </div>
+            {page && <PageLayout key={`layout-${page.id}`} book={book} page={page} pageIndex={book.pages.indexOf(page)}
+              onApply={(id) => apply(applyLayout(page.id, id))} />}
             {page && <PagePaper key={page.id} page={page} pageNumber={pageNumber ?? book.pages.indexOf(page) + 1}
               onChoosePhoto={onChoosePaperPhoto} onOpenBookStyle={onOpenBookStyle} />}
           </>

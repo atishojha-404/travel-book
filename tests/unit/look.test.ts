@@ -317,6 +317,17 @@ describe('look', () => {
       expect([stampOn(d, 'crew'), stampOn(d, 'content')]).toEqual([CREW_STAMP_RED, STAMP_RED])
     })
 
+    it('pieces: an accent still at the old default moves; a hand-picked one stays', () => {
+      const b0 = laidOut()
+      const content = b0.pages.find((p) => p.kind === 'content')!
+      const piece = (id: string, color: string): Element => ({ id, type: 'piece', box: { x: 20, y: 20, w: 70, h: 32 }, rotation: 0, kind: 'ticket', fields: {}, color })
+      const b = onPage(onPage(b0, content.id, piece('a', STYLES.diary.stamp[0])), content.id, piece('b', '#123456'))
+      const m = applyStyle('minimal')(b)
+      const get = (x: Book, id: string) => x.pages.flatMap((p) => p.elements).find((e) => e.id === id)!
+      expect((get(m, 'a') as { color: string }).color).toBe(STYLES.minimal.stamp[0])
+      expect(get(m, 'b')).toEqual(piece('b', '#123456'))
+    })
+
     it('diary → scrapbook → diary round trip', () => {
       let b = laidOut()
       const contents = b.pages.filter((p) => p.kind === 'content')

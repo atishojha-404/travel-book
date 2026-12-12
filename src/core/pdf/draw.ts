@@ -202,6 +202,7 @@ export async function drawElement(ctx: DrawContext, el: Element) {
     case 'sticker': return inFrame(ctx, el.box, el.rotation, (w, h) => drawSticker(ctx, el, w, h))
     case 'tape': return inFrame(ctx, el.box, el.rotation, (w, h) => drawTape(ctx, el, w, h))
     case 'stamp': return inFrame(ctx, el.box, el.rotation, (w, h) => drawStamp(ctx, el, w, h))
+    case 'piece': return // drawn by a later task
   }
 }
 

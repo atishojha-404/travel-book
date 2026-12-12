@@ -5,7 +5,7 @@ import type { MediaItem } from '../../src/core/media'
 import { autoLayout } from '../../src/core/layout/diary'
 import {
   History, addElement, deletePage, insertPageAfter, moveElement, removeElement,
-  setAllPhotoFilters, setAllPhotoFrames, setPagePaper, setPaperForKind, setPhotoFilter, setPhotoFrame, setPicks, setTrim, updateElement,
+  setAllPhotoFilters, setAllPhotoFrames, setPagePaper, setPaperForKind, setPhotoFilter, setPhotoFrame, setPicks, setPieceField, setTrim, updateElement,
 } from '../../src/core/ops'
 
 function deepFreeze<T>(o: T): T {
@@ -265,5 +265,28 @@ describe('photo frame and filter ops', () => {
     expect(el(h.current, 'p1', 'b').filter).toBe('vivid')
     h.undo()
     expect(h.current).toEqual(b)
+  })
+})
+
+describe('setPieceField', () => {
+  const piece: Element = { id: 'pc', type: 'piece', box: { x: 0, y: 0, w: 70, h: 32 }, rotation: 0, kind: 'ticket', fields: { title: 'Train', place: 'Oslo' }, color: '#c0392b' }
+  const book = (): Book => ({ ...newBook('T', 'A'), pages: [{ id: 'p1', kind: 'content', background: 'plain', elements: [piece] }] })
+  const fieldsOf = (b: Book) => (b.pages[0].elements[0] as Extract<Element, { type: 'piece' }>).fields
+
+  it('sets a field', () => {
+    expect(fieldsOf(setPieceField('p1', 'pc', 'number', '042')(book()))).toEqual({ title: 'Train', place: 'Oslo', number: '042' })
+  })
+  it("removes the key on ''", () => {
+    expect(fieldsOf(setPieceField('p1', 'pc', 'place', '')(book()))).toEqual({ title: 'Train' })
+  })
+  it('ignores a key the kind does not have', () => {
+    const b = book()
+    expect(setPieceField('p1', 'pc', 'seat', '12A')(b)).toBe(b)
+  })
+  it('returns the same book when nothing changes', () => {
+    const b = book()
+    expect(setPieceField('p1', 'pc', 'title', 'Train')(b)).toBe(b)
+    expect(setPieceField('p1', 'pc', 'number', '')(b)).toBe(b)
+    expect(setPieceField('p1', 'nope', 'title', 'x')(b)).toBe(b)
   })
 })

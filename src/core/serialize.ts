@@ -4,7 +4,8 @@
 // (sticker id -> data URL, embedded when the book is downloaded from a read-only folder).
 import { ILLUSTRATIONS } from './illustrations'
 import type { MediaItem } from './media'
-import { FILTER_IDS, FRAMES, type Book, type Box, type PhotoRef } from './model'
+import { FILTER_IDS, FRAMES, PIECE_KINDS, type Book, type Box, type PhotoRef, type PieceKind } from './model'
+import { MOOD, PIECE_FIELDS, WEATHER } from './pieces'
 import { MAX_TRIM_MM, MIN_TRIM_MM, PRINT_MARGIN_LIMITS, SIZE_PT_LIMITS } from './units'
 
 export class InvalidProject extends Error {
@@ -61,7 +62,7 @@ const isStr = (v: unknown): v is string => typeof v === 'string'
 const optStr = (v: unknown): boolean => v === undefined || isStr(v)
 const isBox = (v: unknown): boolean => isObj(v) && isNum(v.x) && isNum(v.y) && isNum(v.w) && isNum(v.h)
 
-const ELEMENT_TYPES = ['photo', 'text', 'sticker', 'tape', 'stamp']
+const ELEMENT_TYPES = ['photo', 'text', 'sticker', 'tape', 'stamp', 'piece']
 const PAGE_KINDS = ['cover', 'crew', 'dedication', 'content', 'notes', 'back']
 const BACKGROUNDS = ['lined', 'dotted', 'grid', 'plain', 'kraft', 'cloth', 'watercolour', 'map', 'photo']
 const COVER_DESIGNS = ['kraft', 'cloth', 'photo', 'illustrated']
@@ -113,6 +114,19 @@ function cropBox(c: Box): Box {
 }
 const clip = (v: string) => (v.length > LIMITS.stringChars ? v.slice(0, LIMITS.stringChars) : v)
 
+/** The piece's known string fields only, clipped; a weather or mood that is not in its list is dropped. */
+function readPieceFields(kind: string, fields: Record<string, unknown>): Record<string, string> {
+  const out: Record<string, string> = {}
+  for (const { key } of PIECE_FIELDS[kind as PieceKind]) {
+    const v = fields[key]
+    if (!isStr(v)) continue
+    if (key === 'weather' && !WEATHER.some((w) => w.id === v)) continue
+    if (key === 'mood' && !MOOD.some((m) => m.id === v)) continue
+    out[key] = clip(v)
+  }
+  return out
+}
+
 /** A usable element (geometry clamped, over-long text clipped), or null when it is damaged. */
 function readElement(e: unknown): Record<string, unknown> | null {
   if (!isObj(e) || !isStr(e.id) || !inList(ELEMENT_TYPES, e.type) || !isBox(e.box) || !isNum(e.rotation)) return null
@@ -126,6 +140,7 @@ function readElement(e: unknown): Record<string, unknown> | null {
     case 'sticker': if (!isStr(e.stickerId)) return null; break
     case 'tape': if (!isStr(e.color)) return null; break
     case 'stamp': if (!Array.isArray(e.lines) || !e.lines.every(isStr) || !isStr(e.color)) return null; break
+    case 'piece': if (!inList(PIECE_KINDS, e.kind) || !isObj(e.fields) || !isStr(e.color) || !HEX_COLOR.test(e.color)) return null; break
   }
   const out: Record<string, unknown> = { ...e, box: clampBox(e.box as Box, -BOX_LIMIT_MM, BOX_LIMIT_MM), rotation: clamp(e.rotation as number, -360, 360) }
   if (e.type === 'photo') {
@@ -135,6 +150,7 @@ function readElement(e: unknown): Record<string, unknown> | null {
   }
   if (e.type === 'photo' && isStr(e.caption)) out.caption = clip(e.caption)
   if (e.type === 'text') { out.text = clip(e.text as string); out.sizePt = clamp(e.sizePt as number, SIZE_PT_LIMITS[0], SIZE_PT_LIMITS[1]) }
+  if (e.type === 'piece') out.fields = readPieceFields(e.kind as string, e.fields as Record<string, unknown>)
   const { text: _t, caption: _c, ...rest } = out
   void _t; void _c
   try { checkStrings(rest) } catch { return null } // an over-long id, colour or stamp line: not something the app writes

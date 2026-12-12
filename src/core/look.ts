@@ -139,6 +139,7 @@ export const applyStyle = (id: StyleId): Op => b => {
       if (e.type === 'text') return restyleText(e, { style: b.theme, cover }, { style: id, cover }, onCover)
       if (e.type === 'tape' && inList(from.tape, e.color)) return { ...e, color: pickTapeColor(id, e.id) }
       if (e.type === 'stamp' && inList(from.stamp, e.color)) return { ...e, color: p.kind === 'crew' ? to.stamp.at(-1)! : to.stamp[0] }
+      if (e.type === 'piece' && inList(from.stamp, e.color)) return { ...e, color: to.stamp[0] }
       return e
     })
     // Cover and back paper follow the cover design below.

@@ -65,6 +65,7 @@ export function ElementContent({ el, book, scale }: { el: Element; book: Book; s
     case 'sticker': return <StickerEl el={el} userStickers={book.userStickers} />
     case 'tape': return <TapeEl el={el} />
     case 'stamp': return <StampEl el={el} scale={scale} />
+    case 'piece': return null // drawn by a later task
   }
 }
 

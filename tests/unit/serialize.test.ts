@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { MediaItem } from '../../src/core/media'
-import { FRAMES, newBook, type Book } from '../../src/core/model'
+import { FRAMES, newBook, PIECE_KINDS, type Book, type PieceEl } from '../../src/core/model'
+import { PIECE_FIELDS } from '../../src/core/pieces'
 import { fromJson, InvalidProject, LIMITS, parseProject, relink, SHARED_PHOTOS_ENOUGH, sharesPhotos, startChoice, toJson, withPhotos } from '../../src/core/serialize'
 
 const item = (relPath: string, size: number, takenAt: string | null): MediaItem => ({
@@ -515,5 +516,45 @@ describe('photo frame and filter', () => {
 
   it('a photo without filter saves without the key', () => {
     expect(toJson(photoBook({}))).not.toContain('"filter"')
+  })
+
+  describe('travel pieces', () => {
+    const piece = (over: Record<string, unknown> = {}): PieceEl => ({
+      id: 'pc', type: 'piece', box: { x: 1, y: 2, w: 70, h: 32 }, rotation: 0, kind: 'ticket', fields: { title: 'Train' }, color: '#c0392b', ...over,
+    } as PieceEl)
+    const withPieces = (...els: unknown[]): Book => {
+      const b = sample()
+      return { ...b, pages: [{ ...b.pages[0], elements: [...b.pages[0].elements, ...els as PieceEl[]] }] }
+    }
+    const piecesOf = (b: Book) => b.pages[0].elements.filter((e) => e.type === 'piece') as PieceEl[]
+
+    it('every kind round-trips', () => {
+      const els = PIECE_KINDS.map((kind) => piece({ id: kind, kind, fields: kind === 'day' ? { weather: 'rain', mood: 'party' } : { [PIECE_FIELDS[kind][0].key]: 'x' } }))
+      const b = withPieces(...els)
+      expect(fromJson(toJson(b))).toEqual(b)
+    })
+    it('an unknown kind is skipped', () => {
+      expect(piecesOf(fromJson(toJson(withPieces(piece({ kind: 'ferry' })))))).toEqual([])
+    })
+    it('an unknown field key is dropped', () => {
+      const out = piecesOf(fromJson(toJson(withPieces(piece({ fields: { title: 'Train', seat: '1A', evil: 'x' } })))))
+      expect(out[0].fields).toEqual({ title: 'Train' })
+    })
+    it('a bad weather or mood is dropped', () => {
+      const out = piecesOf(fromJson(toJson(withPieces(piece({ kind: 'day', fields: { weather: 'hail', mood: 'happy' } })))))
+      expect(out[0].fields).toEqual({ mood: 'happy' })
+      const out2 = piecesOf(fromJson(toJson(withPieces(piece({ kind: 'day', fields: { weather: 'sunny', mood: 'grumpy' } })))))
+      expect(out2[0].fields).toEqual({ weather: 'sunny' })
+    })
+    it('a bad colour skips the element', () => {
+      expect(piecesOf(fromJson(toJson(withPieces(piece({ color: 'red' })))))).toEqual([])
+    })
+    it('a non-string field value is dropped', () => {
+      expect(piecesOf(fromJson(toJson(withPieces(piece({ fields: { title: 5, place: 'Oslo' } })))))[0].fields).toEqual({ place: 'Oslo' })
+    })
+    it('an over-long value is clipped', () => {
+      const out = piecesOf(fromJson(toJson(withPieces(piece({ fields: { title: 'x'.repeat(LIMITS.stringChars + 50) } })))))
+      expect(out[0].fields.title).toHaveLength(LIMITS.stringChars)
+    })
   })
 })

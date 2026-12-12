@@ -13,12 +13,16 @@ export const FRAMES: readonly FrameId[] = ['none', 'polaroid', 'border', 'rounde
 export type FilterId = 'bw' | 'sepia' | 'faded' | 'warm' | 'cool' | 'vivid'
 export const FILTER_IDS: readonly FilterId[] = ['bw', 'sepia', 'faded', 'warm', 'cool', 'vivid']
 export type PhotoRole = 'crew-face' | 'cover-hero'
+export type PieceKind = 'ticket' | 'boarding' | 'postcard' | 'tag' | 'day'
+export const PIECE_KINDS: readonly PieceKind[] = ['ticket', 'boarding', 'postcard', 'tag', 'day']
 export type Element =
   | { id: string; type: 'photo'; box: Box; rotation: number; photoId: string; crop: Box /* 0..1 fractions */; frame: FrameId; filter?: FilterId; caption?: string; role?: PhotoRole }
   | { id: string; type: 'text'; box: Box; rotation: number; text: string; font: FontId; sizePt: number; color: string; align: 'left' | 'center' | 'right'; role?: TextRole }
   | { id: string; type: 'sticker'; box: Box; rotation: number; stickerId: string /* 'tw:1f3d4' or 'user:<id>' */ }
   | { id: string; type: 'tape'; box: Box; rotation: number; color: string }
   | { id: string; type: 'stamp'; box: Box; rotation: number; lines: string[]; color: string }
+  | { id: string; type: 'piece'; box: Box; rotation: number; kind: PieceKind; fields: Record<string, string>; color: string }
+export type PieceEl = Extract<Element, { type: 'piece' }>
 export type PaperKind = 'lined' | 'dotted' | 'grid' | 'plain' | 'kraft' | 'cloth' | 'watercolour' | 'map' | 'photo'
 export type IllustrationId = 'mountains' | 'beach' | 'city' | 'forest' | 'desert' | 'snow'
 export type CoverDesign = 'kraft' | 'cloth' | 'photo' | 'illustrated'

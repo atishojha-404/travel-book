@@ -1,5 +1,6 @@
 import { pageSide, repad } from './layout/spreads'
 import type { Book, Box, Element, FilterId, FrameId, Page, PageKind } from './model'
+import { PIECE_FIELDS } from './pieces'
 import { uid } from './model'
 import { stylePaper } from './styles'
 import { PRINT_MARGIN_LIMITS } from './units'
@@ -32,6 +33,21 @@ export const updateElement = (pageId: string, elId: string, patch: Partial<Eleme
     if (i < 0) return p
     const elements = p.elements.slice()
     elements[i] = { ...p.elements[i], ...patch } as Element
+    return { ...p, elements }
+  })
+
+/** Set one text field of a piece, or remove it when `value` is ''. A key the piece's kind does not have is ignored. */
+export const setPieceField = (pageId: string, elId: string, key: string, value: string): Op => b =>
+  withPage(b, pageId, p => {
+    const i = p.elements.findIndex(e => e.id === elId)
+    const el = p.elements[i]
+    if (!el || el.type !== 'piece' || !PIECE_FIELDS[el.kind].some(f => f.key === key)) return p
+    if (value === '' ? !(key in el.fields) : el.fields[key] === value) return p
+    const fields = { ...el.fields }
+    if (value === '') delete fields[key]
+    else fields[key] = value
+    const elements = p.elements.slice()
+    elements[i] = { ...el, fields }
     return { ...p, elements }
   })
 

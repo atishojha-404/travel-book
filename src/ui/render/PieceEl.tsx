@@ -17,7 +17,7 @@ const paint = (p: Stroke): Pick<SVGProps<SVGElement>, 'fill' | 'stroke' | 'strok
   ...(p.dash ? { strokeDasharray: p.dash.join(' ') } : {}),
 })
 
-export function PieceEl({ el, theme, scale }: { el: Piece; theme: StyleId; scale: number }) {
+export function PieceEl({ el, theme }: { el: Piece; theme: StyleId }) {
   const fonts = usePieceFonts(theme)
   const parts = useMemo(() => pieceParts(el, theme), [el, theme])
   const fitted = useMemo(
@@ -25,8 +25,10 @@ export function PieceEl({ el, theme, scale }: { el: Piece; theme: StyleId; scale
     [parts, fonts],
   )
   const { w, h } = el.box
+  // Fills the element's box rather than sizing itself from el.box, so a resize preview (which moves only the box)
+  // stretches it with the handles; the aspect is locked, so the viewBox scales exactly.
   return (
-    <svg data-testid="piece" aria-hidden="true" width={w * scale} height={h * scale} viewBox={`0 0 ${w} ${h}`}
+    <svg data-testid="piece" aria-hidden="true" width="100%" height="100%" viewBox={`0 0 ${w} ${h}`}
       style={{ ...fill, pointerEvents: 'none', overflow: 'visible' }}>
       {parts.map((p, i) => <PartView key={i} p={p} fit={fitted[i]} />)}
     </svg>

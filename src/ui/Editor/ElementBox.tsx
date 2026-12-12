@@ -35,7 +35,9 @@ export function resizeBox(box: Box, rotation: number, corner: Corner, dx: number
   const lx = dx * c + dy * s, ly = -dx * s + dy * c // into the element's own axes
   let w = box.w + sx * lx, h = box.h + sy * ly
   if (keepAspect) {
-    const f = Math.max(w / box.w, h / box.h, MIN_SIZE_MM / Math.min(box.w, box.h))
+    // Follow the axis the pointer changed most (relative to the box), so a drag straight in along one axis shrinks.
+    const fw = w / box.w, fh = h / box.h
+    const f = Math.max(Math.abs(fw - 1) >= Math.abs(fh - 1) ? fw : fh, MIN_SIZE_MM / Math.min(box.w, box.h))
     w = box.w * f; h = box.h * f
   }
   w = Math.max(MIN_SIZE_MM, w); h = Math.max(MIN_SIZE_MM, h)

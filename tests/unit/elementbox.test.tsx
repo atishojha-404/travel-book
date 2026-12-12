@@ -102,14 +102,62 @@ describe('ElementBox', () => {
       fireEvent.pointerUp(h, { clientX: dx, clientY: dy, pointerId: 3 })
       return t.find('pc')!.box
     }
-    let b = drag(-100, -150) // -20 mm across, -30 mm down: the larger scale wins
+    let b = drag(-100, -150) // -20 mm across (-21%), -30 mm down (-75%): the larger relative change wins
     expect(b.w / b.h).toBeCloseTo(96 / 40)
-    expect(b.w).toBeCloseTo(76)
+    expect(b.h).toBeCloseTo(10)
     expect(b.x).toBeCloseTo(10)
     expect(b.y).toBeCloseTo(20)
     b = drag(-2000, -2000) // far past the corner: the short side stops at the minimum
     expect(b.h).toBeCloseTo(MIN_SIZE_MM)
     expect(b.w / b.h).toBeCloseTo(96 / 40)
+  })
+
+  it('a piece shrinks when a corner is dragged straight in along one axis, and grows when dragged out', () => {
+    const piece: Element = { id: 'pc', type: 'piece', kind: 'boarding', box: { x: 10, y: 20, w: 96, h: 40 }, rotation: 0, fields: {}, color: '#2a8c82' }
+    const drag = (dx: number, dy: number) => {
+      const t = setup([piece])
+      t.select('pc')
+      const h = t.el('pc').querySelector('[data-handle="se"]') as HTMLElement
+      fireEvent.pointerDown(h, { clientX: 0, clientY: 0, button: 0, pointerId: 3 })
+      fireEvent.pointerMove(h, { clientX: dx, clientY: dy, pointerId: 3 })
+      fireEvent.pointerUp(h, { clientX: dx, clientY: dy, pointerId: 3 })
+      const b = t.find('pc')!.box
+      cleanup()
+      return b
+    }
+    let b = drag(-200, 0) // 40 mm in, across
+    expect(b.w).toBeCloseTo(56)
+    expect(b.h).toBeCloseTo(40 * 56 / 96)
+    b = drag(0, -100) // 20 mm in, down
+    expect(b.h).toBeCloseTo(20)
+    expect(b.w).toBeCloseTo(48)
+    b = drag(100, 0) // 20 mm out, across
+    expect(b.w).toBeCloseTo(116)
+    expect(b.h).toBeCloseTo(40 * 116 / 96)
+    expect(b.x).toBeCloseTo(10)
+    expect(b.y).toBeCloseTo(20)
+  })
+
+  it('Shift still keeps the aspect of other elements, also when shrinking along one axis', () => {
+    const t = setup()
+    t.select('e1')
+    const h = t.el('e1').querySelector('[data-handle="se"]') as HTMLElement
+    fireEvent.pointerDown(h, { clientX: 0, clientY: 0, button: 0, pointerId: 3 })
+    fireEvent.pointerMove(h, { clientX: -75, clientY: 0, pointerId: 3, shiftKey: true })
+    fireEvent.pointerUp(h, { clientX: -75, clientY: 0, pointerId: 3, shiftKey: true })
+    const b = t.find('e1')!.box
+    expect(b.w).toBeCloseTo(15) // -15 mm
+    expect(b.h).toBeCloseTo(5) // 3:1 kept
+  })
+
+  it('without Shift, other elements resize freely', () => {
+    const t = setup()
+    t.select('e1')
+    const h = t.el('e1').querySelector('[data-handle="se"]') as HTMLElement
+    fireEvent.pointerDown(h, { clientX: 0, clientY: 0, button: 0, pointerId: 3 })
+    fireEvent.pointerMove(h, { clientX: -75, clientY: 0, pointerId: 3 })
+    fireEvent.pointerUp(h, { clientX: -75, clientY: 0, pointerId: 3 })
+    expect(t.find('e1')!.box).toMatchObject({ w: 15, h: 10 })
   })
 
   it('delete key removes selected', () => {

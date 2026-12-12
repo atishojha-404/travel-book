@@ -47,7 +47,13 @@ describe('PieceEl', () => {
     const { container } = show(bookWith([boarding]))
     const svg = container.querySelector('[data-type="piece"] svg') as SVGSVGElement
     expect(svg).toBeTruthy()
-    expect(svg.getAttribute('width')).toBe(String(PIECE_SIZE.boarding.w * 2))
+    // It fills its element box (so a resize preview stretches it); the aspect is locked, so 'meet' scales exactly.
+    expect(svg.getAttribute('width')).toBe('100%')
+    expect(svg.getAttribute('height')).toBe('100%')
+    expect(svg.style.position).toBe('absolute')
+    expect(svg.style.inset).toMatch(/^0(px)?$/)
+    const box = svg.parentElement as HTMLElement
+    expect(box.style.width).toBe(`${PIECE_SIZE.boarding.w * 2}px`)
     expect(svg.getAttribute('viewBox')).toBe(`0 0 ${PIECE_SIZE.boarding.w} ${PIECE_SIZE.boarding.h}`)
     expect(svg.getAttribute('aria-hidden')).toBe('true')
     expect(svg.style.pointerEvents).toBe('none')

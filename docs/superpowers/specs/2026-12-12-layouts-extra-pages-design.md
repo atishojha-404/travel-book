@@ -1,6 +1,6 @@
 # Layouts and extra pages — design
 
-Status: outline approved 2026-12-12; this document is awaiting the builder check.
+Status: outline approved 2026-12-12; builder check done; this document is awaiting approval.
 Project 4 of 7 in the customisation roadmap.
 
 ## Why
@@ -284,3 +284,47 @@ The title is "Crew awards".
 - Which `TextRole`, if any, to add for generated body text so `applyStyle` moves its font. Extending `TextRole` is
   allowed; the serializer must accept it, and old books don't contain it.
 - The preview drawing style in the Layout panel.
+
+## Details settled after the builder check
+
+These are my calls. Where they differ from the text above, they override it.
+
+1. **Crops are not changed.**
+   - A layout change keeps each photo's `crop` exactly as it is.
+   - The renderer already fits the crop to the photo's window around the crop's centre (`coverFit` in PhotoEl.tsx,
+     and the same in the PDF). So the person's focus and zoom are kept, and no picture sizes are needed.
+   - `applyLayout(pageId, layoutId)` needs no media items.
+   - The "crop follows the new box's shape" paragraph above is withdrawn. Polaroids keep their crop too.
+2. **The area starts below the page's heading.** The heading is the lowest-bottomed text element with role
+   `day-heading` or `title` whose top lies in the top quarter of the safe box. The area starts 2 mm below it. Best
+   moments, Trip stats and the other special pages put their titles there, so a later layout change never covers
+   them.
+3. **Layouts are buttons, not a radio group.**
+   - The Layout panel is a group (`role="group"`, labelled "Layout") of ordinary buttons. Each button shows a preview
+     and its visible label, and Tab moves between them.
+   - A click, Enter or Space applies the layout as one undo step.
+   - Nothing shows as current, because layouts are not stored.
+   - This avoids arrow keys applying each layout in turn, which is what a radio group would do.
+4. **Tape is only re-made if it was there.**
+   - A photo whose belonging tape the person deleted gets none.
+   - Frames don't change in a layout, so a photo is placed as a polaroid only if it already is one.
+   - New tape takes the old tape's place in the element order.
+5. **Element order never changes.**
+   - "On top" means later in the element array.
+   - For Overlapping, the photo later in the array gets the lower-right cell, so it is drawn on top.
+   - More generally, cells are assigned in reading order to photos sorted by reading order. Only Overlapping uses
+     array order, since there it decides what is on top.
+6. **Scattered uses its own tilt.** A new `scatterTilt(id)` gives ±3–8°, stable per photo id. `tiltFor` is
+   unchanged, so existing pages, the Diary snapshot and the PDF hash test don't move.
+7. **Example text is not counted as a place.** Trip stats ignores a piece's `place` when it equals the example value
+   `newPiece` would give that kind in this book: "Kathmandu" for a Ticket, the book's title for a Postcard.
+8. **Undated photos are a last resort in Best moments.**
+   - Dated picks are used first, by the day rule.
+   - Undated picks fill in only when there are fewer than four dated ones, and their caption is empty.
+   - The menu item is disabled only when there are no picks at all.
+9. **A body-text role is added.**
+   - Generated body lines use a new `TextRole` `'body'`, added to the serializer's list. Old books never contain it.
+   - `roleDefault` and `sizeFactor` in styles.ts get entries for it, so `restyleText` moves body text to the new
+     style's body font like the other roles.
+   - Stat numbers use `title`. Stat labels, the packing lines and the awards use `body`. Crew names on the awards
+     page use `crew-name`.

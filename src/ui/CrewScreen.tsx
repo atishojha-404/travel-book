@@ -3,7 +3,9 @@
 // Every change is an undoable op that refreshes only the generated crew/dedication pages.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, ImagePlus, Trash2, UserPlus } from 'lucide-react'
-import { applyCrew, setBookInfo } from '../core/crew'
+import { applyCrew, setBookInfo, setCopyNameOnCover } from '../core/crew'
+import { coverHeroId } from '../core/look'
+import { coverForCopy } from '../core/pdf/plan'
 import { DEDICATION_NOTE_MAX, MAX_CREW, layoutCrewPage, layoutDedicationPage } from '../core/layout/diary'
 import type { MediaItem } from '../core/media'
 import { uid, type Box, type CrewMember } from '../core/model'
@@ -26,11 +28,18 @@ export function CrewScreen({ items }: { items: MediaItem[] }) {
   const [newName, setNewName] = useState('')
   const [activeId, setActiveId] = useState<string | null>(null)
   const [choosing, setChoosing] = useState<{ id: string; photoId: string | null } | null>(null)
+  const [coverOpen, setCoverOpen] = useState<string | null>(null)
   const chooseBtn = useRef<Record<string, HTMLButtonElement | null>>({})
+  const coverBtn = useRef<Record<string, HTMLButtonElement | null>>({})
   useEffect(() => { installFonts() }, [])
   const closeFace = (id: string) => { setChoosing(null); chooseBtn.current[id]?.focus() }
 
   const crew = book.crew
+  const bookItems = useMemo(() => {
+    const ids = new Set(book.photos.map((p) => p.id))
+    return [{ key: 'all', items: items.filter((it) => ids.has(it.id)) }]
+  }, [items, book.photos])
+  const bookCoverId = coverHeroId(book)
   const faceSections = useMemo(() => [{ key: 'all', items }], [items])
   const active = crew.find((c) => c.id === activeId) ?? crew[0] ?? null
 
@@ -55,6 +64,8 @@ export function CrewScreen({ items }: { items: MediaItem[] }) {
   const crewSig = JSON.stringify(crew.map((c) => [c.name, c.nickname, c.facePhotoId, c.faceCrop]))
   const crewPage = useMemo(() => layoutCrewPage(book), [crewSig, book.trim, book.dateRange, book.safe, book.gutterSafe]) // eslint-disable-line react-hooks/exhaustive-deps
   const dedication = useMemo(() => layoutDedicationPage(book, active), [active, book.author, book.trim, book.safe, book.gutterSafe]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const copyCover = useMemo(() => coverForCopy(book, active), [book, active])
 
   return (
     <div data-testid="crew-screen" className="tb-crew">
@@ -100,7 +111,7 @@ export function CrewScreen({ items }: { items: MediaItem[] }) {
                   </div>
                 </div>
                 <div className="tb-row">
-                  <Button size="sm" ref={(el) => { chooseBtn.current[m.id] = el }} icon={<ImagePlus size={14} />} onClick={() => setChoosing(choosing?.id === m.id ? null : { id: m.id, photoId: null })}>Choose face</Button>
+                  <Button size="sm" ref={(el) => { chooseBtn.current[m.id] = el }} icon={<ImagePlus size={14} />} onClick={() => { setCoverOpen(null); setChoosing(choosing?.id === m.id ? null : { id: m.id, photoId: null }) }}>Choose face</Button>
                   {m.facePhotoId && <Button size="sm" variant="ghost" onClick={() => update(m.id, { facePhotoId: undefined, faceCrop: undefined })}>Remove face</Button>}
                 </div>
                 {choosing?.id === m.id && choosing.photoId === null && (
@@ -120,6 +131,27 @@ export function CrewScreen({ items }: { items: MediaItem[] }) {
                     onUse={(faceCrop) => { update(m.id, { facePhotoId: choosing.photoId!, faceCrop }); closeFace(m.id) }}
                     onCancel={() => closeFace(m.id)} />
                 )}
+                <div className="tb-crew__cover">
+                  <div className="tb-row">
+                    <span className="tb-crew__label">Cover photo</span>
+                    <div className="tb-crew__covthumb" aria-hidden>{(m.coverPhotoId ?? bookCoverId) && <PhotoThumb id={(m.coverPhotoId ?? bookCoverId)!} alt="" />}</div>
+                    {!m.coverPhotoId && <span className="tb-hint">Same as the book</span>}
+                    <Button size="sm" ref={(el) => { coverBtn.current[m.id] = el }} icon={<ImagePlus size={14} />} onClick={() => { setChoosing(null); setCoverOpen(coverOpen === m.id ? null : m.id) }}>Choose cover photo</Button>
+                    {m.coverPhotoId && <Button size="sm" variant="ghost" onClick={() => update(m.id, { coverPhotoId: undefined })}>Use the book&apos;s cover</Button>}
+                  </div>
+                  {coverOpen === m.id && (
+                    <div className="tb-crew__chooser">
+                      <PhotoGrid label="Photos to choose a cover from" sections={bookItems} itemKey={(it) => it.id} cellW={100} cellH={80} gap={4}
+                        style={{ flex: 'none', height: 230 }}
+                        renderItem={(it) => (
+                          <button type="button" className="tb-crew__facebtn" aria-label={it.relPath} title={it.relPath}
+                            onClick={() => { update(m.id, { coverPhotoId: it.id }); setCoverOpen(null); coverBtn.current[m.id]?.focus() }}>
+                            <PhotoThumb id={it.id} alt={it.relPath} />
+                          </button>
+                        )} />
+                    </div>
+                  )}
+                </div>
                 <div className="tb-crew__note">
                   <label className="tb-crew__label">Dedication note
                     <textarea className="tb-input" rows={3} maxLength={DEDICATION_NOTE_MAX} value={m.note ?? ''} aria-describedby={`note-counter-${m.id}`}
@@ -143,6 +175,18 @@ export function CrewScreen({ items }: { items: MediaItem[] }) {
           <figcaption>Dedication{active ? `: ${active.name}'s copy` : ' (shared copy)'}</figcaption>
           <div data-testid="dedication-preview"><PageView page={dedication} book={book} scale={PREVIEW_SCALE} style={{ boxShadow: '0 2px 10px #0004' }} /></div>
         </figure>
+        {active && copyCover && (
+          <figure className="tb-crew__figure">
+            <figcaption>Their cover</figcaption>
+            <div data-testid="copy-cover-preview"><PageView page={copyCover} book={book} scale={PREVIEW_SCALE} style={{ boxShadow: '0 2px 10px #0004' }} /></div>
+          </figure>
+        )}
+        {crew.length > 0 && (
+          <label className="tb-crew__check">
+            <input type="checkbox" checked={book.copyNameOnCover !== false} onChange={(e) => apply(setCopyNameOnCover(e.target.checked))} />
+            <span>Put each friend&apos;s name on their cover</span>
+          </label>
+        )}
       </aside>
     </div>
   )

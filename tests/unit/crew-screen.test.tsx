@@ -17,7 +17,7 @@ const items: MediaItem[] = [0, 1, 2].map((i) => ({
 const assets: AssetSource = { photoUrl: async () => 'data:image/png;base64,AAAA', userStickerUrl: async () => null, saveUserSticker: async () => ({ id: 'x', relPath: 'x' }) }
 const m = (id: string, name: string, extra: Partial<CrewMember> = {}): CrewMember => ({ id, name, ...extra })
 
-function setup(opts: { crew?: CrewMember[]; built?: boolean; author?: string; assets?: AssetSource } = {}) {
+function setup(opts: { crew?: CrewMember[]; built?: boolean; author?: string; assets?: AssetSource; extraItems?: MediaItem[] } = {}) {
   let book: Book = { ...newBook('Goa', opts.author ?? 'Atish'), crew: opts.crew ?? [], picks: items.map((i) => i.id), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })) }
   if (opts.built) book = autoLayout(book, items)
   let api!: ReturnType<typeof useBook>
@@ -26,7 +26,7 @@ function setup(opts: { crew?: CrewMember[]; built?: boolean; author?: string; as
     <AssetContext.Provider value={opts.assets ?? assets}>
       <BookProvider initial={book} folderKey="k" save={async () => {}}>
         <Probe />
-        <CrewScreen items={items} />
+        <CrewScreen items={[...items, ...(opts.extraItems ?? [])]} />
       </BookProvider>
     </AssetContext.Provider>,
   )
@@ -277,5 +277,69 @@ describe('FaceCrop', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Use this face' }))
     const edge = onUse.mock.calls[0][0]
     expect(edge.x + edge.w).toBeCloseTo(1)
+  })
+})
+
+describe('CrewScreen personal covers', () => {
+  const coverBtn = () => within(rows()[0]).getByRole('button', { name: 'Choose cover photo' })
+
+  it('choosing a cover photo sets it, closes the grid and returns focus', () => {
+    const { api } = setup({ crew: [m('1', 'Asha')], built: true })
+    expect(within(rows()[0]).getByText('Same as the book')).toBeTruthy()
+    fireEvent.click(coverBtn())
+    const grid = within(rows()[0]).getByRole('group', { name: 'Photos to choose a cover from' })
+    fireEvent.click(within(grid).getAllByRole('button')[1])
+    expect(api().book.crew[0].coverPhotoId).toBe('p1.jpg')
+    expect(within(rows()[0]).queryByRole('group', { name: 'Photos to choose a cover from' })).toBeNull()
+    expect(document.activeElement).toBe(coverBtn())
+    expect(within(rows()[0]).queryByText('Same as the book')).toBeNull()
+  })
+
+  it("Use the book's cover clears it and shows \"Same as the book\"", () => {
+    const { api } = setup({ crew: [m('1', 'Asha', { coverPhotoId: 'p1.jpg' })], built: true })
+    expect(within(rows()[0]).queryByText('Same as the book')).toBeNull()
+    fireEvent.click(within(rows()[0]).getByRole('button', { name: "Use the book's cover" }))
+    expect(api().book.crew[0].coverPhotoId).toBeUndefined()
+    expect('coverPhotoId' in api().book.crew[0]).toBe(false)
+    expect(within(rows()[0]).getByText('Same as the book')).toBeTruthy()
+    expect(within(rows()[0]).queryByRole('button', { name: "Use the book's cover" })).toBeNull()
+  })
+
+  it('the cover grid offers only photos in the book', () => {
+    setup({ crew: [m('1', 'Asha')], built: true, extraItems: [{ ...items[0], id: 'stray.jpg', relPath: 'stray.jpg' }] })
+    fireEvent.click(coverBtn())
+    const grid = within(rows()[0]).getByRole('group', { name: 'Photos to choose a cover from' })
+    expect(within(grid).getAllByRole('button').length).toBe(3)
+    expect(within(grid).queryByRole('button', { name: 'stray.jpg' })).toBeNull()
+  })
+
+  it('opening the cover grid closes the face chooser and vice versa', () => {
+    setup({ crew: [m('1', 'Asha')], built: true })
+    fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Choose face' }))
+    expect(within(rows()[0]).queryByRole('group', { name: 'Photos to choose a face from' })).not.toBeNull()
+    fireEvent.click(coverBtn())
+    expect(within(rows()[0]).queryByRole('group', { name: 'Photos to choose a face from' })).toBeNull()
+    expect(within(rows()[0]).queryByRole('group', { name: 'Photos to choose a cover from' })).not.toBeNull()
+    fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Choose face' }))
+    expect(within(rows()[0]).queryByRole('group', { name: 'Photos to choose a cover from' })).toBeNull()
+  })
+
+  it('the cover preview shows "Asha\'s copy" and hides it when the checkbox is unticked', () => {
+    const { api } = setup({ crew: [m('1', 'Asha')], built: true })
+    const preview = () => screen.getByTestId('copy-cover-preview')
+    expect(screen.getByText('Their cover')).toBeTruthy()
+    expect(preview().textContent).toContain("Asha's copy")
+    const box = screen.getByRole('checkbox', { name: "Put each friend's name on their cover" }) as HTMLInputElement
+    expect(box.checked).toBe(true)
+    fireEvent.click(box)
+    expect(api().book.copyNameOnCover).toBe(false)
+    expect(preview().textContent).not.toContain("Asha's copy")
+  })
+
+  it('no crew: no cover controls', () => {
+    setup({ built: true })
+    expect(screen.queryByText('Cover photo')).toBeNull()
+    expect(screen.queryByTestId('copy-cover-preview')).toBeNull()
+    expect(screen.queryByRole('checkbox', { name: "Put each friend's name on their cover" })).toBeNull()
   })
 })

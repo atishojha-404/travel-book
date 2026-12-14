@@ -136,8 +136,8 @@ Expected: PASS, tsc clean.
 
 **Interfaces:**
 - Consumes: Task 1's fields and role; `setCoverPhoto(photoId)` and `coverHeroId(b)` from `src/core/look.ts`;
-  `coverSpots`, `safeBox`, `text`, `estimateTextHeightMm` from `src/core/layout/diary.ts` (export `safeBox`
-  and the sticker constants if they are not exported); `currentCover` from `src/core/styles.ts`.
+  `coverSpots`, `text`, `estimateTextHeightMm` from `src/core/layout/diary.ts` (export `COVER_STICKER_MM`
+  there); `safeBox(book, 'right')` from `src/core/units.ts`; `currentCover` from `src/core/styles.ts`.
 - Produces:
   - `coverForCopy(book: Book, member: CrewMember | null): Page | undefined`. It returns the cover page for
     that copy, or `undefined` when the book has no cover.

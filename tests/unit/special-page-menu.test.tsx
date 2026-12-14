@@ -13,17 +13,17 @@ import { BookProvider, useBook } from '../../src/ui/useBook'
 
 afterEach(cleanup)
 
-const KINDS: SpecialKind[] = ['stats', 'packing', 'moments', 'awards']
+const KINDS: SpecialKind[] = ['stats', 'packing', 'moments', 'awards', 'map']
 const pg = (id: string, kind: PageKind, elements: Element[] = []): Page => ({ id, kind, background: 'lined', elements })
 const item = (id: string, takenAt: string | null): MediaItem =>
   ({ id, relPath: id, size: 1, kind: 'jpg', takenAt, camera: null, orientation: 1, width: 400, height: 300 })
 const ITEMS = [item('a.jpg', '2024-11-02T08:00:00'), item('b.jpg', '2024-11-03T08:00:00')]
 const sel: Element = { id: 'e1', type: 'text', box: { x: 30, y: 30, w: 40, h: 10 }, rotation: 0, text: 'hi', font: 'caveat', sizePt: 20, color: '#000', align: 'left' }
 
-function setup({ crew = [] as CrewMember[], picks = ['a.jpg', 'b.jpg'] } = {}) {
+function setup({ crew = [] as CrewMember[], picks = ['a.jpg', 'b.jpg'], items = ITEMS } = {}) {
   const book: Book = {
     ...newBook('T', 'A'), crew, picks, dateRange: ['2024-11-02', '2024-11-03'],
-    photos: ITEMS.map(({ id, relPath, size, takenAt }) => ({ id, relPath, size, takenAt })),
+    photos: items.map(({ id, relPath, size, takenAt }) => ({ id, relPath, size, takenAt })),
     // cover | crew, dedication | c1, c2 | notes, back
     pages: [pg('cover', 'cover'), pg('crew', 'crew'), pg('ded', 'dedication'), pg('c1', 'content', [sel]), pg('c2', 'content'), pg('n1', 'notes'), pg('x', 'content'), pg('back', 'back')],
   }
@@ -33,7 +33,7 @@ function setup({ crew = [] as CrewMember[], picks = ['a.jpg', 'b.jpg'] } = {}) {
   const r = render(
     <BookProvider initial={book} folderKey="k" save={async () => {}}>
       <Probe />
-      <Editor assets={assets} scale={2} stickers={[]} initialSpread={2} items={ITEMS} />
+      <Editor assets={assets} scale={2} stickers={[]} initialSpread={2} items={items} />
     </BookProvider>,
   )
   const button = () => r.getByRole('button', { name: 'Special page' })
@@ -45,7 +45,7 @@ function setup({ crew = [] as CrewMember[], picks = ['a.jpg', 'b.jpg'] } = {}) {
 }
 
 describe('Special page menu', () => {
-  it('is a menu button listing the four kinds in order', () => {
+  it('is a menu button listing the five kinds in order', () => {
     const t = setup()
     const b = t.button()
     expect(b.getAttribute('aria-haspopup')).toBe('menu')
@@ -54,8 +54,8 @@ describe('Special page menu', () => {
     expect(b.getAttribute('aria-expanded')).toBe('true')
     expect(b.getAttribute('aria-controls')).toBe(menu.id)
     expect(within(menu).getAllByRole('menuitem').map((m) => m.getAttribute('aria-label') ?? m.textContent))
-      .toEqual(['Trip stats', 'Packing list', 'Best moments', 'Crew awards'])
-    expect(KINDS.map((k) => SPECIAL_LABEL[k])).toEqual(['Trip stats', 'Packing list', 'Best moments', 'Crew awards'])
+      .toEqual(['Trip stats', 'Packing list', 'Best moments', 'Crew awards', 'Route map'])
+    expect(KINDS.map((k) => SPECIAL_LABEL[k])).toEqual(['Trip stats', 'Packing list', 'Best moments', 'Crew awards', 'Route map'])
   })
 
   it('Trip stats inserts a content page titled "Our trip in numbers" after the spread, in one undo step, and shows it', () => {
@@ -128,21 +128,22 @@ describe('Special page menu', () => {
     const items = within(t.getByRole('menu', { name: 'Special page' })).getAllByRole('menuitem')
     expect(document.activeElement).toBe(items[0])
     fireEvent.keyDown(items[0], { key: 'ArrowUp' })
-    expect(document.activeElement).toBe(items[3]) // Crew awards, disabled, still in the order
-    fireEvent.keyDown(items[3], { key: 'ArrowDown' })
+    expect(document.activeElement).toBe(items[4]) // Route map, disabled, still in the order
+    fireEvent.keyDown(items[4], { key: 'ArrowDown' })
     expect(document.activeElement).toBe(items[0])
     fireEvent.keyDown(items[0], { key: 'End' })
-    expect(document.activeElement).toBe(items[3])
-    fireEvent.keyDown(items[3], { key: 'Home' })
+    expect(document.activeElement).toBe(items[4])
+    fireEvent.keyDown(items[4], { key: 'Home' })
     expect(document.activeElement).toBe(items[0])
     fireEvent.keyDown(items[0], { key: 'Escape' })
     expect(t.queryByRole('menu')).toBeNull()
     expect(document.activeElement).toBe(b)
 
     fireEvent.keyDown(b, { key: 'ArrowUp' })
-    expect(document.activeElement).toBe(within(t.getByRole('menu')).getAllByRole('menuitem')[3])
+    expect(document.activeElement).toBe(within(t.getByRole('menu')).getAllByRole('menuitem')[4])
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
-    fireEvent.keyDown(document.activeElement!, { key: 'Enter' }) // up from Crew awards: Best moments
+    fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
+    fireEvent.keyDown(document.activeElement!, { key: 'Enter' }) // up twice from Route map: Best moments
     expect(t.queryByRole('menu')).toBeNull()
     expect(t.texts(t.api().book.pages[5])).toContain('Best moments')
   })
@@ -159,5 +160,26 @@ describe('Special page menu', () => {
     expect(el.getAttribute('data-selected')).toBe('true')
     expect(t.api().book.pages[3].elements[0].box.y).toBe(30)
     expect(t.api().canUndo).toBe(false)
+  })
+
+  it('Route map shows its hint when enabled', () => {
+    const gps = [ITEMS[0], ITEMS[1]].map((m, i) => ({ ...m, gps: [28.15 + i * 0.05, 85.33] as [number, number] }))
+    const t = setup({ items: gps })
+    t.open()
+    const m = t.item('Route map')
+    expect(m.getAttribute('aria-disabled')).toBeNull()
+    expect(m.textContent).toContain("Drawn from your photos' locations")
+    const id = m.getAttribute('aria-describedby')!
+    expect(document.getElementById(id)!.textContent).toContain("delete a day's line to leave it out")
+    fireEvent.click(m)
+    expect(t.api().book.pages.some((p) => t.texts(p).includes('Our route'))).toBe(true)
+  })
+
+  it('Route map shows "Not enough photo locations" when disabled', () => {
+    const t = setup()
+    t.open()
+    const m = t.item('Route map')
+    expect(m.getAttribute('aria-disabled')).toBe('true')
+    expect(m.textContent).toContain('Not enough photo locations')
   })
 })

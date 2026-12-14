@@ -329,6 +329,7 @@ test('a chosen layout and special pages print', async ({ page }) => {
   await expect(page.getByTestId('spread')).toContainText('Our trip in numbers')
   await special.focus()
   await page.keyboard.press('ArrowUp')
+  await page.keyboard.press('ArrowUp')
   await expect(page.getByRole('menuitem', { name: 'Crew awards' })).toBeFocused()
   await page.keyboard.press('Enter')
   await expect(special).toBeFocused()

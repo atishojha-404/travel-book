@@ -10,7 +10,7 @@ import { PIECE_KINDS, uid, type Element, type Page } from '../../core/model'
 import type { MediaItem } from '../../core/media'
 import { addElement, addUserSticker, canDeletePage, deletePage, insertPageAfter, moveElement, removeElement, setPagePaper, setPhoto, type Op } from '../../core/ops'
 import { photoForPage } from '../../core/layout/diary'
-import { SPECIAL_LABEL, insertSpecial, specialDisabled, type SpecialKind } from '../../core/layout/specialPages'
+import { SPECIAL_LABEL, insertSpecial, specialDisabled, specialHint, type SpecialKind } from '../../core/layout/specialPages'
 import { PIECE_LABEL, newPiece } from '../../core/pieces'
 import { pageSide } from '../../core/layout/spreads'
 import { safeBox } from '../../core/units'
@@ -51,7 +51,7 @@ interface Props {
 /** Spread that shows page `i` (page 1 alone on spread 0, then pairs). */
 const spreadOf = (i: number): number => (i <= 0 ? 0 : Math.floor((i + 1) / 2))
 
-const SPECIAL_KINDS: SpecialKind[] = ['stats', 'packing', 'moments', 'awards']
+const SPECIAL_KINDS: SpecialKind[] = ['stats', 'packing', 'moments', 'awards', 'map']
 const NO_ITEMS: MediaItem[] = []
 
 export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_ITEMS, initialSpread = 0, onSpreadChange }: Props) {
@@ -259,7 +259,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
           <div role="group" aria-label="Pages" className="tb-editor__group">
             <Button size="sm" variant="ghost" icon={<FilePlus2 />} onClick={addPage} title="Add a blank page after these pages">Add page</Button>
             <MenuButton label="Special page" icon={<Sparkles />} title="Add a ready-made page after these pages" onOpen={stopDrawing}
-              items={SPECIAL_KINDS.map((kind) => ({ key: kind, label: SPECIAL_LABEL[kind], disabled: specialDisabled(kind, book, items) }))}
+              items={SPECIAL_KINDS.map((kind) => ({ key: kind, label: SPECIAL_LABEL[kind], disabled: specialDisabled(kind, book, items), hint: specialHint(kind) }))}
               onChoose={addSpecial} />
             <Button size="sm" variant="ghost" icon={<FileMinus2 />} disabled={fixed} onClick={() => { stopDrawing(); if (target) setConfirmDelete({ id: target.id, number: targetNo }) }}
               title={!fixed ? `Delete page ${targetNo} (click a page to choose it)` : target?.kind === 'notes'

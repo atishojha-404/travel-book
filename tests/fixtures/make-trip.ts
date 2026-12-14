@@ -8,6 +8,7 @@ import sharp from 'sharp'
 import { jpegPreviewPart, makeDng, rawPart, rgbThumbPart } from './dng'
 
 const DIR = join(import.meta.dirname, 'trip')
+const GPS_DIR = join(import.meta.dirname, 'trip-gps')
 
 function svg(w: number, h: number, hue: number, label: string): Buffer {
   return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}">
@@ -18,16 +19,43 @@ function svg(w: number, h: number, hue: number, label: string): Buffer {
 </svg>`)
 }
 
-function withExif(jpeg: Buffer, date: string, orientation = 1): Buffer {
+/** A coordinate as EXIF degrees/minutes/seconds rationals. */
+function dms(v: number): [[number, number], [number, number], [number, number]] {
+  const a = Math.abs(v), d = Math.floor(a), m = Math.floor((a - d) * 60)
+  return [[d, 1], [m, 1], [Math.round(((a - d) * 60 - m) * 60 * 10000), 10000]]
+}
+
+function withExif(jpeg: Buffer, date: string, orientation = 1, gps?: [number, number]): Buffer {
   const exif = piexif.dump({
     '0th': { [piexif.ImageIFD.Make]: 'Synthetic', [piexif.ImageIFD.Model]: 'Fixture Cam', [piexif.ImageIFD.Orientation]: orientation },
     Exif: { [piexif.ExifIFD.DateTimeOriginal]: date },
+    ...(gps ? { GPS: {
+      [piexif.GPSIFD.GPSLatitudeRef]: gps[0] < 0 ? 'S' : 'N', [piexif.GPSIFD.GPSLatitude]: dms(gps[0]),
+      [piexif.GPSIFD.GPSLongitudeRef]: gps[1] < 0 ? 'W' : 'E', [piexif.GPSIFD.GPSLongitude]: dms(gps[1]),
+    } } : {}),
   })
   const out = piexif.insert(exif, 'data:image/jpeg;base64,' + jpeg.toString('base64'))
   return Buffer.from(out.split(',')[1], 'base64')
 }
 
+// Five photos over two days near Langtang, each with EXIF GPS, for the route map.
+async function writeGpsTrip() {
+  await mkdir(GPS_DIR, { recursive: true })
+  const shots: [string, string, [number, number]][] = [
+    ['IMG_0101.JPG', '2024:11:02 08:00:00', [28.158, 85.33]],
+    ['IMG_0102.JPG', '2024:11:02 11:00:00', [28.17, 85.355]],
+    ['IMG_0103.JPG', '2024:11:02 15:00:00', [28.19, 85.38]],
+    ['IMG_0104.JPG', '2024:11:03 09:00:00', [28.21, 85.42]],
+    ['IMG_0105.JPG', '2024:11:03 13:00:00', [28.213, 85.5]],
+  ]
+  for (const [i, [name, date, gps]] of shots.entries()) {
+    const jpeg = await sharp(svg(640, 480, i * 60, name)).jpeg({ quality: 80 }).toBuffer()
+    await writeFile(join(GPS_DIR, name), withExif(jpeg, date, 1, gps))
+  }
+}
+
 async function main() {
+  await writeGpsTrip()
   await mkdir(DIR, { recursive: true })
   const shots: [string, string, number][] = [
     ['IMG_0001.JPG', '2024:11:02 08:15:00', 1],

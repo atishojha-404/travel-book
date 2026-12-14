@@ -11,6 +11,8 @@ export interface MenuItem<K extends string> {
   label: string
   /** Why the item cannot be chosen now (shown under its label), or null/undefined when it can. */
   disabled?: string | null
+  /** A note shown under the label while the item can be chosen. */
+  hint?: string | null
 }
 
 interface Props<K extends string> {
@@ -82,11 +84,13 @@ function MenuEntry<K extends string>({ item, setRef, onClick, onKeyDown }: {
 }) {
   const reasonId = useId()
   const off = !!item.disabled
+  const note = item.disabled || item.hint
   return (
     <div role="menuitem" tabIndex={-1} ref={setRef} onClick={onClick} onKeyDown={onKeyDown}
       className={off ? 'tb-menu__item tb-menu__item--disabled' : 'tb-menu__item'}
-      {...(off ? { 'aria-disabled': true, 'aria-label': item.label, 'aria-describedby': reasonId } : {})}>
-      {off ? <><span>{item.label}</span><span id={reasonId} className="tb-menu__reason">{item.disabled}</span></> : item.label}
+      {...(off ? { 'aria-disabled': true } : {})}
+      {...(note ? { 'aria-label': item.label, 'aria-describedby': reasonId } : {})}>
+      {note ? <><span>{item.label}</span><span id={reasonId} className="tb-menu__reason">{note}</span></> : item.label}
     </div>
   )
 }

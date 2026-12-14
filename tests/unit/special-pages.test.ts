@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { crewCell, rotatedBounds } from '../../src/core/layout/diary'
 import { pageSide } from '../../src/core/layout/spreads'
 import {
-  SPECIAL_LABEL, buildSpecial, insertSpecial, specialDisabled, tripStats, type SpecialKind,
+  SPECIAL_LABEL, buildSpecial, insertSpecial, specialDisabled, specialHint, tripStats, type SpecialKind,
 } from '../../src/core/layout/specialPages'
 import { applyStyle } from '../../src/core/look'
 import type { MediaItem } from '../../src/core/media'
@@ -268,7 +268,7 @@ describe('every special page', () => {
   const KINDS: SpecialKind[] = ['stats', 'packing', 'moments', 'awards']
 
   it('has labels', () => {
-    expect(SPECIAL_LABEL).toEqual({ stats: 'Trip stats', packing: 'Packing list', moments: 'Best moments', awards: 'Crew awards' })
+    expect(SPECIAL_LABEL).toEqual({ stats: 'Trip stats', packing: 'Packing list', moments: 'Best moments', awards: 'Crew awards', map: 'Route map' })
   })
 
   for (const kind of KINDS) for (const side of ['left', 'right'] as const) {
@@ -348,5 +348,54 @@ describe('insertSpecial', () => {
     const b = book()
     expect(insertSpecial('awards', 3, [])(b)).toBe(b)
     expect(insertSpecial('moments', 3, [])(b)).toBe(b)
+  })
+})
+
+describe('route map', () => {
+  const KM_LAT = 1 / 111.195
+  const gpsItem = (id: string, takenAt: string, gps: [number, number]): MediaItem => ({ ...item(id, takenAt), gps })
+  const route = [0, 1, 2].map(i => gpsItem(`g${i}`, `2024-11-0${i + 2}T09:00:00`, [27.7 + i * KM_LAT, 85.3]))
+  const picked = (its: MediaItem[]) => book({ picks: its.map(i => i.id) })
+
+  it('map is disabled with "Pick some photos first" without picks', () => {
+    expect(specialDisabled('map', book(), route)).toBe('Pick some photos first')
+  })
+
+  it('map is disabled with "Not enough photo locations" when all photos are at one spot', () => {
+    const spot = [0, 1, 2].map(i => gpsItem(`s${i}`, `2024-11-0${i + 2}T09:00:00`, [27.7 + i * 0.03 * KM_LAT, 85.3]))
+    expect(specialDisabled('map', picked(spot), spot)).toBe('Not enough photo locations')
+    const noGps = [item('n1', '2024-11-02T09:00:00'), item('n2', '2024-11-03T09:00:00')]
+    expect(specialDisabled('map', picked(noGps), noGps)).toBe('Not enough photo locations')
+    expect(specialDisabled('map', picked(route.slice(0, 1)), route)).toBe('Not enough photo locations')
+    expect(specialDisabled('map', picked(route), route)).toBeNull()
+  })
+
+  it('has a hint only for the map', () => {
+    expect(specialHint('map')).toBe("Drawn from your photos' locations — delete a day's line to leave it out")
+    for (const k of ['stats', 'packing', 'moments', 'awards'] as const) expect(specialHint(k)).toBeNull()
+  })
+
+  it("insertSpecial('map') adds one page in one op", () => {
+    const b = picked(route)
+    const h = new History(b)
+    h.apply(insertSpecial('map', 3, route))
+    const next = h.current
+    const added = next.pages.filter(p => !b.pages.some(o => o.id === p.id) && p.elements.length)
+    expect(added).toHaveLength(1)
+    expect(texts(added[0])[0].text).toBe('Our route')
+    expect(added[0]).toMatchObject({ kind: 'content' })
+    expect(next.pages.length % 4).toBe(0)
+    expect(h.undo()).toBe(true)
+    expect(h.current).toBe(b)
+    expect(h.canUndo).toBe(false)
+    expect(insertSpecial('map', 3, route)(book())).toEqual(book())
+    const nb = book()
+    expect(insertSpecial('map', 3, route)(nb)).toBe(nb)
+  })
+
+  it('buildSpecial(map) is the route map page', () => {
+    const pages = buildSpecial('map', picked(route), route, 'right')
+    expect(pages).toHaveLength(1)
+    expect(texts(pages[0])[0].text).toBe('Our route')
   })
 })

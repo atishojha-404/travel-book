@@ -1,27 +1,30 @@
-// Special pages: Trip stats, Packing list, Best moments and Crew awards. Each is built once, when added, from
-// ordinary elements (text, photo, tape, sticker, stamp) with the same text() helper and roles as the generated
-// pages, so it is fully editable, prints the same and follows a later style change. Stats are a snapshot.
+// Special pages: Trip stats, Packing list, Best moments, Crew awards and the Route map (routeMap.ts). Each is built
+// once, when added, from ordinary elements (text, photo, tape, sticker, stamp, doodle) with the same text() helper
+// and roles as the generated pages, so it is fully editable, prints the same and follows a later style change.
+// Stats and the map are snapshots.
 import { groupByDay, type MediaItem } from '../media'
 import { uid, type Book, type Box, type Element, type Page, type PieceKind } from '../model'
 import { shortDate } from '../dates'
 import { insertIndex, insertPagesAfter, type Op } from '../ops'
 import { newPiece } from '../pieces'
 import { LINE_HEIGHT, PT_TO_MM } from '../style'
-import { STYLES, stylePaper } from '../styles'
+import { STYLES } from '../styles'
 import { safeBox } from '../units'
 import { MAX_CREW, crewCell, crewFace, formatRange, polaroid, text } from './diary'
 import { STRAIGHT, layoutCells, layoutsFor, type LayoutId } from './pageLayouts'
+import { MAP_TITLE, routeMapPage, routePoints, routeUsable } from './routeMap'
+import { HEAD_GAP, HEAD_H, belowTitle, fitWidth, specialPage, title as titleText } from './specialCommon'
 import { pageSide } from './spreads'
 
-export type SpecialKind = 'stats' | 'packing' | 'moments' | 'awards'
+export type SpecialKind = 'stats' | 'packing' | 'moments' | 'awards' | 'map'
 type Side = 'left' | 'right'
 
 export const SPECIAL_LABEL: Record<SpecialKind, string> = {
-  stats: 'Trip stats', packing: 'Packing list', moments: 'Best moments', awards: 'Crew awards',
+  stats: 'Trip stats', packing: 'Packing list', moments: 'Best moments', awards: 'Crew awards', map: 'Route map',
 }
 
 const TITLE: Record<SpecialKind, string> = {
-  stats: 'Our trip in numbers', packing: 'What we packed', moments: 'Best moments', awards: 'Crew awards',
+  stats: 'Our trip in numbers', packing: 'What we packed', moments: 'Best moments', awards: 'Crew awards', map: MAP_TITLE,
 }
 
 export const PACKING_LINES = [
@@ -41,40 +44,31 @@ export const AWARDS = [
 export function specialDisabled(kind: SpecialKind, book: Book, items: MediaItem[]): string | null {
   if (kind === 'moments' && !bestMoments(book, items).length) return 'Pick some photos first'
   if (kind === 'awards' && !book.crew.length) return 'Add your crew first'
+  if (kind === 'map') {
+    if (!book.picks.length) return 'Pick some photos first'
+    if (!routeUsable(routePoints(book, items))) return 'Not enough photo locations'
+  }
   return null
+}
+
+/** The menu item's description when the kind is enabled, or null. */
+export function specialHint(kind: SpecialKind): string | null {
+  return kind === 'map' ? "Drawn from your photos' locations — delete a day's line to leave it out" : null
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Shared geometry
 
-/** Height (mm) of the title row; the crew page's heading uses the same. */
-const HEAD_H = 12
-/** Gap (mm) between the title and what is below it: the gap layoutArea leaves under a heading. */
-const HEAD_GAP = 2
 const MEMBERS_PER_PAGE = 9
 /** Diary pt per mm of box height for one line of text that fills its box (line height 1.15, a little to spare). */
 const FILL = 2.3
 
-/**
- * The largest diary pt at which `t` fits on one line `w` mm wide, taking an average glyph as `em` of the font size
- * (generous for the hand fonts, so a restyled font that runs wider still fits).
- */
-const fitWidth = (t: string, w: number, em: number): number => (w * 0.92) / (Math.max(1, t.length) * em * PT_TO_MM)
-
 const other = (s: Side): Side => (s === 'left' ? 'right' : 'left')
 
 /** The page title, top-left of the safe box, `w` wide (all of it by default). */
-const title = (book: Book, s: Box, kind: SpecialKind, w = s.w): Element =>
-  text(book, { x: s.x, y: s.y, w, h: HEAD_H }, TITLE[kind], 'title', 26, { align: 'left' })
+const title = (book: Book, s: Box, kind: SpecialKind, w = s.w): Element => titleText(book, s, TITLE[kind], w)
 
-/** The safe box below the title row. */
-const belowTitle = (s: Box): Box => ({ x: s.x, y: s.y + HEAD_H + HEAD_GAP, w: s.w, h: s.h - HEAD_H - HEAD_GAP })
-
-/**
- * A special page: a content page with the style's content paper. When it is inserted, insertPagesAfter replaces
- * that paper with the paper Add page would give, so the builder's paper only matters for a page used on its own.
- */
-const page = (book: Book, elements: Element[]): Page => ({ id: uid(), kind: 'content', ...stylePaper(book.theme, 'content'), elements })
+const page = specialPage
 
 // ---------------------------------------------------------------------------------------------------------------
 // Trip stats
@@ -268,7 +262,7 @@ function awardsPages(book: Book, side: Side): Page[] {
 
 /**
  * The pages of a special page kind, built for a page on `side` (later pages, for a long crew, alternate sides
- * from there). Each is a `content` page with no day. `items` are the trip's media (Best moments only).
+ * from there). Each is a `content` page with no day. `items` are the trip's media (Best moments and the Route map).
  */
 export function buildSpecial(kind: SpecialKind, book: Book, items: MediaItem[], side: Side): Page[] {
   switch (kind) {
@@ -276,6 +270,7 @@ export function buildSpecial(kind: SpecialKind, book: Book, items: MediaItem[], 
     case 'packing': return [packingPage(book, side)]
     case 'moments': return [momentsPage(book, items, side)]
     case 'awards': return awardsPages(book, side)
+    case 'map': return [routeMapPage(book, items, side)]
   }
 }
 

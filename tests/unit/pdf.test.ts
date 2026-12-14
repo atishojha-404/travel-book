@@ -5,6 +5,8 @@ import { PDFDict, PDFDocument, PDFName, PDFNumber, PDFPage, PDFRawStream, decode
 import sharp from 'sharp'
 import { describe, expect, test, vi } from 'vitest'
 import { layoutDedicationPage } from '../../src/core/layout/diary'
+import { routeMapPage } from '../../src/core/layout/routeMap'
+import type { MediaItem } from '../../src/core/media'
 import { strokePath } from '../../src/core/doodle'
 import { newBook, type Book, type DoodleEl, type Element, type ExportSettings, type FontId, type Page, type PieceEl } from '../../src/core/model'
 import { drawBackground, drawElement, newAssetCache, type DrawContext } from '../../src/core/pdf/draw'
@@ -200,6 +202,27 @@ describe('buildPdf', () => {
     const f = fakeDeps((e) => events.push(e))
     await buildPdf(sampleBook(), print, f.deps, null)
     expect(events).toContainEqual({ page: 2, type: 'sticker', id: 'tw:1f3d4', vector: true })
+  })
+})
+
+describe('route map', () => {
+  test('a route map page prints its doodles', async () => {
+    const KM_LAT = 1 / 111.195
+    const gps = (id: string, day: number, h: number, lat: number): MediaItem => ({
+      id, relPath: `${id}.jpg`, size: 1, kind: 'jpg', takenAt: `2024-11-0${day}T${h}:00:00`, camera: null,
+      orientation: 1, width: 400, height: 300, gps: [27.7 + lat * KM_LAT, 85.3],
+    })
+    const items = [gps('a', 1, 10, 0), gps('b', 1, 11, 1), gps('c', 2, 10, 2), gps('d', 2, 11, 3), gps('e', 3, 10, 4)]
+    const book = { ...sampleBook(), picks: items.map((i) => i.id) }
+    book.pages = [...book.pages]
+    book.pages[2] = routeMapPage(book, items, 'right')
+    const events: TraceEvent[] = []
+    await buildPdf(book, print, fakeDeps((e) => events.push(e)).deps, null)
+    const onPage = events.filter((e) => e.page === 2)
+    // 3 day lines + 3 dots + north arrow + scale bar
+    expect(onPage.filter((e) => e.type === 'doodle')).toHaveLength(3 + 3 + 2)
+    const stickers = onPage.filter((e) => e.type === 'sticker').map((e) => e.id)
+    expect(stickers).toEqual(['tw:1f4cd', 'tw:1f3c1'])
   })
 })
 

@@ -132,6 +132,17 @@ function split(pts: number[]): number[][] {
   }
 }
 
+/**
+ * A new doodle from strokes given in page mm (generated, not hand-drawn): each stroke is simplified and split as
+ * commitStroke does, and the box padded the same way, so a generated doodle edits like a drawn one.
+ */
+export function doodleFromStrokes(id: string, strokes: StrokeMm[]): DoodleEl {
+  const pieces = strokes.flatMap((s) =>
+    split(simplify(s.pts.slice(0, (s.pts.length >> 1) * 2), SIMPLIFY_MM)).map((pts) => ({ color: s.color, widthMm: s.widthMm, pts })))
+  const box = doodleBox(pieces)
+  return { id, type: 'doodle', box, rotation: 0, strokes: pieces.map((s) => toFractions(box, s)) }
+}
+
 function replacePage(b: Book, i: number, p: Page): Book {
   const pages = b.pages.slice()
   pages[i] = p

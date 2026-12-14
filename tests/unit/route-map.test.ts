@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import {
-  ROUTE_COLOURS, haversineKm, projectRoute, routePoints, routeUsable, scaleBar, type RoutePoint,
+  ROUTE_COLOURS, haversineKm, mapArea, projectRoute, routeMapPage, routePoints, routeUsable, scaleBar, type RoutePoint,
 } from '../../src/core/layout/routeMap'
+import { rotatedBounds } from '../../src/core/layout/diary'
 import { groupByDay, type MediaItem } from '../../src/core/media'
-import { newBook, type Book, type Box } from '../../src/core/model'
+import { newBook, type Book, type Box, type DoodleEl, type Element } from '../../src/core/model'
+import { STYLES } from '../../src/core/styles'
+import { PAGE_PRESETS, safeBox } from '../../src/core/units'
 
 const KM_LAT = 1 / 111.195 // degrees of latitude per km
 
@@ -198,5 +201,130 @@ describe('scaleBar', () => {
 describe('ROUTE_COLOURS', () => {
   it('is the five fixed day colours', () => {
     expect(ROUTE_COLOURS).toEqual(['#c0392b', '#2f6fd6', '#2e8b57', '#e0a100', '#222222'])
+  })
+})
+
+describe('routeMapPage', () => {
+  // Day 1 walks north, day 2 has a photo with no gps, day 3 walks north from 3 km east.
+  const day1 = walk(3, 27.7123456, 85.3123456, 9, 1)
+  const day2 = [item(at(9, 0, 2))]
+  const day3 = Array.from({ length: 3 }, (_, i) => item(at(9 + i, 0, 3), [27.7123456 + (2 + i) * KM_LAT, 85.3123456 + 3 / 98.5]))
+  const all = [...day1, ...day2, ...day3]
+  const b = bookOf(all)
+  const side = 'right' as const
+  const page = routeMapPage(b, all, side)
+  const pts = routePoints(b, all)
+  const xy = projectRoute(pts, mapArea(safeBox(b, side)), 6)
+  const doodles = page.elements.filter((e): e is DoodleEl => e.type === 'doodle')
+  const lines = doodles.filter((d) => d.strokes[0].pts.length > 2 && Math.abs(d.strokes[0].width * Math.max(d.box.w, d.box.h) - 1.2) < 1e-3)
+  const dots = doodles.filter((d) => d.strokes.length === 1 && d.strokes[0].pts.length === 2)
+  const pageMm = (d: DoodleEl, i: number) => ({ x: d.box.x + d.strokes[0].pts[2 * i] * d.box.w, y: d.box.y + d.strokes[0].pts[2 * i + 1] * d.box.h })
+  const near = (a: { x: number; y: number }, c: { x: number; y: number }) => {
+    expect(Math.abs(a.x - c.x)).toBeLessThanOrEqual(0.2)
+    expect(Math.abs(a.y - c.y)).toBeLessThanOrEqual(0.2)
+  }
+
+  it('is a content page with no day, titled "Our route"', () => {
+    expect(page.kind).toBe('content')
+    expect(page.day).toBeUndefined()
+    const first = page.elements[0]
+    expect(first.type === 'text' && first.text).toBe('Our route')
+  })
+
+  it('one doodle per drawn day in ROUTE_COLOURS by day number', () => {
+    expect(pts.map((p) => p.day)).toEqual([1, 1, 1, 3, 3, 3])
+    expect(lines.map((d) => d.strokes[0].color)).toEqual(['#c0392b', '#2e8b57'])
+    expect(lines.map((d) => d.strokes.length)).toEqual([1, 1])
+    expect(dots.map((d) => d.strokes[0].color)).toEqual(['#c0392b', '#2e8b57'])
+  })
+
+  it("day 3's line starts at day 1's last point", () => {
+    near(pageMm(lines[1], 0), xy[2])
+    near(pageMm(lines[0], 0), xy[0])
+    const n = lines[1].strokes[0].pts.length / 2
+    near(pageMm(lines[1], n - 1), xy[5])
+  })
+
+  it("each day's dot sits at its own first point", () => {
+    near(pageMm(dots[0], 0), xy[0])
+    near(pageMm(dots[1], 0), xy[3])
+    for (const d of dots) expect(d.strokes[0].width * Math.max(d.box.w, d.box.h)).toBeCloseTo(2.4, 3)
+  })
+
+  it('day numbers sit next to their dots', () => {
+    const nums = page.elements.filter((e) => e.type === 'text' && /^\d+$/.test(e.text))
+    expect(nums.map((e) => e.type === 'text' && e.text)).toEqual(['1', '3'])
+    for (const [i, e] of nums.entries()) {
+      expect(e.box.w).toBe(6)
+      expect(e.box.h).toBe(5)
+      const p = xy[i === 0 ? 0 : 3]
+      expect(e.box.y === p.y - 6 || e.box.y === p.y + 1).toBe(true)
+    }
+  })
+
+  it('stickers 1f4cd and 1f3c1 sit at the first and last points', () => {
+    const st = page.elements.filter((e) => e.type === 'sticker')
+    expect(st.map((e) => e.type === 'sticker' && e.stickerId)).toEqual(['tw:1f4cd', 'tw:1f3c1'])
+    for (const e of st) expect([e.box.w, e.box.h]).toEqual([8, 8])
+    // the pin's tip is its bottom centre; the flag pole's foot is near its bottom-left
+    near({ x: st[0].box.x + 4, y: st[0].box.y + 8 * 35 / 36 }, xy[0])
+    near({ x: st[1].box.x + 8 * 5 / 36, y: st[1].box.y + 8 }, xy[5])
+  })
+
+  it('distance text is "About N km between photo spots"', () => {
+    let km = 0
+    for (let i = 1; i < pts.length; i++) km += haversineKm(pts[i - 1], pts[i])
+    const n = km < 10 ? Math.round(km * 10) / 10 : Math.round(km)
+    const last = page.elements.at(-1)!
+    expect(last.type === 'text' && last.text).toBe(`About ${n} km between photo spots`)
+    expect(last.type === 'text' && last.role).toBe('body')
+  })
+
+  it('has the north arrow, "N" and the scale bar in order after the stickers', () => {
+    const types = page.elements.map((e) => (e.type === 'text' ? `text:${e.text}` : e.type))
+    const tail = types.slice(-5)
+    expect(tail[0]).toBe('doodle')
+    expect(tail[1]).toBe('text:N')
+    expect(tail[2]).toBe('doodle')
+    expect(tail[3]).toMatch(/^text:\d+ (km|m)$/)
+    for (const d of [page.elements.at(-5), page.elements.at(-3)] as DoodleEl[]) {
+      expect(d.strokes.every((s) => s.color === STYLES[b.theme].ink)).toBe(true)
+      for (const s of d.strokes) expect(s.width * Math.max(d.box.w, d.box.h)).toBeCloseTo(0.6, 3)
+    }
+  })
+
+  it('every element lies inside the safe box', () => {
+    // a tall narrow route and a wide flat one, on portrait, landscape and square pages
+    const tall = Array.from({ length: 4 }, (_, i) => item(at(9 + i, 0, 1), [27.7 + i * 10 * KM_LAT, 85.3]))
+    const wide = Array.from({ length: 4 }, (_, i) => item(at(9 + i, 0, 1), [27.7, 85.3 + i * 0.1]))
+    for (const preset of ['A5', 'A4-landscape', '8in']) {
+      const { w, h } = PAGE_PRESETS[preset]
+      for (const route of [all, tall, wide]) for (const sd of ['left', 'right'] as const) {
+        const bk = bookOf(route, { trim: { w, h, preset } })
+        const s = safeBox(bk, sd)
+        for (const e of routeMapPage(bk, route, sd).elements) {
+          const r = rotatedBounds(e.box, e.rotation)
+          const what = `${preset} ${sd} ${e.type}`
+          expect(r.x, what).toBeGreaterThanOrEqual(s.x - 1e-6)
+          expect(r.y, what).toBeGreaterThanOrEqual(s.y - 1e-6)
+          expect(r.x + r.w, what).toBeLessThanOrEqual(s.x + s.w + 1e-6)
+          expect(r.y + r.h, what).toBeLessThanOrEqual(s.y + s.h + 1e-6)
+        }
+      }
+    }
+  })
+
+  it('no coordinate leaks', () => {
+    const json = JSON.stringify(page)
+    for (const i of all) for (const v of i.gps ?? []) {
+      expect(json).not.toContain(v.toFixed(4))
+      expect(json).not.toContain(String(v))
+    }
+  })
+
+  it('every element is an ordinary element with a unique id', () => {
+    const kinds = new Set<Element['type']>(page.elements.map((e) => e.type))
+    expect([...kinds].sort()).toEqual(['doodle', 'sticker', 'text'])
+    expect(new Set(page.elements.map((e) => e.id)).size).toBe(page.elements.length)
   })
 })

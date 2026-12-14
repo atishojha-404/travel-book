@@ -1,5 +1,10 @@
+import { doodleFromStrokes } from '../doodle'
 import { correctedTime, groupByDay, type MediaItem } from '../media'
-import type { Book, Box } from '../model'
+import { uid, type Book, type Box, type Element, type Page } from '../model'
+import { STYLES } from '../styles'
+import { safeBox } from '../units'
+import { text } from './diary'
+import { belowTitle, fitWidth, specialPage, title } from './specialCommon'
 
 // Route map geometry: photo GPS -> a clean route -> page mm. Pure and offline.
 
@@ -92,7 +97,16 @@ export function routeUsable(points: RoutePoint[]): boolean {
 
 /** Equirectangular around the mean latitude, fitted aspect-kept and centred in area less marginMm. North is up. */
 export function projectRoute(points: RoutePoint[], area: Box, marginMm: number): { x: number; y: number }[] {
-  if (!points.length) return []
+  return fit(points, area, marginMm).xy
+}
+
+/** Page mm per km of projectRoute's fit (0 when every point is at one spot). */
+export function routeScale(points: RoutePoint[], area: Box, marginMm: number): number {
+  return fit(points, area, marginMm).mmPerKm
+}
+
+function fit(points: RoutePoint[], area: Box, marginMm: number): { xy: { x: number; y: number }[]; mmPerKm: number } {
+  if (!points.length) return { xy: [], mmPerKm: 0 }
   const meanLat = points.reduce((s, p) => s + p.lat, 0) / points.length
   const k = Math.cos(meanLat * RAD)
   const km = points.map((p) => ({ x: p.lon * k * KM_PER_DEG, y: -p.lat * KM_PER_DEG }))
@@ -109,7 +123,7 @@ export function projectRoute(points: RoutePoint[], area: Box, marginMm: number):
   const s = Number.isFinite(scale) ? scale : 0 // every point at one spot: all at the centre
   const cx = area.x + area.w / 2
   const cy = area.y + area.h / 2
-  return km.map((p) => ({ x: cx + (p.x - x0 - spanX / 2) * s, y: cy + (p.y - y0 - spanY / 2) * s }))
+  return { xy: km.map((p) => ({ x: cx + (p.x - x0 - spanX / 2) * s, y: cy + (p.y - y0 - spanY / 2) * s })), mmPerKm: s }
 }
 
 /** The largest 1, 2 or 5 × 10ⁿ km that is at most a quarter of kmWide, with its label. */
@@ -126,4 +140,115 @@ export function scaleBar(kmWide: number): { km: number; label: string } {
   }
   const label = km >= 1 ? `${km} km` : `${Math.round(km * 1000)} m`
   return { km, label }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// The page
+
+export const MAP_TITLE = 'Our route'
+
+/** Band (mm) under the map kept for the scale bar and the distance line. */
+const BAND_MM = 14
+const MARGIN_MM = 6
+const LINE_MM = 1.2
+const DOT_MM = 2.4
+const FINE_MM = 0.6
+const NUM = { dx: 1.5, upDy: -6, downDy: 1, w: 6, h: 5 }
+const STICKER_MM = 8
+/** Where the sticker's point is, as fractions of its box: the pin's tip, the flag pole's foot (Twemoji 36-unit art). */
+const PIN_TIP = { x: 18 / 36, y: 35 / 36 }
+const FLAG_FOOT = { x: 5 / 36, y: 1 }
+const ARROW = { shaft: 10, barb: 3, inset: 4, nH: 5 }
+
+/** Where the map is drawn: the safe box below the title, less the band at the bottom. */
+export const mapArea = (s: Box): Box => { const a = belowTitle(s); return { ...a, h: a.h - BAND_MM } }
+
+const clampInto = (b: Box, a: Box): Box => ({
+  ...b,
+  x: Math.min(Math.max(b.x, a.x), a.x + a.w - b.w),
+  y: Math.min(Math.max(b.y, a.y), a.y + a.h - b.h),
+})
+
+/** "About N km between photo spots": a whole km, or one decimal below 10 km. */
+function distanceText(points: RoutePoint[]): string {
+  let km = 0
+  for (let i = 1; i < points.length; i++) km += haversineKm(points[i - 1], points[i])
+  const n = km < 10 ? Math.round(km * 10) / 10 : Math.round(km)
+  return `About ${n} km between photo spots`
+}
+
+/**
+ * The Route map special page: the kept route drawn as one doodle per day (each joined from the previous drawn
+ * day's last point), a dot and number at each day's first spot, a pin and a flag at the ends, a north arrow, a scale
+ * bar and the distance. Only page mm reach the elements: no latitude or longitude is kept.
+ */
+export function routeMapPage(book: Book, items: MediaItem[], side: 'left' | 'right'): Page {
+  const s = safeBox(book, side)
+  const els: Element[] = [title(book, s, MAP_TITLE)]
+  const points = routePoints(book, items)
+  if (!points.length) return specialPage(book, els)
+  const area = mapArea(s)
+  const xy = projectRoute(points, area, MARGIN_MM)
+  const mmPerKm = routeScale(points, area, MARGIN_MM)
+  const ink = STYLES[book.theme].ink
+  const colour = (day: number) => ROUTE_COLOURS[(day - 1) % ROUTE_COLOURS.length]
+
+  // Drawn days in order, each with the indices of its points.
+  const days: { day: number; at: number[] }[] = []
+  points.forEach((p, i) => {
+    const last = days[days.length - 1]
+    if (last && last.day === p.day) last.at.push(i)
+    else days.push({ day: p.day, at: [i] })
+  })
+
+  days.forEach((d, k) => {
+    const from = k ? [days[k - 1].at[days[k - 1].at.length - 1]] : []
+    const pts = [...from, ...d.at].flatMap((i) => [xy[i].x, xy[i].y])
+    els.push(doodleFromStrokes(uid(), [{ color: colour(d.day), widthMm: LINE_MM, pts }]))
+  })
+  for (const d of days) {
+    const p = xy[d.at[0]]
+    els.push(doodleFromStrokes(uid(), [{ color: colour(d.day), widthMm: DOT_MM, pts: [p.x, p.y] }]))
+  }
+  for (const d of days) {
+    const p = xy[d.at[0]]
+    const up = p.y + NUM.upDy
+    const box = { x: p.x + NUM.dx, y: up < area.y ? p.y + NUM.downDy : up, w: NUM.w, h: NUM.h }
+    els.push(text(book, clampInto(box, area), String(d.day), 'body', 9))
+  }
+
+  const sticker = (stickerId: string, p: { x: number; y: number }, at: { x: number; y: number }): Element => ({
+    id: uid(), type: 'sticker', stickerId, rotation: 0,
+    // Kept inside the safe box; a point at the map's top edge may put the sticker in the gap under the title.
+    box: clampInto({ x: p.x - at.x * STICKER_MM, y: p.y - at.y * STICKER_MM, w: STICKER_MM, h: STICKER_MM }, s),
+  })
+  els.push(sticker('tw:1f4cd', xy[0], PIN_TIP))
+  els.push(sticker('tw:1f3c1', xy[xy.length - 1], FLAG_FOOT))
+
+  // North arrow in the map's top-right corner, "N" above it.
+  const ax = area.x + area.w - ARROW.inset
+  const tip = area.y + ARROW.nH + 0.5
+  const barb = ARROW.barb * Math.SQRT1_2
+  els.push(doodleFromStrokes(uid(), [
+    { color: ink, widthMm: FINE_MM, pts: [ax, tip + ARROW.shaft, ax, tip] },
+    { color: ink, widthMm: FINE_MM, pts: [ax - barb, tip + barb, ax, tip] },
+    { color: ink, widthMm: FINE_MM, pts: [ax + barb, tip + barb, ax, tip] },
+  ]))
+  els.push(text(book, { x: ax - 3, y: area.y, w: 6, h: ARROW.nH }, 'N', 'body', 10))
+
+  // Scale bar at the bottom-left under the map, its label under it.
+  const bar = scaleBar(mmPerKm > 0 ? area.w / mmPerKm : 0)
+  const x0 = area.x + FINE_MM / 2, x1 = x0 + bar.km * mmPerKm, y = area.y + area.h + 3
+  els.push(doodleFromStrokes(uid(), [
+    { color: ink, widthMm: FINE_MM, pts: [x0, y, x1, y] },
+    { color: ink, widthMm: FINE_MM, pts: [x0, y - 1, x0, y + 1] },
+    { color: ink, widthMm: FINE_MM, pts: [x1, y - 1, x1, y + 1] },
+  ]))
+  els.push(text(book, { x: area.x, y: y + 1.5, w: 24, h: 5 }, bar.label, 'body', 9, { align: 'left' }))
+
+  // Distance at the bottom-right.
+  const dist = distanceText(points)
+  const w = s.w * 0.6
+  els.push(text(book, { x: s.x + s.w - w, y: area.y + area.h + 2, w, h: 8 }, dist, 'body', Math.min(11, fitWidth(dist, w, 0.5)), { align: 'right' }))
+  return specialPage(book, els)
 }

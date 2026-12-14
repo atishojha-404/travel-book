@@ -15,6 +15,8 @@ export const FILTER_IDS: readonly FilterId[] = ['bw', 'sepia', 'faded', 'warm', 
 export type PhotoRole = 'crew-face' | 'cover-hero'
 export type PieceKind = 'ticket' | 'boarding' | 'postcard' | 'tag' | 'day'
 export const PIECE_KINDS: readonly PieceKind[] = ['ticket', 'boarding', 'postcard', 'tag', 'day']
+/** One line of a doodle: colour, width as a fraction of max(box.w, box.h), points x0,y0,x1,y1… as fractions of the box. */
+export interface Stroke { color: string /* #rrggbb */; width: number; pts: number[] }
 export type Element =
   | { id: string; type: 'photo'; box: Box; rotation: number; photoId: string; crop: Box /* 0..1 fractions */; frame: FrameId; filter?: FilterId; caption?: string; role?: PhotoRole }
   | { id: string; type: 'text'; box: Box; rotation: number; text: string; font: FontId; sizePt: number; color: string; align: 'left' | 'center' | 'right'; role?: TextRole }
@@ -22,7 +24,9 @@ export type Element =
   | { id: string; type: 'tape'; box: Box; rotation: number; color: string }
   | { id: string; type: 'stamp'; box: Box; rotation: number; lines: string[]; color: string }
   | { id: string; type: 'piece'; box: Box; rotation: number; kind: PieceKind; fields: Record<string, string>; color: string }
+  | { id: string; type: 'doodle'; box: Box; rotation: number; strokes: Stroke[] }
 export type PieceEl = Extract<Element, { type: 'piece' }>
+export type DoodleEl = Extract<Element, { type: 'doodle' }>
 export type PaperKind = 'lined' | 'dotted' | 'grid' | 'plain' | 'kraft' | 'cloth' | 'watercolour' | 'map' | 'photo'
 export type IllustrationId = 'mountains' | 'beach' | 'city' | 'forest' | 'desert' | 'snow'
 export type CoverDesign = 'kraft' | 'cloth' | 'photo' | 'illustrated'

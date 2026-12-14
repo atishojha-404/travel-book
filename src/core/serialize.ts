@@ -4,7 +4,8 @@
 // (sticker id -> data URL, embedded when the book is downloaded from a read-only folder).
 import { ILLUSTRATIONS } from './illustrations'
 import type { MediaItem } from './media'
-import { FILTER_IDS, FRAMES, PIECE_KINDS, type Book, type Box, type PhotoRef, type PieceKind } from './model'
+import { DOODLE_MAX_NUMBERS, DOODLE_MAX_STROKES, DOODLE_PT_MARGIN } from './doodle'
+import { FILTER_IDS, FRAMES, PIECE_KINDS, type Book, type Box, type PhotoRef, type PieceKind, type Stroke } from './model'
 import { MOOD, PIECE_FIELDS, WEATHER } from './pieces'
 import { MAX_TRIM_MM, MIN_TRIM_MM, PRINT_MARGIN_LIMITS, SIZE_PT_LIMITS } from './units'
 
@@ -62,7 +63,7 @@ const isStr = (v: unknown): v is string => typeof v === 'string'
 const optStr = (v: unknown): boolean => v === undefined || isStr(v)
 const isBox = (v: unknown): boolean => isObj(v) && isNum(v.x) && isNum(v.y) && isNum(v.w) && isNum(v.h)
 
-const ELEMENT_TYPES = ['photo', 'text', 'sticker', 'tape', 'stamp', 'piece']
+const ELEMENT_TYPES = ['photo', 'text', 'sticker', 'tape', 'stamp', 'piece', 'doodle']
 const PAGE_KINDS = ['cover', 'crew', 'dedication', 'content', 'notes', 'back']
 const BACKGROUNDS = ['lined', 'dotted', 'grid', 'plain', 'kraft', 'cloth', 'watercolour', 'map', 'photo']
 const COVER_DESIGNS = ['kraft', 'cloth', 'photo', 'illustrated']
@@ -127,9 +128,23 @@ function readPieceFields(kind: string, fields: Record<string, unknown>): Record<
   return out
 }
 
+/** A doodle's usable strokes (bad ones dropped, at most DOODLE_MAX_STROKES), each with at most DOODLE_MAX_NUMBERS clamped numbers. */
+function readStrokes(v: unknown): Stroke[] {
+  if (!Array.isArray(v)) return []
+  const out: Stroke[] = []
+  for (const s of v) {
+    if (out.length >= DOODLE_MAX_STROKES) break
+    if (!isObj(s) || !isStr(s.color) || !HEX_COLOR.test(s.color) || !isNum(s.width) || s.width <= 0 || s.width > 1) continue
+    if (!Array.isArray(s.pts) || !s.pts.length || s.pts.length % 2 || !s.pts.every(isNum)) continue
+    out.push({ color: s.color, width: s.width, pts: s.pts.slice(0, DOODLE_MAX_NUMBERS).map((n: number) => clamp(n, -DOODLE_PT_MARGIN, 1 + DOODLE_PT_MARGIN)) })
+  }
+  return out
+}
+
 /** A usable element (geometry clamped, over-long text clipped), or null when it is damaged. */
 function readElement(e: unknown): Record<string, unknown> | null {
   if (!isObj(e) || !isStr(e.id) || !inList(ELEMENT_TYPES, e.type) || !isBox(e.box) || !isNum(e.rotation)) return null
+  let strokes: Stroke[] = []
   switch (e.type) {
     case 'photo':
       if (!isStr(e.photoId) || !isBox(e.crop) || !optStr(e.caption) || !optIn(PHOTO_ROLES, e.role)) return null
@@ -141,8 +156,10 @@ function readElement(e: unknown): Record<string, unknown> | null {
     case 'tape': if (!isStr(e.color)) return null; break
     case 'stamp': if (!Array.isArray(e.lines) || !e.lines.every(isStr) || !isStr(e.color)) return null; break
     case 'piece': if (!inList(PIECE_KINDS, e.kind) || !isObj(e.fields) || !isStr(e.color) || !HEX_COLOR.test(e.color)) return null; break
+    case 'doodle': strokes = readStrokes(e.strokes); if (!strokes.length) return null; break
   }
   const out: Record<string, unknown> = { ...e, box: clampBox(e.box as Box, -BOX_LIMIT_MM, BOX_LIMIT_MM), rotation: clamp(e.rotation as number, -360, 360) }
+  if (e.type === 'doodle') out.strokes = strokes
   if (e.type === 'photo') {
     out.crop = cropBox(e.crop as Box)
     if (!inList(FRAMES, e.frame)) out.frame = 'none'

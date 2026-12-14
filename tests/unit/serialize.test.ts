@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { MediaItem } from '../../src/core/media'
-import { FRAMES, newBook, PIECE_KINDS, type Book, type PieceEl } from '../../src/core/model'
+import { FRAMES, newBook, PIECE_KINDS, type Book, type DoodleEl, type PieceEl } from '../../src/core/model'
 import { PIECE_FIELDS } from '../../src/core/pieces'
 import { fromJson, InvalidProject, LIMITS, parseProject, relink, SHARED_PHOTOS_ENOUGH, sharesPhotos, startChoice, toJson, withPhotos } from '../../src/core/serialize'
 
@@ -562,5 +562,63 @@ describe('photo frame and filter', () => {
       const out = piecesOf(fromJson(toJson(withPieces(piece({ fields: { title: 'x'.repeat(LIMITS.stringChars + 50) } })))))
       expect(out[0].fields.title).toHaveLength(LIMITS.stringChars)
     })
+  })
+})
+
+describe('doodles', () => {
+  const doodle = (strokes: unknown[], over: Record<string, unknown> = {}): DoodleEl => ({
+    id: 'dd', type: 'doodle', box: { x: 10, y: 20, w: 40, h: 30 }, rotation: 0, strokes, ...over,
+  } as DoodleEl)
+  const ok = (over: Record<string, unknown> = {}) => ({ color: '#2f6fd6', width: 0.03, pts: [0.1, 0.2, 0.5, 0.6, 0.9, 0.1], ...over })
+  const withDoodle = (el: unknown): Book => {
+    const b = sample()
+    return { ...b, pages: [{ ...b.pages[0], elements: [...b.pages[0].elements, el as DoodleEl] }] }
+  }
+  const doodlesOf = (b: Book) => b.pages[0].elements.filter((e) => e.type === 'doodle') as DoodleEl[]
+  const read = (el: unknown) => doodlesOf(fromJson(toJson(withDoodle(el))))
+
+  it('round-trips a dot, a vertical line and a normal stroke', () => {
+    const b = withDoodle(doodle([
+      { color: '#222222', width: 1, pts: [0.5, 0.5] },
+      { color: '#ffffff', width: 0.04, pts: [0.5, 0, 0.5, 1] },
+      ok(),
+    ]))
+    expect(fromJson(toJson(b))).toEqual(b)
+  })
+
+  it('drops a stroke with a bad colour, odd-length or non-finite points, or a width of 0 or over 1', () => {
+    const bad = [
+      ok({ color: 'red' }), ok({ color: '#fff' }), ok({ pts: [0.1, 0.2, 0.3] }), ok({ pts: [0.1, null] }), ok({ pts: [0.1, '0.2'] }),
+      ok({ width: 0 }), ok({ width: 1.5 }), ok({ width: -0.1 }), ok({ width: '0.1' }), ok({ pts: [] }), ok({ pts: 'x' }), 'stroke', null,
+    ]
+    const out = read(doodle([...bad, ok({ color: '#c0392b' })]))
+    expect(out).toHaveLength(1)
+    expect(out[0].strokes).toEqual([ok({ color: '#c0392b' })])
+  })
+
+  it('drops a stroke with a non-finite point written by hand', () => {
+    const text = toJson(withDoodle(doodle([ok(), ok({ color: '#c0392b', pts: [0.1, 0.123456] })]))).replace('0.123456', '1e999')
+    expect(doodlesOf(fromJson(text))[0].strokes).toEqual([ok()])
+  })
+
+  it('keeps at most 500 strokes and 4000 numbers per stroke', () => {
+    const many = Array.from({ length: 501 }, () => ok())
+    expect(read(doodle(many))[0].strokes).toHaveLength(500)
+    const long = Array.from({ length: 4002 }, (_, i) => (i % 10) / 10)
+    const s = read(doodle([ok({ pts: long })]))[0].strokes[0]
+    expect(s.pts).toHaveLength(4000)
+    expect(s.pts).toEqual(long.slice(0, 4000))
+  })
+
+  it('clamps out-of-range points to [-0.05, 1.05]', () => {
+    expect(read(doodle([ok({ pts: [-3, 0.5, 9, 1.02, -0.04, 1.2] })]))[0].strokes[0].pts).toEqual([-0.05, 0.5, 1.05, 1.02, -0.04, 1.05])
+  })
+
+  it('a doodle with no valid stroke is dropped', () => {
+    const p = parseProject(toJson(withDoodle(doodle([ok({ color: 'red' })]))))
+    expect(doodlesOf(p.book)).toEqual([])
+    expect(p.skipped).toEqual(['page 1, element 3'])
+    expect(read(doodle([]))).toEqual([])
+    expect(read({ ...doodle([ok()]), strokes: 'x' })).toEqual([])
   })
 })

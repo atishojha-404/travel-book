@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { backBlurb, backElements, backFacts, fillBackCover, isBackElement } from '../../src/core/layout/backCover'
-import { autoLayout, formatRange, rotatedBounds } from '../../src/core/layout/diary'
+import { autoLayout } from '../../src/core/layout/autoLayout'
+import { formatRange, rotatedBounds } from '../../src/core/layout/diary'
 import { pageSide } from '../../src/core/layout/spreads'
 import { coverHeroId, setCoverDesign } from '../../src/core/look'
 import type { MediaItem } from '../../src/core/media'
@@ -256,6 +257,20 @@ describe('fillBackCover', () => {
     const els = backOf(fillBackCover(items(6))(b1)).elements
     expect(els.filter((e) => e.type === 'tape')).toHaveLength(4)
     expect(els.find((e) => e.id === 'own-tape')).toEqual(ownTape)
+  })
+
+  it('removes a back tape whose photo the owner deleted', () => {
+    const b0 = built(6)
+    const gone = backOf(b0).elements.find((e) => e.type === 'photo' && e.role === 'back-photo')!
+    const b1 = { ...b0, pages: b0.pages.map((p) => (p.kind === 'back' ? { ...p, elements: p.elements.filter((e) => e.id !== gone.id) } : p)) }
+    expect(backOf(b1).elements.some((e) => e.id === `${gone.id}.tape`)).toBe(true)
+    const els = backOf(fillBackCover(items(6))(b1)).elements
+    expect(els.some((e) => e.id === `${gone.id}.tape`)).toBe(false)
+    expect(els.filter((e) => e.type === 'photo')).toHaveLength(3)
+    expect(els.filter((e) => e.type === 'tape')).toHaveLength(3)
+    expect(els.filter((e) => e.type === 'tape').every((t) => els.some((p) => p.type === 'photo' && `${p.id}.tape` === t.id))).toBe(true)
+    expect(els.filter((e) => e.type === 'text' && e.role === 'back-blurb')).toHaveLength(1)
+    expect(els.filter((e) => e.type === 'doodle' && e.role === 'back-barcode')).toHaveLength(1)
   })
 
   it('is one undo step', () => {

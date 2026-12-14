@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Book, Element, Page } from '../../src/core/model'
 import { newBook } from '../../src/core/model'
 import type { MediaItem } from '../../src/core/media'
-import { autoLayout } from '../../src/core/layout/diary'
+import { autoLayout } from '../../src/core/layout/autoLayout'
 import {
   History, addElement, deletePage, insertPageAfter, insertPagesAfter, moveElement, removeElement,
   setAllPhotoFilters, setAllPhotoFrames, setPagePaper, setPaperForKind, setPhotoFilter, setPhotoFrame, setPicks, setPieceField, setTrim, updateElement,

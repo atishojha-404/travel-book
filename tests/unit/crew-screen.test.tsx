@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { autoLayout, DEDICATION_NOTE_MAX } from '../../src/core/layout/diary'
+import { autoLayout } from '../../src/core/layout/autoLayout'
+import { DEDICATION_NOTE_MAX } from '../../src/core/layout/diary'
 import type { MediaItem } from '../../src/core/media'
 import { newBook, type Book, type CrewMember } from '../../src/core/model'
 import { AssetContext, type AssetSource } from '../../src/ui/assets'

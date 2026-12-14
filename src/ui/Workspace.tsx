@@ -4,7 +4,7 @@
 import { FolderOpen } from 'lucide-react'
 import { CreditsLink } from './CreditsLink'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
-import { autoLayout } from '../core/layout/diary'
+import { autoLayout } from '../core/layout/autoLayout'
 import { groupByDay, type MediaItem } from '../core/media'
 import type { Book } from '../core/model'
 import { setPicks, setTrim } from '../core/ops'

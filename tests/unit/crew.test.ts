@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import { applyCrew, defaultFaceCrop, faceSquare, setBookInfo, setCopyNameOnCover } from '../../src/core/crew'
-import { autoLayout } from '../../src/core/layout/diary'
+import { autoLayout } from '../../src/core/layout/autoLayout'
 import type { MediaItem } from '../../src/core/media'
 import { formatOffset, parseOffset } from '../../src/core/media'
 import { newBook, type Book, type CrewMember, type Element } from '../../src/core/model'

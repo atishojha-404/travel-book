@@ -61,6 +61,11 @@ const MAX_POLAROID = 40
 const MIN_ROW = 25
 /** polaroid()'s largest tilt (tiltFor gives 2..6 degrees). */
 const MAX_TILT = (6 * Math.PI) / 180
+/** Rotated bounds of a polaroid w wide at the largest tilt, per mm of w. */
+const ROT_W = Math.cos(MAX_TILT) + POLAROID_ASPECT * Math.sin(MAX_TILT)
+const ROT_H = Math.sin(MAX_TILT) + POLAROID_ASPECT * Math.cos(MAX_TILT)
+/** Room polaroidFit keeps above a polaroid for its tape. */
+const TAPE_ROOM = TAPE_H / 2 + 1
 const BAR = { w: 30, h: 12, n: 28 }
 const BAR_WIDTHS = [0.35, 0.7, 1.1]
 const YEAR_H = 5
@@ -98,11 +103,6 @@ function barcode(book: Book, x: number, y: number): DoodleEl {
 /** The back cover's elements for a back page on `side`, top to bottom, all inside the safe box. */
 export function backElements(book: Book, items: MediaItem[], side: Side): Element[] {
   const s = safeBox(book, side)
-  // Worked out here, not at module level: diary.ts imports this module, so its constants are not set yet then.
-  // The rotated bounds of a polaroid w wide at the largest tilt, per mm of w, and the room kept above it for tape.
-  const rotW = Math.cos(MAX_TILT) + POLAROID_ASPECT * Math.sin(MAX_TILT)
-  const rotH = Math.sin(MAX_TILT) + POLAROID_ASPECT * Math.cos(MAX_TILT)
-  const tapeRoom = TAPE_H / 2 + 1
 
   // The closing row, its bottom on the safe box's: the barcode (and the year under it) on the right.
   const year = book.dateRange?.[0].slice(0, 4)
@@ -134,16 +134,16 @@ export function backElements(book: Book, items: MediaItem[], side: Side): Elemen
   const forStrip = space - (factsOn ? FACTS_H + GAP : 0) - 2 * GAP
   const heroId = coverHeroId(book)
   const picks = bestMoments(book, items).map((m) => m.item).filter((i) => i.id !== heroId).slice(0, 3)
-  const pw = Math.min(MAX_POLAROID, (s.w - 2 * STRIP_GAP) / 3, (forStrip - tapeRoom) / rotH)
+  const pw = Math.min(MAX_POLAROID, (s.w - 2 * STRIP_GAP) / 3, (forStrip - TAPE_ROOM) / ROT_H)
   const stripOn = picks.length > 0 && pw * POLAROID_ASPECT >= MIN_ROW
-  const stripH = stripOn ? tapeRoom + pw * rotH : 0
+  const stripH = stripOn ? TAPE_ROOM + pw * ROT_H : 0
   const parts = (stripOn ? 1 : 0) + (factsOn ? 1 : 0)
   const gap = (space - stripH - (factsOn ? FACTS_H : 0)) / (parts + 1)
 
   const els: Element[] = [backText(book, { x: s.x + 0.1 * s.w, y: blurbTop, w: blurbW, h: bh }, blurb, 'back-blurb', blurbPt)]
   let y = blurbTop + bh + gap
   if (stripOn) {
-    const cw = Math.min(s.w / 3, pw * rotW + STRIP_GAP)
+    const cw = Math.min(s.w / 3, pw * ROT_W + STRIP_GAP)
     const x0 = s.x + (s.w - cw * picks.length) / 2
     picks.forEach((item, i) => {
       const [photo, tape] = polaroid(book, { x: x0 + i * cw, y, w: cw, h: stripH }, item, pw)
@@ -173,16 +173,18 @@ export const isBackElement = (e: Element): boolean =>
   || (e.type === 'tape' && e.id.endsWith('.tape'))
 
 /**
- * Fill the back page from the trip, as one op: what an earlier fill made (back roles and the tapes of the back
- * photos it removes) goes, a fresh set goes in beneath the owner's elements, which stay as they are. No back page
- * returns the same book.
+ * Fill the back page from the trip, as one op: what an earlier fill made (back roles, the tapes of the back photos
+ * it removes and any back tape left without its photo) goes, and a fresh set goes in beneath the owner's elements,
+ * which stay as they are. No back page returns the same book.
  */
 export const fillBackCover = (items: MediaItem[]): Op => b => {
   const i = b.pages.findIndex((p) => p.kind === 'back')
   if (i < 0) return b
   const page = b.pages[i]
-  const tapes = new Set(page.elements.filter(isBackPhoto).map((e) => `${e.id}.tape`))
-  const kept = page.elements.filter((e) => !(e.type === 'tape' ? tapes.has(e.id) : isBackElement(e)))
+  // Back tapes go with their back photos, and so does one whose photo is no longer on the page (the owner deleted
+  // it); a tape whose photo stays is kept with it.
+  const staying = new Set(page.elements.filter((e) => e.type === 'photo' && !isBackPhoto(e)).map((e) => `${e.id}.tape`))
+  const kept = page.elements.filter((e) => (e.type === 'tape' ? !isBackElement(e) || staying.has(e.id) : !isBackElement(e)))
   const pages = b.pages.slice()
   pages[i] = { ...page, elements: [...backElements(b, items, pageSide(i)), ...kept] }
   return { ...b, pages }

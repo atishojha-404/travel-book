@@ -1,12 +1,11 @@
-import { groupByDay, correctedTime, type MediaItem } from '../media'
+import type { MediaItem } from '../media'
 import { uid, type Book, type Box, type CoverDesign, type CrewMember, type Element, type IllustrationId, type Page, type TextRole } from '../model'
-import { FULL_MONTHS, MONTHS, shortDate } from '../dates'
+import { FULL_MONTHS, MONTHS } from '../dates'
 import { CLOTH_COLOURS, LINE_HEIGHT, PT_TO_MM } from '../style'
 import { safeBox } from '../units'
-import { STYLES, backFor, coverPaper, currentCover, hash, pickTapeColor, roleDefault, sizeFactor, stylePaper } from '../styles'
+import { STYLES, coverPaper, currentCover, hash, pickTapeColor, roleDefault, sizeFactor, stylePaper } from '../styles'
 import { paperOf } from '../ops'
-import { padToMultipleOf4, pageSide } from './spreads'
-import { fillBackCover } from './backCover'
+import { pageSide } from './spreads'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
 type TextEl = Extract<Element, { type: 'text' }>
@@ -37,12 +36,7 @@ export const tiltFor = (id: string): number => {
   return (h & 1 ? 1 : -1) * (2 + ((h >>> 1) % 4000) / 1000)
 }
 
-const pad2 = (n: number) => String(n).padStart(2, '0')
-const isoDate = (d: Date) => `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`
 const parts = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return { y, m: m - 1, d } }
-
-/** Draft caption of a day's photos ("Day 2 · 6 Nov"); the user rewrites it. */
-const dayCaption = (day: number, iso: string): string => { const p = parts(iso); return `Day ${day} · ${p.d} ${MONTHS[p.m]}` }
 
 export function formatRange([a, b]: [string, string]): string {
   const s = parts(a), e = parts(b)
@@ -65,7 +59,7 @@ export function text(book: Book, box: Box, t: string, role: TextRole | null, dia
 }
 
 /** A generated page with the style's paper for its kind. */
-const page = (book: Book, kind: Page['kind'], elements: Element[], day?: number): Page =>
+export const generatedPage = (book: Book, kind: Page['kind'], elements: Element[], day?: number): Page =>
   ({ id: uid(), kind, ...stylePaper(book.theme, kind), elements, ...(day !== undefined ? { day } : {}) })
 
 /** Centre-square crop (fractions) of a photo, honouring EXIF orientation. */
@@ -127,18 +121,6 @@ export function cellsFor(n: 1 | 2 | 3, a: Box): Box[] {
   const top = { ...a, h: a.h / 2 }
   const hw = a.w / 2, y = a.y + a.h / 2
   return [top, { x: a.x, y, w: hw, h: a.h / 2 }, { x: a.x + hw, y, w: hw, h: a.h / 2 }]
-}
-
-/** Chunk into pages of up to 3, avoiding a lonely single photo after a full page. */
-function chunk<T>(xs: T[]): T[][] {
-  const out: T[][] = []
-  let i = 0
-  while (i < xs.length) {
-    const left = xs.length - i
-    const n = left === 4 ? 2 : Math.min(3, left)
-    out.push(xs.slice(i, i + n)); i += n
-  }
-  return out
 }
 
 export interface CoverOptions { clothColor?: string; illustration?: IllustrationId }
@@ -240,7 +222,7 @@ export function layoutCrewPage(book: Book): Page {
       if (m.nickname) els.push(text(book, at.second, m.nickname, 'crew-nickname', Math.max(5, at.second.h * 2)))
     })
   }
-  return page(book, 'crew', els)
+  return generatedPage(book, 'crew', els)
 }
 
 export const DEDICATION_NOTE_MAX = 400
@@ -302,7 +284,7 @@ export function layoutDedicationPage(book: Book, member: CrewMember | null): Pag
     els.push(text(book, row(nameH), 'This book belongs to the crew', 'dedication-name', 34)); y += nameH + gap
   }
   if (author) els.push(text(book, row(sigH), `— ${author}`, 'dedication-signature', 22, { align: 'right' }))
-  return page(book, 'dedication', els)
+  return generatedPage(book, 'dedication', els)
 }
 
 /** A photo added by hand: an upright polaroid of the whole photo (cover-fit), centred in the page's safe box. */
@@ -314,49 +296,4 @@ export function photoForPage(book: Book, pageIndex: number, photoId: string): Ph
     id: uid(), type: 'photo', box: { x: s.x + (s.w - w) / 2, y: s.y + (s.h - h) / 2, w, h }, rotation: 0,
     photoId, crop: { x: 0, y: 0, w: 1, h: 1 }, frame: 'polaroid', caption: '',
   }
-}
-
-export function autoLayout(book: Book, items: MediaItem[]): Book {
-  const byId = new Map(items.map((i) => [i.id, i]))
-  const picked = new Set(book.picks)
-  const offsets = book.cameraOffsetsMin
-
-  // Date range spans every dated item, picked or not.
-  const times = items.map((i) => correctedTime(i, offsets)).filter((d): d is Date => d !== null).map((d) => d.getTime()).sort((a, b) => a - b)
-  const dateRange: Book['dateRange'] = times.length ? [isoDate(new Date(times[0])), isoDate(new Date(times[times.length - 1]))] : null
-  let next: Book = { ...book, dateRange }
-
-  const days = groupByDay(items.filter((i) => picked.has(i.id)), offsets).filter((g) => g.date !== 'undated' && g.items.length)
-  const hero = days[0]?.items[0]
-
-  // The cover design and its options are book-level and survive a re-layout; the cloth colour lives on the cover page.
-  let design = currentCover(book)
-  // A photo cover needs a photo: with no hero, fall back to kraft so there is never a photo background without one.
-  if (design === 'photo' && !hero) { design = 'kraft'; next = { ...next, cover: { design: 'kraft' } } }
-  const oldCover = book.pages.find((p) => p.kind === 'cover')
-  const opts: CoverOptions = {
-    clothColor: oldCover?.background === 'cloth' ? oldCover.paperColor : undefined,
-    illustration: book.cover?.illustration,
-  }
-  const cover = layoutCover(next, hero, design, opts)
-  const pages: Page[] = [cover, layoutCrewPage(next), layoutDedicationPage(next, null)]
-  for (const g of days) {
-    chunk(g.items).forEach((group, pi) => {
-      const side = pageSide(pages.length)
-      const s = safeBox(next, side)
-      const els: Element[] = []
-      let area = s
-      if (pi === 0) {
-        const hh = 12
-        els.push(text(next, { x: s.x, y: s.y, w: s.w, h: hh }, `Day ${g.day} · ${shortDate(g.date)}`, 'day-heading', 26, { align: 'left' }))
-        area = { x: s.x, y: s.y + hh + 2, w: s.w, h: s.h - hh - 2 }
-      }
-      const cells = cellsFor(group.length as 1 | 2 | 3, area)
-      group.forEach((it, i) => els.push(...polaroid(next, cells[i], byId.get(it.id)!, 90, dayCaption(g.day, g.date))))
-      pages.push(page(next, 'content', els, g.day))
-    })
-  }
-  pages.push({ id: uid(), kind: 'back', ...paperOf(backFor({ design, clothColor: cover.paperColor })), elements: [] })
-  // The back is filled once the pages are padded, so it is laid out for the side it ends up on.
-  return fillBackCover(items)({ ...next, pages: padToMultipleOf4(pages, stylePaper(next.theme, 'notes')) })
 }

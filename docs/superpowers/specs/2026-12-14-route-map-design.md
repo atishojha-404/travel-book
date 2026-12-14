@@ -112,41 +112,54 @@ The promises still hold:
 
 ### The elements (all page mm, then fitted into each element's own box)
 
-- **Title:** "Our route", built like the other special pages' titles (`title(book, s, 'map')`).
+- **Order:** the title; then, per drawn day in day order, its line, dot and number together; then 📍 and 🏁; the
+  north arrow and "N"; the scale bar and its label; the distance line. A day's elements sit side by side so that
+  leaving it out means deleting neighbouring elements.
+- **Title:** "Our route", built like the other special pages' titles, `s.w − 14` mm wide so the north arrow fits at
+  the right end of the title row.
 - **One doodle per day.**
   - Its stroke is the day's points, starting from the last point of the previous **drawn** day so the route is
     continuous. Days with no points on the map are skipped, and the line joins across them.
   - Width is 1.2 mm (the medium pen).
   - **Call:** the colour comes from the real day number, `ROUTE_COLOURS[(day − 1) % 5]`. A skipped day also skips
     its colour, so day 3 is always the same colour. The colours are fixed hexes, the same in every style:
-    Red #c0392b, Blue #2f6fd6, Green #2e8b57, Yellow #e0a100, Black #222222. These are the doodle pen
-    colours, but fixed rather than taken from `doodleColours`, because Minimal has no Black.
+    Red #c0392b, Blue #2f6fd6, Green #2e8b57, Yellow #e0a100, Dark grey #333333. The first four are the doodle
+    pen colours, fixed rather than taken from `doodleColours`. The fifth is #333333, not the Black pen's #222222,
+    because no day colour may equal a style's ink (Minimal's is #222222): a restyle recolours ink strokes.
   - The box is that day's bounding box padded by 2 mm (at least `DOODLE_MIN_MM`). Points are fractions of that
     box, and the width is a fraction of max(box.w, box.h).
-  - Points are simplified with the existing `simplify` at `SIMPLIFY_MM` and split per the doodle limits as
-    `commitStroke` does.
-  - A day with a single point draws a dot.
+  - Points are not simplified (`doodleFromStrokes(..., { simplify: false })`), so every photo spot is kept; they
+    are split per the doodle limits as `commitStroke` does. Because the drawn curve runs through midpoints, each
+    middle point gets one extra point 0.8 mm before it and one 0.8 mm after it along its legs (at most half the
+    leg), so the line turns tightly at the spot and passes within about 0.2 mm of it.
+  - A first day with a single point has no line; its dot shows it.
 - **Day dots and numbers:**
   - At each drawn day's own first point (its first photo spot, not where its line starts), a doodle with one
-    point and a 2.4 mm wide stroke in that day's colour.
-  - Next to the dot, a text element with the day number: 'body' role, 9 diary pt, a 6 × 5 mm box placed
+    point and a 3 mm wide stroke in that day's colour.
+  - Next to the dot, a text element with the day number: 'body' role, 11 diary pt, a 7 × 6 mm box placed
     up-right of the dot.
   - **Call:** a number is nudged to the down-right if up-right would leave the map area.
+  - **Call:** a number at the first or last point (under the 📍 or 🏁, which are drawn above their point) goes
+    down-right, or down-left if down-right would leave the map area.
   - **Call:** numbers are left to overlap on a dense map. The owner can drag them.
-- **Stickers:** 📍 (`tw:1f4cd`, 8 mm) with its point at the first kept point, and 🏁 (`tw:1f3c1`, 8 mm) at the
+- **Stickers:** 📍 (`tw:1f4cd`, 10 mm) with its point at the first kept point, and 🏁 (`tw:1f3c1`, 10 mm) at the
   last.
-- **North arrow:** a doodle with an upward arrow (a 10 mm shaft and two 3 mm barbs, 0.6 mm wide, Ink colour) in
-  the map area's top-right corner. A text "N" sits above it, 'body', 10 pt.
+- **North arrow:** a doodle with an upward arrow (a 12 mm shaft and two 3 mm barbs, 0.8 mm wide, Ink colour) in
+  the last 14 mm of the title row, clear of the map area. A text "N" sits to its left, 'body', 12 pt.
 - **Scale bar:**
-  - A doodle at the bottom-left under the map: a horizontal line with 2 mm end ticks, 0.6 mm wide, Ink.
+  - A doodle at the bottom-left under the map: a horizontal line with 2 mm end ticks, 0.8 mm wide, Ink.
   - Its length is the largest of 1, 2 or 5 × 10ⁿ km (n may be negative, so 0.5 km and 0.2 km are allowed) that
     is at most a quarter of the map area's width in km.
-  - A text label sits under it: "5 km", or "500 m" below 1 km.
+  - A text label sits under it, 'body', 10 pt: "5 km", or "500 m" below 1 km.
 - **Distance line:** text at the bottom-right: "About N km between photo spots". N is the sum of haversine
   distances over the kept points, rounded to a whole km (one decimal below 10 km), 'body' role.
   - **Call:** this is honest about being straight lines between photos, not the track walked.
 - **Hint:** none on the page. The menu item's description, when enabled, reads **Drawn from your photos'
-  locations — delete a day's line to leave it out**.
+  locations — to leave a day out, delete its line, dot, number and any pin on it**. The menu's description text
+  wraps (at most 22rem wide) rather than widening the menu.
+- **Restyling:** `applyStyle` moves doodle strokes in the old style's ink to the new style's ink, so the north
+  arrow and scale bar follow their "N" and label (and a hand-drawn Ink doodle follows, matching the pen's "Ink"
+  name). Day colours never equal an ink, so day lines keep their colours.
 
 ### Where things live
 
@@ -183,12 +196,16 @@ The promises still hold:
 - `routeMapPage`:
   - one doodle per day, in the right colours;
   - each day's line starts at the previous drawn day's last point, and a day with no points is skipped with its colour;
-  - each day's dot sits at its own first point;
+  - each day's dot sits at its own first point, and the drawn curve passes within 0.3 mm of every kept point;
+  - elements come in the order above; the north arrow is clear of the map area;
+  - a number at the pin's or flag's point sits below it;
   - stickers at the first and last points;
   - the distance text;
   - every element is inside the safe box;
   - no element or text holds a coordinate (check the page's JSON for no number that equals an input
     latitude or longitude).
+- `applyStyle` on a map page moves the arrow, scale bar, "N" and label to the new ink and leaves day colours; a
+  hand-drawn Ink doodle follows and a Red one does not.
 - PDF: a route map page prints, with one doodle event per day in the trace, plus the north arrow and scale bar.
 - UI: the menu shows "Route map", disabled with the reason when there is no GPS, and adding it inserts the page.
 - E2E: the fixture trip needs photos with GPS (add EXIF GPS to two or three fixture JPEGs, or a new small

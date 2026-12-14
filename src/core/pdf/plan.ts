@@ -3,6 +3,8 @@
 import { COVER_STICKER_MARGIN_MM, COVER_STICKER_MM, coverSpots, estimateTextHeightMm, layoutDedicationPage, text } from '../layout/diary'
 import { padToMultipleOf4 } from '../layout/spreads'
 import { coverHeroId, setCoverPhoto } from '../look'
+import { BAND_FRACTION } from '../paper'
+import { LINE_HEIGHT, PT_TO_MM } from '../style'
 import { currentCover, stylePaper } from '../styles'
 import { safeBox } from '../units'
 import type { Book, Box, CrewMember, ExportSettings, Page } from '../model'
@@ -26,12 +28,17 @@ export function pagesForCopy(book: Book, member: CrewMember | null): Page[] {
 
 const COPY_NAME_MAX = 30
 const copyLine = (name: string) => `${name}'s copy`
+/** The copy line with the name cut to its first `n` code points, trailing spaces dropped, plus "…". */
+const cutCopyLine = (cps: string[], n: number) => copyLine(`${cps.slice(0, n).join('').trimEnd()}…`)
 
 /** "Asha's copy": the name trimmed, always 's; over 30 code points it is cut to 29 plus "…". */
 export function copyNameText(name: string): string {
   const cps = Array.from(name.trim())
-  return copyLine(cps.length > COPY_NAME_MAX ? `${cps.slice(0, COPY_NAME_MAX - 1).join('')}…` : cps.join(''))
+  return cps.length > COPY_NAME_MAX ? cutCopyLine(cps, COPY_NAME_MAX - 1) : copyLine(cps.join(''))
 }
+
+/** One line's drawn height at `sizePt` (both renderers centre a LINE_HEIGHT-em line in the box). */
+const lineMm = (sizePt: number) => sizePt * PT_TO_MM * LINE_HEIGHT
 
 /** Where the friend's name goes: from the design's spots, never from where the owner has moved things. */
 function copyNameBox(book: Book, cover: Page): Box {
@@ -41,7 +48,11 @@ function copyNameBox(book: Book, cover: Page): Box {
     const hasDates = cover.elements.some((e) => e.type === 'text' && e.role === 'dates')
     const spots = coverSpots(book, 'photo', hasDates)
     const above = hasDates ? spots.dates : spots.title
-    return { x: s.x, y: above.y + above.h, w: s.w, h: 10 }
+    // Under the spot, at most 10 mm, ending 1 mm above the darkened band's bottom so the name stays readable.
+    const y = above.y + above.h, bottom = Math.min(y + 10, BAND_FRACTION * book.trim.h - 1)
+    // Too little room for even a 7 pt line: one such line ending at the same place (it may overlap the dates a little).
+    if (bottom - y < lineMm(7)) return { x: s.x, y: bottom - lineMm(7), w: s.w, h: lineMm(7) }
+    return { x: s.x, y, w: s.w, h: bottom - y }
   }
   // Between the two corner stickers, centred on them; on a narrow cover, a full-width line just above them.
   const st = COVER_STICKER_MM, m = COVER_STICKER_MARGIN_MM, h = 12
@@ -50,7 +61,9 @@ function copyNameBox(book: Book, cover: Page): Box {
   return { x, y: s.y + s.h - m - st / 2 - h / 2, w, h }
 }
 
-const fits = (t: string, sizePt: number, w: number) => estimateTextHeightMm(t, sizePt, w) <= estimateTextHeightMm('x', sizePt, w)
+/** One line across the box, and that line no taller than the box. */
+const fits = (t: string, sizePt: number, box: Box) =>
+  lineMm(sizePt) <= box.h && estimateTextHeightMm(t, sizePt, box.w) <= estimateTextHeightMm('x', sizePt, box.w)
 
 /**
  * The cover page of `member`'s copy (`undefined` when the book has no cover). Their own cover photo, when it is in
@@ -69,12 +82,11 @@ export function coverForCopy(book: Book, member: CrewMember | null): Page | unde
   const el = text(book, box, copyNameText(member.name), 'copy-name', 22, {}, currentCover(book))
   // Step down 1 pt to 10 pt, then on to 7 pt; then cut the name a code point at a time. Never a second line.
   let size = el.sizePt
-  while (size > 7 && !fits(el.text, size, box.w)) size = Math.max(7, size - 1)
+  while (size > 7 && !fits(el.text, size, box)) size = Math.max(7, size - 1)
   let t = el.text
   const cps = Array.from(member.name.trim())
-  for (let n = Math.min(cps.length, COPY_NAME_MAX) - 1; n >= 0 && !fits(t, size, box.w); n--) {
-    t = copyLine(`${cps.slice(0, n).join('').trimEnd()}…`)
-  }
+  // `n`: the code points `t` shows now (copyNameText has already cut a long name to 29).
+  for (let n = cps.length > COPY_NAME_MAX ? COPY_NAME_MAX - 1 : cps.length; n > 0 && !fits(t, size, box);) t = cutCopyLine(cps, --n)
   return { ...cover, elements: [...cover.elements, { ...el, text: t, sizePt: size }] }
 }
 

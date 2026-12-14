@@ -6,6 +6,9 @@ import { COVER_STICKER_MARGIN_MM, COVER_STICKER_MM, autoLayout, coverSpots, esti
 import { coverHeroId, setCoverDesign } from '../../src/core/look'
 import { updateElement } from '../../src/core/ops'
 import { copyNameText, coverForCopy, pagesForCopy } from '../../src/core/pdf/plan'
+import { BAND_FRACTION } from '../../src/core/paper'
+import { LINE_HEIGHT, PT_TO_MM } from '../../src/core/style'
+import { STYLES } from '../../src/core/styles'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
 type TextEl = Extract<Element, { type: 'text' }>
@@ -18,7 +21,7 @@ function items(n: number): MediaItem[] {
     camera: 'cam', orientation: 1, width: 4000, height: 3000,
   }))
 }
-function laidOut(trim: Book['trim'] = newBook('x', 'y').trim, margins: Partial<Pick<Book, 'safe' | 'gutterSafe'>> = {}): Book {
+function laidOut(trim: Book['trim'] = newBook('x', 'y').trim, margins: Partial<Pick<Book, 'safe' | 'gutterSafe' | 'theme'>> = {}): Book {
   const b = { ...newBook('Goa 2024', 'Atish'), trim, ...margins }
   const its = items(8)
   return autoLayout({ ...b, photos: its.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: its.map((i) => i.id) }, its)
@@ -29,6 +32,9 @@ const nameOf = (p: Page) => p.elements.find((e): e is TextEl => e.type === 'text
 const asha = (extra: Partial<CrewMember> = {}): CrewMember => ({ id: 'a', name: 'Asha', ...extra })
 const oneLine = (el: TextEl) => estimateTextHeightMm(el.text, el.sizePt, el.box.w) <= estimateTextHeightMm('x', el.sizePt, el.box.w)
 const st = COVER_STICKER_MM, m = COVER_STICKER_MARGIN_MM
+/** The drawn line's height: both renderers draw one line LINE_HEIGHT em tall, centred vertically in the box. */
+const lineH = (el: TextEl) => el.sizePt * PT_TO_MM * LINE_HEIGHT
+const lineBottom = (el: TextEl) => el.box.y + (el.box.h + lineH(el)) / 2
 
 describe('copyNameText', () => {
   test('trims and always adds \'s copy', () => {
@@ -127,13 +133,53 @@ describe('coverForCopy', () => {
   test('on a photo cover the name box sits under the dates spot, or under the title spot without a dates element', () => {
     const b = setCoverDesign('photo')(laidOut())
     const s = safeBox(b, 'right')
+    const band = BAND_FRACTION * b.trim.h
     const d = coverSpots(b, 'photo', true).dates
     const el = nameOf(coverForCopy(b, asha())!)!
-    expect(el.box).toEqual({ x: s.x, y: d.y + d.h, w: s.w, h: 10 })
+    expect(el.box).toEqual({ x: s.x, y: d.y + d.h, w: s.w, h: Math.min(10, band - 1 - (d.y + d.h)) })
 
     const noDates = { ...b, pages: b.pages.map((p) => (p.kind === 'cover' ? { ...p, elements: p.elements.filter((e) => !(e.type === 'text' && e.role === 'dates')) } : p)) }
     const t = coverSpots(noDates, 'photo', false).title
-    expect(nameOf(coverForCopy(noDates, asha())!)!.box).toEqual({ x: s.x, y: t.y + t.h, w: s.w, h: 10 })
+    expect(nameOf(coverForCopy(noDates, asha())!)!.box).toEqual({ x: s.x, y: t.y + t.h, w: s.w, h: Math.min(10, band - 1 - (t.y + t.h)) })
+  })
+
+  test('on a photo cover the name box ends 1 mm above the band, and is one 7 pt line when the gap is shorter', () => {
+    const band = (b: Book) => BAND_FRACTION * b.trim.h
+    const a5 = setCoverDesign('photo')(laidOut({ w: PAGE_PRESETS['A5-landscape'].w, h: PAGE_PRESETS['A5-landscape'].h, preset: 'A5-landscape' }))
+    const box = nameOf(coverForCopy(a5, asha())!)!.box
+    expect(box.y + box.h).toBeLessThanOrEqual(band(a5) - 1 + 1e-9)
+    // A short, wide trim leaves no room under the dates: the box moves up to end at the band.
+    const flat = setCoverDesign('photo')(laidOut({ w: 200, h: 60, preset: 'custom' }))
+    const el = nameOf(coverForCopy(flat, asha())!)!
+    expect(el.box.y + el.box.h).toBeCloseTo(band(flat) - 1)
+    expect(el.box.h).toBeCloseTo(7 * PT_TO_MM * LINE_HEIGHT)
+    expect(el.sizePt).toBe(7)
+  })
+
+  test('on every PAGE_PRESET and style a 30-character name on a photo cover stays inside the band and its box', () => {
+    const name = 'W'.repeat(30)
+    for (const [preset, { w, h }] of Object.entries(PAGE_PRESETS)) {
+      for (const theme of Object.keys(STYLES) as Book['theme'][]) {
+        const b = setCoverDesign('photo')(laidOut({ w, h, preset }, { theme }))
+        const el = nameOf(coverForCopy(b, asha({ name }))!)!
+        const at = `${preset} ${theme}`
+        expect(lineH(el), at).toBeLessThanOrEqual(el.box.h + 1e-9)
+        expect(lineBottom(el), at).toBeLessThanOrEqual(BAND_FRACTION * h + 1e-9)
+        expect(oneLine(el), at).toBe(true)
+      }
+    }
+  })
+
+  test('on every PAGE_PRESET and style a 30-character name\'s line fits its box on the sticker designs', () => {
+    const name = 'W'.repeat(30)
+    for (const [preset, { w, h }] of Object.entries(PAGE_PRESETS)) {
+      for (const theme of Object.keys(STYLES) as Book['theme'][]) {
+        const b = laidOut({ w, h, preset }, { theme })
+        const el = nameOf(coverForCopy(b, asha({ name }))!)!
+        expect(lineH(el), `${preset} ${theme}`).toBeLessThanOrEqual(el.box.h + 1e-9)
+        expect(oneLine(el), `${preset} ${theme}`).toBe(true)
+      }
+    }
   })
 
   test('when the gap between the stickers is under 40 mm the name takes the safe box width above them', () => {
@@ -165,11 +211,26 @@ describe('coverForCopy', () => {
   })
 
   test('a long name steps down in size, then is cut with …, and never wraps', () => {
-    const b = laidOut({ w: 100, h: 100, preset: 'custom' })
+    // 60 mm wide: the gap between the stickers is under 40 mm, so the line is the 40 mm safe width.
+    const b = laidOut({ w: 60, h: 60, preset: 'custom' })
+    const start = nameOf(coverForCopy(b, asha({ name: 'W' }))!)!.sizePt
     const el = nameOf(coverForCopy(b, asha({ name: 'W'.repeat(30) }))!)!
+    expect(start).toBeGreaterThan(7)
+    expect(el.sizePt).toBe(7) // stepped all the way down, since cutting only starts at 7 pt
+    expect(el.text.endsWith("…'s copy")).toBe(true)
+    expect(el.text.length).toBeLessThan("W's copy".length + 29)
     expect(oneLine(el)).toBe(true)
-    expect(el.sizePt).toBeGreaterThanOrEqual(7)
-    expect(el.text.endsWith("'s copy")).toBe(true)
+  })
+
+  test('the cut drops trailing spaces before …, as copyNameText does', () => {
+    expect(copyNameText('A'.repeat(28) + ' BB')).toBe(`${'A'.repeat(28)}…'s copy`)
+    const b = laidOut({ w: 60, h: 60, preset: 'custom' })
+    // Every other code point a space: whichever length the cut stops at, no space is left before the "…".
+    for (const name of ['W '.repeat(15).trim(), 'WW '.repeat(10).trim()]) {
+      const el = nameOf(coverForCopy(b, asha({ name }))!)!
+      expect(el.text.endsWith("…'s copy"), name).toBe(true)
+      expect(el.text, name).not.toMatch(/ …/)
+    }
   })
 
   test('a Devanagari name stays one line', () => {

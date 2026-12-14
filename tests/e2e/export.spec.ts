@@ -89,3 +89,43 @@ test('crew of 2 → Export print with per-person copies → 2 PDFs, plus the pla
   } catch { /* no pdftoppm */ }
   expect(errors).toEqual([])
 })
+
+test("each friend's copy has their name on the cover, the plain copy has none", async ({ page }) => {
+  test.setTimeout(120_000)
+  mkdirSync(LOCAL, { recursive: true })
+  await page.addInitScript(() => {
+    delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker
+    ;(window as { __tbTrace?: unknown[] }).__tbTrace = []
+  })
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.goto('/')
+  await openTrip(page)
+  await expect(page.getByTestId('status')).toHaveAttribute('data-phase', 'done', { timeout: 20_000 })
+
+  await page.getByRole('button', { name: 'Build book' }).click()
+  await expect(page.getByTestId('editor')).toBeVisible()
+
+  // Crew after the build, so the book has photos to choose a cover from.
+  await page.getByRole('button', { name: 'Crew', exact: true }).click()
+  for (const name of ['Asha', 'सुमन']) {
+    await page.getByRole('textbox', { name: 'New person name' }).fill(name)
+    await page.getByRole('button', { name: 'Add person' }).click()
+  }
+  await page.getByTestId('crew-member').first().getByRole('button', { name: 'Choose cover photo' }).click()
+  await page.getByRole('group', { name: 'Photos to choose a cover from' }).getByRole('button').nth(1).click()
+  await expect(page.getByTestId('copy-cover-preview')).toContainText("Asha's copy")
+
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  await page.getByRole('radio', { name: /Screen/ }).check()
+  await page.getByRole('checkbox', { name: /plain copy/i }).check()
+  const three = await exportZip(page, 'personal-copies-3.zip')
+  expect(Object.keys(three)).toEqual(['trip - Asha.pdf', 'trip - सुमन.pdf', 'trip.pdf'])
+
+  const trace = await page.evaluate(() => (window as unknown as { __tbTrace: { type: string; text?: string }[] }).__tbTrace)
+  const texts = trace.filter((e) => e.type === 'text').map((e) => e.text)
+  expect(texts.filter((t) => t === "Asha's copy")).toHaveLength(1)
+  expect(texts.filter((t) => t === "सुमन's copy")).toHaveLength(1)
+  expect(errors).toEqual([])
+})

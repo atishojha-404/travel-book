@@ -141,6 +141,30 @@ describe('ExportScreen', () => {
   })
 })
 
+describe('ExportScreen name on cover', () => {
+  const nameBox = () => screen.getByRole('checkbox', { name: /put each friend's name on their cover/i }) as HTMLInputElement
+
+  it('the name-on-cover checkbox reflects and sets copyNameOnCover', () => {
+    const { api } = setup(vi.fn())
+    expect(nameBox().checked).toBe(true)
+    fireEvent.click(nameBox())
+    expect(api().book.copyNameOnCover).toBe(false)
+    expect(nameBox().checked).toBe(false)
+    fireEvent.click(nameBox())
+    expect(nameBox().checked).toBe(true)
+  })
+
+  it('it is disabled with no crew and when per-person copies are off', () => {
+    setup(vi.fn())
+    expect(nameBox().disabled).toBe(false)
+    fireEvent.click(screen.getByRole('checkbox', { name: /one copy per crew member/i }))
+    expect(nameBox().disabled).toBe(true)
+    cleanup()
+    setup(vi.fn(), { ...book(), crew: [] })
+    expect(nameBox().disabled).toBe(true)
+  })
+})
+
 describe('setPrintMargins', () => {
   it('clamps to sensible ranges and leaves the book alone when nothing changes', () => {
     const b = book()

@@ -4,6 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { MediaItem } from '../core/media'
 import type { Book, ExportSettings } from '../core/model'
+import { setCopyNameOnCover } from '../core/crew'
 import { PRINT_MARGIN_LIMITS, setPrintMargins } from '../core/ops'
 import { pagesForCopy, plannedCopies, type ExportProgress, type ExportResult } from '../core/pdf/plan'
 import { PAGE_PRESETS } from '../core/units'
@@ -114,7 +115,12 @@ export function ExportScreen({ items, folder, folderKey, run }: Props) {
           <div className="tb-export__choices">
             <label className="tb-export__choice">
               <input type="checkbox" checked={perPerson && hasCrew} disabled={!hasCrew} onChange={(e) => setPerPerson(e.target.checked)} />
-              <span>One copy per crew member{hasCrew ? ` (${book.crew.length})` : ' (add the crew first)'}, each with their own dedication page</span>
+              <span>One copy per crew member{hasCrew ? ` (${book.crew.length})` : ' (add the crew first)'}, each with their own dedication page and cover</span>
+            </label>
+            <label className="tb-export__choice">
+              <input type="checkbox" checked={book.copyNameOnCover !== false} disabled={running || !hasCrew || !perPerson}
+                onChange={(e) => apply(setCopyNameOnCover(e.target.checked))} />
+              <span>Put each friend's name on their cover</span>
             </label>
             <label className="tb-export__choice">
               <input type="checkbox" checked={plain} onChange={(e) => setPlain(e.target.checked)} />

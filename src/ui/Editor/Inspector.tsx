@@ -2,8 +2,9 @@
 // so each edit is one undo step.
 import { Crop, MousePointerClick, Replace, Trash2 } from 'lucide-react'
 import { useState, type CSSProperties } from 'react'
-import type { Box, Element, FontId, Page } from '../../core/model'
+import type { Box, DoodleEl, Element, FontId, Page, StyleId } from '../../core/model'
 import { applyLayout } from '../../core/layout/pageLayouts'
+import { recolourDoodle, doodleColours } from '../../core/doodle'
 import { setAllPhotoFilters, setAllPhotoFrames, setCrop, setPhotoFilter, setPhotoFrame, setPieceField, updateElement } from '../../core/ops'
 import { PIECE_LABEL } from '../../core/pieces'
 import { pictureWindow } from '../../core/style'
@@ -11,10 +12,11 @@ import { LIMITS } from '../../core/serialize'
 import { FONT_LABEL, FONT_STACK } from '../render/fonts'
 import { Button } from '../kit'
 import { useBook } from '../useBook'
+import { doodleSwatches } from './DrawBar'
 import { CropTool } from './CropTool'
 import { Field } from './Field'
 import { PageLayout } from './PageLayout'
-import { PagePaper } from './PagePaper'
+import { PagePaper, SwatchGroup } from './PagePaper'
 import { PhotoLook, type PhotoLookProps } from './PhotoLook'
 import { PieceFields } from './PieceFields'
 import type { Selection } from './SpreadView'
@@ -67,6 +69,8 @@ export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumbe
               onChoosePhoto={onChoosePaperPhoto} onOpenBookStyle={onOpenBookStyle} />}
           </>
         : <Fields key={el.id} el={el} patch={(p) => apply(updateElement(selection.pageId, el.id, p))} onDelete={onDelete}
+            onRecolour={(name) => apply(recolourDoodle(selection.pageId, el.id, doodleColours(book.theme).find((c) => c.name === name)!.hex))}
+            theme={book.theme}
             onPieceField={(key, value) => apply(setPieceField(selection.pageId, el.id, key, value))}
             onReplacePhoto={onReplacePhoto} onCrop={(crop) => apply(setCrop(selection.pageId, el.id, crop))}
             look={{
@@ -84,11 +88,11 @@ const label = (el: Element): string =>
     : el.type === 'piece' ? PIECE_LABEL[el.kind] : el.type === 'doodle' ? 'Doodle' : 'Stamp'
 
 interface FieldsProps {
-  el: Element; patch(p: Partial<Element>): void; onPieceField(key: string, value: string): void; onDelete(): void; onReplacePhoto?(opener: HTMLElement): void; onCrop(crop: Box): void
+  el: Element; theme: StyleId; onRecolour(name: string): void; patch(p: Partial<Element>): void; onPieceField(key: string, value: string): void; onDelete(): void; onReplacePhoto?(opener: HTMLElement): void; onCrop(crop: Box): void
   look: Omit<PhotoLookProps, 'el'>
 }
 
-function Fields({ el, patch, onPieceField, onDelete, onReplacePhoto, onCrop, look }: FieldsProps) {
+function Fields({ el, theme, onRecolour, patch, onPieceField, onDelete, onReplacePhoto, onCrop, look }: FieldsProps) {
   const [cropping, setCropping] = useState(false)
   return (
     <div>
@@ -127,6 +131,7 @@ function Fields({ el, patch, onPieceField, onDelete, onReplacePhoto, onCrop, loo
       )}
       {el.type === 'piece' && <PieceFields el={el} onField={onPieceField} onColor={(color) => patch({ color })} />}
       {el.type === 'tape' && <Field label="Colour" type="color" value={el.color} onCommit={(color) => patch({ color })} />}
+      {el.type === 'doodle' && <DoodleColour el={el} theme={theme} onPick={onRecolour} />}
       <Field label="Rotation (°)" type="number" min={-180} max={180} step={0.5} value={String(el.rotation)}
         onCommit={(v) => { const n = num(v, -180, 180); if (n !== null) patch({ rotation: n }) }} />
       <div className="tb-editor__foot">
@@ -134,4 +139,13 @@ function Fields({ el, patch, onPieceField, onDelete, onReplacePhoto, onCrop, loo
       </div>
     </div>
   )
+}
+
+/** The swatch is checked only when every stroke has that colour. */
+function DoodleColour({ el, theme, onPick }: { el: DoodleEl; theme: StyleId; onPick(name: string): void }) {
+  const all = doodleColours(theme)
+  const first = el.strokes[0]?.color
+  const same = first !== undefined && el.strokes.every((s) => s.color === first)
+  const current = same ? all.find((c) => c.hex === first)?.name ?? null : null
+  return <SwatchGroup label="Colour" options={doodleSwatches(theme)} value={current} onSelect={onPick} />
 }

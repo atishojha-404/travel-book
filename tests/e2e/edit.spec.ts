@@ -346,3 +346,43 @@ test('a chosen layout and special pages print', async ({ page }) => {
   expect(texts).toContain('Chief navigator')
   expect(errors).toEqual([])
 })
+
+test('a doodle prints', async ({ page }) => {
+  test.setTimeout(120_000)
+  mkdirSync(LOCAL, { recursive: true })
+  await page.addInitScript(() => {
+    delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker
+    ;(window as { __tbTrace?: unknown[] }).__tbTrace = []
+  })
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.goto('/')
+  await openTrip(page)
+  await expect(page.getByTestId('status')).toHaveAttribute('data-phase', 'done', { timeout: 20_000 })
+  await page.getByRole('button', { name: 'Build book' }).click()
+  await expect(page.getByTestId('editor')).toBeVisible()
+  await page.getByRole('button', { name: 'Next spread' }).click()
+
+  await page.getByRole('button', { name: 'Draw' }).click()
+  const layers = page.locator('[data-testid="draw-layer"]')
+  await expect(layers).toHaveCount(2)
+  const box = (await layers.nth(1).boundingBox())!
+  for (const [y0, y1] of [[0.3, 0.4], [0.6, 0.7]]) {
+    await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * y0)
+    await page.mouse.down()
+    await page.mouse.move(box.x + box.width * 0.7, box.y + box.height * y1, { steps: 8 })
+    await page.mouse.up()
+  }
+  await page.getByRole('button', { name: 'Done' }).click()
+  await expect(page.getByTestId('spread').locator('[data-testid="el"][data-type="doodle"]')).toHaveCount(1)
+
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  const download = page.waitForEvent('download', { timeout: 60_000 })
+  await page.getByRole('button', { name: 'Export PDFs' }).click()
+  const d = await download
+  await d.saveAs(LOCAL + 'e2e-doodle.pdf')
+  const trace = await page.evaluate(() => (window as unknown as { __tbTrace: { type: string; strokes?: number }[] }).__tbTrace)
+  expect(trace.filter((e) => e.type === 'doodle')).toEqual([expect.objectContaining({ type: 'doodle', strokes: 2 })])
+  expect(errors).toEqual([])
+})

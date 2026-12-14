@@ -24,8 +24,12 @@ export const penHex = (theme: StyleId, name: string): string => {
   return (all.find((c) => c.name === name) ?? all[0]).hex
 }
 
+/** The colour swatches (value = the colour's name), shared by the Drawing bar and the Inspector. */
+export const doodleSwatches = (theme: StyleId): SwatchOption<string>[] =>
+  doodleColours(theme).map((c) => ({ value: c.name, label: c.name, style: { background: c.hex } }))
+
 export function DrawBar({ theme, color, widthId, onColor, onWidth, onDone }: Props) {
-  const colours: SwatchOption<string>[] = doodleColours(theme).map((c) => ({ value: c.name, label: c.name, style: { background: c.hex } }))
+  const colours = doodleSwatches(theme)
   const widths: SwatchOption<PenWidthId>[] = PEN_WIDTHS.map((w) => ({
     value: w.id, label: w.label, style: {},
     icon: <span className="tb-draw__nib" style={{ width: w.mm * 4, height: w.mm * 4 }} />,

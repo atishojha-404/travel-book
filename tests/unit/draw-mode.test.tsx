@@ -263,4 +263,42 @@ describe('Draw mode', () => {
     expect(t.drawButton().getAttribute('aria-pressed')).toBe('false')
     expect(t.api().book.pages.some((p) => p.elements.some((e) => e.type === 'stamp'))).toBe(true)
   })
+
+  describe('recolour', () => {
+    const select = (t: ReturnType<typeof setup>, id: string) => {
+      const el = t.container.querySelector(`[data-testid="el"][data-id="${id}"]`) as HTMLElement
+      fireEvent.pointerDown(el, { clientX: 40, clientY: 40, pointerId: 1, button: 0 })
+      fireEvent.pointerUp(el, { clientX: 40, clientY: 40, pointerId: 1 })
+    }
+    const drawn = () => {
+      const t = setup()
+      fireEvent.click(t.drawButton())
+      t.drag('p3', [[20, 20], [60, 20], [60, 60]])
+      t.drag('p3', [[20, 80], [60, 90]])
+      fireEvent.click(within(t.bar()!).getByRole('button', { name: 'Done' }))
+      const d = t.doodles('p3')[0]
+      select(t, d.id)
+      const inspector = t.getByRole('complementary', { name: 'Inspector' })
+      return { t, d, inspector, group: () => within(inspector).getByRole('radiogroup', { name: 'Colour' }) }
+    }
+
+    it('shows a Colour group; picking Red recolours every stroke in one undo step', () => {
+      const { t, d, group } = drawn()
+      expect(d.strokes.length).toBe(2)
+      expect(within(group()).getByRole('radio', { name: 'Ink' }).getAttribute('aria-checked')).toBe('true')
+      fireEvent.click(within(group()).getByRole('radio', { name: 'Red' }))
+      expect(t.doodles('p3')[0].strokes.map((s) => s.color)).toEqual(['#c0392b', '#c0392b'])
+      expect(within(group()).getByRole('radio', { name: 'Red' }).getAttribute('aria-checked')).toBe('true')
+      act(() => t.api().undo())
+      expect(t.doodles('p3')[0].strokes.map((s) => s.color)).toEqual(d.strokes.map((s) => s.color))
+    })
+
+    it('shows no current colour when the strokes differ', () => {
+      const { t, d, group } = drawn()
+      act(() => t.api().apply((b) => ({
+        ...b, pages: b.pages.map((p) => p.id !== 'p3' ? p : { ...p, elements: p.elements.map((e) => e.id !== d.id || e.type !== 'doodle' ? e : { ...e, strokes: e.strokes.map((s, i) => i ? { ...s, color: '#c0392b' } : s) }) }),
+      })))
+      expect(within(group()).getAllByRole('radio').some((r) => r.getAttribute('aria-checked') === 'true')).toBe(false)
+    })
+  })
 })

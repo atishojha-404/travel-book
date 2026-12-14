@@ -26,7 +26,9 @@ describe('applyCrew', () => {
     expect(texts(kind(next, 'crew').elements).filter((e) => e.role === 'crew-name').map((e) => e.text)).toEqual(['Asha', 'सुमन'])
     expect(kind(next, 'crew').id).toBe(kind(b, 'crew').id)
     expect(next.pages.length).toBe(b.pages.length)
-    for (let i = 0; i < b.pages.length; i++) if (b.pages[i].kind !== 'crew') expect(next.pages[i]).toBe(b.pages[i])
+    // The back changes too: its untouched blurb now names the crew.
+    for (let i = 0; i < b.pages.length; i++) if (b.pages[i].kind !== 'crew' && b.pages[i].kind !== 'back') expect(next.pages[i]).toBe(b.pages[i])
+    expect(texts(kind(next, 'back').elements).find((e) => e.role === 'back-blurb')!.text).toContain('Two friends, one trip.')
   })
 
   test('keeps elements the user added to the crew page; regenerated ones are replaced, not duplicated', () => {

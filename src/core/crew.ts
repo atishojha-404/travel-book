@@ -1,6 +1,7 @@
-// Crew and book-info edits as ops. They refresh only the pages generated from that data (the crew
-// page, the dedication placeholder, the cover title) and never re-run autoLayout, so the user's
+// Crew and book-info edits as ops. They refresh only what is generated from that data (the crew
+// page, the dedication placeholder, the cover title, the back cover's blurb) and never re-run autoLayout, so the user's
 // edits on every other page survive.
+import { refreshBackBlurb } from './layout/backCover'
 import { layoutCrewPage, layoutDedicationPage } from './layout/diary'
 import type { Op } from './ops'
 import type { Book, Box, CrewMember, Element, Page } from './model'
@@ -29,7 +30,8 @@ const visible = (c: CrewMember[]) => JSON.stringify(c.map((m) => [m.name, m.nick
 
 export const applyCrew = (crew: CrewMember[]): Op => (b) => {
   const next = { ...b, crew }
-  return visible(b.crew) === visible(crew) ? next : refresh(next, 'crew', layoutCrewPage(next), isCrewGenerated)
+  if (visible(b.crew) === visible(crew)) return next
+  return refreshBackBlurb(b, refresh(next, 'crew', layoutCrewPage(next), isCrewGenerated))
 }
 
 export const setBookInfo = (info: { title?: string; author?: string }): Op => (b) => {

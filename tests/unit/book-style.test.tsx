@@ -3,6 +3,7 @@
 // cover photo). Each change is one undo step; closing returns focus to the button that opened it.
 import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { MediaItem } from '../../src/core/media'
 import type { Book, Element, Page, PageKind } from '../../src/core/model'
 import { newBook } from '../../src/core/model'
 import { CLOTH_COLOURS } from '../../src/core/style'
@@ -19,9 +20,10 @@ const assets: AssetSource = { photoUrl: async () => 'data:image/png;base64,AAAA'
 const hero: Element = { id: 'h', type: 'photo', role: 'cover-hero', photoId: 'a.jpg', box: { x: 40, y: 60, w: 100, h: 80 }, rotation: -3, crop: { x: 0, y: 0, w: 1, h: 1 }, frame: 'polaroid' } as Element
 const title: Element = { id: 't', type: 'text', role: 'title', text: 'Trip', box: { x: 20, y: 20, w: 160, h: 20 }, rotation: 0, font: 'caveat', sizePt: 40, color: '#fdf6e3', align: 'center' } as Element
 
-function setup({ withHero = true, withPhotos = withHero, spread = 0, withBack = true }: { withHero?: boolean; withPhotos?: boolean; spread?: number; withBack?: boolean } = {}) {
+function setup({ withHero = true, withPhotos = withHero, spread = 0, withBack = true, items }: { withHero?: boolean; withPhotos?: boolean; spread?: number; withBack?: boolean; items?: MediaItem[] } = {}) {
   const book: Book = {
     ...newBook('T', 'A'),
+    ...(items ? { picks: items.map((i) => i.id) } : {}),
     photos: withPhotos ? [{ id: 'a.jpg', relPath: 'a.jpg', size: 1, takenAt: '2024-11-02T08:00:00' }, { id: 'b.jpg', relPath: 'b.jpg', size: 1, takenAt: '2024-11-03T08:00:00' }] : [],
     pages: [
       pg('cover', 'cover', { background: 'kraft' }, withHero ? [title, hero] : [title]),
@@ -34,7 +36,7 @@ function setup({ withHero = true, withPhotos = withHero, spread = 0, withBack = 
   const r = render(
     <BookProvider initial={book} folderKey="k" save={async () => {}}>
       <Probe />
-      <Editor assets={assets} scale={2} stickers={[]} initialSpread={spread} />
+      <Editor assets={assets} scale={2} stickers={[]} initialSpread={spread} items={items} />
     </BookProvider>,
   )
   const page = (id: string) => api.book.pages.find((p) => p.id === id)!
@@ -175,6 +177,18 @@ describe('book-style', () => {
     act(() => t.api().undo())
     expect(t.api().book).toBe(before)
     expect(t.api().canUndo).toBe(false)
+  })
+
+  it("Fill the back cover uses the editor's photos for the strip", () => {
+    const item = (id: string, day: number): MediaItem => ({
+      id, relPath: id, size: 1, kind: 'jpg', takenAt: `2024-11-0${day}T08:00:00`, camera: 'cam', orientation: 1, width: 4000, height: 3000,
+    })
+    const t = setup({ items: [item('a.jpg', 2), item('b.jpg', 3)] })
+    const panel = t.open()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Fill the back cover' }))
+    const photos = t.page('back').elements.filter((e) => e.type === 'photo' && e.role === 'back-photo')
+    // a.jpg is the cover hero, so only b.jpg goes on the back.
+    expect(photos.map((e) => e.type === 'photo' && e.photoId)).toEqual(['b.jpg'])
   })
 
   it('a book with no back page has no Back cover section', () => {

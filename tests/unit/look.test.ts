@@ -297,6 +297,17 @@ describe('look', () => {
       expect(title(v)).toMatchObject({ font: 'special-elite', color: CREAM })
     })
 
+    it("moves an illustrated back's ink bars to the new ink and keeps a kraft back's cream bars cream", () => {
+      const bars = (b: Book) => new Set(of(b, 'doodle').filter((d) => d.e.role === 'back-barcode').flatMap((d) => d.e.strokes.map((st) => st.color)))
+      const ill = setCoverDesign('illustrated')(laidOut())
+      expect(bars(ill)).toEqual(new Set([DIARY_INK]))
+      expect(bars(applyStyle('scrapbook')(ill))).toEqual(new Set([INK_BLUE]))
+      const kraft = laidOut()
+      expect(bars(kraft)).toEqual(new Set([CREAM]))
+      expect(bars(applyStyle('vintage')(kraft))).toEqual(new Set([CREAM]))
+      expect(bars(applyStyle('minimal')(kraft))).toEqual(new Set([CREAM]))
+    })
+
     it('hand-set paper, user text and a hand-picked tape colour survive applyStyle', () => {
       let b = laidOut()
       const contents = b.pages.filter((p) => p.kind === 'content')

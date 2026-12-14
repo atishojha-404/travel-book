@@ -7,7 +7,10 @@ import { coverHeroId, setCoverDesign } from '../../src/core/look'
 import type { MediaItem } from '../../src/core/media'
 import { newBook, type Book, type Box, type CrewMember, type DoodleEl, type Element, type Page, type PieceEl } from '../../src/core/model'
 import { History } from '../../src/core/ops'
+import { applyCrew } from '../../src/core/crew'
+import { strokeWidthMm } from '../../src/core/doodle'
 import { CREAM, DIARY_INK } from '../../src/core/style'
+import { sizeFactor } from '../../src/core/styles'
 import { PAGE_PRESETS, safeBox } from '../../src/core/units'
 
 type TextEl = Extract<Element, { type: 'text' }>
@@ -36,6 +39,8 @@ const textOf = (els: Element[], t: string) => texts(els).find((e) => e.text === 
 const barcode = (els: Element[]) => els.find((e): e is DoodleEl => e.type === 'doodle' && e.role === 'back-barcode')!
 const inside = (b: Box, s: Box) =>
   b.x >= s.x - 1e-6 && b.y >= s.y - 1e-6 && b.x + b.w <= s.x + s.w + 1e-6 && b.y + b.h <= s.y + s.h + 1e-6
+/** The back's size scale: the safe box width over 150 mm, between 1 and 1.5. */
+const kOf = (s: Box) => Math.min(1.5, Math.max(1, s.w / 150))
 const facts = (b: Partial<Book>): Book => ({ ...newBook('T', 'A'), ...b })
 const dayPiece = (fields: Record<string, string>): PieceEl =>
   ({ id: `pc-${Math.random()}`, type: 'piece', box: { x: 20, y: 20, w: 70, h: 32 }, rotation: 0, kind: 'day', fields, color: '#000000' })
@@ -129,22 +134,50 @@ describe('backElements', () => {
     expect(barcode(els).strokes.every((st) => st.color === CREAM)).toBe(true)
   })
 
-  it('draws a 30 × 12 mm barcode of 28 bars with the year under it, the row ending at the safe box bottom', () => {
+  it('draws a 30k × 12k mm barcode of 28 bars with the year under it, the row ending at the safe box bottom', () => {
     const s = safeBox(b, side)
+    const k = kOf(s)
     const bar = barcode(els)
     expect(bar.strokes).toHaveLength(28)
-    expect(bar.box.w).toBeCloseTo(30)
-    expect(bar.box.h).toBeCloseTo(12)
+    expect(bar.box.w).toBeCloseTo(30 * k)
+    expect(bar.box.h).toBeCloseTo(12 * k)
     expect(bar.box.x + bar.box.w).toBeCloseTo(s.x + s.w)
     const year = textOf(els, '2024')!
     expect(year.box.y).toBeCloseTo(bar.box.y + bar.box.h)
     expect(year.box.y + year.box.h).toBeCloseTo(s.y + s.h)
+    expect(textOf(els, 'Until the next trip')!.align).toBe('left')
+  })
+
+  it('centres "Until the next trip" and "Made with Travel Book" on the bars', () => {
+    const bar = barcode(els).box
     for (const t of ['Until the next trip', 'Made with Travel Book']) {
       const e = textOf(els, t)!
-      expect(e.box.y).toBeCloseTo(bar.box.y)
-      expect(e.box.y + e.box.h).toBeCloseTo(s.y + s.h)
+      expect(e.box.h, t).toBeCloseTo(bar.h)
+      expect(Math.abs(e.box.y + e.box.h / 2 - (bar.y + bar.h / 2)), t).toBeLessThan(0.01)
     }
-    expect(textOf(els, 'Until the next trip')!.align).toBe('left')
+  })
+
+  it('makes every bar exactly as long as the barcode box is tall, round caps included', () => {
+    const bar = barcode(els)
+    const { box } = bar
+    for (const st of bar.strokes) {
+      const half = strokeWidthMm(bar, st) / 2
+      const ys = [st.pts[1], st.pts[3]].map((f) => box.y + f * box.h)
+      expect(Math.abs(Math.min(...ys) - half - box.y)).toBeLessThan(0.01)
+      expect(Math.abs(Math.max(...ys) + half - (box.y + box.h))).toBeLessThan(0.01)
+    }
+  })
+
+  it('puts the facts line a gap above the closing row and centres the strip between the blurb and the facts', () => {
+    const blurb = texts(els).find((t) => t.role === 'back-blurb')!
+    const fl = textOf(els, backFacts(b))!
+    const bar = barcode(els).box
+    expect(fl.box.y + fl.box.h).toBeCloseTo(bar.y - 4)
+    const mid = (blurb.box.y + blurb.box.h + fl.box.y) / 2
+    for (const p of els.filter((e): e is PhotoEl => e.type === 'photo')) {
+      // The strip is the tape's room (3.5 + 1 mm) over the polaroids; its middle is the space's middle.
+      expect(p.box.y + p.box.h / 2 - 4.5 / 2).toBeCloseTo(mid)
+    }
   })
 
   it('makes the same bars for the same title', () => {
@@ -164,6 +197,30 @@ describe('backElements', () => {
         for (const e of all) expect(inside(rotatedBounds(e.box, e.rotation), s), `${e.type} ${'text' in e ? e.text : ''}`).toBe(true)
       })
     }
+  }
+
+  for (const preset of ['A5', '12in'] as const) {
+    it(`scales the sizes with the page on ${preset}`, () => {
+      const { w, h } = PAGE_PRESETS[preset]
+      const bk = built(6, { trim: { w, h, preset }, crew: crewOf(4) })
+      const all = backElements(bk, items(6), 'right')
+      const s = safeBox(bk, 'right')
+      const k = kOf(s)
+      const at = (t: TextEl, base: number) => base * k * sizeFactor(t.role!, t.font)
+      const blurb = texts(all).find((t) => t.role === 'back-blurb')!
+      expect(blurb.sizePt).toBeCloseTo(at(blurb, 14))
+      expect(textOf(all, backFacts(bk))!.sizePt).toBeCloseTo(at(textOf(all, backFacts(bk))!, 12))
+      expect(textOf(all, 'Until the next trip')!.sizePt).toBeCloseTo(at(textOf(all, 'Until the next trip')!, 12))
+      expect(textOf(all, '2024')!.sizePt).toBeCloseTo(at(textOf(all, '2024')!, 9))
+      // On A5 "Made with Travel Book" is dropped: it would overlap "Until the next trip".
+      const made = textOf(all, 'Made with Travel Book')
+      expect(!!made).toBe(preset === '12in')
+      if (made) expect(made.sizePt).toBeCloseTo(at(made, 8))
+      expect(barcode(all).box.w).toBeCloseTo(30 * k)
+      expect(barcode(all).box.h).toBeCloseTo(12 * k)
+      const pw = Math.min(60, 0.22 * s.w, (s.w - 2 * 4) / 3)
+      for (const p of all.filter((e): e is PhotoEl => e.type === 'photo')) expect(p.box.w).toBeCloseTo(pw)
+    })
   }
 
   it('on a 60 mm square drops the strip and "Made with", keeping the blurb and the closing row', () => {
@@ -320,5 +377,30 @@ describe('setCoverDesign', () => {
     const cloth = setCoverDesign('cloth')(ill)
     expect(new Set(backColours(cloth))).toEqual(new Set([CREAM]))
     expect(backOf(cloth).elements.find((e) => e.id === 'own')).toEqual(ownerText)
+  })
+})
+
+describe('applyCrew', () => {
+  const blurbOf = (b: Book) => texts(backOf(b).elements).find((t) => t.role === 'back-blurb')!
+
+  it('rewrites an untouched blurb for the new crew and refits it as a fill would', () => {
+    const b0 = built(6)
+    const b1 = applyCrew(crewOf(4))(b0)
+    const got = blurbOf(b1)
+    expect(got.text).toContain('Four friends, one trip.')
+    expect(got.id).toBe(blurbOf(b0).id)
+    const fresh = texts(backElements(b1, items(6), pageSide(backIndex(b1)))).find((t) => t.role === 'back-blurb')!
+    expect(got.box).toEqual(fresh.box)
+    expect(got.sizePt).toBeCloseTo(fresh.sizePt)
+  })
+
+  it('leaves a hand-edited blurb alone', () => {
+    const b0 = built(6)
+    const edited = {
+      ...b0, pages: b0.pages.map((p) => (p.kind !== 'back' ? p
+        : { ...p, elements: p.elements.map((e) => (e.type === 'text' && e.role === 'back-blurb' ? { ...e, text: 'Our week away.' } : e)) })),
+    }
+    const before = blurbOf(edited)
+    expect(blurbOf(applyCrew(crewOf(4))(edited))).toEqual(before)
   })
 })

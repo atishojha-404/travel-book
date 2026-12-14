@@ -1751,7 +1751,9 @@ input[type='radio'] {
 }
 
 .tb-crew__previews {
-  flex: none;
+  /* Shrinks (down to one preview's width) so the dedication and cover pair can wrap onto two rows. */
+  flex: 0 1 auto;
+  min-width: min-content;
   max-height: 100%;
   overflow-y: auto;
   display: flex;
@@ -1759,8 +1761,28 @@ input[type='radio'] {
   gap: var(--tb-space-4);
 }
 
+.tb-crew__pair {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--tb-space-4);
+}
+
 .tb-crew__figure {
   margin: 0;
+}
+
+.tb-crew__placeholder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--tb-space-3);
+  box-sizing: border-box;
+  border: 1px dashed var(--tb-border-strong);
+  border-radius: 4px;
+  color: var(--tb-muted);
+  font-size: var(--tb-fs-sm);
+  text-align: center;
 }
 
 .tb-crew__figure figcaption {

@@ -303,6 +303,28 @@ describe('CrewScreen personal covers', () => {
     expect('coverPhotoId' in api().book.crew[0]).toBe(false)
     expect(within(rows()[0]).getByText('Same as the book')).toBeTruthy()
     expect(within(rows()[0]).queryByRole('button', { name: "Use the book's cover" })).toBeNull()
+    expect(document.activeElement).toBe(coverBtn())
+  })
+
+  const thumbId = (row: HTMLElement) => within(row).getByTestId('cover-thumb').querySelector('img')?.getAttribute('data-id')
+
+  it('before Build: "Their cover" shows a placeholder, the chosen photo shows, and no empty thumbnail box', async () => {
+    setup({ crew: [m('1', 'Asha'), m('2', 'Ben', { coverPhotoId: 'p1.jpg' })] })
+    expect(screen.getByText('Their cover')).toBeTruthy()
+    expect(screen.queryByTestId('copy-cover-preview')).toBeNull()
+    expect(screen.getByText('Build the book to preview their cover')).toBeTruthy()
+    // Asha: no chosen photo and no book cover yet, so only the hint.
+    expect(within(rows()[0]).queryByTestId('cover-thumb')).toBeNull()
+    expect(within(rows()[0]).getByText('Same as the book')).toBeTruthy()
+    // Ben: his chosen photo shows.
+    await waitFor(() => expect(thumbId(rows()[1])).toBe('p1.jpg'))
+  })
+
+  it('after Build the thumbnail shows the book\'s cover photo when none is chosen', async () => {
+    const { api } = setup({ crew: [m('1', 'Asha')], built: true })
+    const hero = api().book.pages.find((p) => p.kind === 'cover')!.elements.find((e) => e.type === 'photo' && e.role === 'cover-hero') as { photoId: string }
+    await waitFor(() => expect(thumbId(rows()[0])).toBe(hero.photoId))
+    expect(screen.queryByText('Build the book to preview their cover')).toBeNull()
   })
 
   it('the cover grid offers only photos in the book', () => {

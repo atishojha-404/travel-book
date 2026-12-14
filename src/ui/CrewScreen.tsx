@@ -134,10 +134,10 @@ export function CrewScreen({ items }: { items: MediaItem[] }) {
                 <div className="tb-crew__cover">
                   <div className="tb-row">
                     <span className="tb-crew__label">Cover photo</span>
-                    <div className="tb-crew__covthumb" aria-hidden>{(m.coverPhotoId ?? bookCoverId) && <PhotoThumb id={(m.coverPhotoId ?? bookCoverId)!} alt="" />}</div>
+                    {(m.coverPhotoId ?? bookCoverId) && <div data-testid="cover-thumb" className="tb-crew__covthumb" aria-hidden><PhotoThumb id={(m.coverPhotoId ?? bookCoverId)!} alt="" /></div>}
                     {!m.coverPhotoId && <span className="tb-hint">Same as the book</span>}
                     <Button size="sm" ref={(el) => { coverBtn.current[m.id] = el }} icon={<ImagePlus size={14} />} onClick={() => { setChoosing(null); setCoverOpen(coverOpen === m.id ? null : m.id) }}>Choose cover photo</Button>
-                    {m.coverPhotoId && <Button size="sm" variant="ghost" onClick={() => update(m.id, { coverPhotoId: undefined })}>Use the book&apos;s cover</Button>}
+                    {m.coverPhotoId && <Button size="sm" variant="ghost" onClick={() => { update(m.id, { coverPhotoId: undefined }); coverBtn.current[m.id]?.focus() }}>Use the book&apos;s cover</Button>}
                   </div>
                   {coverOpen === m.id && (
                     <div className="tb-crew__chooser">
@@ -171,16 +171,20 @@ export function CrewScreen({ items }: { items: MediaItem[] }) {
           <figcaption>Crew page</figcaption>
           <div data-testid="crew-preview"><PageView page={crewPage} book={book} scale={PREVIEW_SCALE} style={{ boxShadow: '0 2px 10px #0004' }} /></div>
         </figure>
-        <figure className="tb-crew__figure">
-          <figcaption>Dedication{active ? `: ${active.name}'s copy` : ' (shared copy)'}</figcaption>
-          <div data-testid="dedication-preview"><PageView page={dedication} book={book} scale={PREVIEW_SCALE} style={{ boxShadow: '0 2px 10px #0004' }} /></div>
-        </figure>
-        {active && copyCover && (
+        <div className="tb-crew__pair">
           <figure className="tb-crew__figure">
-            <figcaption>Their cover</figcaption>
-            <div data-testid="copy-cover-preview"><PageView page={copyCover} book={book} scale={PREVIEW_SCALE} style={{ boxShadow: '0 2px 10px #0004' }} /></div>
+            <figcaption>Dedication{active ? `: ${active.name}'s copy` : ' (shared copy)'}</figcaption>
+            <div data-testid="dedication-preview"><PageView page={dedication} book={book} scale={PREVIEW_SCALE} style={{ boxShadow: '0 2px 10px #0004' }} /></div>
           </figure>
-        )}
+          {active && (
+            <figure className="tb-crew__figure">
+              <figcaption>Their cover</figcaption>
+              {copyCover
+                ? <div data-testid="copy-cover-preview"><PageView page={copyCover} book={book} scale={PREVIEW_SCALE} style={{ boxShadow: '0 2px 10px #0004' }} /></div>
+                : <div data-testid="copy-cover-placeholder" className="tb-crew__placeholder" style={{ width: book.trim.w * PREVIEW_SCALE, height: book.trim.h * PREVIEW_SCALE }}>Build the book to preview their cover</div>}
+            </figure>
+          )}
+        </div>
         {crew.length > 0 && (
           <label className="tb-crew__check">
             <input type="checkbox" checked={book.copyNameOnCover !== false} onChange={(e) => apply(setCopyNameOnCover(e.target.checked))} />

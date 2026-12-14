@@ -5,7 +5,7 @@
 // (Shift 5 mm; a burst of nudges is one undo step). Handled here against the selection, not
 // element focus, so they work right after adding from the tray or toolbar.
 import { Bandage, Check, ChevronLeft, ChevronRight, FileMinus2, FilePlus2, ImagePlus, Palette, PenLine, Ruler, Sparkles, Stamp, Ticket, TriangleAlert, Type } from 'lucide-react'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { PIECE_KINDS, uid, type Element, type Page } from '../../core/model'
 import type { MediaItem } from '../../core/media'
 import { addElement, addUserSticker, canDeletePage, deletePage, insertPageAfter, moveElement, removeElement, setPagePaper, setPhoto, type Op } from '../../core/ops'
@@ -205,6 +205,11 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const addPage = () => { stopDrawing(); insertAfterSpread(insertPageAfter) }
   /** A special page (or pages, for a long crew) after the current spread; shows the first. */
   const addSpecial = (kind: SpecialKind) => { stopDrawing(); insertAfterSpread((after) => insertSpecial(kind, after, items)) }
+  // Checking the route map cleans every picked photo's GPS, so the menu is worked out only when what it reads changes.
+  // specialDisabled reads only the book's picks, camera offsets and crew.
+  const specialItems = useMemo(() => SPECIAL_KINDS.map((kind) => ({
+    key: kind, label: SPECIAL_LABEL[kind], disabled: specialDisabled(kind, book, items), hint: specialHint(kind),
+  })), [book.picks, book.cameraOffsetsMin, book.crew, items]) // eslint-disable-line react-hooks/exhaustive-deps
 
   function picked(photoId: string) {
     const mode = picker
@@ -259,7 +264,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
           <div role="group" aria-label="Pages" className="tb-editor__group">
             <Button size="sm" variant="ghost" icon={<FilePlus2 />} onClick={addPage} title="Add a blank page after these pages">Add page</Button>
             <MenuButton label="Special page" icon={<Sparkles />} title="Add a ready-made page after these pages" onOpen={stopDrawing}
-              items={SPECIAL_KINDS.map((kind) => ({ key: kind, label: SPECIAL_LABEL[kind], disabled: specialDisabled(kind, book, items), hint: specialHint(kind) }))}
+              items={specialItems}
               onChoose={addSpecial} />
             <Button size="sm" variant="ghost" icon={<FileMinus2 />} disabled={fixed} onClick={() => { stopDrawing(); if (target) setConfirmDelete({ id: target.id, number: targetNo }) }}
               title={!fixed ? `Delete page ${targetNo} (click a page to choose it)` : target?.kind === 'notes'

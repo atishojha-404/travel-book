@@ -6,6 +6,8 @@ import { rotatedBounds } from '../../src/core/layout/diary'
 import { groupByDay, type MediaItem } from '../../src/core/media'
 import { newBook, type Book, type Box, type DoodleEl, type Element } from '../../src/core/model'
 import { STYLES } from '../../src/core/styles'
+import { strokePath } from '../../src/core/doodle'
+import { HEAD_H } from '../../src/core/layout/specialCommon'
 import { PAGE_PRESETS, safeBox } from '../../src/core/units'
 
 const KM_LAT = 1 / 111.195 // degrees of latitude per km
@@ -200,7 +202,11 @@ describe('scaleBar', () => {
 
 describe('ROUTE_COLOURS', () => {
   it('is the five fixed day colours', () => {
-    expect(ROUTE_COLOURS).toEqual(['#c0392b', '#2f6fd6', '#2e8b57', '#e0a100', '#222222'])
+    expect(ROUTE_COLOURS).toEqual(['#c0392b', '#2f6fd6', '#2e8b57', '#e0a100', '#333333'])
+  })
+
+  it('no day colour equals any style\'s ink, so a restyle never recolours a day line', () => {
+    for (const st of Object.values(STYLES)) expect(ROUTE_COLOURS.map((c) => c.toLowerCase())).not.toContain(st.ink.toLowerCase())
   })
 })
 
@@ -248,27 +254,61 @@ describe('routeMapPage', () => {
   it("each day's dot sits at its own first point", () => {
     near(pageMm(dots[0], 0), xy[0])
     near(pageMm(dots[1], 0), xy[3])
-    for (const d of dots) expect(d.strokes[0].width * Math.max(d.box.w, d.box.h)).toBeCloseTo(2.4, 3)
+    for (const d of dots) expect(d.strokes[0].width * Math.max(d.box.w, d.box.h)).toBeCloseTo(3, 3)
   })
 
-  it('day numbers sit next to their dots', () => {
+  it('day numbers sit next to their dots, 11 pt in a 7 × 6 mm box', () => {
     const nums = page.elements.filter((e) => e.type === 'text' && /^\d+$/.test(e.text))
     expect(nums.map((e) => e.type === 'text' && e.text)).toEqual(['1', '3'])
     for (const [i, e] of nums.entries()) {
-      expect(e.box.w).toBe(6)
-      expect(e.box.h).toBe(5)
+      expect([e.box.w, e.box.h]).toEqual([7, 6])
+      expect(e.type === 'text' && e.sizePt).toBe(11)
       const p = xy[i === 0 ? 0 : 3]
-      expect(e.box.y === p.y - 6 || e.box.y === p.y + 1).toBe(true)
+      const area = mapArea(safeBox(b, side))
+      // right of the dot, or pushed back from the map's right edge (or, for day 1, down-left of it)
+      const xs = i === 0 ? [p.x + 1.5, p.x - 1.5 - 7] : [p.x + 1.5]
+      expect(xs.some((x) => Math.abs(e.box.x - x) < 1e-9) || Math.abs(e.box.x + 7 - (area.x + area.w)) < 1e-9).toBe(true)
+      // day 1 (the pin's point) goes down; others up-right, or down-right at the map's top
+      if (i === 0) expect(e.box.y).toBeGreaterThanOrEqual(p.y - 1e-9)
+      else expect(Math.abs(e.box.y - (p.y - 7)) < 1e-9 || Math.abs(e.box.y - (p.y + 1)) < 1e-9).toBe(true)
     }
+  })
+
+  it("day 1's number sits down from its first point, clear of the pin", () => {
+    // a route walking west: day 1 starts at the map's right edge, so down-right would leave the area
+    const west = Array.from({ length: 3 }, (_, i) => item(at(9 + i, 0, 1), [27.7, 85.3 - i * 0.05]))
+    const east = Array.from({ length: 3 }, (_, i) => item(at(9 + i, 0, 1), [27.7 + (i === 1 ? 0.04 : 0), 85.3 + i * 0.05]))
+    for (const [route, dx] of [[east, 1.5], [west, -1.5 - 7]] as const) {
+      const bk = bookOf([...route])
+      const area = mapArea(safeBox(bk, side))
+      const p = projectRoute(routePoints(bk, [...route]), area, 6)[0]
+      const num = routeMapPage(bk, [...route], side).elements.find((e) => e.type === 'text' && e.text === '1')!
+      expect(num.box.x).toBeCloseTo(p.x + dx, 9)
+      expect(num.box.y).toBeGreaterThanOrEqual(p.y - 1e-9) // never up, where the pin is
+      const pin = routeMapPage(bk, [...route], side).elements.find((e) => e.type === 'sticker' && e.stickerId === 'tw:1f4cd')!
+      const overlapX = Math.min(pin.box.x + pin.box.w, num.box.x + num.box.w) - Math.max(pin.box.x, num.box.x)
+      const overlapY = Math.min(pin.box.y + pin.box.h, num.box.y + num.box.h) - Math.max(pin.box.y, num.box.y)
+      expect(overlapX <= 0 || overlapY <= 0.5).toBe(true)
+    }
+  })
+
+  it("a single-point last day's number sits down from the flag's point", () => {
+    const route = [...walk(3, 27.7, 85.3, 9, 1), item(at(9, 0, 2), [27.7 + 4 * KM_LAT, 85.3 + 2 / 98.5])]
+    const bk = bookOf(route)
+    const area = mapArea(safeBox(bk, side))
+    const xy2 = projectRoute(routePoints(bk, route), area, 6)
+    const num = routeMapPage(bk, route, side).elements.find((e) => e.type === 'text' && e.text === '2')!
+    const p = xy2[3]
+    expect(num.box.y).toBeGreaterThanOrEqual(p.y - 1e-9)
   })
 
   it('stickers 1f4cd and 1f3c1 sit at the first and last points', () => {
     const st = page.elements.filter((e) => e.type === 'sticker')
     expect(st.map((e) => e.type === 'sticker' && e.stickerId)).toEqual(['tw:1f4cd', 'tw:1f3c1'])
-    for (const e of st) expect([e.box.w, e.box.h]).toEqual([8, 8])
+    for (const e of st) expect([e.box.w, e.box.h]).toEqual([10, 10])
     // the pin's tip is its bottom centre; the flag pole's foot is near its bottom-left
-    near({ x: st[0].box.x + 4, y: st[0].box.y + 8 * 35 / 36 }, xy[0])
-    near({ x: st[1].box.x + 8 * 5 / 36, y: st[1].box.y + 8 }, xy[5])
+    near({ x: st[0].box.x + 5, y: st[0].box.y + 10 * 35 / 36 }, xy[0])
+    near({ x: st[1].box.x + 10 * 5 / 36, y: st[1].box.y + 10 }, xy[5])
   })
 
   it('distance text is "About N km between photo spots"', () => {
@@ -280,17 +320,94 @@ describe('routeMapPage', () => {
     expect(last.type === 'text' && last.role).toBe('body')
   })
 
-  it('has the north arrow, "N" and the scale bar in order after the stickers', () => {
-    const types = page.elements.map((e) => (e.type === 'text' ? `text:${e.text}` : e.type))
-    const tail = types.slice(-5)
-    expect(tail[0]).toBe('doodle')
-    expect(tail[1]).toBe('text:N')
-    expect(tail[2]).toBe('doodle')
-    expect(tail[3]).toMatch(/^text:\d+ (km|m)$/)
-    for (const d of [page.elements.at(-5), page.elements.at(-3)] as DoodleEl[]) {
-      expect(d.strokes.every((s) => s.color === STYLES[b.theme].ink)).toBe(true)
-      for (const s of d.strokes) expect(s.width * Math.max(d.box.w, d.box.h)).toBeCloseTo(0.6, 3)
+  it('elements come in order: title, [line, dot, number] per day, pin, flag, arrow, N, scale bar, label, distance', () => {
+    const kind = (e: Element) => {
+      if (e.type === 'text') return /^\d+$/.test(e.text) ? 'num' : `text:${e.text.replace(/^\d+(\.\d+)? (km|m)$/, 'SCALE').replace(/^About .*/, 'DIST')}`
+      if (e.type === 'sticker') return e.stickerId
+      if (lines.includes(e as DoodleEl)) return 'line'
+      if (dots.includes(e as DoodleEl)) return 'dot'
+      return 'doodle'
     }
+    expect(page.elements.map(kind)).toEqual([
+      'text:Our route', 'line', 'dot', 'num', 'line', 'dot', 'num', 'tw:1f4cd', 'tw:1f3c1',
+      'doodle', 'text:N', 'doodle', 'text:SCALE', 'text:DIST',
+    ])
+  })
+
+  it('north arrow and scale bar are Ink, 0.8 mm wide; "N" is 12 pt and the scale label 10 pt', () => {
+    const [arrow, n, bar, label] = page.elements.slice(-5, -1)
+    for (const d of [arrow, bar] as DoodleEl[]) {
+      expect(d.strokes.every((s) => s.color === STYLES[b.theme].ink)).toBe(true)
+      for (const s of d.strokes) expect(s.width * Math.max(d.box.w, d.box.h)).toBeCloseTo(0.8, 3)
+    }
+    expect(n.type === 'text' && n.sizePt).toBe(12)
+    expect(label.type === 'text' && label.sizePt).toBe(10)
+    // the shaft is 12 mm
+    const a = arrow as DoodleEl
+    const ys = a.strokes[0].pts.filter((_, i) => i % 2).map((v) => a.box.y + v * a.box.h)
+    expect(Math.max(...ys) - Math.min(...ys)).toBeCloseTo(12, 3)
+  })
+
+  it('the north arrow and "N" sit at the right end of the title row, out of the map area', () => {
+    const s = safeBox(b, side)
+    const area = mapArea(s)
+    const [arrow, n] = page.elements.slice(-5, -3)
+    expect(page.elements[0].box.w).toBe(s.w - 14)
+    for (const e of [arrow, n]) {
+      const r = rotatedBounds(e.box, e.rotation)
+      expect(r.x).toBeGreaterThanOrEqual(s.x + s.w - 14 - 1e-9)
+      expect(r.y).toBeGreaterThanOrEqual(s.y - 1e-9)
+      expect(r.y + r.h).toBeLessThanOrEqual(area.y + 1e-9)
+      expect(r.y + r.h).toBeLessThanOrEqual(s.y + HEAD_H + 2 + 1e-9)
+    }
+  })
+
+  it('the drawn line passes through every kept point, each day\'s first point included', () => {
+    // Sample the curve strokePath draws (M, then Q segments, then L), in page mm.
+    const curve = (d: DoodleEl) => {
+      const out: { x: number; y: number }[] = []
+      for (const st of d.strokes) {
+        const nums = strokePath(st.pts, d.box.w, d.box.h).match(/[MQL][^MQL]*/g)!
+        let cur = { x: 0, y: 0 }
+        for (const seg of nums) {
+          const v = seg.slice(1).trim().split(/\s+/).map(Number)
+          if (seg[0] === 'M') { cur = { x: v[0], y: v[1] }; out.push(cur); continue }
+          const end = seg[0] === 'Q' ? { x: v[2], y: v[3] } : { x: v[0], y: v[1] }
+          const c = seg[0] === 'Q' ? { x: v[0], y: v[1] } : { x: (cur.x + end.x) / 2, y: (cur.y + end.y) / 2 }
+          for (let k = 1; k <= 200; k++) {
+            const t = k / 200
+            out.push({ x: (1 - t) ** 2 * cur.x + 2 * (1 - t) * t * c.x + t * t * end.x, y: (1 - t) ** 2 * cur.y + 2 * (1 - t) * t * c.y + t * t * end.y })
+          }
+          cur = end
+        }
+      }
+      return out.map((p) => ({ x: p.x + d.box.x, y: p.y + d.box.y }))
+    }
+    // a zig-zag so the corners are sharp
+    const zig = Array.from({ length: 6 }, (_, i) => item(at(9 + i, 0, 1 + Math.floor(i / 3)), [27.7 + i * KM_LAT, 85.3 + (i % 2) * 2 / 98.5]))
+    for (const [route, bk] of [[all, b], [zig, bookOf(zig)]] as const) {
+      const pg = routeMapPage(bk, route, side)
+      const kept = projectRoute(routePoints(bk, route), mapArea(safeBox(bk, side)), 6)
+      const drawn = pg.elements.filter((e): e is DoodleEl => e.type === 'doodle' && e.strokes[0].pts.length > 2 &&
+        Math.abs(e.strokes[0].width * Math.max(e.box.w, e.box.h) - 1.2) < 1e-3).flatMap(curve)
+      for (const p of kept) {
+        const miss = Math.min(...drawn.map((q) => Math.hypot(q.x - p.x, q.y - p.y)))
+        expect(miss).toBeLessThanOrEqual(0.3)
+      }
+    }
+  })
+
+  it('a single-point first day draws its dot but no line', () => {
+    const route = [item(at(18, 0, 1), [27.7, 85.3]), ...walk(3, 27.7 + KM_LAT, 85.3, 9, 2)]
+    const bk = bookOf(route)
+    const pg = routeMapPage(bk, route, side)
+    const ds = pg.elements.filter((e): e is DoodleEl => e.type === 'doodle')
+    const ls = ds.filter((d) => d.strokes[0].pts.length > 2 && Math.abs(d.strokes[0].width * Math.max(d.box.w, d.box.h) - 1.2) < 1e-3)
+    expect(ls.map((d) => d.strokes[0].color)).toEqual([ROUTE_COLOURS[1]])
+    const dotColours = ds.filter((d) => d.strokes.length === 1 && d.strokes[0].pts.length === 2).map((d) => d.strokes[0].color)
+    expect(dotColours).toEqual([ROUTE_COLOURS[0], ROUTE_COLOURS[1]])
+    // no 1.2 mm doodle with a single point
+    expect(ds.filter((d) => d.strokes[0].pts.length === 2 && Math.abs(d.strokes[0].width * Math.max(d.box.w, d.box.h) - 1.2) < 1e-3)).toEqual([])
   })
 
   it('every element lies inside the safe box', () => {

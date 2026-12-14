@@ -2823,6 +2823,8 @@ input[type='radio'] {
 
 .tb-menu__reason {
   display: block;
+  max-width: 22rem;
+  white-space: normal;
   color: var(--tb-muted);
   font-size: var(--tb-fs-xs);
 }

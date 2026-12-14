@@ -30,7 +30,7 @@ test('a route map from photo GPS prints', async ({ page }) => {
   await page.getByRole('button', { name: 'Special page' }).click()
   const item = page.getByRole('menuitem', { name: 'Route map' })
   await expect(item).not.toHaveAttribute('aria-disabled', 'true')
-  await expect(item).toContainText("Drawn from your photos' locations")
+  await expect(item).toContainText("Drawn from your photos' locations — to leave a day out, delete its line, dot, number and any pin on it")
   await item.click()
   const spread = page.getByTestId('spread')
   await expect(spread.getByText('Our route')).toBeVisible()

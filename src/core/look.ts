@@ -120,12 +120,14 @@ export const setCoverPhoto = (photoId: string): Op => b => {
   return { ...b, pages: b.pages.map((p) => (p === page ? { ...p, elements: insertHero(p.elements, made) } : p)) }
 }
 
-const inList = (list: string[], c: string) => list.some((x) => x.toLowerCase() === c.toLowerCase())
+const sameColour = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+const inList = (list: string[], c: string) => list.some((x) => sameColour(x, c))
 
 /**
- * Apply a whole-book style in one step. Generated text, papers, tape and stamps still at the old style's values move
- * to the new style's; anything changed by hand stays. The style's cover design is always applied (through
- * setCoverDesign, so the hero and the user's cover elements are kept). The current style returns the same book.
+ * Apply a whole-book style in one step. Generated text, papers, tape, stamps and doodle strokes still at the old
+ * style's values (for doodles, its ink) move to the new style's; anything changed by hand stays. The style's cover
+ * design is always applied (through setCoverDesign, so the hero and the user's cover elements are kept). The
+ * current style returns the same book.
  */
 export const applyStyle = (id: StyleId): Op => b => {
   if (id === b.theme) return b
@@ -140,6 +142,10 @@ export const applyStyle = (id: StyleId): Op => b => {
       if (e.type === 'tape' && inList(from.tape, e.color)) return { ...e, color: pickTapeColor(id, e.id) }
       if (e.type === 'stamp' && inList(from.stamp, e.color)) return { ...e, color: p.kind === 'crew' ? to.stamp.at(-1)! : to.stamp[0] }
       if (e.type === 'piece' && inList(from.stamp, e.color)) return { ...e, color: to.stamp[0] }
+      // Doodle strokes in the old ink (the pen's "Ink", the route map's arrow and scale bar) take the new ink.
+      if (e.type === 'doodle' && e.strokes.some((st) => sameColour(st.color, from.ink))) {
+        return { ...e, strokes: e.strokes.map((st) => (sameColour(st.color, from.ink) ? { ...st, color: to.ink } : st)) }
+      }
       return e
     })
     // Cover and back paper follow the cover design below.

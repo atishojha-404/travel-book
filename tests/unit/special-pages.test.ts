@@ -371,7 +371,7 @@ describe('route map', () => {
   })
 
   it('has a hint only for the map', () => {
-    expect(specialHint('map')).toBe("Drawn from your photos' locations — delete a day's line to leave it out")
+    expect(specialHint('map')).toBe("Drawn from your photos' locations — to leave a day out, delete its line, dot, number and any pin on it")
     for (const k of ['stats', 'packing', 'moments', 'awards'] as const) expect(specialHint(k)).toBeNull()
   })
 

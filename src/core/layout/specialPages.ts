@@ -53,7 +53,7 @@ export function specialDisabled(kind: SpecialKind, book: Book, items: MediaItem[
 
 /** The menu item's description when the kind is enabled, or null. */
 export function specialHint(kind: SpecialKind): string | null {
-  return kind === 'map' ? "Drawn from your photos' locations — delete a day's line to leave it out" : null
+  return kind === 'map' ? "Drawn from your photos' locations — to leave a day out, delete its line, dot, number and any pin on it" : null
 }
 
 // ---------------------------------------------------------------------------------------------------------------

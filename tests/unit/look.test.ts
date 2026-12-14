@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { newBook, type Book, type Element, type Page } from '../../src/core/model'
 import type { MediaItem } from '../../src/core/media'
 import { autoLayout, rotatedBounds } from '../../src/core/layout/diary'
+import { routeMapPage } from '../../src/core/layout/routeMap'
 import { applyStyle, coverHeroId, setCoverDesign, setCoverPhoto } from '../../src/core/look'
 import { History, deletePage, insertPageAfter, setPagePaper, setPaperForKind, updateElement } from '../../src/core/ops'
 import { CLOTH_COLOURS, CREAM, CREW_STAMP_RED, DIARY_INK, INK_BLUE, PAPER, PAPER_TINTS, PLAIN_PAPER, STAMP_RED } from '../../src/core/style'
@@ -395,6 +396,52 @@ describe('look', () => {
       const lastContent = b.pages.map((p) => p.kind).lastIndexOf('content')
       const added = insertPageAfter(lastContent)(b)
       for (const p of added.pages.filter((p) => p.kind === 'notes')) expect(p).toEqual({ id: p.id, kind: 'notes', background: 'lined', elements: [] })
+    })
+
+    describe('doodles in the Ink colour follow the style', () => {
+      const gpsItems: MediaItem[] = Array.from({ length: 6 }, (_, i) => ({
+        id: `g${i}`, relPath: `g${i}.jpg`, size: 1, kind: 'jpg' as const, takenAt: `2024-11-0${5 + Math.floor(i / 3)}T${p2(9 + (i % 3))}:00:00`,
+        camera: 'cam', orientation: 1, width: 4000, height: 3000, gps: [27.7 + i * 0.01, 85.3 + (i % 2) * 0.01] as [number, number],
+      }))
+      const withMap = (): { b: Book; pid: string } => {
+        const b = laidOut()
+        const map = routeMapPage({ ...b, picks: gpsItems.map((i) => i.id) }, gpsItems, 'right')
+        return { b: { ...b, pages: [...b.pages, map] }, pid: map.id }
+      }
+      const doodle = (id: string, color: string): Element =>
+        ({ id, type: 'doodle', box: { x: 20, y: 20, w: 30, h: 30 }, rotation: 0, strokes: [{ color, width: 0.04, pts: [0, 0, 1, 1] }] })
+      const page = (b: Book, id: string) => b.pages.find((p) => p.id === id)!
+
+      it('a route map\'s north arrow, scale bar, "N" and scale label move to the new ink; day colours stay', () => {
+        const { b, pid } = withMap()
+        const before = page(b, pid).elements
+        const m = applyStyle('minimal')(b)
+        const after = page(m, pid).elements
+        const ink = STYLES.minimal.ink
+        const [arrow, n, bar, label] = after.slice(-5, -1)
+        for (const d of [arrow, bar]) {
+          expect(d.type).toBe('doodle')
+          if (d.type === 'doodle') expect(d.strokes.every((st) => st.color === ink)).toBe(true)
+        }
+        for (const t of [n, label]) expect(t.type === 'text' && t.color).toBe(ink)
+        const dayColours = (els: Element[]) => els.slice(0, -5).flatMap((e) => (e.type === 'doodle' ? e.strokes.map((st) => st.color) : []))
+        expect(dayColours(after)).toEqual(dayColours(before))
+        expect(dayColours(after).length).toBeGreaterThan(0)
+        expect(dayColours(after)).not.toContain(ink)
+      })
+
+      it('a hand-drawn Ink doodle follows; a Red one does not', () => {
+        const b = laidOut()
+        const pid = b.pages.find((p) => p.kind === 'content')!.id
+        const withBoth = onPage(onPage(b, pid, doodle('ink', STYLES.diary.ink)), pid, doodle('red', '#c0392b'))
+        const m = applyStyle('vintage')(withBoth)
+        const els = page(m, pid).elements
+        const ink = els.find((e) => e.id === 'ink')!
+        const red = els.find((e) => e.id === 'red')!
+        expect(ink.type === 'doodle' && ink.strokes[0].color).toBe(STYLES.vintage.ink)
+        expect(red.type === 'doodle' && red.strokes[0].color).toBe('#c0392b')
+        expect(red).toBe(page(withBoth, pid).elements.find((e) => e.id === 'red'))
+      })
     })
 
     it('a pre-book-look project restyled to diary is deep-equal to itself', () => {

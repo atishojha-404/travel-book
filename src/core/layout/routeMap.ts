@@ -10,7 +10,8 @@ import { belowTitle, fitWidth, specialPage, title } from './specialCommon'
 
 export interface RoutePoint { lat: number; lon: number; t: number /* corrected ms */; day: number }
 
-export const ROUTE_COLOURS: readonly string[] = ['#c0392b', '#2f6fd6', '#2e8b57', '#e0a100', '#222222']
+/** Fixed day colours, the same in every style. None equals a style's ink, so a restyle never recolours a day line. */
+export const ROUTE_COLOURS: readonly string[] = ['#c0392b', '#2f6fd6', '#2e8b57', '#e0a100', '#333333']
 
 const EARTH_KM = 6371
 const RAD = Math.PI / 180
@@ -151,14 +152,37 @@ export const MAP_TITLE = 'Our route'
 const BAND_MM = 14
 const MARGIN_MM = 6
 const LINE_MM = 1.2
-const DOT_MM = 2.4
-const FINE_MM = 0.6
-const NUM = { dx: 1.5, upDy: -6, downDy: 1, w: 6, h: 5 }
-const STICKER_MM = 8
+const DOT_MM = 3
+const FINE_MM = 0.8
+/** Day number boxes: `dx` from the dot sideways, `upDy`/`downDy` from it up or down. */
+const NUM = { dx: 1.5, upDy: -7, downDy: 1, w: 7, h: 6, pt: 11 }
+const STICKER_MM = 10
 /** Where the sticker's point is, as fractions of its box: the pin's tip, the flag pole's foot (Twemoji 36-unit art). */
 const PIN_TIP = { x: 18 / 36, y: 35 / 36 }
 const FLAG_FOOT = { x: 5 / 36, y: 1 }
-const ARROW = { shaft: 10, barb: 3, inset: 4, nH: 5 }
+/** North arrow and "N" in the last `w` mm of the title row. */
+const ARROW = { w: 14, shaft: 12, barb: 3, top: 0.5, inset: 3.5, nW: 7, nH: 6, nPt: 12 }
+/** How far (mm) along each leg the route line's extra points sit either side of a photo spot. */
+const TURN_MM = 0.8
+
+/**
+ * The route line's points with one extra point TURN_MM before and after each middle point along its legs (at most
+ * half the leg), so the drawn curve, which runs through midpoints, turns tightly at each photo spot and passes
+ * within about TURN_MM / 4 of it.
+ */
+function tightTurns(pts: { x: number; y: number }[]): number[] {
+  const out: number[] = []
+  const toward = (v: { x: number; y: number }, a: { x: number; y: number }) => {
+    const len = Math.hypot(a.x - v.x, a.y - v.y)
+    const d = Math.min(TURN_MM, len / 2)
+    return len ? [v.x + ((a.x - v.x) / len) * d, v.y + ((a.y - v.y) / len) * d] : [v.x, v.y]
+  }
+  pts.forEach((v, i) => {
+    if (i === 0 || i === pts.length - 1) { out.push(v.x, v.y); return }
+    out.push(...toward(v, pts[i - 1]), v.x, v.y, ...toward(v, pts[i + 1]))
+  })
+  return out
+}
 
 /** Where the map is drawn: the safe box below the title, less the band at the bottom. */
 export const mapArea = (s: Box): Box => { const a = belowTitle(s); return { ...a, h: a.h - BAND_MM } }
@@ -178,13 +202,13 @@ function distanceText(points: RoutePoint[]): string {
 }
 
 /**
- * The Route map special page: the kept route drawn as one doodle per day (each joined from the previous drawn
- * day's last point), a dot and number at each day's first spot, a pin and a flag at the ends, a north arrow, a scale
- * bar and the distance. Only page mm reach the elements: no latitude or longitude is kept.
+ * The Route map special page: per drawn day a line (joined from the previous drawn day's last point), a dot and a
+ * number at the day's first spot; a pin and a flag at the ends; a north arrow in the title row; a scale bar and the
+ * distance under the map. Only page mm reach the elements: no latitude or longitude is kept.
  */
 export function routeMapPage(book: Book, items: MediaItem[], side: 'left' | 'right'): Page {
   const s = safeBox(book, side)
-  const els: Element[] = [title(book, s, MAP_TITLE)]
+  const els: Element[] = [title(book, s, MAP_TITLE, s.w - ARROW.w)]
   const points = routePoints(book, items)
   if (!points.length) return specialPage(book, els)
   const area = mapArea(s)
@@ -201,40 +225,50 @@ export function routeMapPage(book: Book, items: MediaItem[], side: 'left' | 'rig
     else days.push({ day: p.day, at: [i] })
   })
 
-  days.forEach((d, k) => {
-    const from = k ? [days[k - 1].at[days[k - 1].at.length - 1]] : []
-    const pts = [...from, ...d.at].flatMap((i) => [xy[i].x, xy[i].y])
-    els.push(doodleFromStrokes(uid(), [{ color: colour(d.day), widthMm: LINE_MM, pts }]))
-  })
-  for (const d of days) {
-    const p = xy[d.at[0]]
-    els.push(doodleFromStrokes(uid(), [{ color: colour(d.day), widthMm: DOT_MM, pts: [p.x, p.y] }]))
-  }
-  for (const d of days) {
-    const p = xy[d.at[0]]
-    const up = p.y + NUM.upDy
-    const box = { x: p.x + NUM.dx, y: up < area.y ? p.y + NUM.downDy : up, w: NUM.w, h: NUM.h }
-    els.push(text(book, clampInto(box, area), String(d.day), 'body', 9))
-  }
-
+  const firstAt = 0, lastAt = xy.length - 1
   const sticker = (stickerId: string, p: { x: number; y: number }, at: { x: number; y: number }): Element => ({
     id: uid(), type: 'sticker', stickerId, rotation: 0,
     // Kept inside the safe box; a point at the map's top edge may put the sticker in the gap under the title.
     box: clampInto({ x: p.x - at.x * STICKER_MM, y: p.y - at.y * STICKER_MM, w: STICKER_MM, h: STICKER_MM }, s),
   })
-  els.push(sticker('tw:1f4cd', xy[0], PIN_TIP))
-  els.push(sticker('tw:1f3c1', xy[xy.length - 1], FLAG_FOOT))
+  const numberBox = (i: number): Box => {
+    const p = xy[i]
+    // At the pin's or the flag's point (both drawn above it), down-right, or down-left at the map's right edge.
+    if (i === firstAt || i === lastAt) {
+      const right = p.x + NUM.dx
+      const x = right + NUM.w > area.x + area.w ? p.x - NUM.dx - NUM.w : right
+      return { x, y: p.y + NUM.downDy, w: NUM.w, h: NUM.h }
+    }
+    const up = p.y + NUM.upDy
+    return { x: p.x + NUM.dx, y: up < area.y ? p.y + NUM.downDy : up, w: NUM.w, h: NUM.h }
+  }
 
-  // North arrow in the map's top-right corner, "N" above it.
-  const ax = area.x + area.w - ARROW.inset
-  const tip = area.y + ARROW.nH + 0.5
+  // Per drawn day its line, dot and number side by side, so leaving a day out means deleting neighbouring elements.
+  days.forEach((d, k) => {
+    const from = k ? [days[k - 1].at[days[k - 1].at.length - 1]] : []
+    const at = [...from, ...d.at]
+    // A lone first-day point has no line; its dot shows it.
+    if (at.length > 1) {
+      els.push(doodleFromStrokes(uid(), [{ color: colour(d.day), widthMm: LINE_MM, pts: tightTurns(at.map((i) => xy[i])) }], { simplify: false }))
+    }
+    const p = xy[d.at[0]]
+    els.push(doodleFromStrokes(uid(), [{ color: colour(d.day), widthMm: DOT_MM, pts: [p.x, p.y] }]))
+    els.push(text(book, clampInto(numberBox(d.at[0]), area), String(d.day), 'body', NUM.pt))
+  })
+  els.push(sticker('tw:1f4cd', xy[firstAt], PIN_TIP))
+  els.push(sticker('tw:1f3c1', xy[lastAt], FLAG_FOOT))
+
+  // North arrow at the right end of the title row, "N" to its left, both clear of the map.
+  const ax = s.x + s.w - ARROW.inset
+  const tip = s.y + ARROW.top
   const barb = ARROW.barb * Math.SQRT1_2
   els.push(doodleFromStrokes(uid(), [
     { color: ink, widthMm: FINE_MM, pts: [ax, tip + ARROW.shaft, ax, tip] },
     { color: ink, widthMm: FINE_MM, pts: [ax - barb, tip + barb, ax, tip] },
     { color: ink, widthMm: FINE_MM, pts: [ax + barb, tip + barb, ax, tip] },
   ]))
-  els.push(text(book, { x: ax - 3, y: area.y, w: 6, h: ARROW.nH }, 'N', 'body', 10))
+  const nY = tip + ARROW.shaft / 2 - ARROW.nH / 2
+  els.push(text(book, { x: s.x + s.w - ARROW.w, y: nY, w: ARROW.nW, h: ARROW.nH }, 'N', 'body', ARROW.nPt))
 
   // Scale bar at the bottom-left under the map, its label under it.
   const bar = scaleBar(mmPerKm > 0 ? area.w / mmPerKm : 0)
@@ -244,7 +278,7 @@ export function routeMapPage(book: Book, items: MediaItem[], side: 'left' | 'rig
     { color: ink, widthMm: FINE_MM, pts: [x0, y - 1, x0, y + 1] },
     { color: ink, widthMm: FINE_MM, pts: [x1, y - 1, x1, y + 1] },
   ]))
-  els.push(text(book, { x: area.x, y: y + 1.5, w: 24, h: 5 }, bar.label, 'body', 9, { align: 'left' }))
+  els.push(text(book, { x: area.x, y: y + 1.5, w: 24, h: 5 }, bar.label, 'body', 10, { align: 'left' }))
 
   // Distance at the bottom-right.
   const dist = distanceText(points)

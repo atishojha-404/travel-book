@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
-  DOODLE_MAX_NUMBERS, DOODLE_MAX_STROKES, SIMPLIFY_MM, commitStroke, doodleColours, recolourDoodle, simplify, strokePath, strokeWidthMm,
+  DOODLE_MAX_NUMBERS, DOODLE_MAX_STROKES, SIMPLIFY_MM, commitStroke, doodleFromStrokes, doodleColours, recolourDoodle, simplify, strokePath, strokeWidthMm,
   type StrokeMm,
 } from '../../src/core/doodle'
 import { newBook, type Book, type DoodleEl, type Element, type Page, type Stroke } from '../../src/core/model'
@@ -182,5 +182,16 @@ describe('recolourDoodle', () => {
     expect(recolourDoodle('p1', 'd1', '#c0392b')(b)).toBe(b)
     expect(recolourDoodle('p1', 't1', '#c0392b')(b)).toBe(b)
     expect(recolourDoodle('p9', 'd1', '#c0392b')(b)).toBe(b)
+  })
+})
+
+describe('doodleFromStrokes', () => {
+  // three collinear points: simplify drops the middle one unless told not to
+  const strokes: StrokeMm[] = [{ color: '#c0392b', widthMm: 1.2, pts: [10, 10, 20, 10, 30, 10] }]
+  it('simplifies by default', () => {
+    expect(doodleFromStrokes('d', strokes).strokes[0].pts).toHaveLength(4)
+  })
+  it('keeps every point with simplify: false', () => {
+    expect(doodleFromStrokes('d', strokes, { simplify: false }).strokes[0].pts).toHaveLength(6)
   })
 })

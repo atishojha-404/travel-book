@@ -133,12 +133,14 @@ function split(pts: number[]): number[][] {
 }
 
 /**
- * A new doodle from strokes given in page mm (generated, not hand-drawn): each stroke is simplified and split as
- * commitStroke does, and the box padded the same way, so a generated doodle edits like a drawn one.
+ * A new doodle from strokes given in page mm (generated, not hand-drawn): each stroke is simplified (unless
+ * `simplify: false`, for points that must all be kept) and split as commitStroke does, and the box padded the same
+ * way, so a generated doodle edits like a drawn one.
  */
-export function doodleFromStrokes(id: string, strokes: StrokeMm[]): DoodleEl {
+export function doodleFromStrokes(id: string, strokes: StrokeMm[], opts: { simplify?: boolean } = {}): DoodleEl {
+  const tidy = (pts: number[]) => (opts.simplify === false ? pts : simplify(pts, SIMPLIFY_MM))
   const pieces = strokes.flatMap((s) =>
-    split(simplify(s.pts.slice(0, (s.pts.length >> 1) * 2), SIMPLIFY_MM)).map((pts) => ({ color: s.color, widthMm: s.widthMm, pts })))
+    split(tidy(s.pts.slice(0, (s.pts.length >> 1) * 2))).map((pts) => ({ color: s.color, widthMm: s.widthMm, pts })))
   const box = doodleBox(pieces)
   return { id, type: 'doodle', box, rotation: 0, strokes: pieces.map((s) => toFractions(box, s)) }
 }

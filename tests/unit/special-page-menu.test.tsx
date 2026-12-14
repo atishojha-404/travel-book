@@ -170,7 +170,7 @@ describe('Special page menu', () => {
     expect(m.getAttribute('aria-disabled')).toBeNull()
     expect(m.textContent).toContain("Drawn from your photos' locations")
     const id = m.getAttribute('aria-describedby')!
-    expect(document.getElementById(id)!.textContent).toContain("delete a day's line to leave it out")
+    expect(document.getElementById(id)!.textContent).toContain('to leave a day out, delete its line, dot, number and any pin on it')
     fireEvent.click(m)
     expect(t.api().book.pages.some((p) => t.texts(p).includes('Our route'))).toBe(true)
   })

@@ -113,9 +113,11 @@ interface Props extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
   showGuides?: boolean
   /** Wraps each element (the editor puts ElementBox here); default is a static placed box. */
   renderElement?: (el: Element, content: ReactNode) => ReactNode
+  /** Drawn over everything, guides included (the editor's draw layer). */
+  overlay?: ReactNode
 }
 
-export function PageView({ page, book, scale, showGuides = false, renderElement, style, ...rest }: Props) {
+export function PageView({ page, book, scale, showGuides = false, renderElement, overlay, style, ...rest }: Props) {
   const index = book.pages.findIndex((p) => p.id === page.id)
   const side = pageSide(Math.max(0, index))
   const { w, h } = book.trim
@@ -157,6 +159,7 @@ export function PageView({ page, book, scale, showGuides = false, renderElement,
           {guide(safe, '1px dashed #3a7bd099', 'safe')}
         </div>
       )}
+      {overlay}
     </div>
   )
 }

@@ -1,8 +1,10 @@
 // The book editor: sticker tray | spread | inspector, with a toolbar for spreads and adding
-// elements. Keyboard (ignored while typing in a field; undo/redo live in the Workspace nav): Escape deselects, Delete/Backspace removes the selection, arrows nudge it 1 mm
+// elements, and Draw mode (a Drawing bar, and a draw layer over each page; see DrawLayer). Draw mode ends on Done,
+// Draw again, Escape, changing spread or using any other toolbar button.
+// Keyboard (ignored while typing in a field; undo/redo live in the Workspace nav): Escape ends draw mode or else deselects, Delete/Backspace removes the selection, arrows nudge it 1 mm
 // (Shift 5 mm; a burst of nudges is one undo step). Handled here against the selection, not
 // element focus, so they work right after adding from the tray or toolbar.
-import { Bandage, Check, ChevronLeft, ChevronRight, FileMinus2, FilePlus2, ImagePlus, Palette, Ruler, Sparkles, Stamp, Ticket, TriangleAlert, Type } from 'lucide-react'
+import { Bandage, Check, ChevronLeft, ChevronRight, FileMinus2, FilePlus2, ImagePlus, Palette, PenLine, Ruler, Sparkles, Stamp, Ticket, TriangleAlert, Type } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { PIECE_KINDS, uid, type Element, type Page } from '../../core/model'
 import type { MediaItem } from '../../core/media'
@@ -12,6 +14,7 @@ import { SPECIAL_LABEL, insertSpecial, specialDisabled, type SpecialKind } from 
 import { PIECE_LABEL, newPiece } from '../../core/pieces'
 import { pageSide } from '../../core/layout/spreads'
 import { safeBox } from '../../core/units'
+import { PEN_WIDTHS, commitStroke, type StrokeMm } from '../../core/doodle'
 import { AssetContext, type AssetSource } from '../assets'
 import { STYLES, currentCover, pickTapeColor, roleDefault, sizeFactor } from '../../core/styles'
 import { installFonts } from '../render/fonts'
@@ -22,6 +25,7 @@ import { ConfirmDialog } from '../ConfirmDialog'
 import { Button, IconButton } from '../kit'
 import { dialogOpen, isTyping } from '../keys'
 import { BookStylePanel } from './BookStylePanel'
+import { DrawBar, penHex, type PenWidthId } from './DrawBar'
 import { Inspector } from './Inspector'
 import { MenuButton } from './MenuButton'
 import { photoPatch } from './PagePaper'
@@ -70,6 +74,26 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const bookStyleOpener = useRef<HTMLElement | null>(null)
   const openBookStyle = (opener: HTMLElement) => { bookStyleOpener.current = opener; setBookStyle(true) }
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; number: number } | null>(null)
+  // Draw mode, and the pen (kept while the editor is open). `doodleFor`: the doodle each page's strokes go into
+  // this draw session.
+  const [drawing, setDrawing] = useState(false)
+  const [penColor, setPenColor] = useState('Ink')
+  const [penWidth, setPenWidth] = useState<PenWidthId>('medium')
+  const doodleFor = useRef(new Map<string, string>())
+  const stopDrawing = () => setDrawing(false)
+  function toggleDrawing() {
+    if (drawing) { setDrawing(false); return }
+    setSelection(null)
+    doodleFor.current = new Map()
+    setDrawing(true)
+  }
+  /** One drawn stroke as one edit; it joins this session's doodle on the page, or starts one. */
+  function onStroke(pageId: string, s: StrokeMm) {
+    const r = commitStroke(book, pageId, doodleFor.current.get(pageId) ?? null, uid(), s)
+    if (r.book === book) return
+    apply(() => r.book)
+    doodleFor.current.set(pageId, r.doodleId)
+  }
   const stage = useRef<HTMLDivElement>(null)
   const scale = fixedScale ?? fitScale
   const count = spreadCount(book.pages.length)
@@ -99,6 +123,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || isTyping(e.target) || dialogOpen()) return
+      if (e.key === 'Escape' && drawing) { setDrawing(false); return }
       if (e.target instanceof Element && e.target.closest('[aria-label="Inspector"]')) return // the panel's controls own their keys
       const mod = e.ctrlKey || e.metaKey
       if (e.key === 'Escape') setSelection(null)
@@ -114,7 +139,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [apply, selected])
+  }, [apply, selected, drawing])
 
   /** The page new things go on: the selected element's page if visible, else the right-hand page. */
   const targetPage = useCallback(() => {
@@ -128,6 +153,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   }, [book.pages, cur, selected, activePage])
 
   const add = useCallback((pageId: string, el: Element, extra?: Op) => {
+    setDrawing(false)
     apply(extra ? (b) => addElement(pageId, el)(extra(b)) : addElement(pageId, el))
     setSelection({ pageId, elId: el.id })
   }, [apply])
@@ -136,6 +162,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
     ({ id: uid(), type: 'sticker', stickerId, rotation: 0, box: { x: cx - STICKER_SIZE_MM / 2, y: cy - STICKER_SIZE_MM / 2, w: STICKER_SIZE_MM, h: STICKER_SIZE_MM } })
 
   function addCentred(make: (cx: number, cy: number, safeW: number, page: Page) => Element, extra?: Op) {
+    setDrawing(false)
     const page = targetPage()
     if (!page) return
     const s = safeBox(book, pageSide(book.pages.indexOf(page)))
@@ -151,7 +178,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
 
   function go(to: number, pages = book.pages.length) {
     const n = Math.max(0, Math.min(spreadCount(pages) - 1, to))
-    setSpread(n); setSelection(null); onSpreadChange?.(n)
+    setSpread(n); setSelection(null); setDrawing(false); onSpreadChange?.(n)
   }
 
   /** Insert pages after the current spread (before the back page at the latest) with `make`; shows the first new one. */
@@ -166,9 +193,9 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   }
 
   /** A blank content page after the current spread; shows it. */
-  const addPage = () => insertAfterSpread(insertPageAfter)
+  const addPage = () => { stopDrawing(); insertAfterSpread(insertPageAfter) }
   /** A special page (or pages, for a long crew) after the current spread; shows the first. */
-  const addSpecial = (kind: SpecialKind) => insertAfterSpread((after) => insertSpecial(kind, after, items))
+  const addSpecial = (kind: SpecialKind) => { stopDrawing(); insertAfterSpread((after) => insertSpecial(kind, after, items)) }
 
   function picked(photoId: string) {
     const mode = picker
@@ -208,27 +235,29 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
             })}>Add text</Button>
             <Button size="sm" variant="ghost" icon={<Stamp />} onClick={() => addCentred((cx, cy) =>
               ({ id: uid(), type: 'stamp', box: { x: cx - 18, y: cy - 8, w: 36, h: 16 }, rotation: -4, lines: ['VISITED', new Date().getFullYear().toString()], color: STYLES[book.theme].stamp[0] }))}>Add stamp</Button>
-            <MenuButton label="Add piece" icon={<Ticket />} onOpen={() => ensurePieceFonts(book.theme)}
+            <MenuButton label="Add piece" icon={<Ticket />} onOpen={() => { stopDrawing(); ensurePieceFonts(book.theme) }}
               items={PIECE_KINDS.map((kind) => ({ key: kind, label: PIECE_LABEL[kind] }))}
               onChoose={(kind) => addCentred((x, y, _w, page) => newPiece(kind, book, page, { x, y }))} />
             <Button size="sm" variant="ghost" icon={<Bandage />} onClick={() => addCentred((cx, cy) => {
               const id = uid()
               return { id, type: 'tape', box: { x: cx - 18, y: cy - 3.5, w: 36, h: 7 }, rotation: -6, color: pickTapeColor(book.theme, id) }
             })}>Add tape</Button>
-            <Button size="sm" variant="ghost" icon={<ImagePlus />} onClick={(e) => openPicker('add', e.currentTarget)} disabled={!target}
+            <Button size="sm" variant="ghost" icon={<PenLine />} aria-pressed={drawing} onClick={toggleDrawing}
+              title="Draw on the page with the mouse, a finger or a pen">Draw</Button>
+            <Button size="sm" variant="ghost" icon={<ImagePlus />} onClick={(e) => { stopDrawing(); openPicker('add', e.currentTarget) }} disabled={!target}
               title={target ? `Add a photo to page ${targetNo}` : undefined}>Add photo</Button>
           </div>
           <div role="group" aria-label="Pages" className="tb-editor__group">
             <Button size="sm" variant="ghost" icon={<FilePlus2 />} onClick={addPage} title="Add a blank page after these pages">Add page</Button>
-            <MenuButton label="Special page" icon={<Sparkles />} title="Add a ready-made page after these pages"
+            <MenuButton label="Special page" icon={<Sparkles />} title="Add a ready-made page after these pages" onOpen={stopDrawing}
               items={SPECIAL_KINDS.map((kind) => ({ key: kind, label: SPECIAL_LABEL[kind], disabled: specialDisabled(kind, book, items) }))}
               onChoose={addSpecial} />
-            <Button size="sm" variant="ghost" icon={<FileMinus2 />} disabled={fixed} onClick={() => target && setConfirmDelete({ id: target.id, number: targetNo })}
+            <Button size="sm" variant="ghost" icon={<FileMinus2 />} disabled={fixed} onClick={() => { stopDrawing(); if (target) setConfirmDelete({ id: target.id, number: targetNo }) }}
               title={!fixed ? `Delete page ${targetNo} (click a page to choose it)` : target?.kind === 'notes'
                 ? 'Blank notes pages at the end keep the book a multiple of 4 pages' : 'The cover, crew, dedication and back pages stay in the book'}>Delete page</Button>
           </div>
           <div className="tb-editor__group">
-            <Button size="sm" variant="ghost" icon={<Palette />} onClick={(e) => openBookStyle(e.currentTarget)}>Book style</Button>
+            <Button size="sm" variant="ghost" icon={<Palette />} onClick={(e) => { stopDrawing(); openBookStyle(e.currentTarget) }}>Book style</Button>
           </div>
           <div className="tb-editor__group">
             <label className="tb-editor__toggle">
@@ -242,12 +271,16 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
               : 'Saving in this browser…'}
           </span>
         </div>
+        {drawing && (
+          <DrawBar theme={book.theme} color={penColor} widthId={penWidth} onColor={setPenColor} onWidth={setPenWidth} onDone={stopDrawing} />
+        )}
         <div className="tb-editor__body">
           <StickerTray stickers={stickers} userStickers={book.userStickers} onAdd={(id) => addSticker(id)} onUpload={upload} />
           <div ref={stage} className="tb-editor__stage">
             <SpreadView book={book} spread={cur} scale={scale} showGuides={showGuides} selection={selected} active={target?.id ?? null}
               onSelect={(s) => { setSelection(s); if (s) setActivePage(s.pageId) }} onPageDown={setActivePage}
-              onDropSticker={(pageId, id, x, y) => add(pageId, stickerAt(id, x, y))} />
+              onDropSticker={(pageId, id, x, y) => add(pageId, stickerAt(id, x, y))}
+              drawing={drawing ? { color: penHex(book.theme, penColor), widthMm: PEN_WIDTHS.find((w) => w.id === penWidth)!.mm, onStroke } : null} />
           </div>
           <Inspector selection={selected} onReplacePhoto={(opener) => openPicker('replace', opener)}
             page={target} pageNumber={targetNo} onOpenBookStyle={openBookStyle}

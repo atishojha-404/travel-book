@@ -2,7 +2,7 @@
 // small previews of the cover and a content page, and the cover picker (design, cloth colour, illustration and
 // cover photo). Every change applies at once, as one undo step, and shows live on the spread behind the panel.
 import { ImageIcon } from 'lucide-react'
-import { useId, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { ILLUSTRATIONS, ILLUSTRATION_LABEL } from '../../core/illustrations'
 import { applyStyle, coverHeroId, setCoverDesign, setCoverPhoto } from '../../core/look'
 import type { Book, CoverDesign, IllustrationId, Page, StyleId } from '../../core/model'
@@ -12,6 +12,7 @@ import { STYLES, coverPaper, currentCover } from '../../core/styles'
 import { Button, Modal } from '../kit'
 import { PageView, background } from '../render/PageView'
 import { illustrationUrl } from '../render/paperAssets'
+import { usePhotoUrl } from '../assets'
 import { useBook } from '../useBook'
 import { SwatchGroup, capitalise, type SwatchOption } from './PagePaper'
 import { PhotoPicker } from './PhotoPicker'
@@ -31,6 +32,19 @@ function previewPages(b: Book): Page[] {
   return [cover, inside].filter((p): p is Page => !!p)
 }
 
+/**
+ * Where the panel's top goes (px from the viewport top): just below the editor's toolbar (else the app header), so
+ * the logo, the steps and the toolbar stay in view over it. Measured when the panel opens.
+ */
+function usePanelTop(): number {
+  const [top, setTop] = useState(0)
+  useLayoutEffect(() => {
+    const bar = document.querySelector('.tb-editor__bar') ?? document.querySelector('.tb-header')
+    setTop(bar ? Math.max(0, Math.round(bar.getBoundingClientRect().bottom)) : 0)
+  }, [])
+  return top
+}
+
 interface Props {
   onClose(): void
   /** The button that opened the panel; focus goes back to it on close. */
@@ -42,6 +56,7 @@ export function BookStylePanel({ onClose, returnFocusTo }: Props) {
   const titleId = useId()
   const [picking, setPicking] = useState(false)
   const photoButton = useRef<HTMLButtonElement>(null)
+  const top = usePanelTop()
 
   // Each style's look of this book, recomputed only when the book changes.
   const styled = useMemo(() => new Map(STYLE_IDS.map((id) => [id, applyStyle(id)(book)])), [book])
@@ -49,6 +64,7 @@ export function BookStylePanel({ onClose, returnFocusTo }: Props) {
   const coverPage = book.pages.find((p) => p.kind === 'cover')
   const design = currentCover(book)
   const heroId = coverHeroId(book)
+  const hero = usePhotoUrl(heroId ?? '')
   const clothHex = design === 'cloth' && coverPage ? paperBase('cloth', coverPage.paperColor).toLowerCase() : null
   const clothName = clothHex ? Object.keys(CLOTH_COLOURS).find((k) => CLOTH_COLOURS[k].toLowerCase() === clothHex) ?? null : null
   const illustration: IllustrationId | null = design === 'illustrated' ? book.cover?.illustration ?? coverPage?.illustration ?? 'mountains' : null
@@ -59,8 +75,12 @@ export function BookStylePanel({ onClose, returnFocusTo }: Props) {
 
   const designOptions: SwatchOption<CoverDesign>[] = DESIGNS.map(([d, label]) => ({
     value: d, label,
-    style: swatch(coverPaper({ design: d, clothColor: d === 'cloth' ? clothHex ?? CLOTH_COLOURS.charcoal : undefined })),
-    icon: d === 'photo' ? <ImageIcon className="tb-paper__icon" /> : d === 'illustrated' ? artIcon(illustration ?? 'mountains') : undefined,
+    // Photo shows the cover photo itself once it has loaded (on the cover's dark ground it would read as a black box).
+    style: d === 'photo' && heroId && hero.state === 'ready'
+      ? { backgroundImage: `url("${hero.value}")`, backgroundSize: 'cover', backgroundPosition: 'center' }
+      : swatch(coverPaper({ design: d, clothColor: d === 'cloth' ? clothHex ?? CLOTH_COLOURS.charcoal : undefined })),
+    icon: d === 'photo' ? (heroId && hero.state === 'ready' ? undefined : <ImageIcon className="tb-paper__icon" />)
+      : d === 'illustrated' ? artIcon(illustration ?? 'mountains') : undefined,
     ...(d === 'photo' && !heroId ? { disabled: true, title: book.photos.length ? 'Choose a cover photo first' : 'Add a photo to the book first' } : {}),
   }))
   const clothOptions: SwatchOption<string>[] = Object.entries(CLOTH_COLOURS).map(([name, hex]) =>
@@ -72,7 +92,8 @@ export function BookStylePanel({ onClose, returnFocusTo }: Props) {
 
   return (
     <>
-      <Modal labelledBy={titleId} className="tb-bookstyle" backdropClassName="tb-dialog-backdrop--clear"
+      <Modal labelledBy={titleId} className="tb-bookstyle" backdropClassName="tb-dialog-backdrop--clear tb-bookstyle-backdrop"
+        backdropStyle={{ '--tb-panel-top': `${top}px` } as CSSProperties}
         onClose={onClose} returnFocusTo={returnFocusTo}>
         <div className="tb-bookstyle__head">
           <h2 id={titleId}>Book style</h2>

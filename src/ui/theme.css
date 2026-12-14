@@ -1999,10 +1999,10 @@ input[type='radio'] {
   border-radius: 50%;
 }
 
-/* Doodle colour swatches (Drawing bar and Inspector): in dark mode the ink and black would vanish into the surface,
-   so each gets a light inner ring. */
+/* Paper, cover and doodle colour swatches: in dark mode the dark ones (charcoal cloth, ink, black) would vanish
+   into the surface, so each gets a light inner ring. */
 @media (prefers-color-scheme: dark) {
-  .tb-doodle__colours .tb-paper__swatch {
+  .tb-paper__swatch {
     box-shadow: inset 0 0 0 1px var(--tb-muted);
   }
 }
@@ -2360,6 +2360,15 @@ input[type='radio'] {
 .tb-dialog.tb-bookstyle {
   width: min(380px, 100%);
   padding: var(--tb-space-4);
+}
+
+/* Below the header and the editor's toolbar (--tb-panel-top, measured on open), so it never covers the steps. */
+.tb-bookstyle-backdrop {
+  padding-top: calc(var(--tb-panel-top, 0px) + var(--tb-space-2));
+}
+
+.tb-bookstyle-backdrop .tb-dialog.tb-bookstyle {
+  max-height: calc(100svh - var(--tb-panel-top, 0px) - var(--tb-space-2) - var(--tb-space-4));
 }
 
 .tb-bookstyle:focus {

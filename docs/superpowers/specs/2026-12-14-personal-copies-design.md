@@ -122,7 +122,7 @@ pages exactly as today.
    readable, even if the owner moved the title.
    - **Photo cover.** The name goes in a line right under the `coverSpots` dates spot. If the cover has no
      `dates` text element, it goes under the title spot instead. That keeps it inside the readable top band.
-     The box is the safe box's width and 10 mm tall.
+     The box is the safe box's width and at most 10 mm tall, ending 1 mm above the bottom of the band (fix wave); if that leaves less than one 7 pt line, the box is one 7 pt line ending there.
    - **Every other design** (kraft, cloth, illustrated). The name goes in a line at the bottom centre, between
      the two corner sticker spots, vertically centred on them.
      - The box runs from the right edge of the left sticker's spot plus 2 mm to the left edge of the right

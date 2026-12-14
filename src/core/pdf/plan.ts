@@ -1,20 +1,81 @@
 // What an export makes: which copies, their file names and pages. Kept free of the PDF and font
 // code so the Export screen can show the plan without loading HarfBuzz.
-import { layoutDedicationPage } from '../layout/diary'
+import { COVER_STICKER_MARGIN_MM, COVER_STICKER_MM, coverSpots, estimateTextHeightMm, layoutDedicationPage, text } from '../layout/diary'
 import { padToMultipleOf4 } from '../layout/spreads'
-import { stylePaper } from '../styles'
-import type { Book, CrewMember, ExportSettings, Page } from '../model'
+import { coverHeroId, setCoverPhoto } from '../look'
+import { currentCover, stylePaper } from '../styles'
+import { safeBox } from '../units'
+import type { Book, Box, CrewMember, ExportSettings, Page } from '../model'
 
-/** The book's pages for one copy: the dedication placeholder becomes `member`'s page (plain copy: as is). */
+/** The book's pages for one copy: the cover and the dedication placeholder become `member`'s (plain copy: as is). */
 export function pagesForCopy(book: Book, member: CrewMember | null): Page[] {
+  const cover = member ? book.pages.find((p) => p.kind === 'cover') : undefined
   const pages = book.pages.map((p) => {
-    if (p.kind !== 'dedication' || !member) return p
+    if (!member) return p
+    if (p === cover) return coverForCopy(book, member) ?? p
+    if (p.kind !== 'dedication') return p
     const personal = layoutDedicationPage(book, member)
     // Keep what the user added to the placeholder (stickers, own text); replace the generated lines.
     const added = p.elements.filter((e) => !(e.type === 'text' && e.role?.startsWith('dedication-')))
     return { ...p, elements: [...personal.elements, ...added] }
   })
   return padToMultipleOf4(pages, stylePaper(book.theme, 'notes'))
+}
+
+// ---- A friend's cover ----------------------------------------------------------------------------
+
+const COPY_NAME_MAX = 30
+const copyLine = (name: string) => `${name}'s copy`
+
+/** "Asha's copy": the name trimmed, always 's; over 30 code points it is cut to 29 plus "…". */
+export function copyNameText(name: string): string {
+  const cps = Array.from(name.trim())
+  return copyLine(cps.length > COPY_NAME_MAX ? `${cps.slice(0, COPY_NAME_MAX - 1).join('')}…` : cps.join(''))
+}
+
+/** Where the friend's name goes: from the design's spots, never from where the owner has moved things. */
+function copyNameBox(book: Book, cover: Page): Box {
+  const s = safeBox(book, 'right')
+  const design = currentCover(book)
+  if (design === 'photo') {
+    const hasDates = cover.elements.some((e) => e.type === 'text' && e.role === 'dates')
+    const spots = coverSpots(book, 'photo', hasDates)
+    const above = hasDates ? spots.dates : spots.title
+    return { x: s.x, y: above.y + above.h, w: s.w, h: 10 }
+  }
+  // Between the two corner stickers, centred on them; on a narrow cover, a full-width line just above them.
+  const st = COVER_STICKER_MM, m = COVER_STICKER_MARGIN_MM, h = 12
+  const x = s.x + m + st + 2, w = s.x + s.w - m - st - 2 - x
+  if (w < 40) return { x: s.x, y: s.y + s.h - m - st - h, w: s.w, h }
+  return { x, y: s.y + s.h - m - st / 2 - h / 2, w, h }
+}
+
+const fits = (t: string, sizePt: number, w: number) => estimateTextHeightMm(t, sizePt, w) <= estimateTextHeightMm('x', sizePt, w)
+
+/**
+ * The cover page of `member`'s copy (`undefined` when the book has no cover). Their own cover photo, when it is in
+ * the book and differs from the book's, goes where the book's is (background, hero, or a new hero); then, unless
+ * the book turns it off, "<name>'s copy" is added last on one line. The book itself is never changed.
+ */
+export function coverForCopy(book: Book, member: CrewMember | null): Page | undefined {
+  const own = book.pages.find((p) => p.kind === 'cover')
+  if (!own || !member) return own
+  const id = member.coverPhotoId
+  const swap = id !== undefined && id !== coverHeroId(book) && book.photos.some((p) => p.id === id)
+  const cover = swap ? setCoverPhoto(id)(book).pages.find((p) => p.kind === 'cover') ?? own : own
+  if (book.copyNameOnCover === false) return cover
+
+  const box = copyNameBox(book, cover)
+  const el = text(book, box, copyNameText(member.name), 'copy-name', 22, {}, currentCover(book))
+  // Step down 1 pt to 10 pt, then on to 7 pt; then cut the name a code point at a time. Never a second line.
+  let size = el.sizePt
+  while (size > 7 && !fits(el.text, size, box.w)) size = Math.max(7, size - 1)
+  let t = el.text
+  const cps = Array.from(member.name.trim())
+  for (let n = Math.min(cps.length, COPY_NAME_MAX) - 1; n >= 0 && !fits(t, size, box.w); n--) {
+    t = copyLine(`${cps.slice(0, n).join('').trimEnd()}…`)
+  }
+  return { ...cover, elements: [...cover.elements, { ...el, text: t, sizePt: size }] }
 }
 
 // ---- Files ---------------------------------------------------------------------------------------

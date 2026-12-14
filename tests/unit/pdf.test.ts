@@ -178,6 +178,23 @@ describe('buildPdf', () => {
     expect(plain.pdf.getTitle()).toBe('Langtang 2024')
   })
 
+  test('a friend\'s copy draws their cover photo and name', async () => {
+    const book = { ...sampleBook(), crew: [{ id: 'a', name: 'Asha', coverPhotoId: 'p2' }] }
+    const run = async (who: Book['crew'][number] | null) => {
+      const events: TraceEvent[] = []
+      const f = fakeDeps((e) => events.push(e))
+      await buildPdf(book, print, f.deps, who)
+      return { events, first: f.loadImage.mock.calls[0][0] } // page 0 is drawn first
+    }
+    const asha = await run(book.crew[0])
+    expect(asha.first).toBe('p2')
+    expect(asha.events).toContainEqual({ page: 0, type: 'text', text: "Asha's copy" })
+
+    const plain = await run(null)
+    expect(plain.first).toBe('p1')
+    expect(plain.events.some((e) => e.type === 'text' && e.text?.includes("'s copy"))).toBe(false)
+  })
+
   test('draws the Twemoji sticker as vector paths, not an image', async () => {
     const events: TraceEvent[] = []
     const f = fakeDeps((e) => events.push(e))

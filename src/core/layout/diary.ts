@@ -16,7 +16,9 @@ type PhotoItem = Pick<MediaItem, 'id'> & Partial<Pick<MediaItem, 'width' | 'heig
 // Card height / width. With the polaroid insets (3 mm sides and top, 12 mm caption strip) the picture window is
 // a little taller than wide (84 x 93 mm on a 90 mm card); the photo is cover-fitted into it.
 const POLAROID_ASPECT = 1.2
-const COVER_STICKER_MM = 18
+/** Size of the cover's corner stickers, and their inset from the safe box's corners (mm). */
+export const COVER_STICKER_MM = 18
+export const COVER_STICKER_MARGIN_MM = 3
 export const MAX_CREW = 16
 
 /** Axis-aligned bounding box of a box rotated (degrees, clockwise) about its centre. */
@@ -183,7 +185,7 @@ export function layoutCover(book: Book, hero: MediaItem | undefined, design: Cov
     if (h) els.push(...h)
   }
   // A couple of stickers in the bottom corners, stuck over the hero's edge.
-  const st = COVER_STICKER_MM, m = 3
+  const st = COVER_STICKER_MM, m = COVER_STICKER_MARGIN_MM
   els.push(
     { id: uid(), type: 'sticker', stickerId: 'tw:1f3d4', rotation: -10, box: { x: s.x + m, y: s.y + s.h - st - m, w: st, h: st } },
     { id: uid(), type: 'sticker', stickerId: 'tw:1f4f7', rotation: 12, box: { x: s.x + s.w - st - m, y: s.y + s.h - st - m, w: st, h: st } },

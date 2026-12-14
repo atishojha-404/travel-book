@@ -101,9 +101,10 @@ function useAsync<T>(key: string, load: () => Promise<T | null>): Loaded<T> {
   return v.key === key ? v.r : { state: 'loading' }
 }
 
+/** A photo's thumbnail URL; an empty id loads nothing (for a component with no photo yet, which must still call the hook). */
 export function usePhotoUrl(photoId: string): Loaded<string> {
   const a = useAssets()
-  return useAsync(`photo:${photoId}`, () => a.photoUrl(photoId))
+  return useAsync(`photo:${photoId}`, () => (photoId ? a.photoUrl(photoId) : Promise.resolve(null)))
 }
 
 export function useStickerUrl(stickerId: string, userStickers: { id: string; relPath: string }[]): Loaded<string> {

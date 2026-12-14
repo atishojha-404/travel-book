@@ -8,6 +8,7 @@ import { paperOf, setPagePaper, setPaperForKind, type PaperPatch } from '../../c
 import { DEFAULT_PHOTO_FADE, paperBase, withoutDefaultColour } from '../../core/paper'
 import { CLOTH_COLOURS, PAPER_TINTS } from '../../core/style'
 import { samePaper } from '../../core/styles'
+import { usePhotoUrl } from '../assets'
 import { Button, cx } from '../kit'
 import { background } from '../render/PageView'
 import { useBook } from '../useBook'
@@ -127,6 +128,8 @@ export function PagePaper({ page, pageNumber, onChoosePhoto, onOpenBookStyle }: 
   const headingId = useId()
   // One undo step per drag (or key press) of the Fade slider: the merge key changes on release.
   const fadeGesture = useRef(0)
+  // Whether the background photo's file loads: after a reload a photo can still be in the book but gone from the folder.
+  const bgSrc = usePhotoUrl(page.background === 'photo' ? page.bgPhotoId ?? '' : '')
   const heading = <h3 id={headingId} className="tb-editor__section">{`Page ${pageNumber} paper`}</h3>
 
   if (page.kind === 'cover' || page.kind === 'back') {
@@ -158,7 +161,7 @@ export function PagePaper({ page, pageNumber, onChoosePhoto, onOpenBookStyle }: 
     ? Object.entries(colours).map(([name, hex]) => ({ value: name, label: capitalise(name), style: swatch(tinted(page.background, hex)) }))
     : []
 
-  const photoMissing = page.background === 'photo' && !!page.bgPhotoId && !book.photos.some((p) => p.id === page.bgPhotoId)
+  const photoMissing = page.background === 'photo' && !!page.bgPhotoId && (!book.photos.some((p) => p.id === page.bgPhotoId) || bgSrc.state === 'missing')
   const fade = page.bgFade ?? DEFAULT_PHOTO_FADE
   const pct = `${Math.round(fade * 100)}%`
   const release = () => { fadeGesture.current++ }
@@ -191,7 +194,7 @@ export function PagePaper({ page, pageNumber, onChoosePhoto, onOpenBookStyle }: 
             <input type="range" aria-label="Fade" aria-valuetext={pct} min={0} max={FADE_MAX} step={0.05} value={fade} className="tb-paper__fade"
               onChange={(e) => {
                 const v = Math.round(Number(e.target.value) * 100) / 100
-                if (Number.isFinite(v) && v !== fade) apply(setPagePaper(page.id, photoPatch(page, { bgFade: v })), { mergeKey: `fade:${page.id}:${fadeGesture.current}` })
+                if (Number.isFinite(v) && v !== fade) apply(setPagePaper(page.id, photoPatch(page, { bgFade: v })), { mergeKey: `fade:${page.id}:${fadeGesture.current}`, gesture: true })
               }}
               onPointerUp={release} onKeyUp={release} onBlur={release} />
           </label>

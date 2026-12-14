@@ -14,7 +14,14 @@ const HISTORY_LIMIT = 200
 /** Applies sharing a mergeKey this close together collapse into one undo step (e.g. arrow nudges). */
 export const MERGE_WINDOW_MS = 500
 
-export interface ApplyOptions { mergeKey?: string }
+export interface ApplyOptions {
+  mergeKey?: string
+  /**
+   * The key names one gesture (it changes when the gesture ends, e.g. a slider drag), so applies sharing it merge
+   * however long the person pauses mid-gesture, not only within MERGE_WINDOW_MS.
+   */
+  gesture?: boolean
+}
 
 /** Apply `fn` to one page; returns the same book if the page does not exist or fn returns the same page. */
 function withPage(b: Book, pageId: string, fn: (p: Page) => Page): Book {
@@ -224,7 +231,7 @@ export class History {
     const next = op(this.cur)
     if (next === this.cur) return // no-op: nothing to undo
     const at = this.now()
-    const merge = opts.mergeKey !== undefined && this.last?.key === opts.mergeKey && at - this.last.at <= MERGE_WINDOW_MS && this.past.length > 0
+    const merge = opts.mergeKey !== undefined && this.last?.key === opts.mergeKey && (opts.gesture || at - this.last.at <= MERGE_WINDOW_MS) && this.past.length > 0
     if (!merge) {
       this.past.push(this.cur)
       if (this.past.length > HISTORY_LIMIT) this.past.shift()

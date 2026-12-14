@@ -146,6 +146,20 @@ describe('History', () => {
     while (h.undo()) n++
     expect(n).toBe(5)
   })
+
+  it('merges a whole gesture however slow it is, when the key is the gesture', () => {
+    let t = 0
+    const h = new History(sample(), () => t)
+    const drag = (k: string) => h.apply(moveElement('p1', 'e1', 1, 0), { mergeKey: k, gesture: true })
+    drag('fade:1'); t += 2000; drag('fade:1'); t += 5000; drag('fade:1') // one slow drag
+    drag('fade:2') // the next drag is its own step
+    expect(h.current.pages[0].elements[0].box).toMatchObject({ x: 14 })
+    expect(h.undo()).toBe(true)
+    expect(h.current.pages[0].elements[0].box).toMatchObject({ x: 13 })
+    expect(h.undo()).toBe(true)
+    expect(h.current.pages[0].elements[0].box).toMatchObject({ x: 10 })
+    expect(h.canUndo).toBe(false)
+  })
 })
 
 describe('setTrim', () => {

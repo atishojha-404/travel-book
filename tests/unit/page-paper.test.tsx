@@ -16,7 +16,7 @@ const pg = (id: string, kind: PageKind, extra: Partial<Page> = {}, elements: Ele
 
 const assets: AssetSource = { photoUrl: async () => 'data:image/png;base64,AAAA', userStickerUrl: async () => null, saveUserSticker: vi.fn() }
 
-function setup({ pages, photos = true, spread = 2 }: { pages?: Page[]; photos?: boolean; spread?: number } = {}) {
+function setup({ pages, photos = true, spread = 2, source = assets }: { pages?: Page[]; photos?: boolean; spread?: number; source?: AssetSource } = {}) {
   const book: Book = {
     ...newBook('T', 'A'),
     photos: photos ? [{ id: 'a.jpg', relPath: 'a.jpg', size: 1, takenAt: '2024-11-02T08:00:00' }, { id: 'b.jpg', relPath: 'b.jpg', size: 1, takenAt: '2024-11-03T08:00:00' }] : [],
@@ -28,7 +28,7 @@ function setup({ pages, photos = true, spread = 2 }: { pages?: Page[]; photos?: 
   const r = render(
     <BookProvider initial={book} folderKey="k" save={async () => {}}>
       <Probe />
-      <Editor assets={assets} scale={2} stickers={[]} initialSpread={spread} />
+      <Editor assets={source} scale={2} stickers={[]} initialSpread={spread} />
     </BookProvider>,
   )
   const page = (id: string) => api.book.pages.find((p) => p.id === id)!
@@ -154,6 +154,19 @@ describe('page-paper', () => {
     const t = setup({ pages: [pg('cover', 'cover', { background: 'kraft' }), pg('crew', 'crew'), pg('ded', 'dedication'), pg('c1', 'content'), pg('c2', 'content', { background: 'photo', bgPhotoId: 'gone.jpg' }), pg('n1', 'notes'), pg('x', 'content'), pg('back', 'back', { background: 'kraft' })] })
     expect(t.getByText('Photo missing — choose another')).toBeTruthy()
     expect(t.getByRole('button', { name: 'Choose photo' })).toBeTruthy()
+  })
+
+  it('a background photo whose file is gone after a reload also shows "Photo missing — choose another"', async () => {
+    // Still in book.photos (saved with the book) but its file did not load from the folder.
+    const gone: AssetSource = { ...assets, photoUrl: async (id) => (id === 'a.jpg' ? null : 'data:image/png;base64,AAAA') }
+    const t = setup({ source: gone, pages: [pg('cover', 'cover', { background: 'kraft' }), pg('crew', 'crew'), pg('ded', 'dedication'), pg('c1', 'content'), pg('c2', 'content', { background: 'photo', bgPhotoId: 'a.jpg' }), pg('n1', 'notes'), pg('x', 'content'), pg('back', 'back', { background: 'kraft' })] })
+    expect(await t.findByText('Photo missing — choose another')).toBeTruthy()
+  })
+
+  it('a background photo that loads shows no missing message', async () => {
+    const t = setup({ pages: [pg('cover', 'cover', { background: 'kraft' }), pg('crew', 'crew'), pg('ded', 'dedication'), pg('c1', 'content'), pg('c2', 'content', { background: 'photo', bgPhotoId: 'a.jpg' }), pg('n1', 'notes'), pg('x', 'content'), pg('back', 'back', { background: 'kraft' })] })
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+    expect(t.queryByText('Photo missing — choose another')).toBeNull()
   })
 
   it('Photo is disabled until the book has photos', () => {

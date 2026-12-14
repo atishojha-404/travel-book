@@ -1,5 +1,36 @@
 # Travel Book — next feature ideas
 
+## Build order (roadmap 2)
+
+We build these one at a time, in this order, each through the usual process: outline, spec, plan, build, review,
+then merge and push on the owner's word. Tick an item when it is live. The order follows the research ranking
+below, with items that share code kept next to each other.
+
+- [ ] 1. **Print-ready check:** flags photos too small for their size, text or faces near the trim or the fold,
+  tiny captions, empty pages, missing photos and dark photos, before export. (#1, extended)
+- [ ] 2. **Photo to the page edge:** a full-bleed layout that runs off the page into the bleed. (#11)
+- [ ] 3. **Two-page panorama spread:** one photo across a spread, straight across for lay-flat binding, kept out of
+  the fold (or split with a gap) for ordinary binding. (#12)
+- [ ] 4. **Print-shop cover file with spine:** a separate wide cover (back, spine, front), with the spine width from
+  the page count. Includes page-count help and splitting long trips into volumes. (#1, #17)
+- [ ] 5. **Offline place names:** photo GPS gives place names for day headings, pieces, the back cover and the
+  Places count. (#2)
+- [ ] 6. **Day line and mini map:** place, date, altitude and time of day on each day, with a small map of that
+  day. (#7, #8)
+- [ ] 7. **"How it will print" preview and brightness lift.** (#13)
+- [ ] 8. **Hero page for each day's best photo** in auto-layout. (#14)
+- [ ] 9. **Chapter openers** for each day or place, with a small map. (#15)
+- [ ] 10. **Overview map without the journey to and from home.** (#16)
+- [ ] 11. **Friends' notes files.** (#5)
+- [ ] 12. **QR codes for videos and albums.** (#6)
+- [ ] 13. **Shareable flipbook and spread images.** (#3)
+- [ ] 14. **Keep earlier versions of a book.** (#18)
+- [ ] 15. **Writing prompts for each day.** (#4)
+- [ ] 16. **Reuse a book's look for the next trip.** (#10)
+- [ ] 17. **Dates and headings in other languages.** (#9)
+
+The numbers in brackets point to the idea's full description in the sections below.
+
 Written 2026-12-14, after the 7-project customisation roadmap, the polish fixes and the back cover went live. These
 are ideas to try, not approved designs. Each one goes through the usual process before it is built: outline,
 spec, plan, build.

@@ -102,11 +102,19 @@ export const pickTapeColor = (style: StyleId, elId: string): string => {
   return t[hash(elId) % t.length]
 }
 
+/** Where a page sits in the book: the cover and the back sit on the cover design's paper, the rest on the style's. */
+export type PagePlace = 'cover' | 'back' | 'inside'
+export const placeOf = (kind: PageKind): PagePlace => (kind === 'cover' || kind === 'back' ? kind : 'inside')
+
+const usesBodyFont = (role: TextRole | null): boolean => role === 'dedication-note' || role === 'body' || role === 'back-blurb'
+
 /** The font and colour a style gives a text role; `role === null` is text added from the toolbar. */
-export function roleDefault(style: StyleId, cover: CoverDesign, role: TextRole | null, onCover: boolean): { font: FontId; color: string } {
+export function roleDefault(style: StyleId, cover: CoverDesign, role: TextRole | null, place: PagePlace): { font: FontId; color: string } {
   const s = STYLES[style]
-  const font = role === 'dedication-note' || role === 'body' ? s.bodyFont : s.headingFont
-  const onCream = onCover && (role === 'title' || role === 'dates' || role === 'copy-name') && cover !== 'illustrated'
+  const font = usesBodyFont(role) ? s.bodyFont : s.headingFont
+  const onCream = cover !== 'illustrated' && (place === 'cover'
+    ? role === 'title' || role === 'dates' || role === 'copy-name'
+    : place === 'back' && (role === 'back-blurb' || role === 'back-line'))
   return { font, color: onCream ? CREAM : s.ink }
 }
 
@@ -118,15 +126,15 @@ export function captionLook(theme: StyleId): { font: FontId; color: string; size
 
 /** Size factor for generated text of a role in a font: its FONT_SCALE over that of Diary's font for the role. */
 export const sizeFactor = (role: TextRole | null, font: FontId): number =>
-  FONT_SCALE[font] / FONT_SCALE[role === 'dedication-note' || role === 'body' ? 'kalam' : 'caveat']
+  FONT_SCALE[font] / FONT_SCALE[usesBodyFont(role) ? 'kalam' : 'caveat']
 
 interface Look { style: StyleId; cover: CoverDesign }
 
 /** Move a text element from one style/cover's defaults to another's. Only values still at the old default change. */
-export function restyleText(el: TextEl, from: Look, to: Look, onCover: boolean): TextEl {
+export function restyleText(el: TextEl, from: Look, to: Look, place: PagePlace): TextEl {
   if (!el.role) return el
-  const a = roleDefault(from.style, from.cover, el.role, onCover)
-  const b = roleDefault(to.style, to.cover, el.role, onCover)
+  const a = roleDefault(from.style, from.cover, el.role, place)
+  const b = roleDefault(to.style, to.cover, el.role, place)
   let out = el
   if (el.font === a.font && a.font !== b.font) {
     out = { ...out, font: b.font, sizePt: el.sizePt * FONT_SCALE[b.font] / FONT_SCALE[a.font] }

@@ -4,7 +4,7 @@ import { coverHero, coverSpots, rotatedBounds } from './layout/diary'
 import type { Book, CoverDesign, Element, IllustrationId, Page, StyleId } from './model'
 import { FULL_CROP, setPagePaper, updateElement, withPaper, type Op } from './ops'
 import { CLOTH_COLOURS } from './style'
-import { STYLES, backFor, coverPaper, currentCover, pickTapeColor, restyleText, samePaper, stylePaper } from './styles'
+import { STYLES, backFor, coverPaper, currentCover, pickTapeColor, placeOf, restyleText, samePaper, stylePaper } from './styles'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
 type TextEl = Extract<Element, { type: 'text' }>
@@ -52,7 +52,7 @@ function relayout(b: Book, page: Page, from: CoverDesign, to: CoverDesign): Elem
   const out: Element[] = []
   els.forEach((e, i) => {
     if (isCoverText(e)) {
-      const restyled = restyleText(e, { style: b.theme, cover: from }, { style: b.theme, cover: to }, true)
+      const restyled = restyleText(e, { style: b.theme, cover: from }, { style: b.theme, cover: to }, 'cover')
       out.push({ ...restyled, box: e.role === 'title' ? spots.title : spots.dates })
     } else if (i === heroIdx) {
       if (placed) out.push({ ...e, box: placed[0].box, rotation: placed[0].rotation })
@@ -138,7 +138,7 @@ export const applyStyle = (id: StyleId): Op => b => {
   const pages = b.pages.map((p): Page => {
     const onCover = p.kind === 'cover'
     const elements = p.elements.map((e): Element => {
-      if (e.type === 'text') return restyleText(e, { style: b.theme, cover }, { style: id, cover }, onCover)
+      if (e.type === 'text') return restyleText(e, { style: b.theme, cover }, { style: id, cover }, placeOf(p.kind))
       if (e.type === 'tape' && inList(from.tape, e.color)) return { ...e, color: pickTapeColor(id, e.id) }
       if (e.type === 'stamp' && inList(from.stamp, e.color)) return { ...e, color: p.kind === 'crew' ? to.stamp.at(-1)! : to.stamp[0] }
       if (e.type === 'piece' && inList(from.stamp, e.color)) return { ...e, color: to.stamp[0] }

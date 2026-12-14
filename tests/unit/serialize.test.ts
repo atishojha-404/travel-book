@@ -651,6 +651,23 @@ describe('doodles', () => {
     expect(read(doodle([ok({ pts: [-3, 0.5, 9, 1.02, -0.04, 1.2] })]))[0].strokes[0].pts).toEqual([-0.05, 0.5, 1.05, 1.02, -0.04, 1.05])
   })
 
+  it('keeps a back-barcode role and drops an unknown one, keeping the strokes', () => {
+    expect(read(doodle([ok()], { role: 'back-barcode' }))[0].role).toBe('back-barcode')
+    const out = read(doodle([ok()], { role: 'nonsense' }))
+    expect(out).toHaveLength(1); expect(out[0].role).toBeUndefined(); expect(out[0].strokes).toEqual([ok()])
+  })
+
+  it('round-trips back-cover text and photo roles', () => {
+    const b = withDoodle(doodle([ok()], { role: 'back-barcode' }))
+    b.pages[0].elements.push(
+      { id: 'bt', type: 'text', box: { x: 1, y: 1, w: 50, h: 10 }, rotation: 0, text: 'hi', font: 'kalam', sizePt: 14, color: '#fdf6e3', align: 'center', role: 'back-blurb' },
+      { id: 'bl', type: 'text', box: { x: 1, y: 1, w: 50, h: 10 }, rotation: 0, text: 'yo', font: 'caveat', sizePt: 12, color: '#fdf6e3', align: 'center', role: 'back-line' },
+      { id: 'bp', type: 'photo', box: { x: 1, y: 1, w: 20, h: 20 }, rotation: 0, photoId: 'a.jpg', crop: { x: 0, y: 0, w: 1, h: 1 }, frame: 'polaroid', role: 'back-photo' },
+    )
+    const roles = fromJson(toJson(b)).pages[0].elements.map((e) => (e as { role?: string }).role).slice(-4)
+    expect(roles).toEqual(['back-barcode', 'back-blurb', 'back-line', 'back-photo'])
+  })
+
   it('a doodle with no valid stroke is dropped', () => {
     const p = parseProject(toJson(withDoodle(doodle([ok({ color: 'red' })]))))
     expect(doodlesOf(p.book)).toEqual([])

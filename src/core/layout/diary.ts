@@ -56,7 +56,7 @@ export function formatRange([a, b]: [string, string]): string {
  * `diarySizePt` scaled for that font. `role` null is role-less generated text (heading font, ink).
  */
 export function text(book: Book, box: Box, t: string, role: TextRole | null, diarySizePt: number, extra: Partial<TextEl> = {}, coverDesign?: CoverDesign): TextEl {
-  const { font, color } = roleDefault(book.theme, coverDesign ?? currentCover(book), role, coverDesign !== undefined)
+  const { font, color } = roleDefault(book.theme, coverDesign ?? currentCover(book), role, coverDesign !== undefined ? 'cover' : 'inside')
   return {
     id: uid(), type: 'text', box, rotation: 0, text: t, font, sizePt: diarySizePt * sizeFactor(role, font), color, align: 'center',
     ...(role ? { role } : {}), ...extra,

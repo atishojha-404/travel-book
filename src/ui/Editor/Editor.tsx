@@ -244,7 +244,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
           <div role="group" aria-label="Add to the page" className="tb-editor__group">
             <Button size="sm" variant="ghost" icon={<Type />} onClick={() => addCentred((cx, cy, w) => {
               const bw = Math.min(80, w)
-              const { font, color } = roleDefault(book.theme, currentCover(book), null, false)
+              const { font, color } = roleDefault(book.theme, currentCover(book), null, 'inside')
               return { id: uid(), type: 'text', box: { x: cx - bw / 2, y: cy - 6, w: bw, h: 12 }, rotation: 0, text: 'Dear diary…', font, sizePt: 22 * sizeFactor(null, font), color, align: 'center' }
             })}>Add text</Button>
             <Button size="sm" variant="ghost" icon={<Stamp />} onClick={() => addCentred((cx, cy) =>

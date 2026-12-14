@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Element, StyleId } from '../../src/core/model'
 import { CLOTH_COLOURS, CREAM, DIARY_INK, KRAFT, PAPER, PLAIN_PAPER } from '../../src/core/style'
-import { FONT_SCALE, STYLES, currentCover, hash, pickTapeColor, restyleText, roleDefault } from '../../src/core/styles'
+import { FONT_SCALE, STYLES, currentCover, hash, pickTapeColor, placeOf, restyleText, roleDefault } from '../../src/core/styles'
 
 type TextEl = Extract<Element, { type: 'text' }>
 const el = (o: Partial<TextEl>): TextEl => ({ id: 't', type: 'text', box: { x: 0, y: 0, w: 10, h: 10 }, rotation: 0, text: 'x', font: 'caveat', sizePt: 20, color: DIARY_INK, align: 'left', ...o })
@@ -66,22 +66,30 @@ describe('styles', () => {
   })
 
   it("diary defaults reproduce today's generated text", () => {
-    expect(roleDefault('diary', 'kraft', 'title', true)).toEqual({ font: 'caveat', color: '#fdf6e3' })
-    expect(roleDefault('diary', 'kraft', 'day-heading', false)).toEqual({ font: 'caveat', color: '#3b3a36' })
-    expect(roleDefault('diary', 'kraft', 'dedication-note', false).font).toBe('kalam')
-    expect(roleDefault('diary', 'kraft', null, false)).toEqual({ font: 'caveat', color: '#3b3a36' })
+    expect(roleDefault('diary', 'kraft', 'title', 'cover')).toEqual({ font: 'caveat', color: '#fdf6e3' })
+    expect(roleDefault('diary', 'kraft', 'day-heading', 'inside')).toEqual({ font: 'caveat', color: '#3b3a36' })
+    expect(roleDefault('diary', 'kraft', 'dedication-note', 'inside').font).toBe('kalam')
+    expect(roleDefault('diary', 'kraft', null, 'inside')).toEqual({ font: 'caveat', color: '#3b3a36' })
   })
 
   it('title on an illustrated cover, or off a cover, uses the ink', () => {
-    expect(roleDefault('scrapbook', 'illustrated', 'title', true).color).toBe('#2b3a67')
-    expect(roleDefault('diary', 'kraft', 'title', false).color).toBe('#3b3a36')
-    expect(roleDefault('diary', 'photo', 'dates', true).color).toBe(CREAM)
-    expect(roleDefault('diary', 'cloth', 'dates', true).color).toBe(CREAM)
+    expect(roleDefault('scrapbook', 'illustrated', 'title', 'cover').color).toBe('#2b3a67')
+    expect(roleDefault('diary', 'kraft', 'title', 'inside').color).toBe('#3b3a36')
+    expect(roleDefault('diary', 'photo', 'dates', 'cover').color).toBe(CREAM)
+    expect(roleDefault('diary', 'cloth', 'dates', 'cover').color).toBe(CREAM)
+  })
+
+  it('gives back-cover roles their font and the back its cream', () => {
+    expect(roleDefault('diary', 'kraft', 'back-blurb', 'back')).toEqual({ font: STYLES.diary.bodyFont, color: CREAM })
+    expect(roleDefault('diary', 'kraft', 'back-line', 'back')).toEqual({ font: STYLES.diary.headingFont, color: CREAM })
+    expect(roleDefault('diary', 'illustrated', 'back-line', 'back').color).toBe(STYLES.diary.ink)
+    expect(roleDefault('diary', 'kraft', 'back-line', 'inside').color).toBe(STYLES.diary.ink)
+    expect(placeOf('back')).toBe('back'); expect(placeOf('cover')).toBe('cover'); expect(placeOf('content')).toBe('inside')
   })
 
   it('restyleText leaves a hand-picked colour and changes the untouched font', () => {
     const e = el({ role: 'day-heading', color: '#ff0000' })
-    const r = restyleText(e, { style: 'diary', cover: 'kraft' }, { style: 'minimal', cover: 'cloth' }, false)
+    const r = restyleText(e, { style: 'diary', cover: 'kraft' }, { style: 'minimal', cover: 'cloth' }, 'inside')
     expect(r.color).toBe('#ff0000')
     expect(r.font).toBe('playfair')
     expect(r.sizePt).toBeCloseTo(20 * 0.8, 5)
@@ -89,23 +97,23 @@ describe('styles', () => {
 
   it('restyleText keeps a hand-picked font and returns role-less text unchanged', () => {
     const e = el({ role: 'day-heading', font: 'shadows' })
-    const r = restyleText(e, { style: 'diary', cover: 'kraft' }, { style: 'minimal', cover: 'cloth' }, false)
+    const r = restyleText(e, { style: 'diary', cover: 'kraft' }, { style: 'minimal', cover: 'cloth' }, 'inside')
     expect(r.font).toBe('shadows'); expect(r.sizePt).toBe(20); expect(r.color).toBe('#222222')
     const plain = el({})
-    expect(restyleText(plain, { style: 'diary', cover: 'kraft' }, { style: 'minimal', cover: 'cloth' }, false)).toBe(plain)
+    expect(restyleText(plain, { style: 'diary', cover: 'kraft' }, { style: 'minimal', cover: 'cloth' }, 'inside')).toBe(plain)
   })
 
   it('colour compare is case-insensitive', () => {
     const e = el({ role: 'day-heading', color: '#3B3A36' })
-    expect(restyleText(e, { style: 'diary', cover: 'kraft' }, { style: 'minimal', cover: 'cloth' }, false).color).toBe('#222222')
+    expect(restyleText(e, { style: 'diary', cover: 'kraft' }, { style: 'minimal', cover: 'cloth' }, 'inside').color).toBe('#222222')
   })
 
   it('diary → scrapbook → diary returns font, colour and sizePt (±0.01)', () => {
     const a = { style: 'diary' as const, cover: 'kraft' as const }, b = { style: 'scrapbook' as const, cover: 'illustrated' as const }
-    for (const [role, onCover] of [['title', true], ['day-heading', false], ['dedication-note', false]] as const) {
-      const d = roleDefault('diary', 'kraft', role, onCover)
+    for (const [role, place] of [['title', 'cover'], ['day-heading', 'inside'], ['dedication-note', 'inside']] as const) {
+      const d = roleDefault('diary', 'kraft', role, place)
       const e = el({ role, font: d.font, color: d.color, sizePt: 24 })
-      const r = restyleText(restyleText(e, a, b, onCover), b, a, onCover)
+      const r = restyleText(restyleText(e, a, b, place), b, a, place)
       expect(r.font).toBe(e.font); expect(r.color).toBe(e.color); expect(Math.abs(r.sizePt - e.sizePt)).toBeLessThan(0.01)
     }
   })

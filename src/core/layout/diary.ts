@@ -195,8 +195,9 @@ export function layoutCover(book: Book, hero: MediaItem | undefined, design: Cov
 /**
  * Where member `i` of `count` sits in the crew grid over `area`: 3 to a row, a short last row centred. The face is a
  * d x d square at the top of the cell, then the name row, then the second row (nickname or award; 0 high when absent).
+ * `cell` is the member's whole cell.
  */
-export function crewCell(area: Box, count: number, i: number, second: boolean): { face: Box; name: Box; second: Box } {
+export function crewCell(area: Box, count: number, i: number, second: boolean): { cell: Box; face: Box; name: Box; second: Box } {
   const rows = Math.ceil(count / 3)
   const cw = area.w / 3, ch = area.h / rows
   const r = Math.floor(i / 3), c = i % 3
@@ -207,6 +208,7 @@ export function crewCell(area: Box, count: number, i: number, second: boolean): 
   const fx = cell.x + (cell.w - d) / 2
   const ty = cell.y + 1 + d + 1
   return {
+    cell,
     face: { x: fx, y: cell.y + 1, w: d, h: d },
     name: { x: cell.x, y: ty, w: cell.w, h: nameH },
     second: { x: cell.x, y: ty + nameH, w: cell.w, h: nickH },

@@ -221,7 +221,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
           <div role="group" aria-label="Pages" className="tb-editor__group">
             <Button size="sm" variant="ghost" icon={<FilePlus2 />} onClick={addPage} title="Add a blank page after these pages">Add page</Button>
             <MenuButton label="Special page" icon={<Sparkles />} title="Add a ready-made page after these pages"
-              items={SPECIAL_KINDS.map((kind) => ({ key: kind, label: SPECIAL_LABEL[kind], disabled: specialDisabled(kind, book) }))}
+              items={SPECIAL_KINDS.map((kind) => ({ key: kind, label: SPECIAL_LABEL[kind], disabled: specialDisabled(kind, book, items) }))}
               onChoose={addSpecial} />
             <Button size="sm" variant="ghost" icon={<FileMinus2 />} disabled={fixed} onClick={() => target && setConfirmDelete({ id: target.id, number: targetNo })}
               title={!fixed ? `Delete page ${targetNo} (click a page to choose it)` : target?.kind === 'notes'

@@ -34,9 +34,12 @@ export const AWARDS = [
   'Always lost, always happy', 'Bargain hunter', 'Last one to bed', 'Map reader', 'Keeper of the plan',
 ]
 
-/** Why a special page cannot be added to this book (shown as the menu item's description), or null. */
-export function specialDisabled(kind: SpecialKind, book: Book): string | null {
-  if (kind === 'moments' && !book.picks.length) return 'Pick some photos first'
+/**
+ * Why a special page cannot be added to this book (shown as the menu item's description), or null. `items` are the
+ * trip's media: Best moments needs picks among them, or the page would be a title alone.
+ */
+export function specialDisabled(kind: SpecialKind, book: Book, items: MediaItem[]): string | null {
+  if (kind === 'moments' && !bestMoments(book, items).length) return 'Pick some photos first'
   if (kind === 'awards' && !book.crew.length) return 'Add your crew first'
   return null
 }
@@ -76,7 +79,8 @@ const page = (book: Book, elements: Element[]): Page => ({ id: uid(), kind: 'con
 // ---------------------------------------------------------------------------------------------------------------
 // Trip stats
 
-const KM = /(\d+(?:[.,]\d+)?)\s*km\b/gi
+/** A number of km: a comma before exactly three digits separates thousands ("1,200"); any other is a decimal ("8,5"). */
+const KM = /(\d{1,3}(?:,\d{3})+(?!\d)|\d+(?:[.,]\d+)?)\s*km\b/gi
 const PLACE_KINDS: readonly PieceKind[] = ['day', 'ticket', 'postcard']
 
 /** Whole calendar days from a to b inclusive ('YYYY-MM-DD'). */
@@ -100,7 +104,7 @@ export function tripStats(book: Book): { label: string; value: string }[] {
       if (place && place.toLowerCase() !== example?.toLowerCase()) places.add(place.toLowerCase())
     }
     if (e.kind === 'day' && e.fields.distance) {
-      for (const m of e.fields.distance.matchAll(KM)) km += Number(m[1].replace(',', '.'))
+      for (const m of e.fields.distance.matchAll(KM)) km += Number(/^\d{1,3}(,\d{3})+$/.test(m[1]) ? m[1].replace(/,/g, '') : m[1].replace(',', '.'))
     }
   }
   const range = book.dateRange
@@ -219,21 +223,33 @@ function momentsPage(book: Book, items: MediaItem[], side: Side): Page {
 // ---------------------------------------------------------------------------------------------------------------
 // Crew awards
 
+/**
+ * The grid area for `count` members: the crew page's grid area (below the title row), with rows no taller than a
+ * face plus its name and award (crewCell's 40 mm face cap, 22 mm for the text), and the grid centred in it. A short
+ * crew would otherwise get rows stretched to the full height, leaving most of the page empty below the text.
+ */
+function awardsArea(s: Box, count: number): Box {
+  const full = { x: s.x, y: s.y + HEAD_H + 3, w: s.w, h: s.h - HEAD_H - 3 }
+  const rows = Math.ceil(count / 3)
+  const face = Math.min((full.w / 3) * 0.85, 40)
+  const h = Math.min(full.h, rows * (face + 22))
+  return { ...full, y: full.y + (full.h - h) / 2, h }
+}
+
 function awardsPages(book: Book, side: Side): Page[] {
   const crew = book.crew.slice(0, MAX_CREW)
   const out: Page[] = []
   for (let k = 0; k * MEMBERS_PER_PAGE < crew.length; k++) {
     const s = safeBox(book, k % 2 ? other(side) : side)
     const members = crew.slice(k * MEMBERS_PER_PAGE, (k + 1) * MEMBERS_PER_PAGE)
-    const area = { x: s.x, y: s.y + HEAD_H + 3, w: s.w, h: s.h - HEAD_H - 3 } // the crew page's grid area
+    const area = awardsArea(s, members.length)
     const els: Element[] = [title(book, s, 'awards')]
     const awardOf = (i: number) => AWARDS[(k * MEMBERS_PER_PAGE + i) % AWARDS.length]
     const cells = members.map((_, i) => crewCell(area, members.length, i, true))
     // An award gets the room left in its cell below the name (up to 8 mm), so it reads at diary scale. All awards
     // on a page share one size: the largest at which the longest still fits on one line.
-    const rowH = area.h / Math.ceil(members.length / 3)
-    const boxes = cells.map((at, i) => {
-      const cellBottom = area.y + (Math.floor(i / 3) + 1) * rowH
+    const boxes = cells.map(at => {
+      const cellBottom = at.cell.y + at.cell.h
       return { ...at.second, h: Math.max(at.second.h, Math.min(8, cellBottom - at.second.y - 0.5)) }
     })
     const awardPt = Math.max(5, Math.min(16, ...boxes.map((b, i) => Math.min(b.h * 2, fitWidth(awardOf(i), b.w, 0.55)))))
@@ -265,7 +281,7 @@ export function buildSpecial(kind: SpecialKind, book: Book, items: MediaItem[], 
 
 /** Add a special page (or pages) where Add page would, with its paper, as one op. A disabled kind changes nothing. */
 export const insertSpecial = (kind: SpecialKind, afterIndex: number, items: MediaItem[]): Op => b => {
-  if (specialDisabled(kind, b)) return b
+  if (specialDisabled(kind, b, items)) return b
   const side = pageSide(insertIndex(b, afterIndex))
   return insertPagesAfter(afterIndex, buildSpecial(kind, b, items, side))(b)
 }

@@ -215,7 +215,7 @@ describe('applyLayout', () => {
       const n = applyLayout(PAGE_ID, id)(b)
       for (const p of ['p1', 'p2', 'p3']) {
         const e = byId(n, p), r = rotatedBounds(e.box, e.rotation)
-        const tol = id === 'scatter' ? 0.02 : 0 // Scattered may overflow by 2%, less than the safe margin // scattered cells may overhang the area a little
+        const tol = id === 'scatter' ? 0.02 : 0 // Scattered may overflow by 2%, less than the safe margin
         expect(r.x).toBeGreaterThanOrEqual(area.x - area.w * tol - 1e-6)
         expect(r.y).toBeGreaterThanOrEqual(area.y - area.h * tol - 1e-6)
         expect(r.x + r.w).toBeLessThanOrEqual(area.x + area.w + area.w * tol + 1e-6)
@@ -224,6 +224,46 @@ describe('applyLayout', () => {
       }
     }
   })
+
+  // Every layout on offer for 1..6 photos, polaroid and border frames: the photos move and keep everything they had,
+  // nothing else changes, a polaroid's tape is re-made on its new top edge, and no photo runs off the layout area.
+  for (let k = 1; k <= 6; k++) for (const id of layoutsFor(k)) for (const frame of ['polaroid', 'border'] as FrameId[]) {
+    it(`${id} with ${k} ${frame} photo(s) keeps everything else and stays in the area`, () => {
+      const ps = Array.from({ length: k }, (_, i) =>
+        photo(`p${i}`, { x: 20 + (i % 3) * 55, y: 40 + Math.floor(i / 3) * 70, w: 20, h: 24 }, 2 - i, frame, { filter: 'sepia' }))
+      const b = bookWith([
+        heading,
+        ...ps.flatMap(p => [p, tapeOn(`t-${p.id}`, p)]),
+        { id: 'sticker', type: 'sticker', box: { x: 150, y: 160, w: 18, h: 18 }, rotation: 10, stickerId: 'tw:1f3d4' },
+        { id: 'note', type: 'text', box: { x: 100, y: 165, w: 40, h: 12 }, rotation: -2, text: 'Hello', font: 'kalam', sizePt: 14, color: '#222', align: 'center' },
+        { id: 'tfar', type: 'tape', box: { x: 20, y: 185, w: 20, h: 7 }, rotation: 0, color: '#abc' },
+      ])
+      const area = layoutArea(b, b.pages[PAGE_INDEX], PAGE_INDEX)
+      const n = applyLayout(PAGE_ID, id)(b)
+      // ids and order unchanged; a non-polaroid loses its tape
+      const keep = els(b).filter(e => frame === 'polaroid' || !e.id.startsWith('t-'))
+      expect(els(n).map(e => e.id)).toEqual(keep.map(e => e.id))
+      for (const e of ['head', 'sticker', 'note', 'tfar']) expect(byId(n, e)).toEqual(byId(b, e))
+      for (const p of ps) {
+        const after = byId(n, p.id) as PhotoEl
+        const { box: _b, rotation: _r, ...restB } = p
+        const { box: _a, rotation: _s, ...restA } = after
+        expect(restA).toEqual(restB) // crop, frame, filter, caption, photoId
+        const r = rotatedBounds(after.box, after.rotation)
+        const ox = area.w * 0.02 + 1e-6, oy = area.h * 0.02 + 1e-6
+        expect(r.x, `${p.id} left`).toBeGreaterThanOrEqual(area.x - ox)
+        expect(r.y, `${p.id} top`).toBeGreaterThanOrEqual(area.y - oy)
+        expect(r.x + r.w, `${p.id} right`).toBeLessThanOrEqual(area.x + area.w + ox)
+        expect(r.y + r.h, `${p.id} bottom`).toBeLessThanOrEqual(area.y + area.h + oy)
+        if (frame === 'polaroid') {
+          const tape = byId(n, `t-${p.id}`) as TapeEl
+          expect(tape.color).toBe('#e8c')
+          expect(dist(centre(tape.box), topCentre(after.box, after.rotation))).toBeLessThan(1e-6)
+          expect(tape.rotation).toBeCloseTo(after.rotation * 0.5 - Math.sign(after.rotation) * 3)
+        }
+      }
+    })
+  }
 
   it('gives no tape to a polaroid whose tape was deleted', () => {
     const b0 = fixture()

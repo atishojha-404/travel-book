@@ -28,7 +28,7 @@ export function PageLayout({ book, page, pageIndex, onApply }: PageLayoutProps) 
         {layouts.map((id) => (
           <button key={id} type="button" className="tb-layout__option" onClick={() => onApply(id)}>
             <svg aria-hidden="true" focusable="false" viewBox={`0 0 ${w} ${h}`} className="tb-layout__preview">
-              <rect x={0.5} y={0.5} width={w - 1} height={h - 1} rx={2} className="tb-layout__page" />
+              <rect x={0.5} y={0.5} width={w - 1} height={h - 1} rx={2} className="tb-layout__page" vectorEffect="non-scaling-stroke" />
               {layoutCells(id, area, photos.length, ids).map((c, i) => (
                 <rect key={i} x={c.box.x} y={c.box.y} width={c.box.w} height={c.box.h} rx={2} className="tb-layout__cell"
                   transform={c.rotation ? `rotate(${c.rotation} ${c.box.x + c.box.w / 2} ${c.box.y + c.box.h / 2})` : undefined} />

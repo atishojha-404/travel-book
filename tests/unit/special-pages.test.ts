@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { rotatedBounds } from '../../src/core/layout/diary'
+import { crewCell, rotatedBounds } from '../../src/core/layout/diary'
 import { pageSide } from '../../src/core/layout/spreads'
 import {
   SPECIAL_LABEL, buildSpecial, insertSpecial, specialDisabled, tripStats, type SpecialKind,
@@ -67,6 +67,37 @@ describe('tripStats', () => {
     ]
     const withPieces = { ...b, pages: b.pages.map(p => (p.id === 'c1' ? content('c1', pieces) : p)) }
     expect(card(withPieces, 'Kilometres')?.value).toBe('24')
+  })
+
+  it('reads a comma before three digits as a thousands separator, any other comma as a decimal point', () => {
+    const km = (...distance: string[]) => {
+      const b = book()
+      const pieces = distance.map(d => piece('day', { distance: d }))
+      return card({ ...b, pages: b.pages.map(p => (p.id === 'c1' ? content('c1', pieces) : p)) }, 'Kilometres')?.value
+    }
+    expect(km('1,200 km')).toBe('1200')
+    expect(km('12,345,678 km')).toBe('12345678')
+    expect(km('8,5 km', '1.5 km')).toBe('10')
+    expect(km('1,25 km', '0,25km')).toBe('2')
+  })
+
+  it('keeps all six cards inside the safe box', () => {
+    const b = book({ picks: ['a', 'b'], crew: crew(3) })
+    const pieces = [piece('day', { place: 'Pokhara', distance: '1,200 km' })]
+    const full = { ...b, pages: b.pages.map(p => (p.id === 'c1' ? content('c1', pieces) : p)) }
+    expect(tripStats(full).map(c => c.label)).toEqual(['Days', 'Photos', 'Places', 'Kilometres', 'Crew', '2 – 5 November 2024'])
+    for (const side of ['left', 'right'] as const) {
+      const [p] = buildSpecial('stats', full, [], side)
+      expect(texts(p).filter(t => t.role === 'body')).toHaveLength(6)
+      const s = safeBox(full, side)
+      for (const e of p.elements) {
+        const r = rotatedBounds(e.box, e.rotation)
+        expect(r.x, `${e.type} x`).toBeGreaterThanOrEqual(s.x - 1e-6)
+        expect(r.y, `${e.type} y`).toBeGreaterThanOrEqual(s.y - 1e-6)
+        expect(r.x + r.w, `${e.type} right`).toBeLessThanOrEqual(s.x + s.w + 1e-6)
+        expect(r.y + r.h, `${e.type} bottom`).toBeLessThanOrEqual(s.y + s.h + 1e-6)
+      }
+    }
   })
 
   it('omits zero cards and gives the dates card the year range', () => {
@@ -149,9 +180,14 @@ describe('best moments', () => {
     expect(photos(q)[0].box.w).toBeGreaterThan(80)
   })
 
-  it('is disabled with no picks', () => {
-    expect(specialDisabled('moments', book())).toBe('Pick some photos first')
-    expect(specialDisabled('moments', book({ picks: ['a'] }))).toBeNull()
+  it('is disabled with no picks, or none of them among the loaded photos', () => {
+    const a = [item('a', '2024-11-02T10:00:00')]
+    expect(specialDisabled('moments', book(), a)).toBe('Pick some photos first')
+    expect(specialDisabled('moments', book({ picks: ['a'] }), a)).toBeNull()
+    expect(specialDisabled('moments', book({ picks: ['a'] }), [])).toBe('Pick some photos first')
+    expect(specialDisabled('moments', book({ picks: ['gone'] }), a)).toBe('Pick some photos first')
+    const b = book({ picks: ['gone'] })
+    expect(insertSpecial('moments', 3, a)(b)).toBe(b)
   })
 })
 
@@ -187,10 +223,42 @@ describe('crew awards', () => {
   it('caps the crew at MAX_CREW and is disabled with no crew', () => {
     const pages = buildSpecial('awards', book({ crew: crew(20) }), [], 'right')
     expect(pages.flatMap(p => texts(p).filter(t => t.role === 'crew-name'))).toHaveLength(16)
-    expect(specialDisabled('awards', book())).toBe('Add your crew first')
-    expect(specialDisabled('awards', book({ crew: crew(1) }))).toBeNull()
-    expect(specialDisabled('stats', book())).toBeNull()
-    expect(specialDisabled('packing', book())).toBeNull()
+    expect(specialDisabled('awards', book(), [])).toBe('Add your crew first')
+    expect(specialDisabled('awards', book({ crew: crew(1) }), [])).toBeNull()
+    expect(specialDisabled('stats', book(), [])).toBeNull()
+    expect(specialDisabled('packing', book(), [])).toBeNull()
+  })
+
+  // The grid sits between the title row and the foot of the safe box; rows are at most a face plus 22 mm tall
+  // (name and award), and a short grid is centred in that space rather than hung from the top.
+  for (const count of [1, 3, 5]) {
+    it(`centres a grid of ${count} with rows no taller than they need`, () => {
+      const b = book({ crew: crew(count) })
+      const [p] = buildSpecial('awards', b, [], 'right')
+      const s = safeBox(b, 'right')
+      const full = { y: s.y + 12 + 3, h: s.h - 12 - 3 }
+      const face = Math.min((s.w / 3) * 0.85, 40), ROW_MAX = face + 22
+      const names = texts(p).filter(t => t.role === 'crew-name'), awards = texts(p).filter(t => t.role === 'body')
+      // Cells start 1 mm above the face (the name's top less the face and its two 1 mm gaps).
+      const cellTop = names[0].box.y - face - 2
+      const rows = Math.ceil(count / 3)
+      const pitch = rows > 1 ? names[3].box.y - names[0].box.y : ROW_MAX
+      expect(pitch).toBeLessThanOrEqual(ROW_MAX + 1e-6)
+      const gridBottom = cellTop + rows * pitch
+      expect(Math.abs((cellTop - full.y) - (full.y + full.h - gridBottom))).toBeLessThan(0.5)
+      for (const a of awards) expect(a.box.y + a.box.h).toBeLessThanOrEqual(gridBottom + 1e-6)
+      for (const n of names) expect(n.box.y - face - 2).toBeGreaterThanOrEqual(cellTop - 1e-6)
+    })
+  }
+
+  it('keeps the face size of a full nine-member page', () => {
+    const b = book({ crew: crew(9) })
+    const [p] = buildSpecial('awards', b, [], 'right')
+    const s = safeBox(b, 'right')
+    const area = { x: s.x, y: s.y + 15, w: s.w, h: s.h - 15 }
+    const ref = crewCell(area, 9, 1, true)
+    const f = photos(p)[0]
+    expect(f.box).toEqual(ref.face)
   })
 })
 

@@ -50,8 +50,9 @@ const jitter = (id: string, axis: string): number => ((hash(id + axis) >>> 0) % 
 function scatterCells(a: Box, n: number, ids: string[]): Cell[] {
   const cols = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / cols)
   const base = grid(a, cols, rows)
-  // A box may overflow the area by at most 2% of it on each side: less than the safe margin, so a photo never runs
-  // off the page (15% sent the top and outer photos past the trim on a 4-photo page). Photos overlap instead.
+  // An unrotated cell may overflow the area by at most 2% of it on each side, less than the safe margin (15% sent the
+  // top and outer photos past the trim on a 4-photo page); photos overlap instead. The tilt is not counted here:
+  // applyLayout shrinks each photo so its rotated bounds stay inside its cell, and so inside the area plus 2%.
   const mx = a.w * 0.02, my = a.h * 0.02
   return Array.from({ length: n }, (_, i) => {
     const b = base[i], id = ids[i]
@@ -75,8 +76,7 @@ export function layoutCells(id: LayoutId, area: Box, n: number, ids: string[]): 
     case 'side': return plain(grid(area, 2, 1))
     case 'stacked': return plain(grid(area, 1, 2))
     case 'overlap': {
-      const w = area.w * 0.6
-      const h = Math.min(area.h * 0.6, w * area.h / area.w)
+      const w = area.w * 0.6, h = area.h * 0.6
       return [
         { box: { x: area.x, y: area.y, w, h }, rotation: -4 },
         { box: { x: area.x + area.w - w, y: area.y + area.h - h, w, h }, rotation: 5 },
@@ -105,6 +105,17 @@ const ROW_MM = 10
 const TAPE_MM = 6
 /** Non-polaroid frames fill their cell inset by this much (mm) on each side. */
 const INSET_MM = 2
+
+/**
+ * A non-polaroid photo in its cell: the cell inset by INSET_MM, then, when tilted, scaled about its centre so its
+ * rotated bounds fit the cell (a tilted photo that fills its cell would poke out of it, past the trim on Scattered).
+ */
+function insetFit(c: Box, rotation: number): Box {
+  const w = c.w - 2 * INSET_MM, h = c.h - 2 * INSET_MM
+  const t = (Math.abs(rotation) * Math.PI) / 180, cos = Math.cos(t), sin = Math.sin(t)
+  const k = rotation ? Math.min(1, c.w / (w * cos + h * sin), c.h / (w * sin + h * cos)) : 1
+  return { x: c.x + c.w / 2 - (w * k) / 2, y: c.y + c.h / 2 - (h * k) / 2, w: w * k, h: h * k }
+}
 
 const mid = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 })
 
@@ -175,8 +186,7 @@ export const applyLayout = (pageId: string, id: LayoutId): Op => b => {
       const { box, cx, cy } = polaroidFit(cell.box, rot, fit)
       placed.set(p.id, { box, rotation: rot, tape: tapeFit(cx, cy, box.w, box.h, rot) })
     } else {
-      const c = cell.box
-      placed.set(p.id, { box: { x: c.x + INSET_MM, y: c.y + INSET_MM, w: c.w - 2 * INSET_MM, h: c.h - 2 * INSET_MM }, rotation: cell.rotation ?? 0 })
+      placed.set(p.id, { box: insetFit(cell.box, cell.rotation ?? 0), rotation: cell.rotation ?? 0 })
     }
   })
 

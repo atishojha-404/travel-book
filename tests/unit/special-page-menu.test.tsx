@@ -142,7 +142,7 @@ describe('Special page menu', () => {
     fireEvent.keyDown(b, { key: 'ArrowUp' })
     expect(document.activeElement).toBe(within(t.getByRole('menu')).getAllByRole('menuitem')[3])
     fireEvent.keyDown(document.activeElement!, { key: 'ArrowUp' })
-    fireEvent.keyDown(document.activeElement!, { key: 'Enter' }) // Packing list... no: Best moments
+    fireEvent.keyDown(document.activeElement!, { key: 'Enter' }) // up from Crew awards: Best moments
     expect(t.queryByRole('menu')).toBeNull()
     expect(t.texts(t.api().book.pages[5])).toContain('Best moments')
   })

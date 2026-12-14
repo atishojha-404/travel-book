@@ -60,7 +60,7 @@ Sizes below are for a 150 mm wide safe box and are multiplied by `k = clamp(s.w 
 2. **Photo strip.** Up to 3 polaroids (photo role `'back-photo'`, the usual tape included) in a row across `s.w`,
    centred, below the blurb. The photos come from `bestMoments(book, items)` with the cover's hero photo
    (`coverHeroId`) left out, taking the first 3. Fewer photos give a shorter centred strip; none gives no strip.
-   Each polaroid is at most `min(60, 0.22·s.w)` mm wide. Tilts work as on content pages (the existing `polaroid()` tilt). No captions.
+   Each polaroid is at most `max(40, min(60, 0.22·s.w))` mm wide. Tilts work as on content pages (the existing `polaroid()` tilt). No captions.
 3. **Facts line.** Text with role `'back-line'`, in the heading font, at 12k pt, centred, a gap above the bottom
    row. The strip is centred vertically between the blurb and the facts line (or the bottom row when there is no
    facts line). It lists
@@ -131,13 +131,13 @@ No coordinates and no file names.
    - Possessives always add "'s" ("James's trip").
    - The days sentence is left out when the day count is under 1.
 6. **No caption text on the back's polaroids.** The caption strip stays blank.
-7. **Strip size:** each polaroid's width is `min(60, 0.22·s.w, (s.w − 2·gap) / 3)` mm, and the row is that polaroid's height.
+7. **Strip size:** each polaroid's width is `min(max(40, min(60, 0.22·s.w)), (s.w − 2·gap) / 3)` mm, and the row is that polaroid's height.
    The strip is dropped below 25 mm of row height. "Made with Travel Book" is also dropped when it would overlap the
    left text or the barcode horizontally.
 8. **Sizes scale with the page so large trims don't look empty.** With `k = clamp(s.w / 150, 1, 1.5)`, the blurb
    (14 pt), every `'back-line'` size (facts 12, "Until the next trip" 12, year 9, "Made with Travel Book" 8 pt) and
-   the barcode (30 × 12 mm) are multiplied by `k`. Polaroids may reach `min(60, 0.22·s.w)` mm, still limited to
-   `(s.w − 2·gap) / 3`.
+   the barcode (30 × 12 mm) are multiplied by `k`. Polaroids may reach `max(40, min(60, 0.22·s.w))` mm (they only grow on large
+   trims, never below the original 40 mm), still limited to `(s.w − 2·gap) / 3`.
 
 ## Left to the builder
 

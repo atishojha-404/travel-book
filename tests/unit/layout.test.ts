@@ -25,7 +25,7 @@ function bookWith(n: number, preset = '8in'): Book {
   return { ...b, trim: preset === 'A5' ? { w: 148, h: 210, preset } : b.trim, photos: its.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: its.map((i) => i.id) }
 }
 const member = (i: number, extra: Partial<CrewMember> = {}): CrewMember => ({ id: `m${i}`, name: `Person ${i}`, nickname: `Nick ${i}`, facePhotoId: 'p0', ...extra })
-const photos = (pages: Page[]) => pages.flatMap((p) => p.elements.filter((e): e is Extract<Element, { type: 'photo' }> => e.type === 'photo' && e.role !== 'cover-hero' && e.role !== 'crew-face'))
+const photos = (pages: Page[]) => pages.flatMap((p) => p.elements.filter((e): e is Extract<Element, { type: 'photo' }> => e.type === 'photo' && e.role === undefined))
 const inside = (b: { x: number; y: number; w: number; h: number }, s: { x: number; y: number; w: number; h: number }) =>
   b.x >= s.x - 1e-6 && b.y >= s.y - 1e-6 && b.x + b.w <= s.x + s.w + 1e-6 && b.y + b.h <= s.y + s.h + 1e-6
 
@@ -88,8 +88,13 @@ describe('autoLayout', () => {
   })
   test('every picked photo appears exactly once; unpicked ones never', () => {
     const b = bookWith(17); b.picks = b.picks.filter((id) => id !== 'p3')
-    const ids = photos(autoLayout(b, items(17)).pages).map((e) => e.photoId)
+    const out = autoLayout(b, items(17))
+    const ids = photos(out.pages).map((e) => e.photoId)
     expect(ids.slice().sort()).toEqual(b.picks.slice().sort())
+    // The back cover repeats a few of them.
+    const back = out.pages.at(-1)!.elements.filter((e): e is Extract<Element, { type: 'photo' }> => e.type === 'photo' && e.role === 'back-photo')
+    expect(back).toHaveLength(3)
+    for (const e of back) expect(b.picks).toContain(e.photoId)
   })
   test('1-3 polaroids per page, each with tape, captioned with its day', () => {
     const book = autoLayout(bookWith(23), items(23))
@@ -283,8 +288,9 @@ describe('layout in a style', () => {
     out.pages.forEach((p, i) => texts(p).forEach((t, j) => {
       const d = texts(diary.pages[i])[j]
       expect(t.font, `${p.kind} ${t.role}`).toBe('special-elite')
-      expect(t.color).toBe(p.kind === 'cover' ? CREAM : '#5a3e2b')
-      expect(t.sizePt).toBeCloseTo(d.sizePt * k, 6)
+      expect(t.color).toBe(p.kind === 'cover' || p.kind === 'back' ? CREAM : '#5a3e2b')
+      // The back blurb is in the body font (Kalam in Diary), the rest in the heading font (Caveat).
+      expect(t.sizePt).toBeCloseTo(d.sizePt * (t.role === 'back-blurb' ? FONT_SCALE['special-elite'] / FONT_SCALE.kalam : k), 6)
     }))
     const heading = out.pages.flatMap(texts).find((t) => t.role === 'day-heading')!
     expect(heading).toMatchObject({ font: 'special-elite', color: '#5a3e2b' })

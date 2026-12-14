@@ -4,7 +4,7 @@ import { coverHero, coverSpots, rotatedBounds } from './layout/diary'
 import type { Book, CoverDesign, Element, IllustrationId, Page, StyleId } from './model'
 import { FULL_CROP, setPagePaper, updateElement, withPaper, type Op } from './ops'
 import { CLOTH_COLOURS } from './style'
-import { STYLES, backFor, coverPaper, currentCover, pickTapeColor, placeOf, restyleText, samePaper, stylePaper } from './styles'
+import { STYLES, backFor, coverPaper, currentCover, pickTapeColor, placeOf, restyleText, roleDefault, samePaper, stylePaper } from './styles'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
 type TextEl = Extract<Element, { type: 'text' }>
@@ -96,8 +96,37 @@ export const setCoverDesign = (design: CoverDesign, opts: { clothColor?: string;
   }
   out = setPagePaper(page.id, coverPaper({ design, clothColor }, heroId ?? undefined))(out)
   const back = out.pages.find((p) => p.kind === 'back')
-  if (back) out = setPagePaper(back.id, backFor({ design, clothColor }))(out)
+  if (back) {
+    out = setPagePaper(back.id, backFor({ design, clothColor }))(out)
+    out = recolourBack(back.id, from, design)(out)
+  }
   return out
+}
+
+const isBackText = (e: Element): e is TextEl => e.type === 'text' && (e.role === 'back-blurb' || e.role === 'back-line')
+
+/**
+ * The back cover's text and barcode bars moved from one cover design's colour to another's (cream on a dark back,
+ * ink on an illustrated one). Only values still at the old default change; the owner's own elements stay.
+ */
+const recolourBack = (pageId: string, from: CoverDesign, to: CoverDesign): Op => b => {
+  const oldInk = roleDefault(b.theme, from, 'back-line', 'back').color
+  const newInk = roleDefault(b.theme, to, 'back-line', 'back').color
+  let changed = false
+  const pages = b.pages.map((p) => {
+    if (p.id !== pageId) return p
+    const elements = p.elements.map((e): Element => {
+      let out = e
+      if (isBackText(e)) out = restyleText(e, { style: b.theme, cover: from }, { style: b.theme, cover: to }, 'back')
+      else if (e.type === 'doodle' && e.role === 'back-barcode' && !sameColour(oldInk, newInk) && e.strokes.some((st) => sameColour(st.color, oldInk))) {
+        out = { ...e, strokes: e.strokes.map((st) => (sameColour(st.color, oldInk) ? { ...st, color: newInk } : st)) }
+      }
+      if (out !== e) changed = true
+      return out
+    })
+    return changed ? { ...p, elements } : p
+  })
+  return changed ? { ...b, pages } : b
 }
 
 /** Change the cover photo: the background on a photo cover, else the hero polaroid (made in the design's spot if missing). */

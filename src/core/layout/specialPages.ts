@@ -83,11 +83,8 @@ function calendarDays(a: string, b: string): number {
   return Math.round((t(b) - t(a)) / 86_400_000) + 1
 }
 
-/**
- * The Trip stats cards in order: Days, Photos, Places, Kilometres, Crew and the dates (the year range as the
- * number, the formatted range as the label). Cards with 0 or no data are left out.
- */
-export function tripStats(book: Book): { label: string; value: string }[] {
+/** The trip's counts, each 0 when unknown: calendar days, picked photos, distinct places and km from the pieces, crew. */
+export function tripCounts(book: Book): { days: number; photos: number; places: number; km: number; crew: number } {
   const places = new Set<string>()
   let km = 0
   for (const p of book.pages) for (const e of p.elements) {
@@ -102,13 +99,25 @@ export function tripStats(book: Book): { label: string; value: string }[] {
     }
   }
   const range = book.dateRange
+  return {
+    days: range ? calendarDays(range[0], range[1]) : 0,
+    photos: book.picks.length,
+    places: places.size,
+    km: Math.round(km),
+    crew: book.crew.length,
+  }
+}
+
+/**
+ * The Trip stats cards in order: Days, Photos, Places, Kilometres, Crew and the dates (the year range as the
+ * number, the formatted range as the label). Cards with 0 or no data are left out.
+ */
+export function tripStats(book: Book): { label: string; value: string }[] {
+  const c = tripCounts(book)
+  const range = book.dateRange
   const [y0, y1] = range ? [range[0].slice(0, 4), range[1].slice(0, 4)] : ['', '']
   const counts: [string, number][] = [
-    ['Days', range ? calendarDays(range[0], range[1]) : 0],
-    ['Photos', book.picks.length],
-    ['Places', places.size],
-    ['Kilometres', Math.round(km)],
-    ['Crew', book.crew.length],
+    ['Days', c.days], ['Photos', c.photos], ['Places', c.places], ['Kilometres', c.km], ['Crew', c.crew],
   ]
   const out = counts.filter(([, n]) => n > 0).map(([label, n]) => ({ label, value: String(n) }))
   if (range) out.push({ label: formatRange(range), value: y0 === y1 ? y0 : `${y0}–${y1}` })

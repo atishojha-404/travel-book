@@ -6,6 +6,7 @@ import { safeBox } from '../units'
 import { STYLES, backFor, coverPaper, currentCover, hash, pickTapeColor, roleDefault, sizeFactor, stylePaper } from '../styles'
 import { paperOf } from '../ops'
 import { padToMultipleOf4, pageSide } from './spreads'
+import { fillBackCover } from './backCover'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
 type TextEl = Extract<Element, { type: 'text' }>
@@ -15,7 +16,7 @@ type PhotoItem = Pick<MediaItem, 'id'> & Partial<Pick<MediaItem, 'width' | 'heig
 
 // Card height / width. With the polaroid insets (3 mm sides and top, 12 mm caption strip) the picture window is
 // a little taller than wide (84 x 93 mm on a 90 mm card); the photo is cover-fitted into it.
-const POLAROID_ASPECT = 1.2
+export const POLAROID_ASPECT = 1.2
 /** Size of the cover's corner stickers, and their inset from the safe box's corners (mm). */
 export const COVER_STICKER_MM = 18
 export const COVER_STICKER_MARGIN_MM = 3
@@ -76,7 +77,7 @@ function squareCrop(item: PhotoItem | undefined): Box {
   return w >= h ? { x: (1 - h / w) / 2, y: 0, w: h / w, h: 1 } : { x: 0, y: (1 - w / h) / 2, w: 1, h: w / h }
 }
 
-const TAPE_H = 7
+export const TAPE_H = 7
 
 /**
  * Where a polaroid at rotation `rot` sits in a cell: as large as fits (rotated bounds included, at most `maxW`
@@ -356,5 +357,6 @@ export function autoLayout(book: Book, items: MediaItem[]): Book {
     })
   }
   pages.push({ id: uid(), kind: 'back', ...paperOf(backFor({ design, clothColor: cover.paperColor })), elements: [] })
-  return { ...next, pages: padToMultipleOf4(pages, stylePaper(next.theme, 'notes')) }
+  // The back is filled once the pages are padded, so it is laid out for the side it ends up on.
+  return fillBackCover(items)({ ...next, pages: padToMultipleOf4(pages, stylePaper(next.theme, 'notes')) })
 }

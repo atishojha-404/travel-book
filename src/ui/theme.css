@@ -2821,8 +2821,10 @@ input[type='radio'] {
   color: var(--tb-muted);
 }
 
+/* Its own width (so the list grows to it rather than to the button's), wrapping past 22rem. */
 .tb-menu__reason {
   display: block;
+  width: max-content;
   max-width: 22rem;
   white-space: normal;
   color: var(--tb-muted);

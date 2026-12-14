@@ -46,7 +46,9 @@ does, filled in from the trip, with nothing for the owner to do.
 
 ### What's on the back (top to bottom, inside the back page's safe box `s`)
 
-1. **Blurb.** Text with role `'back-blurb'`, in the style's body font, at diary size 14 pt, centred. Its box is
+Sizes below are for a 150 mm wide safe box and are multiplied by `k = clamp(s.w / 150, 1, 1.5)` (see call 8).
+
+1. **Blurb.** Text with role `'back-blurb'`, in the style's body font, at diary size 14k pt, centred. Its box is
    `0.8·s.w` wide, centred, with its top at `s.y + 0.12·s.h`. The text is made of these sentences, each left out
    when its fact is missing:
    - Days: when `book.dateRange` is set, "`<Days>` day(s), `<formatRange(range)>`." `<Days>` is the calendar day
@@ -58,17 +60,19 @@ does, filled in from the trip, with nothing for the owner to do.
 2. **Photo strip.** Up to 3 polaroids (photo role `'back-photo'`, the usual tape included) in a row across `s.w`,
    centred, below the blurb. The photos come from `bestMoments(book, items)` with the cover's hero photo
    (`coverHeroId`) left out, taking the first 3. Fewer photos give a shorter centred strip; none gives no strip.
-   Each polaroid is at most 40 mm wide. Tilts work as on content pages (the existing `polaroid()` tilt). No captions.
-3. **Facts line.** Text with role `'back-line'`, in the heading font, at 12 pt, centred, under the strip. It lists
+   Each polaroid is at most `min(60, 0.22·s.w)` mm wide. Tilts work as on content pages (the existing `polaroid()` tilt). No captions.
+3. **Facts line.** Text with role `'back-line'`, in the heading font, at 12k pt, centred, a gap above the bottom
+   row. The strip is centred vertically between the blurb and the facts line (or the bottom row when there is no
+   facts line). It lists
    these `tripStats` counts, in this order, joined with " · ", each only when it is > 0: days ("3 days" / "1 day"),
    photos ("248 photos"), places ("12 places"), kilometres ("86 km"). When none are known, there is no line.
 4. **Bottom row** (its bottom edge at `s.y + s.h`):
-   - Left: "Until the next trip" (role `'back-line'`, 12 pt), left-aligned.
-   - Right: the barcode, a doodle with doodle role `'back-barcode'`, 30 × 12 mm. It is made of 28 vertical strokes
+   - Left: "Until the next trip" (role `'back-line'`, 12k pt), left-aligned, centred on the bars.
+   - Right: the barcode, a doodle with doodle role `'back-barcode'`, 30k × 12k mm. It is made of 28 vertical strokes
      whose widths (thin, medium or thick) come from `hash(book.title + i)`, so the same book always gets the same
-     bars. Under it, the year (role `'back-line'`, 9 pt, centred under the bars): the year of `dateRange[0]`, or no
+     bars. Under it, the year (role `'back-line'`, 9k pt, centred under the bars): the year of `dateRange[0]`, or no
      year text when the trip is undated.
-   - Centre, small: "Made with Travel Book" (role `'back-line'`, 8 pt).
+   - Centre, small: "Made with Travel Book" (role `'back-line'`, 8k pt), centred on the bars.
 
 ### Colour and font
 
@@ -127,9 +131,13 @@ No coordinates and no file names.
    - Possessives always add "'s" ("James's trip").
    - The days sentence is left out when the day count is under 1.
 6. **No caption text on the back's polaroids.** The caption strip stays blank.
-7. **Strip size:** each polaroid's width is `min(40, (s.w − 2·gap) / 3)` mm, and the row is that polaroid's height.
+7. **Strip size:** each polaroid's width is `min(60, 0.22·s.w, (s.w − 2·gap) / 3)` mm, and the row is that polaroid's height.
    The strip is dropped below 25 mm of row height. "Made with Travel Book" is also dropped when it would overlap the
    left text or the barcode horizontally.
+8. **Sizes scale with the page so large trims don't look empty.** With `k = clamp(s.w / 150, 1, 1.5)`, the blurb
+   (14 pt), every `'back-line'` size (facts 12, "Until the next trip" 12, year 9, "Made with Travel Book" 8 pt) and
+   the barcode (30 × 12 mm) are multiplied by `k`. Polaroids may reach `min(60, 0.22·s.w)` mm, still limited to
+   `(s.w − 2·gap) / 3`.
 
 ## Left to the builder
 

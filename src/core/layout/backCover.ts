@@ -1,6 +1,7 @@
 // The back cover: a blurb, a strip of up to three polaroids, a facts line and a closing row ("Until the next trip",
 // a decorative barcode with the year under it, "Made with Travel Book"), built from the trip as ordinary elements.
 // Each carries a back role (the photos' tapes an id convention), so a refill replaces exactly what it made.
+import { isBackText } from '../backRoles'
 import { coverHeroId } from '../look'
 import type { MediaItem } from '../media'
 import { uid, type Book, type Box, type DoodleEl, type Element, type TextRole } from '../model'
@@ -55,8 +56,9 @@ export function backFacts(book: Book): string {
 const GAP = 4
 /** Gap between polaroids in the strip. */
 const STRIP_GAP = 4
-/** Polaroids are at most this wide, and at most this fraction of the safe box width. */
-const MAX_POLAROID = 60
+/** Polaroids may be POLAROID_SHARE of the safe box width, but never capped below MIN_CAP nor above MAX_CAP mm. */
+const MIN_CAP = 40
+const MAX_CAP = 60
 const POLAROID_SHARE = 0.22
 /** The strip is dropped when its polaroids would be shorter than this. */
 const MIN_ROW = 25
@@ -159,7 +161,8 @@ export function backElements(book: Book, items: MediaItem[], side: Side): Elemen
   const forStrip = space - (factsOn ? factsH + GAP : 0) - 2 * GAP
   const heroId = coverHeroId(book)
   const picks = bestMoments(book, items).map((m) => m.item).filter((i) => i.id !== heroId).slice(0, 3)
-  const pw = Math.min(MAX_POLAROID, POLAROID_SHARE * s.w, (s.w - 2 * STRIP_GAP) / 3, (forStrip - TAPE_ROOM) / ROT_H)
+  const cap = Math.max(MIN_CAP, Math.min(MAX_CAP, POLAROID_SHARE * s.w))
+  const pw = Math.min(cap, (s.w - 2 * STRIP_GAP) / 3, (forStrip - TAPE_ROOM) / ROT_H)
   const stripOn = picks.length > 0 && pw * POLAROID_ASPECT >= MIN_ROW
 
   const els: Element[] = [backText(book, { x: s.x + 0.1 * s.w, y: blurbTop, w: blurbW, h: bh }, blurb, 'back-blurb', blurbPt)]
@@ -206,9 +209,6 @@ export function refreshBackBlurb(before: Book, after: Book): Book {
   pages[i] = { ...page, elements }
   return { ...after, pages }
 }
-
-/** Whether this is the back cover's text (its blurb or one of its lines). */
-export const isBackText = (e: Element): e is TextEl => e.type === 'text' && (e.role === 'back-blurb' || e.role === 'back-line')
 
 const isBackPhoto = (e: Element): boolean => e.type === 'photo' && e.role === 'back-photo'
 

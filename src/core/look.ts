@@ -1,6 +1,6 @@
 // Book-level look: switching the cover design (and its cloth colour or illustration), and applying a whole-book
 // style, while keeping the user's work.
-import { isBackText } from './layout/backCover'
+import { isBackText } from './backRoles'
 import { coverHero, coverSpots, rotatedBounds } from './layout/diary'
 import type { Book, CoverDesign, Element, IllustrationId, Page, StyleId } from './model'
 import { FULL_CROP, setPagePaper, updateElement, withPaper, type Op } from './ops'

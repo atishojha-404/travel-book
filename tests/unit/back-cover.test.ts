@@ -218,10 +218,27 @@ describe('backElements', () => {
       if (made) expect(made.sizePt).toBeCloseTo(at(made, 8))
       expect(barcode(all).box.w).toBeCloseTo(30 * k)
       expect(barcode(all).box.h).toBeCloseTo(12 * k)
-      const pw = Math.min(60, 0.22 * s.w, (s.w - 2 * 4) / 3)
-      for (const p of all.filter((e): e is PhotoEl => e.type === 'photo')) expect(p.box.w).toBeCloseTo(pw)
+      // On A5 the page's height limits the polaroids a little below their 40 mm cap.
+      const pw = Math.min(Math.max(40, Math.min(60, 0.22 * s.w)), (s.w - 2 * 4) / 3)
+      for (const p of all.filter((e): e is PhotoEl => e.type === 'photo')) {
+        expect(p.box.w).toBeLessThanOrEqual(pw + 1e-6)
+        if (preset === '12in') expect(p.box.w).toBeCloseTo(pw)
+      }
     })
   }
+
+  it('never caps polaroids below 40 mm on a narrow page with room for them', () => {
+    const bk = built(6, { trim: { w: 148, h: 300, preset: 'custom' }, crew: crewOf(4) })
+    const s = safeBox(bk, 'right')
+    expect(0.22 * s.w).toBeLessThan(40)
+    const ps = backElements(bk, items(6), 'right').filter((e): e is PhotoEl => e.type === 'photo')
+    expect(ps).toHaveLength(3)
+    // 40 mm, unless its tilted bounds must fit a third of the strip (as before the sizes scaled).
+    for (const p of ps) {
+      const r = (Math.abs(p.rotation) * Math.PI) / 180
+      expect(p.box.w).toBeCloseTo(Math.min(40, s.w / 3 / (Math.cos(r) + 1.2 * Math.sin(r))))
+    }
+  })
 
   it('on a 60 mm square drops the strip and "Made with", keeping the blurb and the closing row', () => {
     const small = built(6, { trim: { w: 60, h: 60, preset: 'custom' }, safe: 5, gutterSafe: 5 })

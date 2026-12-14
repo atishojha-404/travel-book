@@ -109,7 +109,7 @@ export function ElementBox({ el, pageId, scale, selected, onSelect, children }: 
       return { box: el.box, rotation: a === -180 ? 180 : a }
     }
     const dx = (e.clientX - g.x0) / scale, dy = (e.clientY - g.y0) / scale
-    return { box: resizeBox(el.box, el.rotation, g.corner, dx, dy, e.shiftKey || el.type === 'piece'), rotation: el.rotation }
+    return { box: resizeBox(el.box, el.rotation, g.corner, dx, dy, e.shiftKey || el.type === 'piece' || el.type === 'doodle'), rotation: el.rotation }
   }
 
   function onPointerMove(e: PointerEvent<HTMLElement>) {
@@ -151,7 +151,7 @@ export function ElementBox({ el, pageId, scale, selected, onSelect, children }: 
   }
 
   return (
-    <div ref={root} tabIndex={0} role="button" aria-label={`${el.type === 'piece' ? PIECE_LABEL[el.kind] : el.type} element`} aria-pressed={selected}
+    <div ref={root} tabIndex={0} role="button" aria-label={`${el.type === 'piece' ? PIECE_LABEL[el.kind] : el.type === 'doodle' ? 'Doodle' : el.type} element`} aria-pressed={selected}
       data-testid="el" data-id={el.id} data-type={el.type} data-selected={selected || undefined}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
       onPointerCancel={() => { gesture.current = null; setPreview(null) }}

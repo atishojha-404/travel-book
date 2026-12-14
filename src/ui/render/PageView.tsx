@@ -8,6 +8,7 @@ import { LINE_ALPHA, LINE_PITCH_MM, LINE_RGB, LINE_WIDTH_MM } from '../../core/s
 import { usePhotoUrl } from '../assets'
 import { boxStyle } from './common'
 import { PhotoEl } from './PhotoEl'
+import { DoodleView } from './DoodleEl'
 import { PieceEl } from './PieceEl'
 import { StampEl } from './StampEl'
 import { StickerEl } from './StickerEl'
@@ -67,6 +68,7 @@ export function ElementContent({ el, book, scale }: { el: Element; book: Book; s
     case 'tape': return <TapeEl el={el} />
     case 'stamp': return <StampEl el={el} scale={scale} />
     case 'piece': return <PieceEl el={el} theme={book.theme} />
+    case 'doodle': return <DoodleView el={el} />
   }
 }
 

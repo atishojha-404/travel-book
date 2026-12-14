@@ -3,11 +3,12 @@
 // element centre, rotate, translate back → draw → pop. Inside the frame the units are pt, the origin
 // is the box's bottom-left corner and y points up (PDF convention).
 import {
-  PDFDocument, PDFPage, appendBezierCurve, clip, closePath, concatTransformationMatrix, endPath, fill, lineTo, moveTo,
-  popGraphicsState, pushGraphicsState, rectangle, rgb, setFillingColor, type Color, type PDFImage, type PDFOperator,
+  LineCapStyle, LineJoinStyle, PDFDocument, PDFPage, appendBezierCurve, clip, closePath, concatTransformationMatrix, endPath, fill, lineTo, moveTo,
+  popGraphicsState, pushGraphicsState, rectangle, rgb, setFillingColor, setLineJoin, type Color, type PDFImage, type PDFOperator,
 } from 'pdf-lib'
 import { illustrationBox } from '../illustrations'
-import type { Book, Box, Element, FilterId, FontId, IllustrationId, Page } from '../model'
+import { strokePath, strokeWidthMm } from '../doodle'
+import type { Book, Box, DoodleEl, Element, FilterId, FontId, IllustrationId, Page } from '../model'
 import { icon, pieceParts } from '../pieces'
 import { fitSlot } from '../pieceText'
 import { BAND_FRACTION, BAND_OPACITY, DOT_DIAMETER_MM, WEAVE_PITCH_MM, WEAVE_WIDTH_MM, paperSpec, type PaperSpec } from '../paper'
@@ -22,7 +23,7 @@ import { multiply, normalizeColor, parseSvg, type Matrix, type SvgDrawing } from
 import { layoutText, shapeToPath, type TextLayout } from './text'
 
 export type StickerSource = { kind: 'svg'; text: string } | { kind: 'png'; bytes: Uint8Array }
-export interface TraceEvent { page: number; type: 'text' | 'sticker'; text?: string; id?: string; vector?: true }
+export interface TraceEvent { page: number; type: 'text' | 'sticker' | 'doodle'; text?: string; id?: string; vector?: true; strokes?: number }
 
 export interface ExportDeps {
   /**
@@ -205,7 +206,23 @@ export async function drawElement(ctx: DrawContext, el: Element) {
     case 'tape': return inFrame(ctx, el.box, el.rotation, (w, h) => drawTape(ctx, el, w, h))
     case 'stamp': return inFrame(ctx, el.box, el.rotation, (w, h) => drawStamp(ctx, el, w, h))
     case 'piece': return inFrame(ctx, el.box, el.rotation, (w, h) => drawPiece(ctx, el, w, h))
+    case 'doodle': return inFrame(ctx, el.box, el.rotation, (_w, h) => drawDoodle(ctx, el, h))
   }
+}
+
+// ---- Doodles -------------------------------------------------------------------------------------
+
+/** Each stroke's path in box mm, stroked only (no `color`, so nothing is filled), round caps; the frame's origin is the bottom-left. */
+function drawDoodle(ctx: DrawContext, el: DoodleEl, h: number) {
+  // drawSvgPath has no join option; the frame's Q ends this.
+  ctx.page.pushOperators(setLineJoin(LineJoinStyle.Round))
+  for (const s of el.strokes) {
+    ctx.page.drawSvgPath(strokePath(s.pts, el.box.w, el.box.h), {
+      x: 0, y: h, scale: mmToPt(1), borderColor: color(s.color), borderWidth: strokeWidthMm(el, s), // mm: the mm → pt scale matrix applies to the line width too
+      borderLineCap: LineCapStyle.Round,
+    })
+  }
+  ctx.deps.trace?.({ page: ctx.pageIndex, type: 'doodle', strokes: el.strokes.length })
 }
 
 // ---- Text ----------------------------------------------------------------------------------------

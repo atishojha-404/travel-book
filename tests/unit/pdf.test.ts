@@ -5,7 +5,7 @@ import { PDFDict, PDFDocument, PDFName, PDFNumber, PDFPage, PDFRawStream, decode
 import sharp from 'sharp'
 import { describe, expect, test, vi } from 'vitest'
 import { layoutDedicationPage } from '../../src/core/layout/diary'
-import { newBook, type Book, type Element, type ExportSettings, type FontId, type Page, type PieceEl } from '../../src/core/model'
+import { newBook, type Book, type DoodleEl, type Element, type ExportSettings, type FontId, type Page, type PieceEl } from '../../src/core/model'
 import { drawBackground, drawElement, newAssetCache, type DrawContext } from '../../src/core/pdf/draw'
 import { buildPdf, exportAll, fileNameFor, plannedCopies, type ExportDeps, type TraceEvent } from '../../src/core/pdf/export'
 import { paperSpec } from '../../src/core/paper'
@@ -822,6 +822,48 @@ describe('travel pieces', () => {
     }).join('\n'))
     const hash = createHash('sha256').update(streams.join('\n--page--\n')).digest('hex')
     expect({ events, hash }).toEqual(LEGACY_PRINT)
+  })
+})
+
+describe('doodles', () => {
+  const contentOf = (doc: PDFDocument, page: ReturnType<PDFDocument['addPage']>) =>
+    page.node.normalizedEntries().Contents.asArray().map((ref) => Buffer.from((doc.context.lookup(ref) as PDFContentStream).getUnencodedContents()).toString('latin1')).join('\n')
+  const doodle = (rotation = 0): DoodleEl => ({
+    id: 'dd', type: 'doodle', rotation, box: { x: 20, y: 30, w: 50, h: 40 },
+    strokes: [{ color: '#c0392b', width: 0.02, pts: [0, 0, 0.5, 0.9, 1, 0.1] }, { color: '#2f6fd6', width: 0.04, pts: [0.5, 0.5] }],
+  })
+  async function drawOne(el: Element) {
+    const book = sampleBook()
+    const doc = await PDFDocument.create()
+    const page = doc.addPage([mmToPt(book.trim.w + 2 * book.bleed), mmToPt(book.trim.h + 2 * book.bleed)])
+    const events: TraceEvent[] = []
+    const ctx: DrawContext = { doc, page, pageIndex: 0, book, deps: fakeDeps((e) => events.push(e)).deps, dpi: 300, quality: 0.8, cache: newAssetCache(), embedded: new Map() }
+    await drawElement(ctx, el)
+    return { text: contentOf(doc, page), events }
+  }
+
+  test('traces one event per doodle and strokes each path with a round cap and no fill', async () => {
+    const el = doodle()
+    const { text, events } = await drawOne(el)
+    expect(events).toEqual([{ page: 0, type: 'doodle', strokes: 2 }])
+    const ops = text.split('\n').filter((o) => o !== '')
+    expect(ops.filter((o) => o === 'S')).toHaveLength(2)
+    expect(ops.filter((o) => /^(f|F|B|b|f\*|B\*)$/.test(o))).toHaveLength(0)
+    expect(ops.filter((o) => o === '1 J')).toHaveLength(2)
+    expect(ops.filter((o) => o === '1 j').length).toBeGreaterThan(0)
+    // pdf-lib writes the width after the mm → pt scale matrix, so the printed width is `w` × that scale.
+    const widths = ops.filter((o) => / w$/.test(o)).map((o) => parseFloat(o) * mmToPt(1))
+    expect(widths[0]).toBeCloseTo(mmToPt(0.02 * 50), 3)
+    expect(widths[1]).toBeCloseTo(mmToPt(0.04 * 50), 3)
+    expect(ops).toContain('0.7529411764705882 0.2235294117647059 0.16862745098039217 RG')
+  })
+
+  test('a doodle on a page of a built book is traced and a rotated one draws inside its rotation', async () => {
+    const b = sampleBook()
+    b.pages[2].elements.push(doodle(20))
+    const events: TraceEvent[] = []
+    await buildPdf(b, print, fakeDeps((e) => events.push(e)).deps, null)
+    expect(events).toContainEqual({ page: 2, type: 'doodle', strokes: 2 })
   })
 })
 

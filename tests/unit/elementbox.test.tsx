@@ -394,3 +394,20 @@ describe('createAssetSource.saveUserSticker', () => {
     expect(put).toHaveBeenCalledWith('k', s.id, file)
   })
 })
+
+describe('a doodle element', () => {
+  it('is named "Doodle element" and keeps its aspect when a corner is dragged', () => {
+    const d: Element = { id: 'dd', type: 'doodle', rotation: 0, box: { x: 10, y: 20, w: 60, h: 30 },
+      strokes: [{ color: '#222222', width: 0.02, pts: [0, 0, 1, 1] }] }
+    const t = setup([d])
+    expect(t.el('dd').getAttribute('aria-label')).toBe('Doodle element')
+    t.select('dd')
+    const h = t.el('dd').querySelector('[data-handle="se"]') as HTMLElement
+    fireEvent.pointerDown(h, { clientX: 0, clientY: 0, button: 0, pointerId: 3 })
+    fireEvent.pointerMove(h, { clientX: 60, clientY: 5, pointerId: 3 })
+    fireEvent.pointerUp(h, { clientX: 60, clientY: 5, pointerId: 3 })
+    const b = t.find('dd')!.box
+    expect(b.w / b.h).toBeCloseTo(2)
+    expect(b.w).not.toBeCloseTo(60)
+  })
+})

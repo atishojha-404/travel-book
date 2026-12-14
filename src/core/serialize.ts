@@ -5,7 +5,7 @@
 import { ILLUSTRATIONS } from './illustrations'
 import type { MediaItem } from './media'
 import { DOODLE_MAX_NUMBERS, DOODLE_MAX_STROKES, DOODLE_PT_MARGIN } from './doodle'
-import { FILTER_IDS, FRAMES, PIECE_KINDS, type Book, type Box, type PhotoRef, type PieceKind, type Stroke } from './model'
+import { FILTER_IDS, FRAMES, PIECE_KINDS, type Book, type Box, type CrewMember, type PhotoRef, type PieceKind, type Stroke } from './model'
 import { MOOD, PIECE_FIELDS, WEATHER } from './pieces'
 import { MAX_TRIM_MM, MIN_TRIM_MM, PRINT_MARGIN_LIMITS, SIZE_PT_LIMITS } from './units'
 
@@ -26,7 +26,7 @@ export interface ToJsonOptions { savedAt?: string; userStickerData?: Record<stri
 // ---- writing ---------------------------------------------------------------------------------------
 
 const TOP_ORDER = [
-  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'cover', 'trim', 'bleed', 'safe', 'gutterSafe',
+  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'cover', 'trim', 'bleed', 'safe', 'gutterSafe', 'copyNameOnCover',
   'photos', 'picks', 'crew', 'pages', 'cameraOffsetsMin', 'userStickers', 'userStickerData',
 ]
 const FIRST = ['id', 'type', 'kind']
@@ -185,10 +185,11 @@ function validate(o: Record<string, unknown>): void {
   need(isNum(o.bleed), 'bleed')
   need(isNum(o.safe), 'safe')
   need(isNum(o.gutterSafe), 'gutterSafe')
+  need(o.copyNameOnCover === undefined || typeof o.copyNameOnCover === 'boolean', 'copyNameOnCover')
   need(Array.isArray(o.photos) && o.photos.length <= LIMITS.photos && o.photos.every((p) => isObj(p) && isStr(p.id) && isStr(p.relPath) && isNum(p.size) && (p.takenAt === null || isStr(p.takenAt))), 'photos')
   need(Array.isArray(o.picks) && o.picks.every(isStr), 'picks')
   need(Array.isArray(o.crew) && o.crew.length <= LIMITS.crew && o.crew.every((c) => isObj(c) && isStr(c.id) && isStr(c.name)
-    && optStr(c.nickname) && optStr(c.note) && optStr(c.facePhotoId) && (c.faceCrop === undefined || isBox(c.faceCrop))), 'crew')
+    && optStr(c.nickname) && optStr(c.note) && optStr(c.facePhotoId) && optStr(c.coverPhotoId) && (c.faceCrop === undefined || isBox(c.faceCrop))), 'crew')
   need(Array.isArray(o.pages) && o.pages.length <= LIMITS.pages, 'pages')
   need(isObj(o.cameraOffsetsMin) && Object.values(o.cameraOffsetsMin).every(isNum), 'cameraOffsetsMin')
   need(Array.isArray(o.userStickers) && o.userStickers.every((s) => isObj(s) && isStr(s.id) && isStr(s.relPath)), 'userStickers')
@@ -257,6 +258,9 @@ export function parseProject(text: string): Project {
   for (const p of raw.pages as Record<string, unknown>[]) {
     if (isStr(p.id) && p.id.length > LIMITS.stringChars) fail('it contains a text that is far too long')
   }
+  const knownPhotos = new Set(book.photos.map((ph) => ph.id))
+  // A cover photo that is not in the book is dropped, the person still loads.
+  book.crew = book.crew.map((c) => (c.coverPhotoId !== undefined && !knownPhotos.has(c.coverPhotoId) ? Object.fromEntries(Object.entries(c).filter(([k]) => k !== 'coverPhotoId')) as unknown as CrewMember : c))
   book.pages = readPages(raw.pages as Record<string, unknown>[], skipped, new Set(book.photos.map((ph) => ph.id))) as Book['pages']
   // Geometry within what the editor allows (a crafted trim of 1e9 mm would hang the export).
   const t = book.trim
@@ -339,7 +343,10 @@ export function relink(book: Book, items: MediaItem[]): RelinkResult {
       ...book,
       photos,
       picks: book.picks.map(re),
-      crew: book.crew.map((c) => (c.facePhotoId && remap.has(c.facePhotoId) ? { ...c, facePhotoId: re(c.facePhotoId) } : c)),
+      crew: book.crew.map((c) => {
+        const face = c.facePhotoId && remap.has(c.facePhotoId), cover = c.coverPhotoId && remap.has(c.coverPhotoId)
+        return face || cover ? { ...c, ...(face ? { facePhotoId: re(c.facePhotoId!) } : {}), ...(cover ? { coverPhotoId: re(c.coverPhotoId!) } : {}) } : c
+      }),
       pages: book.pages.map((pg) => ({
         ...pg,
         ...(pg.bgPhotoId && remap.has(pg.bgPhotoId) ? { bgPhotoId: re(pg.bgPhotoId) } : {}),

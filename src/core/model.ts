@@ -7,7 +7,7 @@ export interface PhotoRef { id: string; relPath: string; size: number; takenAt: 
 export type FontId = 'caveat' | 'kalam' | 'special-elite' | 'patrick-hand' | 'shadows' | 'amatic' | 'playfair' | 'nunito'
 export type TextRole =
   | 'title' | 'dates' | 'day-heading' | 'crew-name' | 'crew-nickname'
-  | 'dedication-name' | 'dedication-note' | 'dedication-signature' | 'body'
+  | 'dedication-name' | 'dedication-note' | 'dedication-signature' | 'body' | 'copy-name'
 export type FrameId = 'none' | 'polaroid' | 'border' | 'rounded' | 'round' | 'film'
 export const FRAMES: readonly FrameId[] = ['none', 'polaroid', 'border', 'rounded', 'round', 'film']
 export type FilterId = 'bw' | 'sepia' | 'faded' | 'warm' | 'cool' | 'vivid'
@@ -35,10 +35,11 @@ export interface Page {
   id: string; kind: PageKind; background: PaperKind; elements: Element[]; day?: number
   paperColor?: string /* #rrggbb */; bgPhotoId?: string; bgFade?: number /* 0..1 */; illustration?: IllustrationId
 }
-export interface CrewMember { id: string; name: string; nickname?: string; facePhotoId?: string; faceCrop?: Box; note?: string }
+export interface CrewMember { id: string; name: string; nickname?: string; facePhotoId?: string; faceCrop?: Box; note?: string; coverPhotoId?: string }
 export interface Book {
   version: 1; title: string; author: string; dateRange: [string, string] | null
   theme: StyleId; cover?: { design: CoverDesign; illustration?: IllustrationId }; trim: { w: Mm; h: Mm; preset: string }; bleed: Mm; safe: Mm; gutterSafe: Mm
+  copyNameOnCover?: boolean
   photos: PhotoRef[]; picks: string[]; crew: CrewMember[]; pages: Page[]
   cameraOffsetsMin: Record<string, number>; userStickers: { id: string; relPath: string }[]
 }

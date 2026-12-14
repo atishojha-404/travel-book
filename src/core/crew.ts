@@ -68,3 +68,14 @@ export function faceSquare(w: number, h: number, cx: number, cy: number, size: n
     w: cw, h: ch,
   }
 }
+
+/** Whether each friend's copy carries "<name>'s copy" on its cover. On is the default and is not saved. */
+export const setCopyNameOnCover = (on: boolean): Op => (b) => {
+  if ((b.copyNameOnCover !== false) === on) return b
+  if (on) {
+    const { copyNameOnCover: _drop, ...rest } = b
+    void _drop
+    return rest
+  }
+  return { ...b, copyNameOnCover: false }
+}

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { applyCrew, defaultFaceCrop, faceSquare, setBookInfo } from '../../src/core/crew'
+import { applyCrew, defaultFaceCrop, faceSquare, setBookInfo, setCopyNameOnCover } from '../../src/core/crew'
 import { autoLayout } from '../../src/core/layout/diary'
 import type { MediaItem } from '../../src/core/media'
 import { formatOffset, parseOffset } from '../../src/core/media'
@@ -131,5 +131,24 @@ describe('camera offsets', () => {
     const b = setCameraOffset('cam', 90)(newBook('T', 'A'))
     expect(b.cameraOffsetsMin).toEqual({ cam: 90 })
     expect(setCameraOffset('cam', 0)(b).cameraOffsetsMin).toEqual({})
+  })
+})
+
+describe('personal copies', () => {
+  test('setting a cover photo changes the crew but not the crew page', () => {
+    const b = built([m('1', 'Asha')])
+    const next = applyCrew([m('1', 'Asha', { coverPhotoId: 'p1' })])(b)
+    expect(next.pages).toBe(b.pages)
+    expect(next.crew[0].coverPhotoId).toBe('p1')
+  })
+
+  test('setCopyNameOnCover: off writes false, on removes the field, same value returns the same book', () => {
+    const b = built()
+    expect(setCopyNameOnCover(true)(b)).toBe(b)
+    const off = setCopyNameOnCover(false)(b)
+    expect(off.copyNameOnCover).toBe(false)
+    expect(setCopyNameOnCover(false)(off)).toBe(off)
+    const on = setCopyNameOnCover(true)(off)
+    expect('copyNameOnCover' in on).toBe(false)
   })
 })

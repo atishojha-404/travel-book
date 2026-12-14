@@ -108,6 +108,43 @@ describe('fromJson errors', () => {
   })
 })
 
+describe('personal copies fields', () => {
+  const load = (mutate: (b: any) => void) => {
+    const b = JSON.parse(toJson(sample()))
+    mutate(b)
+    return () => parseProject(JSON.stringify(b))
+  }
+
+  it('a crew member\'s coverPhotoId round-trips', () => {
+    const book = sample()
+    book.crew = [{ ...book.crew[0], coverPhotoId: book.photos[0].id }]
+    expect(fromJson(toJson(book)).crew[0].coverPhotoId).toBe(book.photos[0].id)
+  })
+
+  it('an unknown coverPhotoId is dropped and the person still loads', () => {
+    const r = load((b) => { b.crew = [{ id: 'c1', name: 'Asha', coverPhotoId: 'nope', note: 'hi' }] })()
+    expect(r.book.crew).toEqual([{ id: 'c1', name: 'Asha', note: 'hi' }])
+    expect('coverPhotoId' in r.book.crew[0]).toBe(false)
+  })
+
+  it('a non-string coverPhotoId fails like other damaged crew', () => {
+    expect(load((b) => { b.crew = [{ id: 'c1', name: 'Asha', coverPhotoId: 5 }] })).toThrow(InvalidProject)
+  })
+
+  it('copyNameOnCover: false round-trips, absent stays absent, a non-boolean fails', () => {
+    expect(fromJson(toJson({ ...sample(), copyNameOnCover: false })).copyNameOnCover).toBe(false)
+    expect('copyNameOnCover' in fromJson(toJson(sample()))).toBe(false)
+    expect(load((b) => { b.copyNameOnCover = 'no' })).toThrow(InvalidProject)
+  })
+
+  it('relink remaps a crew coverPhotoId', () => {
+    const b = sample()
+    b.crew = [{ ...b.crew[0], coverPhotoId: 'a.jpg' }]
+    const r = relink(b, [item('moved/a.jpg', 100, null), item('sub/b.jpg', 200, null), item('c.jpg', 300, null)])
+    expect(r.book.crew[0].coverPhotoId).toBe('moved/a.jpg')
+  })
+})
+
 describe('hostile or malformed projects', () => {
   const rejects = (mutate: (b: any) => void, textOverride?: string) => {
     const b = JSON.parse(toJson(sample()))

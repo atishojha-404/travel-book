@@ -106,7 +106,7 @@ export const pickTapeColor = (style: StyleId, elId: string): string => {
 export function roleDefault(style: StyleId, cover: CoverDesign, role: TextRole | null, onCover: boolean): { font: FontId; color: string } {
   const s = STYLES[style]
   const font = role === 'dedication-note' || role === 'body' ? s.bodyFont : s.headingFont
-  const onCream = onCover && (role === 'title' || role === 'dates') && cover !== 'illustrated'
+  const onCream = onCover && (role === 'title' || role === 'dates' || role === 'copy-name') && cover !== 'illustrated'
   return { font, color: onCream ? CREAM : s.ink }
 }
 

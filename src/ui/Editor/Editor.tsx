@@ -80,19 +80,28 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const [penColor, setPenColor] = useState('Ink')
   const [penWidth, setPenWidth] = useState<PenWidthId>('medium')
   const doodleFor = useRef(new Map<string, string>())
-  const stopDrawing = () => setDrawing(false)
+  const drawButton = useRef<HTMLButtonElement>(null)
+  /** Ends draw mode; focus inside the Drawing bar (which goes away) moves to the Draw button rather than the page body. */
+  function stopDrawing() {
+    if (document.activeElement?.closest('[role="toolbar"][aria-label="Drawing"]')) drawButton.current?.focus()
+    setDrawing(false)
+  }
   function toggleDrawing() {
-    if (drawing) { setDrawing(false); return }
+    if (drawing) { stopDrawing(); return }
     setSelection(null)
     doodleFor.current = new Map()
     setDrawing(true)
   }
-  /** One drawn stroke as one edit; it joins this session's doodle on the page, or starts one. */
+  /** One drawn stroke as one edit; it joins this session's doodle on the page, or starts one. It is built from the
+   * book as it is when applied (History runs the op at once), not as last rendered, so an edit in between is kept. */
   function onStroke(pageId: string, s: StrokeMm) {
-    const r = commitStroke(book, pageId, doodleFor.current.get(pageId) ?? null, uid(), s)
-    if (r.book === book) return
-    apply(() => r.book)
-    doodleFor.current.set(pageId, r.doodleId)
+    let used: string | null = null
+    apply((b) => {
+      const r = commitStroke(b, pageId, doodleFor.current.get(pageId) ?? null, uid(), s)
+      if (r.book !== b) used = r.doodleId
+      return r.book // the same book is a no-op: no undo step
+    })
+    if (used !== null) doodleFor.current.set(pageId, used)
   }
   const stage = useRef<HTMLDivElement>(null)
   const scale = fixedScale ?? fitScale
@@ -123,7 +132,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || isTyping(e.target) || dialogOpen()) return
-      if (e.key === 'Escape' && drawing) { setDrawing(false); return }
+      if (e.key === 'Escape' && drawing) { stopDrawing(); return }
       if (e.target instanceof Element && e.target.closest('[aria-label="Inspector"]')) return // the panel's controls own their keys
       const mod = e.ctrlKey || e.metaKey
       if (e.key === 'Escape') setSelection(null)
@@ -242,7 +251,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
               const id = uid()
               return { id, type: 'tape', box: { x: cx - 18, y: cy - 3.5, w: 36, h: 7 }, rotation: -6, color: pickTapeColor(book.theme, id) }
             })}>Add tape</Button>
-            <Button size="sm" variant="ghost" icon={<PenLine />} aria-pressed={drawing} onClick={toggleDrawing}
+            <Button ref={drawButton} size="sm" variant="ghost" icon={<PenLine />} aria-pressed={drawing} onClick={toggleDrawing}
               title="Draw on the page with the mouse, a finger or a pen">Draw</Button>
             <Button size="sm" variant="ghost" icon={<ImagePlus />} onClick={(e) => { stopDrawing(); openPicker('add', e.currentTarget) }} disabled={!target}
               title={target ? `Add a photo to page ${targetNo}` : undefined}>Add photo</Button>
@@ -278,7 +287,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
           <StickerTray stickers={stickers} userStickers={book.userStickers} onAdd={(id) => addSticker(id)} onUpload={upload} />
           <div ref={stage} className="tb-editor__stage">
             <SpreadView book={book} spread={cur} scale={scale} showGuides={showGuides} selection={selected} active={target?.id ?? null}
-              onSelect={(s) => { setSelection(s); if (s) setActivePage(s.pageId) }} onPageDown={setActivePage}
+              onSelect={(s) => { if (drawing) return; setSelection(s); if (s) setActivePage(s.pageId) }} onPageDown={setActivePage}
               onDropSticker={(pageId, id, x, y) => add(pageId, stickerAt(id, x, y))}
               drawing={drawing ? { color: penHex(book.theme, penColor), widthMm: PEN_WIDTHS.find((w) => w.id === penWidth)!.mm, onStroke } : null} />
           </div>

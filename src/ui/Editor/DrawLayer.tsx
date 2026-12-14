@@ -1,8 +1,10 @@
 // Draw mode's layer over one page: it sits above the page's elements (so nothing underneath is selected or moved),
 // takes the pointer with a crosshair and touch-action none (a finger draws instead of scrolling), and turns one drag
 // into one stroke in page mm, clamped to the trim. Only one pointer draws at a time. The live line is drawn here; the
-// book changes only on pointerup (onStroke). Cancel, unmount or leaving draw mode drops the unfinished line.
-import { useRef, useState, type PointerEvent } from 'react'
+// book changes only on pointerup (onStroke). Cancel, unmount or leaving draw mode drops the unfinished line. Only the
+// primary button draws (a pen's tip and a finger report it too), so a pen's barrel or eraser button does nothing.
+// If the pointer could not be captured, a release anywhere in the window still ends the stroke.
+import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import type { StrokeMm } from '../../core/doodle'
 
 interface Props {
@@ -27,27 +29,28 @@ function livePath(pts: number[], scale: number): string {
 export function DrawLayer({ pageId, scale, trim, color, widthMm, onStroke }: Props) {
   const active = useRef<number | null>(null)
   const pts = useRef<number[]>([])
-  const origin = useRef({ left: 0, top: 0 }) // the layer's client position, read once per stroke
   const [live, setLive] = useState<number[] | null>(null)
 
-  /** Adds a client point as page mm, clamped to the trim; non-finite coordinates are dropped. */
-  function add(cx: number, cy: number) {
-    const x = (cx - origin.current.left) / scale, y = (cy - origin.current.top) / scale
-    if (!Number.isFinite(x) || !Number.isFinite(y)) return
-    pts.current.push(Math.min(trim.w, Math.max(0, x)), Math.min(trim.h, Math.max(0, y)))
+  /** Adds client points as page mm, clamped to the trim; non-finite coordinates are dropped. The layer's position is
+   * read for each event, so a scroll mid-stroke does not shift the line. */
+  function add(layer: HTMLElement, points: { clientX: number; clientY: number }[]) {
+    const r = layer.getBoundingClientRect()
+    for (const p of points) {
+      const x = (p.clientX - r.left) / scale, y = (p.clientY - r.top) / scale
+      if (!Number.isFinite(x) || !Number.isFinite(y)) continue
+      pts.current.push(Math.min(trim.w, Math.max(0, x)), Math.min(trim.h, Math.max(0, y)))
+    }
   }
 
   function onPointerDown(e: PointerEvent<HTMLDivElement>) {
     e.stopPropagation() // the page's own press (deselect, choose the active page) is not for drawing
     if (active.current !== null) return // a second finger while one draws
-    if (e.pointerType !== 'touch' && e.pointerType !== 'pen' && e.button !== 0) return
+    if (e.button !== 0) return // the primary button, a pen's tip or a finger; not a pen's barrel or eraser button
     e.preventDefault()
     active.current = e.pointerId
     pts.current = []
     try { e.currentTarget.setPointerCapture?.(e.pointerId) } catch { /* synthetic pointer */ }
-    const r = e.currentTarget.getBoundingClientRect()
-    origin.current = { left: r.left, top: r.top }
-    add(e.clientX, e.clientY)
+    add(e.currentTarget, [e])
     setLive(pts.current.slice())
   }
 
@@ -56,12 +59,12 @@ export function DrawLayer({ pageId, scale, trim, color, widthMm, onStroke }: Pro
     let events: { clientX: number; clientY: number }[] = []
     try { events = e.nativeEvent.getCoalescedEvents?.() ?? [] } catch { /* not offered */ }
     if (!events.length) events = [e]
-    for (const c of events) add(c.clientX, c.clientY)
+    add(e.currentTarget, events)
     setLive(pts.current.slice())
   }
 
-  function end(e: PointerEvent<HTMLDivElement>, commit: boolean) {
-    if (e.pointerId !== active.current) return
+  function end(pointerId: number, commit: boolean) {
+    if (pointerId !== active.current) return
     active.current = null
     const done = pts.current
     pts.current = []
@@ -69,11 +72,23 @@ export function DrawLayer({ pageId, scale, trim, color, widthMm, onStroke }: Pro
     if (commit && done.length) onStroke(pageId, { color, widthMm, pts: done })
   }
 
+  // Without capture (it can throw) a release off the layer never reaches it: end the stroke from the window instead,
+  // as the layer would with capture. With capture the layer has already ended it, so this does nothing.
+  const latestEnd = useRef(end)
+  useLayoutEffect(() => { latestEnd.current = end })
+  useEffect(() => {
+    const up = (e: globalThis.PointerEvent) => latestEnd.current(e.pointerId, true)
+    const cancel = (e: globalThis.PointerEvent) => latestEnd.current(e.pointerId, false)
+    window.addEventListener('pointerup', up)
+    window.addEventListener('pointercancel', cancel)
+    return () => { window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cancel) }
+  }, [])
+
   return (
     <div data-testid="draw-layer" data-page-id={pageId} className="tb-draw__layer"
       onPointerDown={onPointerDown} onPointerMove={onPointerMove}
-      onPointerUp={(e) => end(e, true)} onPointerCancel={(e) => end(e, false)}
-      onLostPointerCapture={(e) => end(e, false)}>
+      onPointerUp={(e) => end(e.pointerId, true)} onPointerCancel={(e) => end(e.pointerId, false)}
+      onLostPointerCapture={(e) => end(e.pointerId, false)}>
       {live && (
         <svg className="tb-draw__live" width="100%" height="100%" aria-hidden="true">
           <path d={livePath(live, scale)} fill="none" stroke={color} strokeWidth={widthMm * scale} strokeLinecap="round" strokeLinejoin="round" />

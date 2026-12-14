@@ -386,3 +386,42 @@ test('a doodle prints', async ({ page }) => {
   expect(trace.filter((e) => e.type === 'doodle')).toEqual([expect.objectContaining({ type: 'doodle', strokes: 2 })])
   expect(errors).toEqual([])
 })
+
+test('draw mode in dark: swatches ringed, elements ignore the pointer, Done returns focus to Draw', async ({ page }) => {
+  await page.addInitScript(() => { delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker })
+  await page.emulateMedia({ colorScheme: 'dark' })
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.goto('/')
+  await openTrip(page)
+  await expect(page.getByTestId('status')).toHaveAttribute('data-phase', 'done', { timeout: 20_000 })
+  await page.getByRole('button', { name: 'Build book' }).click()
+  await expect(page.getByTestId('editor')).toBeVisible()
+  await page.getByRole('button', { name: 'Next spread' }).click()
+
+  const RING = 'rgb(177, 166, 149) 0px 0px 0px 1px inset' // --tb-muted (dark)
+  await page.getByRole('button', { name: 'Draw' }).click()
+  const bar = page.getByRole('toolbar', { name: 'Drawing' })
+  for (const name of ['Ink', 'Black']) {
+    await expect(bar.getByRole('radio', { name }).locator('.tb-paper__swatch')).toHaveCSS('box-shadow', RING)
+  }
+  // Every element on the spread lets the pointer through to the draw layer, even a part hanging past the page edge.
+  const els = page.getByTestId('spread').locator('[data-testid="el"]')
+  expect(await els.count()).toBeGreaterThan(0)
+  for (const el of await els.all()) await expect(el).toHaveCSS('pointer-events', 'none')
+
+  const layer = page.locator('[data-testid="draw-layer"]').nth(1)
+  const box = (await layer.boundingBox())!
+  await page.mouse.move(box.x + box.width * 0.2, box.y + box.height * 0.3)
+  await page.mouse.down()
+  await page.mouse.move(box.x + box.width * 0.7, box.y + box.height * 0.4, { steps: 8 })
+  await page.mouse.up()
+  await bar.getByRole('button', { name: 'Done' }).focus()
+  await page.keyboard.press('Enter')
+  await expect(bar).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Draw' })).toBeFocused()
+  await expect(els.first()).not.toHaveCSS('pointer-events', 'none')
+
+  await page.getByTestId('spread').locator('[data-testid="el"][data-type="doodle"]').click()
+  const inspector = page.getByRole('complementary', { name: 'Inspector' })
+  await expect(inspector.getByRole('radio', { name: 'Ink' }).locator('.tb-paper__swatch')).toHaveCSS('box-shadow', RING)
+})

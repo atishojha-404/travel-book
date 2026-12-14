@@ -6,6 +6,7 @@ import { newBook, type Book, type DoodleEl, type Element, type Page } from '../.
 import { doodleColours, strokeWidthMm } from '../../src/core/doodle'
 import type { AssetSource } from '../../src/ui/assets'
 import { Editor } from '../../src/ui/Editor/Editor'
+import { setBookInfo } from '../../src/core/crew'
 import { BookProvider, useBook } from '../../src/ui/useBook'
 
 afterEach(cleanup)
@@ -14,9 +15,9 @@ const SCALE = 2
 const photo: Element = { id: 'ph', type: 'photo', box: { x: 10, y: 40, w: 60, h: 72 }, rotation: 0, photoId: 'x', crop: { x: 0, y: 0, w: 1, h: 1 }, frame: 'polaroid', caption: '' } as Element
 const pg = (id: string, elements: Element[] = []): Page => ({ id, kind: 'content', background: 'lined', elements })
 
-function setup() {
+function setup(extra: Element[] = []) {
   // spread 1 = p2 (left) | p3 (right)
-  const book: Book = { ...newBook('T', 'A'), pages: [pg('p1'), pg('p2', [photo]), pg('p3'), pg('p4')] }
+  const book: Book = { ...newBook('T', 'A'), pages: [pg('p1'), pg('p2', [photo, ...extra]), pg('p3'), pg('p4')] }
   let api!: ReturnType<typeof useBook>
   function Probe() { api = useBook(); return null }
   const assets: AssetSource = { photoUrl: async () => null, userStickerUrl: async () => null, saveUserSticker: vi.fn() }
@@ -262,6 +263,96 @@ describe('Draw mode', () => {
     expect(t.bar()).toBeNull()
     expect(t.drawButton().getAttribute('aria-pressed')).toBe('false')
     expect(t.api().book.pages.some((p) => p.elements.some((e) => e.type === 'stamp'))).toBe(true)
+  })
+
+  it('in draw mode an element hanging past the page edge can be neither selected nor moved', () => {
+    // Half of it lies left of p2's trim, where there is no draw layer to cover it.
+    const hang: Element = { ...photo, id: 'hang', box: { x: -20, y: 150, w: 40, h: 30 } } as Element
+    const t = setup([hang])
+    fireEvent.click(t.drawButton())
+    const box = t.container.querySelector('[data-testid="el"][data-id="hang"]') as HTMLElement
+    expect(box.style.pointerEvents).toBe('none')
+    fireEvent.pointerDown(box, { clientX: -10 * SCALE, clientY: 160 * SCALE, pointerId: 1, button: 0, pointerType: 'mouse' })
+    fireEvent.pointerMove(box, { clientX: 30 * SCALE, clientY: 190 * SCALE, pointerId: 1, pointerType: 'mouse' })
+    fireEvent.pointerUp(box, { clientX: 30 * SCALE, clientY: 190 * SCALE, pointerId: 1, pointerType: 'mouse' })
+    expect(t.container.querySelector('[data-testid="el"][data-selected="true"]')).toBeNull()
+    expect(t.api().book.pages[1].elements.find((e) => e.id === 'hang')!.box).toEqual(hang.box)
+    expect(t.api().canUndo).toBe(false)
+    // Out of draw mode it is an ordinary element again.
+    fireEvent.click(t.drawButton())
+    expect(box.style.pointerEvents).toBe('')
+  })
+
+  it('Done, or Escape from inside the Drawing bar, puts focus back on Draw', () => {
+    const t = setup()
+    fireEvent.click(t.drawButton())
+    const done = within(t.bar()!).getByRole('button', { name: 'Done' })
+    done.focus()
+    fireEvent.click(done)
+    expect(t.bar()).toBeNull()
+    expect(document.activeElement).toBe(t.drawButton())
+
+    fireEvent.click(t.drawButton())
+    const swatch = within(t.bar()!).getByRole('radio', { name: 'Ink' })
+    swatch.focus()
+    fireEvent.keyDown(swatch, { key: 'Escape' })
+    expect(t.bar()).toBeNull()
+    expect(document.activeElement).toBe(t.drawButton())
+  })
+
+  it('a stroke ending before the editor re-renders keeps an edit made just before it', () => {
+    const t = setup()
+    fireEvent.click(t.drawButton())
+    act(() => {
+      t.api().apply(setBookInfo({ title: 'Renamed' }))
+      t.drag('p3', [[20, 20], [40, 40]]) // the layer still holds the onStroke of the last render
+    })
+    expect(t.api().book.title).toBe('Renamed')
+    expect(t.doodles('p3')).toHaveLength(1)
+    expect(t.undoSteps()).toBe(2)
+  })
+
+  it('a pointer released off the layer without capture does not leave the page ignoring presses', () => {
+    const t = setup()
+    fireEvent.click(t.drawButton())
+    const el = t.layer('p3')!
+    el.setPointerCapture = () => { throw new Error('no capture') }
+    fireEvent.pointerDown(el, { clientX: 40, clientY: 40, pointerId: 1, button: 0, pointerType: 'mouse' })
+    fireEvent.pointerMove(el, { clientX: 80, clientY: 60, pointerId: 1, pointerType: 'mouse' })
+    fireEvent.pointerUp(window, { clientX: 900, clientY: 60, pointerId: 1, pointerType: 'mouse' }) // released outside
+    expect(t.doodles('p3')[0]?.strokes).toHaveLength(1) // the line drawn so far is kept, as with capture
+    t.drag('p3', [[60, 90], [80, 100]], { id: 2 })
+    expect(t.doodles('p3')[0].strokes).toHaveLength(2)
+  })
+
+  it('a pen barrel or eraser button does not draw', () => {
+    const t = setup()
+    fireEvent.click(t.drawButton())
+    const el = t.layer('p3')!
+    for (const button of [5, 2]) {
+      fireEvent.pointerDown(el, { clientX: 40, clientY: 40, pointerId: 1, button, pointerType: 'pen' })
+      fireEvent.pointerMove(el, { clientX: 80, clientY: 60, pointerId: 1, pointerType: 'pen' })
+      fireEvent.pointerUp(el, { clientX: 80, clientY: 60, pointerId: 1, button, pointerType: 'pen' })
+    }
+    expect(t.doodles('p3')).toHaveLength(0)
+    t.drag('p3', [[20, 20], [40, 40]], { id: 3 }) // the pen tip (button 0) draws
+    expect(t.doodles('p3')).toHaveLength(1)
+  })
+
+  it('reads the layer position on every move, so scrolling mid-stroke does not shift the line', () => {
+    const t = setup()
+    fireEvent.click(t.drawButton())
+    const el = t.layer('p3')!
+    let left = 0
+    el.getBoundingClientRect = () => ({ left, top: 0, right: left + 300, bottom: 400, width: 300, height: 400, x: left, y: 0, toJSON() {} }) as DOMRect
+    fireEvent.pointerDown(el, { clientX: 20 * SCALE, clientY: 20 * SCALE, pointerId: 1, button: 0, pointerType: 'mouse' })
+    left = 10 * SCALE // the stage scrolled the page 10 mm right under the pointer
+    fireEvent.pointerMove(el, { clientX: 50 * SCALE, clientY: 40 * SCALE, pointerId: 1, pointerType: 'mouse' })
+    fireEvent.pointerUp(el, { clientX: 50 * SCALE, clientY: 40 * SCALE, pointerId: 1, pointerType: 'mouse' })
+    const d = t.doodles('p3')[0]
+    const s = d.strokes[0]
+    expect(d.box.x + s.pts.at(-2)! * d.box.w).toBeCloseTo(40, 2)
+    expect(d.box.x + s.pts[0] * d.box.w).toBeCloseTo(20, 2)
   })
 
   describe('recolour', () => {

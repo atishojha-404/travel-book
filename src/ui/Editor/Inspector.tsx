@@ -147,5 +147,5 @@ function DoodleColour({ el, theme, onPick }: { el: DoodleEl; theme: StyleId; onP
   const first = el.strokes[0]?.color
   const same = first !== undefined && el.strokes.every((s) => s.color === first)
   const current = same ? all.find((c) => c.hex === first)?.name ?? null : null
-  return <SwatchGroup label="Colour" options={doodleSwatches(theme)} value={current} onSelect={onPick} />
+  return <SwatchGroup label="Colour" options={doodleSwatches(theme)} value={current} onSelect={onPick} className="tb-doodle__colours" />
 }

@@ -37,7 +37,7 @@ export function DrawBar({ theme, color, widthId, onColor, onWidth, onDone }: Pro
   const current = colours.some((c) => c.value === color) ? color : 'Ink'
   return (
     <div role="toolbar" aria-label="Drawing" className="tb-draw__bar">
-      <SwatchGroup label="Colour" options={colours} value={current} onSelect={onColor} className="tb-draw__options" />
+      <SwatchGroup label="Colour" options={colours} value={current} onSelect={onColor} className="tb-draw__options tb-doodle__colours" />
       <SwatchGroup label="Width" options={widths} value={widthId} onSelect={onWidth} className="tb-draw__options" />
       <Button size="sm" icon={<Check />} onClick={onDone} className="tb-draw__done">Done</Button>
     </div>

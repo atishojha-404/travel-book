@@ -5,6 +5,7 @@ import { PDFDict, PDFDocument, PDFName, PDFNumber, PDFPage, PDFRawStream, decode
 import sharp from 'sharp'
 import { describe, expect, test, vi } from 'vitest'
 import { layoutDedicationPage } from '../../src/core/layout/diary'
+import { strokePath } from '../../src/core/doodle'
 import { newBook, type Book, type DoodleEl, type Element, type ExportSettings, type FontId, type Page, type PieceEl } from '../../src/core/model'
 import { drawBackground, drawElement, newAssetCache, type DrawContext } from '../../src/core/pdf/draw'
 import { buildPdf, exportAll, fileNameFor, plannedCopies, type ExportDeps, type TraceEvent } from '../../src/core/pdf/export'
@@ -830,7 +831,7 @@ describe('doodles', () => {
     page.node.normalizedEntries().Contents.asArray().map((ref) => Buffer.from((doc.context.lookup(ref) as PDFContentStream).getUnencodedContents()).toString('latin1')).join('\n')
   const doodle = (rotation = 0): DoodleEl => ({
     id: 'dd', type: 'doodle', rotation, box: { x: 20, y: 30, w: 50, h: 40 },
-    strokes: [{ color: '#c0392b', width: 0.02, pts: [0, 0, 0.5, 0.9, 1, 0.1] }, { color: '#2f6fd6', width: 0.04, pts: [0.5, 0.5] }],
+    strokes: [{ color: '#c0392b', width: 0.02, pts: [0.1, 0.2, 0.5, 0.9, 1, 0.1] }, { color: '#2f6fd6', width: 0.04, pts: [0.5, 0.5] }],
   })
   async function drawOne(el: Element) {
     const book = sampleBook()
@@ -858,7 +859,49 @@ describe('doodles', () => {
     expect(ops).toContain('0.7529411764705882 0.2235294117647059 0.16862745098039217 RG')
   })
 
-  test('a doodle on a page of a built book is traced and a rotated one draws inside its rotation', async () => {
+  /** The numeric operands of each `cm` and `m` operator, in order. */
+  const nums = (o: string) => o.split(' ').slice(0, -1).map(Number)
+  const opsOf = (text: string) => text.split('\n').filter((o) => o !== '')
+
+  test('each path starts where the screen draws it: box mm from the top-left, y down, in pt', async () => {
+    const el = doodle()
+    const ops = opsOf((await drawOne(el)).text)
+    const k = mmToPt(1), H = mmToPt(el.box.h)
+    const moves = ops.map((o, i) => [o, i] as const).filter(([o]) => / m$/.test(o))
+    expect(moves).toHaveLength(el.strokes.length)
+    el.strokes.forEach((s, n) => {
+      const [, i] = moves[n]
+      // strokePath's first point, in box mm.
+      const [, x0, y0] = /^M(\S+) (\S+?)(?=[A-Za-z])/.exec(strokePath(s.pts, el.box.w, el.box.h))!.map(Number)
+      expect(x0).toBeCloseTo(s.pts[0] * el.box.w, 3)
+      expect(y0).toBeCloseTo(s.pts[1] * el.box.h, 3)
+      const [mx, my] = nums(moves[n][0])
+      expect(mx).toBeCloseTo(x0, 3)
+      expect(my).toBeCloseTo(y0, 3)
+      // The path's own cm (after its q, inside the frame): to the box's top edge, then mm → pt with y flipped.
+      const q = ops.slice(0, i).lastIndexOf('q')
+      const cms = ops.slice(q, i).filter((o) => / cm$/.test(o)).map(nums)
+      expect(cms.length).toBeGreaterThan(0)
+      let [px, py] = [mx, my] // the last cm applies first
+      for (const [a, b, c, d, e, f] of cms.reverse()) [px, py] = [a * px + c * py + e, b * px + d * py + f]
+      expect(px).toBeCloseTo(mmToPt(x0), 3) // x0 mm right of the box's left edge
+      expect(py).toBeCloseTo(H - mmToPt(y0), 3) // y0 mm down from its top edge (the frame's origin is the bottom-left)
+      expect(px / k).toBeCloseTo(x0, 3)
+    })
+  })
+
+  test('a rotated doodle draws inside its rotation', async () => {
+    const { text } = await drawOne(doodle(20))
+    const r = (-20 * Math.PI) / 180
+    const rot = opsOf(text).filter((o) => / cm$/.test(o)).map(nums)
+      .find(([a, b, c, d, e, f]) => Math.abs(a - Math.cos(r)) < 1e-9 && Math.abs(b - Math.sin(r)) < 1e-9 && Math.abs(c + Math.sin(r)) < 1e-9 && Math.abs(d - Math.cos(r)) < 1e-9 && e === 0 && f === 0)
+    expect(rot).toBeDefined()
+    // It comes before the strokes.
+    const ops = opsOf(text)
+    expect(ops.findIndex((o) => / cm$/.test(o) && nums(o)[1] !== 0)).toBeLessThan(ops.findIndex((o) => / m$/.test(o)))
+  })
+
+  test('a doodle on a page of a built book is traced', async () => {
     const b = sampleBook()
     b.pages[2].elements.push(doodle(20))
     const events: TraceEvent[] = []

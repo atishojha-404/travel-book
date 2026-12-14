@@ -59,11 +59,14 @@ interface Props {
   pageId: string
   scale: number
   selected: boolean
+  /** Draw mode: the element ignores the pointer, so a press on any part of it (even past the page edge) neither
+   * selects nor moves it. */
+  drawing?: boolean
   onSelect(): void
   children: ReactNode
 }
 
-export function ElementBox({ el, pageId, scale, selected, onSelect, children }: Props) {
+export function ElementBox({ el, pageId, scale, selected, drawing = false, onSelect, children }: Props) {
   const { apply, book } = useBook()
   const root = useRef<HTMLDivElement>(null)
   const gesture = useRef<Gesture | null>(null)
@@ -77,7 +80,7 @@ export function ElementBox({ el, pageId, scale, selected, onSelect, children }: 
   }
 
   function onPointerDown(e: PointerEvent<HTMLDivElement>) {
-    if (e.button !== 0 || editing) return
+    if (e.button !== 0 || editing || drawing) return
     e.stopPropagation()
     onSelect()
     root.current?.focus({ preventScroll: true })
@@ -158,6 +161,7 @@ export function ElementBox({ el, pageId, scale, selected, onSelect, children }: 
       onDoubleClick={(e) => { if (canEditInline) { e.stopPropagation(); setEditing(true) } }}
       style={{
         ...boxStyle(box, rotation, scale), cursor: editing ? 'text' : 'move', touchAction: 'none', outline: 'none',
+        pointerEvents: drawing ? 'none' : undefined,
         boxShadow: selected ? '0 0 0 1.5px #2f6fd6' : undefined, zIndex: selected ? 1 : undefined,
       }}>
       {children}

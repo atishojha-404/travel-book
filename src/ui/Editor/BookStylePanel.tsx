@@ -1,10 +1,13 @@
 // The Book style panel (toolbar "Book style", or "Open Book style" on the cover and back): the four styles as
-// small previews of the cover and a content page, and the cover picker (design, cloth colour, illustration and
-// cover photo). Every change applies at once, as one undo step, and shows live on the spread behind the panel.
+// small previews of the cover and a content page, the cover picker (design, cloth colour, illustration and cover
+// photo), and Fill/Refill for the back cover. Every change applies at once, as one undo step, and shows live on the
+// spread behind the panel.
 import { ImageIcon } from 'lucide-react'
 import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { ILLUSTRATIONS, ILLUSTRATION_LABEL } from '../../core/illustrations'
+import { fillBackCover, isBackElement } from '../../core/layout/backCover'
 import { applyStyle, coverHeroId, setCoverDesign, setCoverPhoto } from '../../core/look'
+import type { MediaItem } from '../../core/media'
 import type { Book, CoverDesign, IllustrationId, Page, StyleId } from '../../core/model'
 import { paperBase } from '../../core/paper'
 import { CLOTH_COLOURS } from '../../core/style'
@@ -49,11 +52,14 @@ interface Props {
   onClose(): void
   /** The button that opened the panel; focus goes back to it on close. */
   returnFocusTo: RefObject<HTMLElement | null>
+  /** The trip's photos, for the back cover's facts and strip. */
+  items: MediaItem[]
 }
 
-export function BookStylePanel({ onClose, returnFocusTo }: Props) {
+export function BookStylePanel({ onClose, returnFocusTo, items }: Props) {
   const { book, apply } = useBook()
   const titleId = useId()
+  const backHintId = useId()
   const [picking, setPicking] = useState(false)
   const photoButton = useRef<HTMLButtonElement>(null)
   const top = usePanelTop()
@@ -87,6 +93,9 @@ export function BookStylePanel({ onClose, returnFocusTo }: Props) {
     ({ value: name, label: capitalise(name), style: swatch({ background: 'cloth', paperColor: hex }) }))
   const artOptions: SwatchOption<IllustrationId>[] = ILLUSTRATIONS.map((id) =>
     ({ value: id, label: ILLUSTRATION_LABEL[id], style: swatch(coverPaper({ design: 'illustrated' })), icon: artIcon(id) }))
+
+  const backPage = book.pages.find((p) => p.kind === 'back')
+  const backFilled = !!backPage?.elements.some(isBackElement)
 
   const scale = PREVIEW_W / book.trim.w
 
@@ -132,6 +141,16 @@ export function BookStylePanel({ onClose, returnFocusTo }: Props) {
         <Button ref={photoButton} size="sm" icon={<ImageIcon />} disabled={book.photos.length === 0}
           title={book.photos.length === 0 ? 'Add a photo to the book first' : undefined}
           onClick={() => setPicking(true)}>Cover photo</Button>
+
+        {backPage && (
+          <>
+            <h3 className="tb-editor__section">Back cover</h3>
+            <Button size="sm" aria-describedby={backHintId} onClick={() => apply(fillBackCover(items))}>
+              {backFilled ? 'Refill the back cover' : 'Fill the back cover'}
+            </Button>
+            <p id={backHintId} className="tb-hint">Replaces the blurb, photos and marks it made; anything you added stays</p>
+          </>
+        )}
       </Modal>
       {picking && (
         <PhotoPicker photos={book.photos} current={heroId ?? undefined} returnFocusTo={photoButton}

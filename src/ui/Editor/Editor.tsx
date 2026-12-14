@@ -309,7 +309,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
               : picker === 'paper' ? book.pages.find((p) => p.id === paperPage.current)?.bgPhotoId : undefined}
             onPick={picked} onCancel={() => setPicker(null)} returnFocusTo={pickerOpener} />
         )}
-        {bookStyle && <BookStylePanel onClose={() => setBookStyle(false)} returnFocusTo={bookStyleOpener} />}
+        {bookStyle && <BookStylePanel items={items} onClose={() => setBookStyle(false)} returnFocusTo={bookStyleOpener} />}
         {confirmDelete && (
           <ConfirmDialog title={`Delete page ${confirmDelete.number}?`} confirmLabel="Delete page"
             message={`Page ${confirmDelete.number} and everything on it is removed. The book stays a multiple of 4 pages (blank notes pages are added or dropped at the end). You can undo it.`}

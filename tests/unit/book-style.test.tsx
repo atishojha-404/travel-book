@@ -19,14 +19,14 @@ const assets: AssetSource = { photoUrl: async () => 'data:image/png;base64,AAAA'
 const hero: Element = { id: 'h', type: 'photo', role: 'cover-hero', photoId: 'a.jpg', box: { x: 40, y: 60, w: 100, h: 80 }, rotation: -3, crop: { x: 0, y: 0, w: 1, h: 1 }, frame: 'polaroid' } as Element
 const title: Element = { id: 't', type: 'text', role: 'title', text: 'Trip', box: { x: 20, y: 20, w: 160, h: 20 }, rotation: 0, font: 'caveat', sizePt: 40, color: '#fdf6e3', align: 'center' } as Element
 
-function setup({ withHero = true, withPhotos = withHero, spread = 0 }: { withHero?: boolean; withPhotos?: boolean; spread?: number } = {}) {
+function setup({ withHero = true, withPhotos = withHero, spread = 0, withBack = true }: { withHero?: boolean; withPhotos?: boolean; spread?: number; withBack?: boolean } = {}) {
   const book: Book = {
     ...newBook('T', 'A'),
     photos: withPhotos ? [{ id: 'a.jpg', relPath: 'a.jpg', size: 1, takenAt: '2024-11-02T08:00:00' }, { id: 'b.jpg', relPath: 'b.jpg', size: 1, takenAt: '2024-11-03T08:00:00' }] : [],
     pages: [
       pg('cover', 'cover', { background: 'kraft' }, withHero ? [title, hero] : [title]),
       pg('crew', 'crew'), pg('ded', 'dedication'), pg('c1', 'content'), pg('c2', 'content'), pg('n1', 'notes'), pg('x', 'content'),
-      pg('back', 'back', { background: 'kraft' }),
+      ...(withBack ? [pg('back', 'back', { background: 'kraft' })] : []),
     ],
   }
   let api!: ReturnType<typeof useBook>
@@ -157,5 +157,29 @@ describe('book-style', () => {
     const panel = t.getByRole('dialog', { name: 'Book style' })
     fireEvent.click(within(panel).getByRole('button', { name: 'Done' }))
     expect(document.activeElement).toBe(t.getByRole('button', { name: 'Open Book style' }))
+  })
+
+  it('Fill the back cover fills an empty back in one undo step, then reads Refill', () => {
+    const t = setup()
+    const before = t.api().book
+    const panel = t.open()
+    expect(within(panel).getByRole('heading', { name: 'Back cover' })).toBeTruthy()
+    const fill = within(panel).getByRole('button', { name: 'Fill the back cover' })
+    expect(fill.getAttribute('aria-describedby')).toBeTruthy()
+    expect(panel.querySelector(`#${fill.getAttribute('aria-describedby')}`)?.textContent)
+      .toBe('Replaces the blurb, photos and marks it made; anything you added stays')
+    fireEvent.click(fill)
+    expect(t.page('back').elements.some((e) => e.type === 'text' && e.role === 'back-blurb')).toBe(true)
+    expect(within(panel).getByRole('button', { name: 'Refill the back cover' })).toBeTruthy()
+    expect(within(panel).queryByRole('button', { name: 'Fill the back cover' })).toBeNull()
+    act(() => t.api().undo())
+    expect(t.api().book).toBe(before)
+    expect(t.api().canUndo).toBe(false)
+  })
+
+  it('a book with no back page has no Back cover section', () => {
+    const t = setup({ withBack: false })
+    const panel = t.open()
+    expect(within(panel).queryByRole('heading', { name: 'Back cover' })).toBeNull()
   })
 })

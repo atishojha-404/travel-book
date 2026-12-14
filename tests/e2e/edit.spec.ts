@@ -384,7 +384,8 @@ test('a doodle prints', async ({ page }) => {
   const d = await download
   await d.saveAs(LOCAL + 'e2e-doodle.pdf')
   const trace = await page.evaluate(() => (window as unknown as { __tbTrace: { type: string; strokes?: number }[] }).__tbTrace)
-  expect(trace.filter((e) => e.type === 'doodle')).toEqual([expect.objectContaining({ type: 'doodle', strokes: 2 })])
+  // The back cover's barcode prints as a doodle too, so look for the two-stroke one drawn here.
+  expect(trace.filter((e) => e.type === 'doodle' && e.strokes === 2)).toEqual([expect.objectContaining({ type: 'doodle', strokes: 2 })])
   expect(errors).toEqual([])
 })
 

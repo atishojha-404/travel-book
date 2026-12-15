@@ -5,10 +5,12 @@ import { useEffect, useRef, useState } from 'react'
 import type { MediaItem } from '../core/media'
 import type { Book, ExportSettings } from '../core/model'
 import { setCopyNameOnCover } from '../core/crew'
-import { PRINT_MARGIN_LIMITS, setPrintMargins } from '../core/ops'
-import { pagesForCopy, plannedCopies, type ExportProgress, type ExportResult } from '../core/pdf/plan'
+import { PRINT_MARGIN_LIMITS, setPrintMargins, setPrintShop } from '../core/ops'
+import { printShopOf, spineText, spineWidthMm } from '../core/pdf/printShop'
+import { maxVolumes, volumeLabel, volumePages } from '../core/pdf/volumes'
+import { pagesForCopy, plannedFiles, type ExportProgress, type ExportResult } from '../core/pdf/plan'
 import type { PrintIssue } from '../core/printCheck'
-import { PAGE_PRESETS } from '../core/units'
+import { PAGE_PRESETS, PRINT_SHOP_LIMITS } from '../core/units'
 import type { TripFolder } from '../platform/folder'
 import { CircleCheck, FileDown, FileText } from 'lucide-react'
 import { PrintCheck } from './PrintCheck'
@@ -57,14 +59,30 @@ export function ExportScreen({ items, folder, folderKey, run, onShow, active = t
   const [quality, setQuality] = useState<ExportSettings['quality']>('print')
   const [perPerson, setPerPerson] = useState(true)
   const [plain, setPlain] = useState(true)
+  const [coverMode, setCoverMode] = useState<ExportSettings['coverMode']>('same-pdf')
+  const [split, setSplit] = useState(false)
+  const [volumesTyped, setVolumesTyped] = useState<number | null>(null)
   const [status, setStatus] = useState<Status>({ state: 'idle' })
   const abort = useRef<AbortController | null>(null)
   useEffect(() => () => abort.current?.abort(), [])
 
   const hasCrew = book.crew.length > 0
-  const settings: ExportSettings = { quality, coverMode: 'same-pdf', perPerson: perPerson && hasCrew, includePlainCopy: plain }
-  const copies = plannedCopies(book, settings)
-  const pages = pagesForCopy(book, null).length
+  const shop = printShopOf(book)
+  const copyPages = pagesForCopy(book, null)
+  const pages = copyPages.length
+  const overLimit = pages > shop.maxPages
+  const volumeMax = maxVolumes(copyPages)
+  const volumeCount = Math.min(volumeMax, Math.max(2, volumesTyped ?? Math.ceil(pages / shop.maxPages)))
+  const splitting = overLimit && split && volumeMax > 1
+  const volumes = splitting ? volumePages(book, copyPages, volumeCount) : null
+  const settings: ExportSettings = {
+    quality, coverMode, perPerson: perPerson && hasCrew, includePlainCopy: plain,
+    ...(splitting ? { volumes: volumeCount } : {}),
+  }
+  const files = plannedFiles(book, settings)
+  const spinePages = volumes ? volumes[0].length : pages
+  const spine = spineWidthMm(spinePages, book.printShop)
+  const spineNote = spineText(book.title, volumes ? 1 : null, spine.mm, book.trim.h, spinePages)
   const running = status.state === 'running'
   const toFolder = !!folder?.canWrite
 
@@ -91,6 +109,14 @@ export function ExportScreen({ items, folder, folderKey, run, onShow, active = t
       <span>{label}</span>
       <input className="tb-input tb-export__num" type="number" min={PRINT_MARGIN_LIMITS[key][0]} max={PRINT_MARGIN_LIMITS[key][1]} step={0.5} value={book[key]} disabled={running}
         onChange={(e) => { if (e.target.value !== '') apply(setPrintMargins({ [key]: Number(e.target.value) }), { mergeKey: `margin:${key}` }) }} />
+    </label>
+  )
+
+  const shopNumber = (key: keyof typeof PRINT_SHOP_LIMITS, label: string, value: number, onValue: (n: number) => void, step = 1) => (
+    <label className="tb-export__margin">
+      <span>{label}</span>
+      <input className="tb-input tb-export__num" type="number" min={PRINT_SHOP_LIMITS[key][0]} max={PRINT_SHOP_LIMITS[key][1]} step={step} value={value} disabled={running}
+        onChange={(e) => { if (e.target.value !== '') onValue(Math.min(PRINT_SHOP_LIMITS[key][1], Math.max(PRINT_SHOP_LIMITS[key][0], Number(e.target.value)))) }} />
     </label>
   )
 
@@ -138,12 +164,71 @@ export function ExportScreen({ items, folder, folderKey, run, onShow, active = t
         </fieldset>
       </Card>
 
+      <Card title="Print shop">
+        <fieldset disabled={running} className="tb-export__fieldset">
+          <legend className="tb-export__legend">Print shop</legend>
+          <div role="radiogroup" aria-label="Cover" className="tb-export__choices tb-export__choices--row">
+            <label className="tb-export__choice"><input type="radio" name="cover-mode" checked={coverMode === 'same-pdf'} onChange={() => setCoverMode('same-pdf')} /> Inside the book</label>
+            <label className="tb-export__choice"><input type="radio" name="cover-mode" checked={coverMode === 'separate'} onChange={() => setCoverMode('separate')} /> Separate cover for a print shop</label>
+          </div>
+          {coverMode === 'separate' && (
+            <div className="tb-export__shop">
+              <div role="radiogroup" aria-label="Binding" className="tb-export__choices tb-export__choices--row">
+                <label className="tb-export__choice"><input type="radio" name="binding" checked={shop.binding === 'softcover'} onChange={() => apply(setPrintShop({ binding: 'softcover' }))} /> Softcover</label>
+                <label className="tb-export__choice"><input type="radio" name="binding" checked={shop.binding === 'hardcover'} onChange={() => apply(setPrintShop({ binding: 'hardcover' }))} /> Hardcover</label>
+              </div>
+              <div className="tb-export__margins">
+                {shopNumber('spineMm', 'Spine width (mm)', spine.mm, (n) => apply(setPrintShop({ spineMm: n }), { mergeKey: 'printShop:spineMm' }), 0.1)}
+                {shop.binding === 'hardcover' && shopNumber('wrapMm', 'Wrap edge (mm)', shop.wrapMm, (n) => apply(setPrintShop({ wrapMm: n }), { mergeKey: 'printShop:wrapMm' }), 0.5)}
+              </div>
+              <p className="tb-hint tb-export__note">
+                {spine.typed ? 'your value' : 'worked out from the page count'}
+                {volumes && ' · Used for every volume'}
+              </p>
+              {spine.typed && <Button variant="secondary" onClick={() => apply(setPrintShop({ spineMm: undefined }))} disabled={running}>Use the worked-out width</Button>}
+              {spineNote.reason === 'thin-book' && <p className="tb-hint tb-export__note">No title on the spine: 80 pages or fewer</p>}
+              {spine.estimate && <p className="tb-hint tb-export__note">Estimate — check your print shop's calculator</p>}
+              {(spineNote.reason === 'cut' || spineNote.reason === 'narrow') && <p className="tb-hint tb-export__note">The spine is too narrow for its full title</p>}
+              {shop.binding === 'hardcover' && <p className="tb-hint tb-export__note">Hardcover shops differ: check the spine and wrap against your shop's template.</p>}
+            </div>
+          )}
+          <p className="tb-export__size">{plural(pages, 'page')}</p>
+          <div className="tb-export__margins">
+            {shopNumber('maxPages', 'Most pages your shop takes', shop.maxPages, (n) => apply(setPrintShop({ maxPages: n }), { mergeKey: 'printShop:maxPages' }))}
+          </div>
+          {overLimit && (
+            <div className="tb-export__shop">
+              <p className="tb-export__note">This book has {pages} pages; your shop takes up to {shop.maxPages}</p>
+              {volumeMax > 1 && (
+                <div className="tb-export__choice">
+                  <input id="split-volumes" type="checkbox" checked={split} onChange={(e) => setSplit(e.target.checked)} />
+                  <label htmlFor="split-volumes">Split into</label>
+                  <input className="tb-input tb-export__num" type="number" aria-label="Number of volumes" min={2} max={volumeMax} value={volumeCount} disabled={!split || running}
+                    onChange={(e) => { if (e.target.value !== '') setVolumesTyped(Number(e.target.value)) }} />
+                  <span>volumes</span>
+                </div>
+              )}
+              {volumes && (
+                <ul className="tb-export__files">
+                  {volumes.map((v, i) => (
+                    <li key={i}>
+                      {volumeLabel(i + 1, v)} · {plural(v.length, 'page')}
+                      {v.length > shop.maxPages && <span className="tb-export__note"> Volume {i + 1} has {v.length} pages; your shop takes up to {shop.maxPages}</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </fieldset>
+      </Card>
+
       <div className="tb-export__plan">
         <p data-testid="export-plan" className="tb-export__plan-main">
-          {plural(copies.length, 'PDF')}, {pages} pages each, {sizeLabel(book)} + {mm(book.bleed)} bleed
+          {plural(files.length, coverMode === 'separate' ? 'file' : 'PDF')}{volumes ? '' : `, ${pages} pages each`}, {sizeLabel(book)} + {mm(book.bleed)} bleed
         </p>
         <p className="tb-hint tb-export__plan-sub">
-          {toFolder ? `Saved into ${folder!.name}/exports/.` : copies.length > 1 ? 'Downloaded as one zip file.' : 'Downloaded.'}
+          {toFolder ? `Saved into ${folder!.name}/exports/.` : files.length > 1 ? 'Downloaded as one zip file.' : 'Downloaded.'}
           {' '}Photos stay on this computer.
         </p>
       </div>

@@ -2,7 +2,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { newBook, type Book, type ExportSettings } from '../../src/core/model'
-import { setPrintMargins } from '../../src/core/ops'
+import { setPrintMargins, setPrintShop } from '../../src/core/ops'
 import type { ExportProgress, ExportResult } from '../../src/core/pdf/export'
 import { ExportScreen, type RunExport } from '../../src/ui/ExportScreen'
 import { BookProvider, useBook } from '../../src/ui/useBook'
@@ -170,5 +170,90 @@ describe('setPrintMargins', () => {
     const b = book()
     expect(setPrintMargins({ bleed: -2, safe: 50 })(b)).toMatchObject({ bleed: 0, safe: 30, gutterSafe: 15 })
     expect(setPrintMargins({ bleed: 3 })(b)).toBe(b)
+  })
+})
+
+describe('Print shop group', () => {
+  const longBook = (n: number): Book => ({
+    ...book(),
+    pages: Array.from({ length: n }, (_, i) => ({ id: `q${i}`, kind: i === 0 ? 'cover' as const : i === n - 1 ? 'back' as const : 'content' as const, background: 'lined' as const, elements: [] })),
+  })
+  const separate = () => fireEvent.click(screen.getByRole('radio', { name: 'Separate cover for a print shop' }))
+  const lastSettings = (run: RunExport) => vi.mocked(run).mock.calls.at(-1)![1]
+
+  it('exports the cover inside the book by default, with no volumes', async () => {
+    const run: RunExport = vi.fn(async () => result)
+    setup(run)
+    expect((screen.getByRole('radio', { name: 'Inside the book' }) as HTMLInputElement).checked).toBe(true)
+    expect(screen.queryByRole('radio', { name: 'Softcover' })).toBeNull()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Export PDFs' })) })
+    expect(lastSettings(run).coverMode).toBe('same-pdf')
+    expect(lastSettings(run).volumes).toBeUndefined()
+  })
+
+  it('a separate cover shows the binding and spine controls and is sent as coverMode', async () => {
+    const run: RunExport = vi.fn(async () => result)
+    setup(run)
+    separate()
+    expect(screen.getByRole('radio', { name: 'Softcover' })).toBeTruthy()
+    expect(screen.getByRole('spinbutton', { name: 'Spine width (mm)' })).toBeTruthy()
+    expect(screen.getByTestId('export-plan').textContent).toMatch(/^6 files/)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Export PDFs' })) })
+    expect(lastSettings(run).coverMode).toBe('separate')
+  })
+
+  it('hardcover is saved on the book and brings the wrap input and the shop-differences note', () => {
+    const { api } = setup(vi.fn())
+    separate()
+    expect(screen.queryByRole('spinbutton', { name: 'Wrap edge (mm)' })).toBeNull()
+    fireEvent.click(screen.getByRole('radio', { name: 'Hardcover' }))
+    expect(api().book.printShop?.binding).toBe('hardcover')
+    expect(screen.getByRole('spinbutton', { name: 'Wrap edge (mm)' })).toBeTruthy()
+    expect(screen.getByText("Hardcover shops differ: check the spine and wrap against your shop's template.")).toBeTruthy()
+  })
+
+  it('a typed spine width is saved, marked as yours, and the worked-out one comes back', () => {
+    const { api } = setup(vi.fn())
+    separate()
+    expect(screen.queryByRole('button', { name: 'Use the worked-out width' })).toBeNull()
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Spine width (mm)' }), { target: { value: '9.5' } })
+    expect(api().book.printShop?.spineMm).toBe(9.5)
+    expect(screen.getByText('your value')).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: 'Use the worked-out width' }))
+    expect(api().book.printShop?.spineMm).toBeUndefined()
+    expect(screen.queryByText('your value')).toBeNull()
+  })
+
+  it('a thin book says there is no title on the spine', () => {
+    setup(vi.fn(), longBook(24))
+    separate()
+    expect(screen.getByText('No title on the spine: 80 pages or fewer')).toBeTruthy()
+  })
+
+  it('warns when the book is over the shop limit and splits into volumes', async () => {
+    const run: RunExport = vi.fn(async () => result)
+    const { api } = setup(run, longBook(40))
+    act(() => api().apply(setPrintShop({ maxPages: 24 })))
+    expect(screen.getByText('This book has 40 pages; your shop takes up to 24')).toBeTruthy()
+    fireEvent.click(screen.getByRole('checkbox', { name: /split into/i }))
+    expect((screen.getByRole('spinbutton', { name: 'Number of volumes' }) as HTMLInputElement).value).toBe('2')
+    expect(screen.getByText(/^Volume 1/)).toBeTruthy()
+    expect(screen.getByText(/^Volume 2/)).toBeTruthy()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Export PDFs' })) })
+    expect(lastSettings(run).volumes).toBe(2)
+  })
+
+  it('shows the page count and edits the most pages the shop takes', () => {
+    const { api } = setup(vi.fn())
+    expect(screen.getByText('8 pages')).toBeTruthy()
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Most pages your shop takes' }), { target: { value: '300' } })
+    expect(api().book.printShop?.maxPages).toBe(300)
+  })
+
+  it('disables every print-shop control while exporting', () => {
+    setup(() => new Promise<ExportResult>(() => {}))
+    separate()
+    fireEvent.click(screen.getByRole('button', { name: 'Export PDFs' }))
+    for (const name of ['Softcover', 'Hardcover', 'Inside the book']) expect(screen.getByRole('radio', { name }).closest('fieldset')!.disabled).toBe(true)
   })
 })

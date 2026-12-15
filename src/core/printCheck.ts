@@ -73,20 +73,25 @@ function dpiOf(item: MediaItem, crop: Box, win: { w: number; h: number }): numbe
 const FULL_CROP: Box = { x: 0, y: 0, w: 1, h: 1 }
 
 /** Where an element or page is, for naming an issue. */
-interface Where { pageId: string | null; label: string }
+interface Where { pageId: string | null; label: string; /** Key part for a copy cover (the member's id); unused when pageId is set. */ copyId?: string }
 
-function issue(at: Where, check: CheckId, severity: Severity, elId: string | null, message: string): PrintIssue {
-  return { check, severity, pageId: at.pageId, elId, label: at.label, message, key: `${check}:${at.pageId ?? at.label}:${elId ?? ''}` }
+/**
+ * `keyEl` is what identifies the element in the key. On a copy cover, coverForCopy makes new element ids on every
+ * call, so the key uses the element's role or position instead (`stable`), and the member's id, not their name.
+ */
+function issue(at: Where, check: CheckId, severity: Severity, elId: string | null, message: string, stable?: string): PrintIssue {
+  const part = at.pageId ?? `copy-${at.copyId}`
+  return { check, severity, pageId: at.pageId, elId, label: at.label, message, key: `${check}:${part}:${(at.pageId === null ? stable : elId) ?? ''}` }
 }
 
-function blurry(book: Book, at: Where, byId: Map<string, MediaItem>, photoId: string, crop: Box, win: { w: number; h: number }, elId: string | null): PrintIssue | null {
+function blurry(book: Book, at: Where, byId: Map<string, MediaItem>, photoId: string, crop: Box, win: { w: number; h: number }, elId: string | null, stable?: string): PrintIssue | null {
   const item = byId.get(photoId)
   if (!item) return null
   const dpi = dpiOf(item, crop, win)
   if (dpi === null) return null
-  const n = Math.round(dpi)
-  if (dpi < 150) return issue(at, 'blurry', 'warn', elId, `${fileName(book, photoId)} will print blurry (${n} dpi)`)
-  if (dpi < 200) return issue(at, 'blurry', 'note', elId, `${fileName(book, photoId)} may look soft (${n} dpi)`)
+  const n = Math.round(dpi) // thresholds use the number the message shows
+  if (n < 150) return issue(at, 'blurry', 'warn', elId, `${fileName(book, photoId)} will print blurry (${n} dpi)`, stable)
+  if (n < 200) return issue(at, 'blurry', 'note', elId, `${fileName(book, photoId)} may look soft (${n} dpi)`, stable)
   return null
 }
 
@@ -100,25 +105,26 @@ function pageIssues(book: Book, page: Page, at: Where, side: 'left' | 'right', i
   if (page.background === 'photo' && page.bgPhotoId) {
     add(blurry(book, at, byId, page.bgPhotoId, FULL_CROP, book.trim, null))
   }
-  for (const el of page.elements) {
-    if (el.type === 'photo') add(blurry(book, at, byId, el.photoId, el.crop, pictureWindowBox(el), el.id))
-    const what = whatOf(el)
+  for (const [i, el] of page.elements.entries()) {
+    const st = ('role' in el && el.role) || `#${i}`
+    if (el.type === 'photo') add(blurry(book, at, byId, el.photoId, el.crop, pictureWindowBox(el), el.id, st))
+    const what = whatOf(el) // null for tape, doodles and empty text: nothing to name, nothing to clip
     if (what !== null) {
       const b = rotatedBounds(el.box, el.rotation)
       const innerLeft = side === 'right'
       const left = b.x < safe.x - TOLERANCE_MM, right = b.x + b.w > safe.x + safe.w + TOLERANCE_MM
       const edge = b.y < safe.y - TOLERANCE_MM || b.y + b.h > safe.y + safe.h + TOLERANCE_MM
         || (inside ? (innerLeft ? right : left) : left || right)
-      if (edge) add(issue(at, 'edge', 'warn', el.id, `${what} runs into the edge and may be trimmed`))
+      if (edge) add(issue(at, 'edge', 'warn', el.id, `${what} runs into the edge and may be trimmed`, st))
       if (all && inside && (innerLeft ? left : right)) {
         if (el.type === 'photo') add(issue(at, 'fold', 'warn', el.id, 'Part of a photo sits in the centre fold; faces or text there will disappear'))
         else add(issue(at, 'fold', el.type === 'text' ? 'warn' : 'note', el.id, `${what} runs into the centre fold`))
       }
     }
     if (all) {
-      let sizePt: number | null = null
-      if (el.type === 'text' && el.text.trim()) sizePt = el.sizePt
-      else if (el.type === 'photo' && el.frame === 'polaroid' && el.caption?.trim()) sizePt = captionLook(book.theme).sizeMm / PT_TO_MM
+      let sizePt: number | null = null // rounded like the message, so a threshold and its display agree
+      if (el.type === 'text' && el.text.trim()) sizePt = Math.round(el.sizePt * 10) / 10
+      else if (el.type === 'photo' && el.frame === 'polaroid' && el.caption?.trim()) sizePt = Math.round(captionLook(book.theme).sizeMm / PT_TO_MM * 10) / 10
       if (sizePt !== null && sizePt < 6) add(issue(at, 'tiny', 'warn', el.id, `Text is too small to read in print (${pt1(sizePt)} pt)`))
       else if (sizePt !== null && sizePt < 8) add(issue(at, 'tiny', 'note', el.id, `Text is very small (${pt1(sizePt)} pt)`))
     }
@@ -131,10 +137,10 @@ function pageIssues(book: Book, page: Page, at: Where, side: 'left' | 'right', i
 
 const isOuterPage = (p: Page) => p.kind === 'cover' || p.kind === 'back'
 
-function copyCovers(book: Book): { page: Page; label: string }[] {
+function copyCovers(book: Book): { page: Page; id: string; label: string }[] {
   return book.crew.flatMap((m) => {
     const page = coverForCopy(book, m)
-    return page ? [{ page, label: `${m.name.trim() || 'Friend'}'s cover` }] : []
+    return page ? [{ page, id: m.id, label: `${m.name.trim() || 'Friend'}'s cover` }] : []
   })
 }
 
@@ -157,8 +163,8 @@ export function printCheck(book: Book, items: MediaItem[], opts: { copies: boole
   const own = book.pages.find((p) => p.kind === 'cover')
   const ownIssues = own ? pageIssues(book, own, { pageId: own.id, label: 'Cover' }, 'right', false, byId, 'copy-cover') : []
   const same = new Set(ownIssues.map((i) => `${i.check}|${i.elId}|${i.message}`))
-  for (const { page, label } of copyCovers(book)) {
-    for (const i of pageIssues(book, page, { pageId: null, label }, 'right', false, byId, 'copy-cover')) {
+  for (const { page, label, id } of copyCovers(book)) {
+    for (const i of pageIssues(book, page, { pageId: null, label, copyId: id }, 'right', false, byId, 'copy-cover')) {
       if (!same.has(`${i.check}|${i.elId}|${i.message}`)) out.push(i)
     }
   }

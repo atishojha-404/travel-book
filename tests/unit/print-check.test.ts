@@ -40,7 +40,7 @@ describe('blurry', () => {
     expect(run(px(300))).toEqual([])
   })
   test('a crop of 0.5 halves the dpi', () => {
-    expect(run(px(300), px(300), { crop: { x: 0, y: 0, w: 0.5, h: 0.5 } })[0].message).toBe('IMG_1.jpg will print blurry (150 dpi)'.replace('will print blurry', 'may look soft'))
+    expect(run(px(300), px(300), { crop: { x: 0, y: 0, w: 0.5, h: 0.5 } })[0].message).toBe('IMG_1.jpg may look soft (150 dpi)')
   })
   test('a polaroid uses its picture window, not its box', () => {
     // 148 dpi over the whole 100 mm box would be a warning; the 94 x 85 mm window makes it 158 dpi, a note
@@ -87,8 +87,8 @@ describe('edge', () => {
   })
   test('a rotated polaroid poking out only by rotation is flagged', () => {
     const box = { x: 50, y: 5, w: 100, h: 100 }
-    expect(run([photo('e', { box })])).toEqual([])
-    expect(run([photo('e', { box, rotation: 30 })]).map((i) => i.check)).toEqual(['edge'])
+    expect(run([photo('e', { box, frame: 'polaroid' })])).toEqual([])
+    expect(run([photo('e', { box, rotation: 30, frame: 'polaroid' })]).map((i) => i.check)).toEqual(['edge'])
   })
   test('stickers, stamps and pieces use their names', () => {
     const b = { x: 50, y: 0, w: 20, h: 20 }
@@ -143,12 +143,18 @@ describe('tiny', () => {
     expect(run([text('t', 'a', { sizePt: 7.25 })]).map((i) => [i.severity, i.message])).toEqual([['note', 'Text is very small (7.3 pt)']])
     expect(run([text('t', 'a', { sizePt: 8 })])).toEqual([])
   })
-  test('a polaroid caption follows the captionLook size', () => {
-    const el = photo('e', { frame: 'polaroid', caption: 'Hi' })
-    const pt = captionLook('diary').sizeMm / PT_TO_MM
-    expect(run([el])).toEqual([]) // today's caption sizes are above 8 pt
-    expect(pt).toBeGreaterThanOrEqual(8)
-    expect(run([photo('e', { frame: 'none', caption: 'Hi' })])).toEqual([])
+  test('a polaroid caption follows the captionLook size, for every style', () => {
+    for (const theme of ['diary', 'minimal', 'vintage', 'scrapbook'] as const) {
+      const pt = Math.round(captionLook(theme).sizeMm / PT_TO_MM * 10) / 10
+      const r = printCheck(onPage([photo('e', { frame: 'polaroid', caption: 'Hi' })], 2, { theme }), [], { copies: false })
+      if (pt >= 8) expect(r).toEqual([])
+      else expect(r.map((i) => i.message)).toEqual([pt < 6 ? `Text is too small to read in print (${pt} pt)` : `Text is very small (${pt} pt)`])
+    }
+    expect(run([photo('e', { frame: 'none', caption: 'Hi' })])).toEqual([]) // only polaroid captions count
+  })
+  test('a size that rounds up to the next band is judged by the shown number', () => {
+    expect(run([text('t', 'a', { sizePt: 7.96 })])).toEqual([])
+    expect(run([text('t', 'a', { sizePt: 5.96 })]).map((i) => i.message)).toEqual(['Text is very small (6 pt)'])
   })
   test('piece fields are not checked', () => {
     expect(run([{ id: 'pc', type: 'piece', box: { x: 50, y: 50, w: 50, h: 30 }, rotation: 0, kind: 'ticket', fields: { a: 'tiny' }, color: '#000' }])).toEqual([])
@@ -201,7 +207,7 @@ describe('copies', () => {
     const m = r.filter((i) => i.label === "Maya's cover")
     expect(m.map((i) => [i.check, i.severity, i.pageId])).toEqual([['blurry', 'warn', null]])
     expect(m[0].message).toMatch(/^maya\.jpg will print blurry/)
-    expect(m[0].key.startsWith("blurry:Maya's cover:")).toBe(true)
+    expect(m[0].key).toBe('blurry:copy-m:cover-hero')
   })
   test('copies: false adds no copy rows', () => {
     expect(printCheck(crewBook(), its, { copies: false })).toEqual([])
@@ -215,6 +221,23 @@ describe('copies', () => {
     const copy = r.filter((i) => i.label === "Maximilian Featherstonehaugh's cover")
     expect(copy.map((i) => [i.check, i.pageId, i.message])).toEqual([['edge', null, expect.stringMatching(/^\u201cMaximilian .* runs into the edge and may be trimmed$/)]])
     expect(r.filter((i) => i.label === 'Cover').map((i) => i.elId)).toEqual(['hero'])
+  })
+})
+
+describe('copy keys', () => {
+  test('are stable across runs and unique, even for members with the same name', () => {
+    const cover = page('c', 'cover', [photo('hero', { role: 'cover-hero', box: { x: 40, y: 40, w: 100, h: 100 } })])
+    const b = book([cover, page('a', 'content', [text('x', 'x')])], {
+      photos: [{ id: 'p', relPath: 'p.jpg', size: 1, takenAt: null }, { id: 'q', relPath: 'q.jpg', size: 1, takenAt: null }],
+      crew: [{ id: 'm1', name: 'Sam', coverPhotoId: 'q' }, { id: 'm2', name: 'Sam', coverPhotoId: 'q' }],
+      trim: { w: 60, h: 60, preset: 'custom' }, safe: 12, gutterSafe: 5,
+    })
+    const its = [media('p', 9999, 9999), media('q', 300, 300)]
+    const keys = () => printCheck(b, its, { copies: true }).filter((i) => i.pageId === null).map((i) => i.key)
+    const k1 = keys()
+    expect(k1.length).toBeGreaterThanOrEqual(4)
+    expect(keys()).toEqual(k1)
+    expect(new Set(k1).size).toBe(k1.length)
   })
 })
 

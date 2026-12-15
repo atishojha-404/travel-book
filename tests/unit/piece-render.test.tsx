@@ -52,7 +52,7 @@ describe('PieceEl', () => {
     expect(svg.getAttribute('height')).toBe('100%')
     expect(svg.style.position).toBe('absolute')
     expect(svg.style.inset).toMatch(/^0(px)?$/)
-    const box = svg.parentElement as HTMLElement
+    const box = svg.closest('[data-type="piece"]') as HTMLElement // the element box, past the trim-clip wrapper
     expect(box.style.width).toBe(`${PIECE_SIZE.boarding.w * 2}px`)
     expect(svg.getAttribute('viewBox')).toBe(`0 0 ${PIECE_SIZE.boarding.w} ${PIECE_SIZE.boarding.h}`)
     expect(svg.getAttribute('aria-hidden')).toBe('true')

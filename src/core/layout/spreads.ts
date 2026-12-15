@@ -6,6 +6,9 @@ const LINED: PaperPatch = { background: 'lined' }
 /** Page 1 (index 0) is a right-hand page; sides alternate from there. */
 export const pageSide = (index: number): 'left' | 'right' => (index % 2 === 0 ? 'right' : 'left')
 
+/** Spread that shows page `i` (page 1 alone on spread 0, then pairs). */
+export const spreadOf = (i: number): number => (i <= 0 ? 0 : Math.floor((i + 1) / 2))
+
 /** Pad to a multiple of 4 by inserting blank `notes` pages, with the given paper, before the final (back) page. */
 export function padToMultipleOf4(pages: Page[], notesPaper: PaperPatch = LINED): Page[] {
   const missing = (4 - (pages.length % 4)) % 4

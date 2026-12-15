@@ -12,7 +12,7 @@ import { addElement, addUserSticker, canDeletePage, deletePage, insertPageAfter,
 import { photoForPage } from '../../core/layout/diary'
 import { SPECIAL_LABEL, insertSpecial, specialDisabled, specialHint, type SpecialKind } from '../../core/layout/specialPages'
 import { PIECE_LABEL, newPiece } from '../../core/pieces'
-import { pageSide } from '../../core/layout/spreads'
+import { pageSide, spreadOf } from '../../core/layout/spreads'
 import { safeBox } from '../../core/units'
 import { PEN_WIDTHS, commitStroke, type StrokeMm } from '../../core/doodle'
 import { AssetContext, type AssetSource } from '../assets'
@@ -46,23 +46,23 @@ interface Props {
   /** Lets the host keep the spread across leaving and re-entering the editor. */
   initialSpread?: number
   onSpreadChange?(spread: number): void
+  /** The page (and element, if any) to start on, from the print check's "Show me"; read once, on mount. */
+  initialSelection?: { pageId: string; elId: string | null } | null
 }
-
-/** Spread that shows page `i` (page 1 alone on spread 0, then pairs). */
-const spreadOf = (i: number): number => (i <= 0 ? 0 : Math.floor((i + 1) / 2))
 
 const SPECIAL_KINDS: SpecialKind[] = ['stats', 'packing', 'moments', 'awards', 'map']
 const NO_ITEMS: MediaItem[] = []
 
-export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_ITEMS, initialSpread = 0, onSpreadChange }: Props) {
+export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_ITEMS, initialSpread = 0, onSpreadChange, initialSelection = null }: Props) {
   const { book, apply, saveState } = useBook()
   const stickers = useStickerManifest(given)
   const [spread, setSpread] = useState(initialSpread)
-  const [selection, setSelection] = useState<Selection | null>(null)
+  const [selection, setSelection] = useState<Selection | null>(
+    initialSelection?.elId ? { pageId: initialSelection.pageId, elId: initialSelection.elId } : null)
   const [showGuides, setShowGuides] = useState(true)
   const [fitScale, setFitScale] = useState(3)
   // The page last clicked: where Add photo / Delete page act when no element is selected.
-  const [activePage, setActivePage] = useState<string | null>(null)
+  const [activePage, setActivePage] = useState<string | null>(initialSelection?.pageId ?? null)
   // 'paper': a photo as the paper of `paperPage`.
   const [picker, setPicker] = useState<'replace' | 'add' | 'paper' | null>(null)
   // The control that opened the picker ("Replace photo", "Add photo", the Photo paper or "Choose photo"): focus goes back to it on close.

@@ -50,10 +50,10 @@ const jitter = (id: string, axis: string): number => ((hash(id + axis) >>> 0) % 
 function scatterCells(a: Box, n: number, ids: string[]): Cell[] {
   const cols = Math.ceil(Math.sqrt(n)), rows = Math.ceil(n / cols)
   const base = grid(a, cols, rows)
-  // An unrotated cell may overflow the area by at most 2% of it on each side, less than the safe margin (15% sent the
-  // top and outer photos past the trim on a 4-photo page); photos overlap instead. The tilt is not counted here:
-  // applyLayout shrinks each photo so its rotated bounds stay inside its cell, and so inside the area plus 2%.
-  const mx = a.w * 0.02, my = a.h * 0.02
+  // Cells stay inside the area (the page's safe box): a cell that overflowed it sent rotated photos past the safe line
+  // and gave the print check edge and fold warnings. Photos still overlap, jitter and tilt. applyLayout shrinks each
+  // photo so its rotated bounds stay inside its cell.
+  const mx = 0, my = 0
   return Array.from({ length: n }, (_, i) => {
     const b = base[i], id = ids[i]
     const w = Math.min(b.w * 1.15, a.w + 2 * mx), h = Math.min(b.h * 1.15, a.h + 2 * my)

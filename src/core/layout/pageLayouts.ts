@@ -133,18 +133,24 @@ export function layoutPhotos(page: Page): PhotoEl[] {
   return rows.flatMap(r => r.sort((a, b) => mid(a.box).x - mid(b.box).x))
 }
 
+/** The bottom (mm) of the page's heading, if it has one: the lowest-bottomed day-heading or title text whose top lies in the top quarter of the safe box. */
+function headingBottom(page: Page, s: Box): number | undefined {
+  let bottom: number | undefined
+  for (const e of page.elements) {
+    if (e.type !== 'text' || (e.role !== 'day-heading' && e.role !== 'title')) continue
+    if (e.box.y <= s.y + s.h / 4) bottom = Math.max(bottom ?? -Infinity, e.box.y + e.box.h)
+  }
+  return bottom
+}
+
 /**
  * The area a layout fills: the page's safe box, starting 2 mm below its heading. The heading is the lowest-bottomed
  * day-heading or title text whose top lies in the top quarter of the safe box.
  */
 export function layoutArea(book: Book, page: Page, pageIndex: number): Box {
   const s = safeBox(book, pageSide(pageIndex))
-  let bottom = -Infinity
-  for (const e of page.elements) {
-    if (e.type !== 'text' || (e.role !== 'day-heading' && e.role !== 'title')) continue
-    if (e.box.y <= s.y + s.h / 4) bottom = Math.max(bottom, e.box.y + e.box.h)
-  }
-  if (bottom === -Infinity) return s
+  const bottom = headingBottom(page, s)
+  if (bottom === undefined) return s
   const y = Math.max(s.y, bottom + 2)
   return { x: s.x, y, w: s.w, h: Math.max(1, s.y + s.h - y) }
 }
@@ -155,9 +161,9 @@ export function layoutArea(book: Book, page: Page, pageIndex: number): Box {
  */
 export function edgeArea(book: Book, page: Page, pageIndex: number): Box {
   const bb = bleedBox(book)
-  const top = layoutArea(book, page, pageIndex).y
-  const s = safeBox(book, pageSide(pageIndex))
-  if (top === s.y) return bb // no heading: layoutArea starts at the safe top
+  const bottom = headingBottom(page, safeBox(book, pageSide(pageIndex)))
+  if (bottom === undefined) return bb
+  const top = bottom + 2 // no floor: a heading in the margin still pushes the photo's top to its bottom + 2
   return { ...bb, y: top, h: bb.y + bb.h - top }
 }
 

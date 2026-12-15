@@ -256,4 +256,32 @@ describe('Print shop group', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Export PDFs' }))
     for (const name of ['Softcover', 'Hardcover', 'Inside the book']) expect(screen.getByRole('radio', { name }).closest('fieldset')!.disabled).toBe(true)
   })
+
+  it('can be typed into digit by digit, and clamps on blur', () => {
+    const { api } = setup(vi.fn(), longBook(40))
+    const most = () => screen.getByRole('spinbutton', { name: 'Most pages your shop takes' }) as HTMLInputElement
+    for (const v of ['3', '30', '300']) {
+      fireEvent.change(most(), { target: { value: v } })
+      expect(most().value).toBe(v)
+    }
+    expect(api().book.printShop?.maxPages).toBe(300)
+    fireEvent.change(most(), { target: { value: '5' } })
+    expect(most().value).toBe('5')
+    fireEvent.blur(most())
+    expect(api().book.printShop?.maxPages).toBe(24)
+    expect(most().value).toBe('24')
+
+    separate()
+    const spine = () => screen.getByRole('spinbutton', { name: 'Spine width (mm)' }) as HTMLInputElement
+    for (const v of ['1', '12', '12.', '12.5']) fireEvent.change(spine(), { target: { value: v } })
+    expect(api().book.printShop?.spineMm).toBe(12.5)
+    expect(spine().value).toBe('12.5')
+
+    fireEvent.click(screen.getByRole('checkbox', { name: /split into/i }))
+    const vols = () => screen.getByRole('spinbutton', { name: 'Number of volumes' }) as HTMLInputElement
+    fireEvent.change(vols(), { target: { value: '1' } })
+    expect(vols().value).toBe('1')
+    fireEvent.blur(vols())
+    expect(vols().value).toBe('2')
+  })
 })

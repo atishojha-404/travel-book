@@ -113,11 +113,7 @@ export function ExportScreen({ items, folder, folderKey, run, onShow, active = t
   )
 
   const shopNumber = (key: keyof typeof PRINT_SHOP_LIMITS, label: string, value: number, onValue: (n: number) => void, step = 1) => (
-    <label className="tb-export__margin">
-      <span>{label}</span>
-      <input className="tb-input tb-export__num" type="number" min={PRINT_SHOP_LIMITS[key][0]} max={PRINT_SHOP_LIMITS[key][1]} step={step} value={value} disabled={running}
-        onChange={(e) => { if (e.target.value !== '') onValue(Math.min(PRINT_SHOP_LIMITS[key][1], Math.max(PRINT_SHOP_LIMITS[key][0], Number(e.target.value)))) }} />
-    </label>
+    <LimitedNumber label={label} value={value} min={PRINT_SHOP_LIMITS[key][0]} max={PRINT_SHOP_LIMITS[key][1]} step={step} disabled={running} onValue={onValue} />
   )
 
   const progress = status.state === 'running' ? status.progress : null
@@ -203,8 +199,7 @@ export function ExportScreen({ items, folder, folderKey, run, onShow, active = t
                 <div className="tb-export__choice">
                   <input id="split-volumes" type="checkbox" checked={split} onChange={(e) => setSplit(e.target.checked)} />
                   <label htmlFor="split-volumes">Split into</label>
-                  <input className="tb-input tb-export__num" type="number" aria-label="Number of volumes" min={2} max={volumeMax} value={volumeCount} disabled={!split || running}
-                    onChange={(e) => { if (e.target.value !== '') setVolumesTyped(Number(e.target.value)) }} />
+                  <LimitedNumber ariaLabel="Number of volumes" bare value={volumeCount} min={2} max={volumeMax} disabled={!split || running} onValue={setVolumesTyped} />
                   <span>volumes</span>
                 </div>
               )}
@@ -255,6 +250,29 @@ export function ExportScreen({ items, folder, folderKey, run, onShow, active = t
       {status.state === 'done' && <ResultSummary result={status.result} folder={folder} />}
     </div>
   )
+}
+
+/**
+ * A number input that can be typed into: while it is being edited it shows what was typed, saving only values
+ * already within [min, max]; on blur the draft is clamped, saved and replaced by the saved value.
+ */
+function LimitedNumber({ label, ariaLabel, bare, value, min, max, step, disabled, onValue }: {
+  label?: string; ariaLabel?: string; bare?: boolean; value: number; min: number; max: number; step?: number; disabled: boolean; onValue(n: number): void
+}) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const input = (
+    <input className="tb-input tb-export__num" type="number" aria-label={ariaLabel} min={min} max={max} step={step ?? 1} value={draft ?? String(value)} disabled={disabled}
+      onChange={(e) => {
+        setDraft(e.target.value)
+        const n = e.target.value === '' ? NaN : Number(e.target.value)
+        if (n >= min && n <= max) onValue(n)
+      }}
+      onBlur={() => {
+        if (draft !== null && draft !== '' && Number.isFinite(Number(draft))) onValue(Math.min(max, Math.max(min, Number(draft))))
+        setDraft(null)
+      }} />
+  )
+  return bare ? input : <label className="tb-export__margin"><span>{label}</span>{input}</label>
 }
 
 function ResultSummary({ result, folder }: { result: ExportResult; folder: TripFolder | null }) {

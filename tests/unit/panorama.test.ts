@@ -3,7 +3,7 @@ import type { Book, Element, Page } from '../../src/core/model'
 import { newBook } from '../../src/core/model'
 import { edgeArea, layoutArea, layoutPhotos } from '../../src/core/layout/pageLayouts'
 import { fillForPanoramas, isPanoramaHalf, makePanorama, panoramaBoxes, panoramaFacing, panoramaPartner, repairPanoramas, unmakePanorama } from '../../src/core/layout/panorama'
-import { FULL_CROP, deletePage, insertPageAfter, insertPagesAfter, removeElement, setPrintMargins, setTrim, setAllPhotoFrames, setCrop, setPhoto, setPhotoFilter } from '../../src/core/ops'
+import { FULL_CROP, deletePage, keepSides, insertPageAfter, insertPagesAfter, removeElement, setPrintMargins, setTrim, setAllPhotoFrames, setCrop, setPhoto, setPhotoFilter } from '../../src/core/ops'
 import { fromJson, toJson } from '../../src/core/serialize'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
@@ -212,12 +212,37 @@ describe('keeping panoramas whole', () => {
     expect(p.box).toEqual(edgeArea(out, out.pages[1], 1))
     expect(p.crop).toEqual(FULL_CROP); expect(p.filter).toBe('sepia'); expect(p.rotation).toBe(0)
   })
-  it('keepSides does not shift halves', () => {
+  it('keepSides does not shift halves that change side, but shifts other contents', () => {
     const b = makePanorama('p1')(eight())
+    const other = page('o', [photo('z')])
+    const before = [b.pages[0], b.pages[1], b.pages[2], other]
+    const after = [b.pages[0], b.pages[1], other, b.pages[2]] // the halves' page 2 and `other` swap sides
+    const out = keepSides(b, before, after)
+    expect((out[3].elements[0] as PhotoEl).box.x).toBe(-b.trim.w - 3) // right half moved 2 -> 3
+    expect((out[2].elements[0] as PhotoEl).box.x).not.toBe(20) // ordinary photo moved 3 -> 2
+  })
+  it('page insert and load keep a moved heading from re-fitting the panorama', () => {
+    const b0 = makePanorama('p1')(eight())
+    const withHead = { ...b0, pages: b0.pages.map((p, i) => (i === 1 ? { ...p, elements: [...p.elements, heading('h', 20)] } : p)) }
+    // fitted for no heading; now the heading sits on the page, a re-fit would move the top
+    expect(panoramaBoxes(withHead, 1).left.y).not.toBe(el(withHead, 1).box.y)
+    const ins = insertPageAfter(5)(withHead)
+    expect(el(ins, 1).box).toEqual(el(withHead, 1).box); expect(el(ins, 2).box).toEqual(el(withHead, 2).box)
+    const back = fromJson(toJson(withHead))
+    expect(el(back, 1).box).toEqual(el(withHead, 1).box)
+    const rm = removeElement('p3', 'none')(withHead)
+    expect(el(rm, 1).box).toEqual(el(withHead, 1).box)
+  })
+  it('a filler page gets the paper Add page would give it at its own position', () => {
+    const e0 = eight()
+    const b0 = makePanorama('p3')({ ...e0, pages: e0.pages.map(p => (p.id === 'p3' ? { ...p, elements: [photo('e3')] } : p)) }) // pair on pages 3/4
+    const pages = b0.pages.map(p => (p.id === 'p2' ? { ...p, background: 'dots' as Page['background'] } : p))
+    const b = { ...b0, pages }
     const out = insertPageAfter(0)(b)
     const i = panoIndex(out)
-    expect((out.pages[i].elements[0] as PhotoEl).box.x).toBe(-3)
-    expect((out.pages[i + 1].elements[0] as PhotoEl).box.x).toBe(-b.trim.w - 3)
+    expect(out.pages[i - 1].elements).toHaveLength(0)
+    expect(out.pages[i - 1].background).toBe(out.pages[i - 2].background)
+    expect(out.pages[i - 1].background).toBe('dots')
   })
   it('setTrim and setPrintMargins re-fit both halves', () => {
     const b = makePanorama('p1')(eight())

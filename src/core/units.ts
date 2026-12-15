@@ -15,6 +15,8 @@ export const MIN_TRIM_MM = 60
 export const MAX_TRIM_MM = 600
 /** Bleed and safe margins the app accepts (mm). */
 export const PRINT_MARGIN_LIMITS = { bleed: [0, 10], safe: [0, 30], gutterSafe: [0, 40] } as const
+/** Print-shop cover values the app accepts. */
+export const PRINT_SHOP_LIMITS = { spineMm: [1, 80], wrapMm: [0, 30], maxPages: [24, 1000] } as const
 /** Font sizes the editor accepts (pt). */
 export const SIZE_PT_LIMITS = [4, 200] as const
 

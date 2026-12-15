@@ -676,3 +676,22 @@ describe('doodles', () => {
     expect(read({ ...doodle([ok()]), strokes: 'x' })).toEqual([])
   })
 })
+
+describe('printShop', () => {
+  const withPs = (ps: unknown): string => JSON.stringify({ ...JSON.parse(toJson(sample())), printShop: ps })
+  it('round-trips', () => {
+    const b = { ...sample(), printShop: { binding: 'hardcover' as const, spineMm: 12, wrapMm: 18, maxPages: 300 } }
+    expect(fromJson(toJson(b))).toEqual(b)
+  })
+  it('drops an invalid binding and keeps the rest', () => {
+    const b = fromJson(withPs({ binding: 'paper' }))
+    expect(b.printShop).toBeUndefined()
+    expect(b.title).toBe('Goa')
+  })
+  it('drops an out-of-range number only', () => {
+    expect(fromJson(withPs({ binding: 'softcover', spineMm: 200, wrapMm: 5 })).printShop).toEqual({ binding: 'softcover', wrapMm: 5 })
+  })
+  it('rounds the most pages to a whole number', () => {
+    expect(fromJson(withPs({ binding: 'softcover', maxPages: 150.6 })).printShop).toEqual({ binding: 'softcover', maxPages: 151 })
+  })
+})

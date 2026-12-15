@@ -1,6 +1,6 @@
 import { fillForPanoramas, isPanoramaHalf, panoramaPartner, startsPair, repairPanoramas } from './layout/panorama'
 import { pageSide, repad } from './layout/spreads'
-import type { Book, Box, Element, FilterId, FrameId, Page, PageKind } from './model'
+import type { Book, Box, Element, FilterId, FrameId, Page, PageKind, PrintShop } from './model'
 import { PIECE_FIELDS } from './pieces'
 import { uid } from './model'
 import { stylePaper } from './styles'
@@ -372,3 +372,16 @@ export const setAllPhotoFrames = (frame: FrameId): Op => b =>
 /** "Use on all photos": one filter (or none) for every photo except crew faces. One undo step. */
 export const setAllPhotoFilters = (filter: FilterId | null): Op => b =>
   mapPhotos(b, e => withFilter(e, filter))
+
+/** Merges into the print-shop settings; null clears them, and an explicitly undefined key removes that value. */
+export const setPrintShop = (patch: Partial<PrintShop> | null): Op => b => {
+  if (patch === null) {
+    if (b.printShop === undefined) return b
+    const { printShop: _drop, ...rest } = b
+    void _drop
+    return rest
+  }
+  const merged = { binding: 'softcover', ...b.printShop, ...patch } as PrintShop
+  for (const k of Object.keys(merged) as (keyof PrintShop)[]) if (merged[k] === undefined) delete merged[k]
+  return { ...b, printShop: merged }
+}

@@ -7,7 +7,8 @@ import { BAND_FRACTION } from '../paper'
 import { LINE_HEIGHT, PT_TO_MM } from '../style'
 import { currentCover, stylePaper } from '../styles'
 import { safeBox } from '../units'
-import type { Book, Box, CrewMember, ExportSettings, Page } from '../model'
+import { uid, type Book, type Box, type CrewMember, type ExportSettings, type Page } from '../model'
+import { volumePages } from './volumes'
 
 /** The book's pages for one copy: the cover and the dedication placeholder become `member`'s (plain copy: as is). */
 export function pagesForCopy(book: Book, member: CrewMember | null): Page[] {
@@ -112,20 +113,64 @@ export function fileNameFor(title: string, name: string | null, ext = 'pdf', suf
   return `${RESERVED.test(base) ? `${base}_` : base}.${ext}`
 }
 
+/** A copy's PDF title, the same for its whole book, inside and cover files: the book title, plus " - <name>" for a friend's. */
+export const pdfTitle = (book: Book, member: CrewMember | null): string => (member ? `${book.title} - ${member.name}` : book.title)
+
 export interface PlannedCopy { member: CrewMember | null; fileName: string }
 
-export function plannedCopies(book: Book, s: ExportSettings): PlannedCopy[] {
+/** Who gets a copy: each friend when asked for, then the plain copy (also when nothing else is). */
+function copyMembers(book: Book, s: ExportSettings): (CrewMember | null)[] {
   const members: (CrewMember | null)[] = s.perPerson ? [...book.crew] : []
   if (s.includePlainCopy || members.length === 0) members.push(null)
+  return members
+}
+
+/**
+ * Per member, the first duplicate suffix ('' or " (k)") under which every name `namesOf` gives is still free.
+ * At most members.length suffixes are taken, so k never passes members.length + 1.
+ */
+function withSuffixes<T>(members: (CrewMember | null)[], namesOf: (m: CrewMember | null, dup: string) => T[], nameOf: (t: T) => string): T[][] {
   const used = new Set<string>()
+  const free = (ts: T[]) => ts.every((t) => !used.has(nameOf(t).toLowerCase()))
   return members.map((m) => {
-    const name = m ? m.name : null
-    let fileName = fileNameFor(book.title, name)
-    // At most members.length names are taken, so k never passes members.length + 1.
-    for (let k = 2; used.has(fileName.toLowerCase()) && k <= members.length + 1; k++) fileName = fileNameFor(book.title, name, 'pdf', ` (${k})`)
-    used.add(fileName.toLowerCase())
-    return { member: m, fileName }
+    let ts = namesOf(m, '')
+    for (let k = 2; !free(ts) && k <= members.length + 1; k++) ts = namesOf(m, ` (${k})`)
+    for (const t of ts) used.add(nameOf(t).toLowerCase())
+    return ts
   })
+}
+
+export function plannedCopies(book: Book, s: ExportSettings): PlannedCopy[] {
+  return withSuffixes(copyMembers(book, s), (m, dup) => [{ member: m, fileName: fileNameFor(book.title, m ? m.name : null, 'pdf', dup) }], (c) => c.fileName).flat()
+}
+
+/** A copy's pages for the print shop's inside file: the covers become blank white pages; count and sides unchanged. */
+export function insidePages(pages: Page[]): Page[] {
+  const blank = (): Page => ({ id: uid(), kind: 'notes', background: 'plain', paperColor: '#ffffff', elements: [] })
+  return pages.map((p, i) => (i === 0 || i === pages.length - 1 ? blank() : p))
+}
+
+/**
+ * One file of an export. A 'cover' file's `pages` are the volume's [front, back] cover pages, drawn side by side on
+ * one sheet; it always comes right after its 'inside' file, whose page count sets the spine.
+ */
+export interface PlannedFile { member: CrewMember | null; volume: number | null; part: 'book' | 'inside' | 'cover'; fileName: string; pages: Page[] }
+
+/** Every file an export makes: per copy, per volume, the whole book or an inside file and its cover. */
+export function plannedFiles(book: Book, s: ExportSettings): PlannedFile[] {
+  const volumesOf = (m: CrewMember | null) => volumePages(book, pagesForCopy(book, m), s.volumes ?? 1)
+  return withSuffixes(copyMembers(book, s), (m, dup) => {
+    const vols = volumesOf(m)
+    return vols.flatMap((pages, i): PlannedFile[] => {
+      const volume = vols.length > 1 ? i + 1 : null
+      const file = (part: PlannedFile['part'], pages: Page[]): PlannedFile => {
+        const suffix = `${dup}${volume === null ? '' : ` - Volume ${volume}`}${part === 'book' ? '' : ` - ${part}`}`
+        return { member: m, volume, part, pages, fileName: fileNameFor(book.title, m ? m.name : null, 'pdf', suffix) }
+      }
+      if (s.coverMode === 'same-pdf') return [file('book', pages)]
+      return [file('inside', insidePages(pages)), file('cover', [pages[0], pages[pages.length - 1]])]
+    })
+  }, (f) => f.fileName).flat()
 }
 
 export interface ExportProgress { done: number; total: number; copy: number; copies: number; fileName: string }

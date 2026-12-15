@@ -1,0 +1,115 @@
+// Splitting a long book into volumes at export: where the cuts go, what a volume is called and the pages each holds.
+// Pure functions over a copy's pages (see pagesForCopy), so the export run and its tests need no PDF code.
+import { coverSpots, text } from '../layout/diary'
+import { isPanoramaHalf } from '../layout/panorama'
+import { padToMultipleOf4 } from '../layout/spreads'
+import { LINE_HEIGHT, PT_TO_MM } from '../style'
+import { currentCover, roleDefault, stylePaper } from '../styles'
+import type { Book, Box, Page } from '../model'
+
+/** How far from the ideal point a day start may be and still win over a nearer point mid-day. */
+const DAY_REACH = 4
+
+/** The body: the pages after the last crew or dedication page (else the cover) and before the back page. */
+function bodyRange(pages: Page[]): { start: number; end: number } {
+  let start = 0
+  pages.forEach((p, i) => { if (p.kind === 'crew' || p.kind === 'dedication') start = i })
+  const back = pages.length && pages[pages.length - 1].kind === 'back' ? pages.length - 1 : pages.length
+  return { start: start + 1, end: back }
+}
+
+/** Odd indices (a volume starts at a left page) with a body page before and after, never between panorama halves. */
+function usablePoints(pages: Page[]): number[] {
+  const { start, end } = bodyRange(pages)
+  const out: number[] = []
+  for (let i = start + 1; i < end; i++) {
+    if (i % 2 === 1 && !pages[i].elements.some(e => isPanoramaHalf(e) && e.type === 'photo' && e.panorama?.half === 'right')) out.push(i)
+  }
+  return out
+}
+
+/** 1 plus the number of usable split points. */
+export const maxVolumes = (pages: Page[]): number => usablePoints(pages).length + 1
+
+const startsDay = (pages: Page[], i: number): boolean => {
+  const a = pages[i].day, b = pages[i - 1].day
+  return a !== undefined && b !== undefined && a !== b
+}
+
+/**
+ * The indices where volumes 2..count begin, sorted. Each cut is aimed at an even share of the pages still to go
+ * (recomputed after every cut) and lands on a day start within 4 pages of it if there is one, else on the nearest
+ * usable point; ties go to the earlier point. `count` is clamped to maxVolumes.
+ */
+export function splitPoints(pages: Page[], count: number): number[] {
+  const usable = usablePoints(pages)
+  const cuts = Math.min(Math.max(1, Math.floor(count)), usable.length + 1) - 1
+  const points: number[] = []
+  let from = 0
+  for (let left = cuts; left > 0; left--) {
+    const ideal = from + (pages.length - from) / (left + 1)
+    // Leave room for the cuts still to come after this one.
+    const after = usable.filter(i => i > from)
+    const room = after.slice(0, after.length - (left - 1))
+    const nearest = (xs: number[]) => xs.reduce((best, i) => (Math.abs(i - ideal) < Math.abs(best - ideal) ? i : best), xs[0])
+    const days = room.filter(i => Math.abs(i - ideal) <= DAY_REACH && startsDay(pages, i))
+    from = nearest(days.length ? days : room)
+    points.push(from)
+  }
+  return points
+}
+
+/** "Volume 2 · Days 7–12", "Volume 2 · Day 7" or "Volume 2", from the days on the volume's pages. */
+export function volumeLabel(v: number, pages: Page[]): string {
+  const days = pages.flatMap(p => (p.day === undefined ? [] : [p.day]))
+  if (!days.length) return `Volume ${v}`
+  const lo = Math.min(...days), hi = Math.max(...days)
+  return lo === hi ? `Volume ${v} · Day ${lo}` : `Volume ${v} · Days ${lo}–${hi}`
+}
+
+const overlaps = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
+
+/** The cover with the volume line under the title (under the dates when there are some). */
+function coverWithVolume(book: Book, cover: Page, label: string): Page {
+  const design = currentCover(book)
+  const hasDates = !!book.dateRange
+  const spots = coverSpots(book, design, hasDates)
+  const titleSize = Math.min(48, spots.title.h * 2.2)
+  const above = hasDates ? spots.dates : spots.title
+  const top = above.y + above.h
+  // The title's colour, so the line reads on the cover as the title does (cream on dark cloth, kraft and photos).
+  const title = cover.elements.find(e => e.type === 'text' && e.role === 'title')
+  const ink = title?.type === 'text' ? title.color : roleDefault(book.theme, design, 'title', 'cover').color
+  const line = (pt: number) => {
+    const box = { x: above.x, y: top, w: above.w, h: pt * PT_TO_MM * LINE_HEIGHT }
+    // text() scales by the font; the size on the cover is the point size asked for.
+    return { ...text(book, box, label, null, pt, { align: 'center', color: ink }, design), sizePt: pt }
+  }
+  let size = Math.min(16, Math.max(9, titleSize * 0.4))
+  let el = line(size)
+  while (size > 7 && cover.elements.some(e => overlaps(el.box, e.box))) {
+    size = Math.max(7, size - 0.5)
+    el = line(size)
+  }
+  return { ...cover, elements: [...cover.elements, el] }
+}
+
+/**
+ * Each volume's full page list from a copy's pages: its cover with the volume line, the front matter (volume 1
+ * only), its body pages, then the back page, padded to a multiple of 4. One volume or fewer returns `[copyPages]`.
+ */
+export function volumePages(book: Book, copyPages: Page[], count: number): Page[][] {
+  if (count <= 1) return [copyPages]
+  const cuts = splitPoints(copyPages, count)
+  if (!cuts.length) return [copyPages]
+  const { start, end } = bodyRange(copyPages)
+  const cover = copyPages[0], back = copyPages[copyPages.length - 1]
+  const notes = stylePaper(book.theme, 'notes')
+  const bounds = [start, ...cuts, end]
+  return bounds.slice(0, -1).map((from, k) => {
+    const body = copyPages.slice(from, bounds[k + 1])
+    const label = volumeLabel(k + 1, body)
+    const front = k === 0 ? copyPages.slice(1, start) : []
+    return padToMultipleOf4([coverWithVolume(book, cover, label), ...front, ...body, back], notes)
+  })
+}

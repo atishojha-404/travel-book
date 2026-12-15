@@ -37,14 +37,17 @@ export interface Page {
   paperColor?: string /* #rrggbb */; bgPhotoId?: string; bgFade?: number /* 0..1 */; illustration?: IllustrationId
 }
 export interface CrewMember { id: string; name: string; nickname?: string; facePhotoId?: string; faceCrop?: Box; note?: string; coverPhotoId?: string }
+/** Print-shop cover settings; a missing spine/wrap/page limit means "work it out / use the default". */
+export interface PrintShop { binding: 'softcover' | 'hardcover'; spineMm?: Mm; wrapMm?: Mm; maxPages?: number }
 export interface Book {
   version: 1; title: string; author: string; dateRange: [string, string] | null
   theme: StyleId; cover?: { design: CoverDesign; illustration?: IllustrationId }; trim: { w: Mm; h: Mm; preset: string }; bleed: Mm; safe: Mm; gutterSafe: Mm
   copyNameOnCover?: boolean
+  printShop?: PrintShop
   photos: PhotoRef[]; picks: string[]; crew: CrewMember[]; pages: Page[]
   cameraOffsetsMin: Record<string, number>; userStickers: { id: string; relPath: string }[]
 }
-export interface ExportSettings { quality: 'print' | 'screen'; coverMode: 'same-pdf'; perPerson: boolean; includePlainCopy: boolean }
+export interface ExportSettings { quality: 'print' | 'screen'; coverMode: 'same-pdf' | 'separate'; perPerson: boolean; includePlainCopy: boolean; volumes?: number }
 
 export const uid = (): string => crypto.randomUUID()
 

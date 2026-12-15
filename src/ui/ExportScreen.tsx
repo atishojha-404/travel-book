@@ -5,10 +5,12 @@ import { useEffect, useRef, useState } from 'react'
 import type { MediaItem } from '../core/media'
 import type { Book, ExportSettings } from '../core/model'
 import { setCopyNameOnCover } from '../core/crew'
-import { PRINT_MARGIN_LIMITS, setPrintMargins } from '../core/ops'
-import { pagesForCopy, plannedCopies, type ExportProgress, type ExportResult } from '../core/pdf/plan'
+import { PRINT_MARGIN_LIMITS, setPrintMargins, setPrintShop } from '../core/ops'
+import { printShopOf, spineText, spineWidthMm } from '../core/pdf/printShop'
+import { maxVolumes, volumeLabel, volumePages } from '../core/pdf/volumes'
+import { pagesForCopy, plannedFiles, type ExportProgress, type ExportResult } from '../core/pdf/plan'
 import type { PrintIssue } from '../core/printCheck'
-import { PAGE_PRESETS } from '../core/units'
+import { PAGE_PRESETS, PRINT_SHOP_LIMITS } from '../core/units'
 import type { TripFolder } from '../platform/folder'
 import { CircleCheck, FileDown, FileText } from 'lucide-react'
 import { PrintCheck } from './PrintCheck'
@@ -45,10 +47,13 @@ export function sizeLabel(book: Book): string {
   return fits ? preset.label : `${+book.trim.w.toFixed(1)} × ${+book.trim.h.toFixed(1)} mm`
 }
 
+/** What an export was asked to make, for the result line: separate inside and cover files, volumes, how many copies. */
+interface Made { separate: boolean; volumes: boolean; copies: number }
+
 type Status =
   | { state: 'idle' }
   | { state: 'running'; progress: ExportProgress | null }
-  | { state: 'done'; result: ExportResult }
+  | { state: 'done'; result: ExportResult; made: Made }
   | { state: 'cancelled' }
   | { state: 'error'; message: string }
 
@@ -57,24 +62,41 @@ export function ExportScreen({ items, folder, folderKey, run, onShow, active = t
   const [quality, setQuality] = useState<ExportSettings['quality']>('print')
   const [perPerson, setPerPerson] = useState(true)
   const [plain, setPlain] = useState(true)
+  const [coverMode, setCoverMode] = useState<ExportSettings['coverMode']>('same-pdf')
+  const [split, setSplit] = useState(false)
+  const [volumesTyped, setVolumesTyped] = useState<number | null>(null)
   const [status, setStatus] = useState<Status>({ state: 'idle' })
   const abort = useRef<AbortController | null>(null)
   useEffect(() => () => abort.current?.abort(), [])
 
   const hasCrew = book.crew.length > 0
-  const settings: ExportSettings = { quality, coverMode: 'same-pdf', perPerson: perPerson && hasCrew, includePlainCopy: plain }
-  const copies = plannedCopies(book, settings)
-  const pages = pagesForCopy(book, null).length
+  const shop = printShopOf(book)
+  const copyPages = pagesForCopy(book, null)
+  const pages = copyPages.length
+  const overLimit = pages > shop.maxPages
+  const volumeMax = maxVolumes(copyPages)
+  const volumeCount = Math.min(volumeMax, Math.max(2, volumesTyped ?? Math.ceil(pages / shop.maxPages)))
+  const splitting = overLimit && split && volumeMax > 1
+  const volumes = splitting ? volumePages(book, copyPages, volumeCount) : null
+  const settings: ExportSettings = {
+    quality, coverMode, perPerson: perPerson && hasCrew, includePlainCopy: plain,
+    ...(splitting ? { volumes: volumeCount } : {}),
+  }
+  const files = plannedFiles(book, settings)
+  const spinePages = volumes ? volumes[0].length : pages
+  const spine = spineWidthMm(spinePages, book.printShop)
+  const spineNote = spineText(book.title, volumes ? 1 : null, spine.mm, book.trim.h, spinePages)
   const running = status.state === 'running'
   const toFolder = !!folder?.canWrite
 
   async function start() {
+    const made: Made = { separate: coverMode === 'separate', volumes: !!volumes, copies: new Set(files.map((f) => f.member?.id ?? null)).size }
     const ac = new AbortController()
     abort.current = ac
     setStatus({ state: 'running', progress: null })
     try {
       const result = await (run ?? browserRun(items, folder, folderKey))(book, settings, (p) => { if (!ac.signal.aborted) setStatus({ state: 'running', progress: p }) }, ac.signal)
-      setStatus({ state: 'done', result })
+      setStatus({ state: 'done', result, made })
       // The folder copy of the book is written on Save and on export (the PDFs are only as good as the
       // project that made them). It asks before replacing a file it has not seen, and a decline is not an error.
       if (result.target === 'folder' && canSaveProject) void saveProject()
@@ -92,6 +114,10 @@ export function ExportScreen({ items, folder, folderKey, run, onShow, active = t
       <input className="tb-input tb-export__num" type="number" min={PRINT_MARGIN_LIMITS[key][0]} max={PRINT_MARGIN_LIMITS[key][1]} step={0.5} value={book[key]} disabled={running}
         onChange={(e) => { if (e.target.value !== '') apply(setPrintMargins({ [key]: Number(e.target.value) }), { mergeKey: `margin:${key}` }) }} />
     </label>
+  )
+
+  const shopNumber = (key: keyof typeof PRINT_SHOP_LIMITS, label: string, value: number, onValue: (n: number) => void, step = 1) => (
+    <LimitedNumber label={label} value={value} min={PRINT_SHOP_LIMITS[key][0]} max={PRINT_SHOP_LIMITS[key][1]} step={step} disabled={running} onValue={onValue} />
   )
 
   const progress = status.state === 'running' ? status.progress : null
@@ -138,12 +164,71 @@ export function ExportScreen({ items, folder, folderKey, run, onShow, active = t
         </fieldset>
       </Card>
 
+      <Card title="Print shop">
+        <fieldset disabled={running} className="tb-export__fieldset">
+          <legend className="tb-export__legend">Print shop</legend>
+          <div role="radiogroup" aria-label="Cover" className="tb-export__choices tb-export__choices--row">
+            <label className="tb-export__choice"><input type="radio" name="cover-mode" checked={coverMode === 'same-pdf'} onChange={() => setCoverMode('same-pdf')} /> Inside the book</label>
+            <label className="tb-export__choice"><input type="radio" name="cover-mode" checked={coverMode === 'separate'} onChange={() => setCoverMode('separate')} /> Separate cover for a print shop</label>
+          </div>
+          {coverMode === 'separate' && (
+            <div className="tb-export__shop">
+              <div role="radiogroup" aria-label="Binding" className="tb-export__choices tb-export__choices--row">
+                <label className="tb-export__choice"><input type="radio" name="binding" checked={shop.binding === 'softcover'} onChange={() => apply(setPrintShop({ binding: 'softcover' }))} /> Softcover</label>
+                <label className="tb-export__choice"><input type="radio" name="binding" checked={shop.binding === 'hardcover'} onChange={() => apply(setPrintShop({ binding: 'hardcover' }))} /> Hardcover</label>
+              </div>
+              <div className="tb-export__margins">
+                {shopNumber('spineMm', 'Spine width (mm)', spine.mm, (n) => apply(setPrintShop({ spineMm: n }), { mergeKey: 'printShop:spineMm' }), 0.1)}
+                {shop.binding === 'hardcover' && shopNumber('wrapMm', 'Wrap edge (mm)', shop.wrapMm, (n) => apply(setPrintShop({ wrapMm: n }), { mergeKey: 'printShop:wrapMm' }), 0.5)}
+              </div>
+              <p className="tb-hint tb-export__note">
+                {spine.typed ? `your value${volumes ? ' · Used for every volume' : ''}`
+                  : volumes ? "Volume 1's spine; each volume gets its own" : 'worked out from the page count'}
+              </p>
+              {spine.typed && <Button variant="secondary" onClick={() => apply(setPrintShop({ spineMm: undefined }))} disabled={running}>Use the worked-out width</Button>}
+              {spineNote.reason === 'thin-book' && <p className="tb-hint tb-export__note">No title on the spine: 80 pages or fewer</p>}
+              {spine.estimate && <p className="tb-hint tb-export__note">Estimate — check your print shop's calculator</p>}
+              {(spineNote.reason === 'cut' || spineNote.reason === 'narrow') && <p className="tb-hint tb-export__note">The spine is too narrow for its full title</p>}
+              {shop.binding === 'hardcover' && <p className="tb-hint tb-export__note">Hardcover shops differ: check the spine and wrap against your shop's template.</p>}
+            </div>
+          )}
+          <p className="tb-export__size">{plural(pages, 'page')}</p>
+          <div className="tb-export__margins">
+            {shopNumber('maxPages', 'Most pages your shop takes', shop.maxPages, (n) => apply(setPrintShop({ maxPages: Math.round(n) }), { mergeKey: 'printShop:maxPages' }))}
+          </div>
+          {overLimit && (
+            <div className="tb-export__shop">
+              <p className="tb-export__note">This book has {pages} pages; your shop takes up to {shop.maxPages}</p>
+              {volumeMax > 1 && (
+                <div className="tb-export__choice">
+                  <input id="split-volumes" type="checkbox" checked={split} onChange={(e) => setSplit(e.target.checked)} />
+                  <label htmlFor="split-volumes">Split into</label>
+                  <LimitedNumber ariaLabel="Number of volumes" bare value={volumeCount} min={2} max={volumeMax} disabled={!split || running} onValue={setVolumesTyped} />
+                  <span>volumes</span>
+                </div>
+              )}
+              {volumes && (
+                <ul className="tb-export__files">
+                  {volumes.map((v, i) => (
+                    <li key={i}>
+                      {volumeLabel(i + 1, v)} — {plural(v.length, 'page')}
+                      {coverMode === 'separate' && !spine.typed && `, spine ${spineWidthMm(v.length, book.printShop).mm.toFixed(1)} mm`}
+                      {v.length > shop.maxPages && <span className="tb-export__note"> Volume {i + 1} has {v.length} pages; your shop takes up to {shop.maxPages}</span>}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
+        </fieldset>
+      </Card>
+
       <div className="tb-export__plan">
         <p data-testid="export-plan" className="tb-export__plan-main">
-          {plural(copies.length, 'PDF')}, {pages} pages each, {sizeLabel(book)} + {mm(book.bleed)} bleed
+          {plural(files.length, coverMode === 'separate' ? 'file' : 'PDF')}{volumes ? '' : `, ${pages} pages each`}, {sizeLabel(book)} + {mm(book.bleed)} bleed
         </p>
         <p className="tb-hint tb-export__plan-sub">
-          {toFolder ? `Saved into ${folder!.name}/exports/.` : copies.length > 1 ? 'Downloaded as one zip file.' : 'Downloaded.'}
+          {toFolder ? `Saved into ${folder!.name}/exports/.` : files.length > 1 ? 'Downloaded as one zip file.' : 'Downloaded.'}
           {' '}Photos stay on this computer.
         </p>
       </div>
@@ -167,13 +252,45 @@ export function ExportScreen({ items, folder, folderKey, run, onShow, active = t
       )}
       {status.state === 'cancelled' && <div className="tb-export__notice"><Callout tone="info"><p data-testid="export-status" className="tb-export__flat">Export cancelled.</p></Callout></div>}
       {status.state === 'error' && <div className="tb-export__notice"><Callout tone="error"><p data-testid="export-status" className="tb-export__flat">Export failed: {status.message}</p></Callout></div>}
-      {status.state === 'done' && <ResultSummary result={status.result} folder={folder} />}
+      {status.state === 'done' && <ResultSummary result={status.result} made={status.made} folder={folder} />}
     </div>
   )
 }
 
-function ResultSummary({ result, folder }: { result: ExportResult; folder: TripFolder | null }) {
-  const n = plural(result.files.length, 'PDF')
+/**
+ * A number input that can be typed into: while it is being edited it shows what was typed, saving only values
+ * already within [min, max]; on blur the draft is clamped, saved and replaced by the saved value.
+ */
+function LimitedNumber({ label, ariaLabel, bare, value, min, max, step, disabled, onValue }: {
+  label?: string; ariaLabel?: string; bare?: boolean; value: number; min: number; max: number; step?: number; disabled: boolean; onValue(n: number): void
+}) {
+  const [draft, setDraft] = useState<string | null>(null)
+  const input = (
+    <input className="tb-input tb-export__num" type="number" aria-label={ariaLabel} min={min} max={max} step={step ?? 1} value={draft ?? String(value)} disabled={disabled}
+      onChange={(e) => {
+        setDraft(e.target.value)
+        const n = e.target.value === '' ? NaN : Number(e.target.value)
+        if (n >= min && n <= max) onValue(n)
+      }}
+      onBlur={() => {
+        if (draft !== null && draft !== '' && Number.isFinite(Number(draft))) onValue(Math.min(max, Math.max(min, Number(draft))))
+        setDraft(null)
+      }} />
+  )
+  return bare ? input : <label className="tb-export__margin"><span>{label}</span>{input}</label>
+}
+
+/** "3 PDFs", or in separate mode what the files are: "6 files: inside and cover for each of 3 copies,". */
+function madeLine(count: number, made: Made): string {
+  if (!made.separate) return plural(count, 'PDF')
+  const each = made.volumes
+    ? ` for each volume${made.copies > 1 ? ` of ${made.copies} copies` : ''}`
+    : made.copies > 1 ? ` for each of ${made.copies} copies` : ''
+  return `${plural(count, 'file')}: inside and cover${each},`
+}
+
+function ResultSummary({ result, made, folder }: { result: ExportResult; made: Made; folder: TripFolder | null }) {
+  const n = madeLine(result.files.length, made)
   const where = result.target === 'folder' ? `saved to ${folder?.name ?? 'the trip folder'}/exports/` : `downloaded as ${result.downloadName}`
   return (
     <div data-testid="export-result" className="tb-export__result">

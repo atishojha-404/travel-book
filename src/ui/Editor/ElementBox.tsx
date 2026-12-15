@@ -9,6 +9,7 @@ import { moveElement, updateElement } from '../../core/ops'
 import { PIECE_LABEL } from '../../core/pieces'
 import { LIMITS } from '../../core/serialize'
 import { boxStyle } from '../render/common'
+import { TrimClip } from '../render/PageView'
 import { POLAROID_INSET } from '../../core/style'
 import { captionLook } from '../../core/styles'
 import { textCss } from '../render/TextEl'
@@ -164,7 +165,7 @@ export function ElementBox({ el, pageId, scale, selected, drawing = false, onSel
         pointerEvents: drawing ? 'none' : undefined,
         boxShadow: selected ? '0 0 0 1.5px #2f6fd6' : undefined, zIndex: selected ? 1 : undefined,
       }}>
-      {children}
+      <TrimClip box={box} rotation={rotation} trim={book.trim} scale={scale}>{children}</TrimClip>
       {editing && <InlineEditor el={el} scale={scale} theme={book.theme} onDone={(v) => {
         setEditing(false)
         if (v === null) return

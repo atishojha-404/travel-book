@@ -313,7 +313,7 @@ describe('photo frames (diary DOM unchanged)', () => {
     const b = bookWith([photo(frame, photoId)])
     const { container } = render(<AssetContext.Provider value={assets({ 'have.jpg': 'data:image/jpeg;base64,AAAA' })}><PageView page={b.pages[0]} book={b} scale={2} /></AssetContext.Provider>)
     await waitFor(() => expect(container.querySelector('[data-testid="photo-img"], [data-testid="photo-missing"]')).toBeTruthy())
-    const out = (container.querySelector('[data-id="f"]') as HTMLElement).innerHTML
+    const out = (container.querySelector('[data-id="f"] > [data-testid="el-clip"]') as HTMLElement).innerHTML
     cleanup()
     return out
   }
@@ -333,7 +333,7 @@ describe('photo frames and filters', () => {
     const b = { ...bookWith([el]), theme }
     const r = render(<AssetContext.Provider value={assets({ 'have.jpg': 'data:image/jpeg;base64,AAAA' })}><PageView page={b.pages[0]} book={b} scale={2} /></AssetContext.Provider>)
     await waitFor(() => expect(r.container.querySelector('[data-testid="photo-img"], [data-testid="photo-missing"]')).toBeTruthy())
-    return r.container.querySelector('[data-id="f"]') as HTMLElement
+    return r.container.querySelector('[data-id="f"] > [data-testid="el-clip"]') as HTMLElement // the content, inside the trim clip
   }
   const win = (root: HTMLElement) => (root.querySelector('[data-testid="photo-img"]')?.parentElement ?? root.querySelector('[data-testid="photo-missing"]')) as HTMLElement
 

@@ -633,6 +633,18 @@ describe('photo frames and filters', () => {
     expect(loadImage.mock.calls[0]).toHaveLength(4)
   })
 
+  test('a frameless photo on the bleed box is drawn from the PDF page\'s corner at the page\'s size', async () => {
+    const book = sampleBook()
+    const bb = book.bleed
+    const { text } = await drawOne(photo('a', 'p1', { x: -bb, y: -bb, w: book.trim.w + 2 * bb, h: book.trim.h + 2 * bb }))
+    const W = mmToPt(book.trim.w + 2 * bb), H = mmToPt(book.trim.h + 2 * bb)
+    const cm = text.split('\n').filter((o) => / cm$/.test(o)).map((o) => o.split(' ').slice(0, 6).map(Number))
+    const m = cm.find((n) => Math.abs(n[0] - W) < 0.01 && Math.abs(n[3] - H) < 0.01)
+    expect(m, text).toBeDefined()
+    expect(m![4]).toBeCloseTo(0, 2)
+    expect(m![5]).toBeCloseTo(0, 2)
+  })
+
   test('loadImage receives the filter', async () => {
     const { loadImage, cache } = await drawOne(photo('a', 'p1', box, { filter: 'sepia' }))
     expect(loadImage.mock.calls[0][4]).toBe('sepia')

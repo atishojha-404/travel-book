@@ -3,7 +3,7 @@
 // (unlike a radio group) arrow keys do nothing: Tab moves between buttons, and a click, Enter or Space applies one.
 import { useId } from 'react'
 import type { Book, Page } from '../../core/model'
-import { LAYOUT_LABEL, layoutArea, layoutCells, layoutPhotos, layoutsFor, type LayoutId } from '../../core/layout/pageLayouts'
+import { LAYOUT_LABEL, layoutAreaFor, layoutCells, layoutPhotos, layoutsFor, type LayoutId } from '../../core/layout/pageLayouts'
 
 export interface PageLayoutProps {
   book: Book
@@ -18,7 +18,6 @@ export function PageLayout({ book, page, pageIndex, onApply }: PageLayoutProps) 
   const photos = layoutPhotos(page)
   const layouts = layoutsFor(photos.length)
   if (layouts.length === 0) return null
-  const area = layoutArea(book, page, pageIndex)
   const ids = photos.map((p) => p.id)
   const { w, h } = book.trim
   return (
@@ -29,7 +28,7 @@ export function PageLayout({ book, page, pageIndex, onApply }: PageLayoutProps) 
           <button key={id} type="button" className="tb-layout__option" onClick={() => onApply(id)}>
             <svg aria-hidden="true" focusable="false" viewBox={`0 0 ${w} ${h}`} className="tb-layout__preview">
               <rect x={0.5} y={0.5} width={w - 1} height={h - 1} rx={2} className="tb-layout__page" vectorEffect="non-scaling-stroke" />
-              {layoutCells(id, area, photos.length, ids).map((c, i) => (
+              {layoutCells(id, layoutAreaFor(id, book, page, pageIndex), photos.length, ids).map((c, i) => (
                 <rect key={i} x={c.box.x} y={c.box.y} width={c.box.w} height={c.box.h} rx={2} className="tb-layout__cell"
                   transform={c.rotation ? `rotate(${c.rotation} ${c.box.x + c.box.w / 2} ${c.box.y + c.box.h / 2})` : undefined} />
               ))}

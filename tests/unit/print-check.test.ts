@@ -229,6 +229,8 @@ describe('copies', () => {
   })
   test('a name crossing the edge on a 60 mm trim adds an edge issue', () => {
     const b = crewBook({ crew: [{ id: 'm', name: 'Maximilian Featherstonehaugh' }], trim: { w: 60, h: 60, preset: 'custom' }, safe: 12, gutterSafe: 5 })
+    // the hero stops short of the bleed line on every side, so its edge warning is not a deliberate bleed
+    b.pages[0] = page('c', 'cover', [photo('hero', { photoId: 'p', role: 'cover-hero', box: { x: 4, y: 20, w: 40, h: 30 } })])
     const r = printCheck(b, its, { copies: true })
     const copy = r.filter((i) => i.label === "Maximilian Featherstonehaugh's cover")
     expect(copy.map((i) => [i.check, i.pageId, i.message])).toEqual([['edge', null, expect.stringMatching(/^\u201cMaximilian .* runs into the edge and may be trimmed$/)]])
@@ -310,4 +312,51 @@ describe('the back cover and the Scattered layout', () => {
       }
     })
   }
+})
+
+describe('deliberate bleed', () => {
+  const T = 203.2
+  const FOLD = 'This photo runs into the centre fold; a little of it will be hidden in the binding'
+  const NO_BLEED = 'This book has no bleed, so a photo to the page edge may show a thin white line when trimmed'
+  const full = { x: -3, y: -3, w: T + 6, h: T + 6 }
+  const run = (els: Element[], at: 1 | 2 = 2, extra: Partial<Book> = {}) =>
+    printCheck(onPage(els, at, extra), [media('p', 9999, 9999)], { copies: false }).filter((i) => i.elId === 'e')
+  const kinds = (r: { check: string; severity: string }[]) => r.map((i) => `${i.check}/${i.severity}`)
+
+  test('a photo on the bleed box: no edge warning, a fold note on an inside page', () => {
+    const r = run([photo('e', { box: full })])
+    expect(kinds(r)).toEqual(['fold/note'])
+    expect(r[0].message).toBe(FOLD)
+    expect(r[0].key).toBe('fold:r:e')
+  })
+  test('the same photo on the cover gives no edge or fold issue', () => {
+    expect(printCheck(book([page('c', 'cover', [photo('e', { box: full })])]), [media('p', 9999, 9999)], { copies: false })).toEqual([])
+  })
+  test('0.4 mm short of the bleed line still counts as reaching it', () => {
+    const box = { x: -2.6, y: 50, w: 100, h: 50 }
+    expect(run([photo('e', { box })], 1)).toEqual([])
+  })
+  test('1 mm short of the bleed line warns as today', () => {
+    expect(kinds(run([photo('e', { box: { x: -2, y: 50, w: 100, h: 50 } })], 1))).toEqual(['edge/warn'])
+  })
+  test('past the safe line at the bottom but stopping at the trim warns', () => {
+    expect(kinds(run([photo('e', { box: { x: 50, y: 50, w: 100, h: T - 50 } })]))).toEqual(['edge/warn'])
+  })
+  test('a tilted photo reaching the bleed still warns', () => {
+    expect(kinds(run([photo('e', { box: full, rotation: 2 })])).includes('edge/warn')).toBe(true)
+  })
+  test('with no bleed, a photo on the trim box gets one no-bleed note and no warning', () => {
+    const r = run([photo('e', { box: { x: 0, y: 0, w: T, h: T } })], 2, { bleed: 0 })
+    expect(r.filter((i) => i.check === 'edge').map((i) => [i.severity, i.message])).toEqual([['note', NO_BLEED]])
+    expect(kinds(r)).not.toContain('edge/warn')
+  })
+  test('with no bleed, a left bleed does not hide a top violation, and the two keys differ', () => {
+    const r = run([photo('e', { box: { x: 0, y: 5, w: 100, h: 100 } })], 1, { bleed: 0, safe: 12 }).filter((i) => i.check === 'edge')
+    expect(r.map((i) => i.severity).sort()).toEqual(['note', 'warn'])
+    expect(new Set(r.map((i) => i.key)).size).toBe(2)
+  })
+  test('text reaching the bleed line warns as today', () => {
+    const t = text('e', 'Hello', { box: { x: -3, y: 50, w: 60, h: 10 } })
+    expect(kinds(run([t], 1))).toEqual(['edge/warn'])
+  })
 })

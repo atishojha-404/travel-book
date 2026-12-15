@@ -1,12 +1,12 @@
 import { Fragment, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react'
-import type { Book, Element, Page } from '../../core/model'
+import type { Book, Box, Element, Page } from '../../core/model'
 import { pageSide } from '../../core/layout/spreads'
 import { bleedBox, safeBox } from '../../core/units'
 import { ILLUSTRATION_MAX_FRACTION } from '../../core/illustrations'
 import { BAND_FRACTION, BAND_OPACITY, DOT_DIAMETER_MM, WEAVE_PITCH_MM, WEAVE_WIDTH_MM, paperSpec } from '../../core/paper'
 import { LINE_ALPHA, LINE_PITCH_MM, LINE_RGB, LINE_WIDTH_MM } from '../../core/style'
 import { usePhotoUrl } from '../assets'
-import { boxStyle } from './common'
+import { boxStyle, trimClipPath } from './common'
 import { PhotoEl } from './PhotoEl'
 import { DoodleView } from './DoodleEl'
 import { PieceEl } from './PieceEl'
@@ -106,6 +106,11 @@ function PhotoPaper({ book, scale, photo, band }: { book: Book; scale: number; p
   )
 }
 
+/** Draws its children cut off at the trim, along the box's (live) position and rotation. Visual only. */
+export function TrimClip({ box, rotation, trim, scale, children }: { box: Box; rotation: number; trim: { w: number; h: number }; scale: number; children: ReactNode }) {
+  return <div data-testid="el-clip" style={{ position: 'absolute', inset: 0, clipPath: trimClipPath(box, rotation, trim, scale) }}>{children}</div>
+}
+
 interface Props extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
   page: Page
   book: Book
@@ -147,10 +152,17 @@ export function PageView({ page, book, scale, showGuides = false, renderElement,
         </div>
       )}
       {page.elements.map((el) => {
+        // The drawing is cut off at the trim (the PDF's page shows the bleed, but print trims there); the element's own
+        // box, outline and handles stay outside this wrapper, so they are never clipped. With renderElement the
+        // caller clips (from its live box), so a gesture's clip follows the preview.
         const content = <ElementContent el={el} book={book} scale={scale} />
         return renderElement
           ? <Fragment key={el.id}>{renderElement(el, content)}</Fragment>
-          : <div key={el.id} data-testid="el" data-id={el.id} data-type={el.type} style={boxStyle(el.box, el.rotation, scale)}>{content}</div>
+          : (
+            <div key={el.id} data-testid="el" data-id={el.id} data-type={el.type} style={boxStyle(el.box, el.rotation, scale)}>
+              <TrimClip box={el.box} rotation={el.rotation} trim={book.trim} scale={scale}>{content}</TrimClip>
+            </div>
+          )
       })}
       {showGuides && (
         <div style={{ position: 'absolute', inset: 0, pointerEvents: 'none' }}>

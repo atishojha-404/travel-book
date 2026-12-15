@@ -141,13 +141,16 @@ function readStrokes(v: unknown): Stroke[] {
   return out
 }
 
+/** A photo's panorama link: absent, or an id and a half. */
+const validPanorama = (v: unknown): boolean => v === undefined || (isObj(v) && isStr(v.id) && inList(['left', 'right'], v.half))
+
 /** A usable element (geometry clamped, over-long text clipped), or null when it is damaged. */
 function readElement(e: unknown): Record<string, unknown> | null {
   if (!isObj(e) || !isStr(e.id) || !inList(ELEMENT_TYPES, e.type) || !isBox(e.box) || !isNum(e.rotation)) return null
   let strokes: Stroke[] = []
   switch (e.type) {
     case 'photo':
-      if (!isStr(e.photoId) || !isBox(e.crop) || !optStr(e.caption) || !optIn(PHOTO_ROLES, e.role)) return null
+      if (!isStr(e.photoId) || !isBox(e.crop) || !optStr(e.caption) || !optIn(PHOTO_ROLES, e.role) || !validPanorama(e.panorama)) return null
       break
     case 'text':
       if (!isStr(e.text) || !inList(FONTS, e.font) || !isNum(e.sizePt) || !isStr(e.color) || !inList(ALIGNS, e.align) || !optIn(TEXT_ROLES, e.role)) return null

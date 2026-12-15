@@ -1,3 +1,4 @@
+import { panoramaPartner } from './layout/panorama'
 import { pageSide, repad } from './layout/spreads'
 import type { Book, Box, Element, FilterId, FrameId, Page, PageKind } from './model'
 import { PIECE_FIELDS } from './pieces'
@@ -61,9 +62,13 @@ export const setPieceField = (pageId: string, elId: string, key: string, value: 
 export const addElement = (pageId: string, el: Element): Op => b =>
   withPage(b, pageId, p => (p.elements.some(e => e.id === el.id) ? p : { ...p, elements: [...p.elements, el] }))
 
-export const removeElement = (pageId: string, elId: string): Op => b =>
-  withPage(b, pageId, p =>
+/** Removes an element; a panorama half takes its partner on the facing page with it. */
+export const removeElement = (pageId: string, elId: string): Op => b => {
+  const partner = panoramaPartner(b, pageId, elId)
+  const out = withPage(b, pageId, p =>
     p.elements.some(e => e.id === elId) ? { ...p, elements: p.elements.filter(e => e.id !== elId) } : p)
+  return partner ? removeElement(partner.pageId, partner.elId)(out) : out
+}
 
 export const moveElement = (pageId: string, elId: string, dx: number, dy: number): Op => b =>
   withPage(b, pageId, p => {
@@ -176,11 +181,13 @@ export const deletePage = (pageId: string): Op => b => {
   return { ...b, pages: keepSides(b, b.pages, repad(b.pages.filter(x => x.id !== pageId), stylePaper(b.theme, 'notes'))) }
 }
 
+type PhotoEl = Extract<Element, { type: 'photo' }>
+
 /** A crop showing the whole image. */
 export const FULL_CROP: Box = { x: 0, y: 0, w: 1, h: 1 }
 const sameBox = (a: Box, c: Box) => a.x === c.x && a.y === c.y && a.w === c.w && a.h === c.h
 
-function withPhotoEl(b: Book, pageId: string, elId: string, fn: (e: Extract<Element, { type: 'photo' }>) => Element): Book {
+function withPhotoEl(b: Book, pageId: string, elId: string, fn: (e: PhotoEl) => Element): Book {
   return withPage(b, pageId, p => {
     const i = p.elements.findIndex(e => e.id === elId)
     const el = p.elements[i]
@@ -193,13 +200,20 @@ function withPhotoEl(b: Book, pageId: string, elId: string, fn: (e: Extract<Elem
   })
 }
 
+/** `fn` on a photo and, for a panorama half, on its partner too: one returned book, so one undo step. */
+function withPhotoPair(b: Book, pageId: string, elId: string, fn: (e: PhotoEl) => Element): Book {
+  const partner = panoramaPartner(b, pageId, elId)
+  const out = withPhotoEl(b, pageId, elId, fn)
+  return partner ? withPhotoEl(out, partner.pageId, partner.elId, fn) : out
+}
+
 /** Another photo in the same frame; the crop goes back to cover-fitting the whole new photo. */
 export const setPhoto = (pageId: string, elId: string, photoId: string): Op => b =>
-  withPhotoEl(b, pageId, elId, e => (e.photoId === photoId && sameBox(e.crop, FULL_CROP) ? e : { ...e, photoId, crop: { ...FULL_CROP } }))
+  withPhotoPair(b, pageId, elId, e => (e.photoId === photoId && sameBox(e.crop, FULL_CROP) ? e : { ...e, photoId, crop: { ...FULL_CROP } }))
 
 /** The part of the photo shown (fractions of the image), kept inside the image. */
 export const setCrop = (pageId: string, elId: string, crop: Box): Op => b =>
-  withPhotoEl(b, pageId, elId, e => {
+  withPhotoPair(b, pageId, elId, e => {
     const w = Math.min(1, Math.max(1e-3, crop.w)), h = Math.min(1, Math.max(1e-3, crop.h))
     const c = { x: Math.min(1 - w, Math.max(0, crop.x)), y: Math.min(1 - h, Math.max(0, crop.y)), w, h }
     return sameBox(e.crop, c) ? e : { ...e, crop: c }
@@ -293,15 +307,14 @@ export const setPrintMargins = (m: Partial<Margins>): Op => b => {
   return changed ? next : b
 }
 
-type PhotoEl = Extract<Element, { type: 'photo' }>
 
 /** One photo's frame. The caption is kept, so Polaroid → Round → Polaroid brings it back. Crew faces never change. */
 export const setPhotoFrame = (pageId: string, elId: string, frame: FrameId): Op => b =>
-  withPhotoEl(b, pageId, elId, e => (e.role === 'crew-face' || e.frame === frame ? e : { ...e, frame }))
+  withPhotoEl(b, pageId, elId, e => (e.role === 'crew-face' || e.panorama || e.frame === frame ? e : { ...e, frame }))
 
 /** One photo's colour filter; `null` goes back to the original (the key is removed). Crew faces never change. */
 export const setPhotoFilter = (pageId: string, elId: string, filter: FilterId | null): Op => b =>
-  withPhotoEl(b, pageId, elId, e => (e.role === 'crew-face' ? e : withFilter(e, filter)))
+  withPhotoPair(b, pageId, elId, e => (e.role === 'crew-face' ? e : withFilter(e, filter)))
 
 /** `e` with `filter` set, or its key removed for `null`; the same object when nothing changes. */
 function withFilter(e: PhotoEl, filter: FilterId | null): PhotoEl {
@@ -330,7 +343,7 @@ function mapPhotos(b: Book, fn: (e: PhotoEl) => PhotoEl): Book {
 
 /** "Use on all photos": one frame for every photo except crew faces. One undo step. */
 export const setAllPhotoFrames = (frame: FrameId): Op => b =>
-  mapPhotos(b, e => (e.frame === frame ? e : { ...e, frame }))
+  mapPhotos(b, e => (e.panorama || e.frame === frame ? e : { ...e, frame }))
 
 /** "Use on all photos": one filter (or none) for every photo except crew faces. One undo step. */
 export const setAllPhotoFilters = (filter: FilterId | null): Op => b =>

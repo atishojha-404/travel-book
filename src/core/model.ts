@@ -19,7 +19,7 @@ export const PIECE_KINDS: readonly PieceKind[] = ['ticket', 'boarding', 'postcar
 /** One line of a doodle: colour, width as a fraction of max(box.w, box.h), points x0,y0,x1,y1… as fractions of the box. */
 export interface Stroke { color: string /* #rrggbb */; width: number; pts: number[] }
 export type Element =
-  | { id: string; type: 'photo'; box: Box; rotation: number; photoId: string; crop: Box /* 0..1 fractions */; frame: FrameId; filter?: FilterId; caption?: string; role?: PhotoRole }
+  | { id: string; type: 'photo'; box: Box; rotation: number; photoId: string; crop: Box /* 0..1 fractions */; frame: FrameId; filter?: FilterId; caption?: string; role?: PhotoRole; panorama?: { id: string; half: 'left' | 'right' } }
   | { id: string; type: 'text'; box: Box; rotation: number; text: string; font: FontId; sizePt: number; color: string; align: 'left' | 'center' | 'right'; role?: TextRole }
   | { id: string; type: 'sticker'; box: Box; rotation: number; stickerId: string /* 'tw:1f3d4' or 'user:<id>' */ }
   | { id: string; type: 'tape'; box: Box; rotation: number; color: string }

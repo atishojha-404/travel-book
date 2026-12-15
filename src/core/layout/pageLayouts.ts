@@ -173,7 +173,7 @@ export function layoutAreaFor(id: LayoutId, book: Book, page: Page, pageIndex: n
 }
 
 /** The photo whose rotated top-centre is nearest a tape's centre, if within TAPE_MM. */
-function tapeOwner(tape: Box, photos: PhotoEl[]): PhotoEl | undefined {
+export function tapeOwner(tape: Box, photos: PhotoEl[]): PhotoEl | undefined {
   const c = mid(tape)
   let best: PhotoEl | undefined, bestD = TAPE_MM
   for (const p of photos) {

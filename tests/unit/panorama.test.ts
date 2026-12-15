@@ -12,10 +12,12 @@ const photo = (id: string, extra: Partial<PhotoEl> = {}): PhotoEl =>
 const heading = (id: string, bottom: number): Element =>
   ({ id, type: 'text', box: { x: 10, y: bottom - 10, w: 80, h: 10 }, rotation: 0, text: 'Day', font: 'kalam', sizePt: 20, color: '#000', align: 'left', role: 'day-heading' })
 const tape = (id: string): Element => ({ id, type: 'tape', box: { x: 5, y: 5, w: 10, h: 5 }, rotation: 0, color: '#fc0' })
+// the tape on photo e1: at its rotated top-centre
+const ownTape = (id: string): Element => ({ id, type: 'tape', box: { x: 40, y: 15, w: 10, h: 8 }, rotation: 0, color: '#fc0' })
 const page = (id: string, elements: Element[] = [], kind: Page['kind'] = 'content'): Page => ({ id, kind, background: 'lined', elements })
 // index 0 right, 1 left, 2 right, 3 left, 4 right (back)
 function book(pages: Page[]): Book { return { ...newBook('T', 'A'), pages } }
-const pages5 = (): Page[] => [page('cover', [], 'cover'), page('p1', [photo('e1', { filter: 'sepia' }), tape('t1')]), page('p2', [tape('t2')]), page('p3'), page('back', [], 'back')]
+const pages5 = (): Page[] => [page('cover', [], 'cover'), page('p1', [photo('e1', { filter: 'sepia', caption: 'Hi' }), ownTape('t1'), tape('t3')]), page('p2', [tape('t2')]), page('p3'), page('back', [], 'back')]
 const el = (b: Book, pi: number, i = 0) => b.pages[pi].elements[i] as PhotoEl
 
 describe('panoramaFacing', () => {
@@ -50,7 +52,8 @@ describe('makePanorama', () => {
     }
     expect(l.panorama!.id).toBe(r.panorama!.id)
     expect([l.panorama!.half, r.panorama!.half]).toEqual(['left', 'right'])
-    expect(out.pages[1].elements.map(e => e.id)).toEqual(['e1', 't1'])
+    expect(out.pages[1].elements.map(e => e.id)).toEqual(['e1', 't3'])
+    expect(l.caption).toBe('Hi'); expect(r.caption).toBe('Hi')
     expect(out.pages[2].elements.slice(1)).toEqual(book(pages5()).pages[2].elements)
     expect(isPanoramaHalf(l)).toBe(true)
   })
@@ -104,7 +107,7 @@ describe('partner-aware ops', () => {
     const b = made()
     for (const [pid, eid] of [['p1', 'e1'], ['p2', el(b, 2).id]] as const) {
       const out = removeElement(pid, eid)(b)
-      expect(out.pages[1].elements.map(e => e.id)).toEqual(['t1']); expect(out.pages[2].elements.map(e => e.id)).toEqual(['t2'])
+      expect(out.pages[1].elements.map(e => e.id)).toEqual(['t3']); expect(out.pages[2].elements.map(e => e.id)).toEqual(['t2'])
     }
   })
   it('setAllPhotoFrames leaves halves at none', () => {
@@ -125,7 +128,8 @@ describe('unmakePanorama', () => {
     const out = unmakePanorama('p2', rid)(b)
     expect(out.pages[2].elements).toEqual(book(pages5()).pages[2].elements)
     const p = el(out, 1)
-    expect(out.pages[1].elements).toHaveLength(2)
+    expect(out.pages[1].elements.map(e => e.id)).toEqual(['e1', 't3'])
+    expect(p.caption).toBe('Hi')
     expect(p.crop).toEqual(FULL_CROP); expect(p.filter).toBe('sepia'); expect('panorama' in p).toBe(false)
     expect(p.frame).toBe('none'); expect(p.rotation).toBe(0)
     const a = layoutArea(out, { ...out.pages[1], elements: [] }, 1)

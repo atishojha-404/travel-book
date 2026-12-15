@@ -1,7 +1,7 @@
 import type { Book, Box, Element, Page } from '../model'
 import { uid } from '../model'
 import { FULL_CROP, type Op } from '../ops'
-import { headingBottom, layoutArea } from './pageLayouts'
+import { headingBottom, layoutArea, tapeOwner } from './pageLayouts'
 import { pageSide } from './spreads'
 import { safeBox } from '../units'
 
@@ -65,14 +65,16 @@ export const makePanorama = (pageId: string): Op => b => {
   const id = uid()
   const half = (side: 'left' | 'right', elId: string): PhotoEl => ({
     id: elId, type: 'photo', box: boxes[side], rotation: 0, photoId: photo.photoId, crop: { ...FULL_CROP }, frame: 'none',
-    ...(photo.filter ? { filter: photo.filter } : {}), panorama: { id, half: side },
+    ...(photo.filter ? { filter: photo.filter } : {}), ...(photo.caption !== undefined ? { caption: photo.caption } : {}), panorama: { id, half: side },
   })
   // The half on the photo's own page keeps its id, so a selection of it survives.
   const left = half('left', leftIndex === i ? photo.id : uid()), right = half('right', leftIndex === i ? uid() : photo.id)
   const pages = b.pages.slice()
   const rightIndex = leftIndex + 1
-  pages[leftIndex] = { ...b.pages[leftIndex], elements: [left, ...b.pages[leftIndex].elements.filter(e => e.id !== photo.id)] }
-  pages[rightIndex] = { ...b.pages[rightIndex], elements: [right, ...b.pages[rightIndex].elements.filter(e => e.id !== photo.id)] }
+  // The photo's own tape goes (it would sit on the spread-wide photo); the caption data stays, unshown on a frameless photo.
+  const mine = (e: Element) => e.id === photo.id || (e.type === 'tape' && tapeOwner(e.box, photosOf(b.pages[i])) === photo)
+  pages[leftIndex] = { ...b.pages[leftIndex], elements: [left, ...b.pages[leftIndex].elements.filter(e => !mine(e))] }
+  pages[rightIndex] = { ...b.pages[rightIndex], elements: [right, ...b.pages[rightIndex].elements.filter(e => !mine(e))] }
   return { ...b, pages }
 }
 
@@ -87,8 +89,8 @@ export const unmakePanorama = (pageId: string, elId: string): Op => b => {
   if (!half) return b
   const rest = left.elements.filter(e => e !== half)
   const a = layoutArea(b, { ...left, elements: rest }, leftIndex)
-  const { panorama: _p, caption: _c, ...base } = half
-  void _p; void _c
+  const { panorama: _p, ...base } = half
+  void _p
   const photo: PhotoEl = { ...base, box: { x: a.x + 2, y: a.y + 2, w: a.w - 4, h: a.h - 4 }, rotation: 0, crop: { ...FULL_CROP }, frame: 'none' }
   const pages = b.pages.slice()
   pages[leftIndex] = { ...left, elements: [photo, ...rest] }

@@ -6,7 +6,7 @@ We build these one at a time, in this order, each through the usual process: out
 then merge and push on the owner's word. Tick an item when it is live. The order follows the research ranking
 below, with items that share code kept next to each other.
 
-- [ ] 1. **Print-ready check:** flags photos too small for their size, text or faces near the trim or the fold,
+- [x] 1. **Print-ready check:** flags photos too small for their size, text or faces near the trim or the fold,
   tiny captions, empty pages, missing photos and dark photos, before export. (#1, extended)
 - [ ] 2. **Photo to the page edge:** a full-bleed layout that runs off the page into the bleed. (#11)
 - [ ] 3. **Two-page panorama spread:** one photo across a spread, straight across for lay-flat binding, kept out of

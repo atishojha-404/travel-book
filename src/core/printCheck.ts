@@ -2,6 +2,7 @@ import type { MediaItem } from './media'
 import type { Book, Box, Element, Page } from './model'
 import { rotatedBounds } from './layout/diary'
 import { pageSide } from './layout/spreads'
+import { isPanoramaHalf } from './layout/panorama'
 import { coverForCopy } from './pdf/plan'
 import { PT_TO_MM, pictureWindowBox } from './style'
 import { captionLook } from './styles'
@@ -129,7 +130,10 @@ function pageIssues(book: Book, page: Page, at: Where, side: 'left' | 'right', i
       const edge = (b.y < safe.y - TOLERANCE_MM && !reach.t) || (b.y + b.h > safe.y + safe.h + TOLERANCE_MM && !reach.b)
         || (inside ? (innerLeft ? right && !reach.r : left && !reach.l) : (left && !reach.l) || (right && !reach.r))
       if (edge) add(issue(at, 'edge', 'warn', el.id, `${what} runs into the edge and may be trimmed`, st))
-      if (all && inside && (innerLeft ? left : right)) {
+      if (all && el.type === 'photo' && el.panorama?.half === 'left') {
+        // one note per panorama replaces the usual fold issue of both halves
+        add(issue(at, 'fold', 'note', el.id, 'This photo crosses the centre fold; keep faces and text out of the middle', st))
+      } else if (all && inside && (innerLeft ? left : right) && !isPanoramaHalf(el)) {
         if (el.type === 'photo') {
           const deliberate = innerLeft ? reach.l : reach.r
           add(issue(at, 'fold', deliberate ? 'note' : 'warn', el.id, deliberate

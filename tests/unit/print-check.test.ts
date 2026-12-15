@@ -9,6 +9,7 @@ import { isBackText } from '../../src/core/backRoles'
 import { autoLayout } from '../../src/core/layout/autoLayout'
 import { fillBackCover } from '../../src/core/layout/backCover'
 import { applyLayout } from '../../src/core/layout/pageLayouts'
+import { makePanorama } from '../../src/core/layout/panorama'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
 type TextEl = Extract<Element, { type: 'text' }>
@@ -358,5 +359,27 @@ describe('deliberate bleed', () => {
   test('text reaching the bleed line warns as today', () => {
     const t = text('e', 'Hello', { box: { x: -3, y: 50, w: 60, h: 10 } })
     expect(kinds(run([t], 1))).toEqual(['edge/warn'])
+  })
+})
+
+describe('panorama fold note', () => {
+  const NOTE = 'This photo crosses the centre fold; keep faces and text out of the middle'
+  const pano = () => {
+    const b = book([page('c', 'cover'), page('l', 'content', [photo('e')]), page('r', 'content'), page('s', 'content', [photo('o', { box: { x: 5, y: 50, w: 190, h: 100 } })]), page('t', 'content')])
+    return makePanorama('l')(b)
+  }
+  const run = (b: Book) => printCheck(b, [media('p', 9999, 9999)], { copies: false })
+
+  test('one fold note on the left half only, with its stable key', () => {
+    const b = pano()
+    const folds = run(b).filter((i) => i.check === 'fold' && i.pageId !== 's')
+    expect(folds).toEqual([{ check: 'fold', severity: 'note', pageId: 'l', elId: b.pages[1].elements[0].id, label: 'Page 2', message: NOTE, key: `fold:l:${b.pages[1].elements[0].id}` }])
+  })
+  test('no edge warning on either half', () => {
+    expect(run(pano()).filter((i) => i.check === 'edge')).toEqual([])
+  })
+  test('an ordinary photo in the fold elsewhere still warns', () => {
+    const r = run(pano()).filter((i) => i.pageId === 's' || i.pageId === 't')
+    expect(r.map((i) => `${i.check}/${i.severity}`)).toContain('fold/warn')
   })
 })

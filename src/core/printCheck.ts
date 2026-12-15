@@ -31,6 +31,7 @@ export interface PhotoUse { pageId: string; elId: string | null; photoId: string
 const TOLERANCE_MM = 1
 const MM_PER_INCH = 25.4
 const MAX_WHAT = 30
+const REACH_MM = 0.5
 
 export function pageLabel(book: Book, index: number): string {
   const kind = book.pages[index]?.kind
@@ -120,13 +121,24 @@ function pageIssues(book: Book, page: Page, at: Where, side: 'left' | 'right', i
     if (what !== null) {
       const b = rotatedBounds(el.box, el.rotation)
       const innerLeft = side === 'right'
+      // an unrotated photo side within 0.5 mm of the bleed line (or past it) is a deliberate bleed
+      const reach = el.type === 'photo' && el.rotation === 0
+        ? { l: b.x <= -book.bleed + REACH_MM, r: b.x + b.w >= book.trim.w + book.bleed - REACH_MM, t: b.y <= -book.bleed + REACH_MM, b: b.y + b.h >= book.trim.h + book.bleed - REACH_MM }
+        : { l: false, r: false, t: false, b: false }
       const left = b.x < safe.x - TOLERANCE_MM, right = b.x + b.w > safe.x + safe.w + TOLERANCE_MM
-      const edge = b.y < safe.y - TOLERANCE_MM || b.y + b.h > safe.y + safe.h + TOLERANCE_MM
-        || (inside ? (innerLeft ? right : left) : left || right)
+      const edge = (b.y < safe.y - TOLERANCE_MM && !reach.t) || (b.y + b.h > safe.y + safe.h + TOLERANCE_MM && !reach.b)
+        || (inside ? (innerLeft ? right && !reach.r : left && !reach.l) : (left && !reach.l) || (right && !reach.r))
       if (edge) add(issue(at, 'edge', 'warn', el.id, `${what} runs into the edge and may be trimmed`, st))
       if (all && inside && (innerLeft ? left : right)) {
-        if (el.type === 'photo') add(issue(at, 'fold', 'warn', el.id, 'Part of a photo sits in the centre fold; faces or text there will disappear'))
-        else add(issue(at, 'fold', el.type === 'text' ? 'warn' : 'note', el.id, `${what} runs into the centre fold`))
+        if (el.type === 'photo') {
+          const deliberate = innerLeft ? reach.l : reach.r
+          add(issue(at, 'fold', deliberate ? 'note' : 'warn', el.id, deliberate
+            ? 'This photo runs into the centre fold; a little of it will be hidden in the binding'
+            : 'Part of a photo sits in the centre fold; faces or text there will disappear'))
+        } else add(issue(at, 'fold', el.type === 'text' ? 'warn' : 'note', el.id, `${what} runs into the centre fold`))
+      }
+      if (book.bleed === 0 && (reach.l || reach.r || reach.t || reach.b)) {
+        add(issue(at, 'edge', 'note', el.id, 'This book has no bleed, so a photo to the page edge may show a thin white line when trimmed', st))
       }
     }
     if (all) {

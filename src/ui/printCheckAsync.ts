@@ -44,6 +44,12 @@ export const canvasDecode: DecodePixels = (url) => new Promise((resolve) => {
   img.src = url
 })
 
+/** Mean luma by photo id, kept for the session so a re-run does not decode an unchanged photo again. */
+const lumaCache = new Map<string, number | null>()
+
+/** Forgets every cached luma (tests, and a book whose photo files were replaced). */
+export const clearLumaCache = () => lumaCache.clear()
+
 const abortError = () => new DOMException('The print check was cancelled', 'AbortError')
 
 export async function asyncChecks(
@@ -76,8 +82,11 @@ export async function asyncChecks(
     live()
     if (url === null) luma.set(id, 'missing')
     else {
-      const px = await decode(url)
-      luma.set(id, px ? meanLuma(px) : null)
+      if (!lumaCache.has(id)) {
+        const px = await decode(url)
+        lumaCache.set(id, px ? meanLuma(px) : null)
+      }
+      luma.set(id, lumaCache.get(id) ?? null)
     }
     step()
   }
@@ -94,11 +103,10 @@ export async function asyncChecks(
   for (const u of uses) {
     const at: Where = u.copyId ? { pageId: null, label: u.label, copyId: u.copyId } : { pageId: u.pageId, label: u.label }
     const v = luma.get(u.photoId)
-    const file = fileName(book, u.photoId)
     let i: PrintIssue | null = null
-    if (v === 'missing') i = issue(at, 'missing', 'warn', u.elId, `${file} is missing and will print as a grey box`, u.stable)
-    else if (typeof v === 'number' && v < DARK_WARN) i = issue(at, 'dark', 'warn', u.elId, `${file} may print very dark`, u.stable)
-    else if (typeof v === 'number' && v < DARK_NOTE) i = issue(at, 'dark', 'note', u.elId, `${file} may print darker than on screen`, u.stable)
+    if (v === 'missing') i = issue(at, 'missing', 'warn', u.elId, `${fileName(book, u.photoId)} is missing and will print as a grey box`, u.stable)
+    else if (typeof v === 'number' && v < DARK_WARN) i = issue(at, 'dark', 'warn', u.elId, `${fileName(book, u.photoId)} may print very dark`, u.stable)
+    else if (typeof v === 'number' && v < DARK_NOTE) i = issue(at, 'dark', 'note', u.elId, `${fileName(book, u.photoId)} may print darker than on screen`, u.stable)
     if (i) found.push({ pageId: u.copyId ? null : u.pageId, elId: u.elId, issue: i })
   }
   for (const s of userStickers) {

@@ -1,6 +1,6 @@
-import { describe, expect, test, vi } from 'vitest'
+import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { newBook, type Book, type Element, type Page } from '../../src/core/model'
-import { asyncChecks, meanLuma, type DecodePixels } from '../../src/ui/printCheckAsync'
+import { asyncChecks, clearLumaCache, meanLuma, type DecodePixels } from '../../src/ui/printCheckAsync'
 import type { AssetSource } from '../../src/ui/assets'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
@@ -36,6 +36,7 @@ describe('meanLuma', () => {
 })
 
 describe('asyncChecks', () => {
+  beforeEach(clearLumaCache)
   const one = (id: string) => book([page('c', 'cover'), page('p', 'content', [photo('e', id)])])
 
   test('dark photo is a warning, dim a note, normal nothing', async () => {
@@ -111,5 +112,25 @@ describe('asyncChecks', () => {
     const b = book([page('c', 'cover', [photo('hero', 'a', { role: 'cover-hero' })])], { crew: [{ id: 'm', name: 'Maya', coverPhotoId: 'b' }] })
     const out = await asyncChecks(b, assets(), { copies: true, decode: decodeAt({ b: 0.1 }) })
     expect(out).toMatchObject([{ check: 'dark', pageId: null, label: "Maya's cover", message: 'b.jpg may print very dark', key: 'dark:copy-m:cover-hero' }])
+  })
+
+  test('two runs decode each photo once, but still ask for the url each time', async () => {
+    const b = book([page('c', 'cover'), page('p', 'content', [photo('e1', 'a'), photo('e2', 'b')])])
+    const a = assets()
+    const px: DecodePixels = async () => new Uint8ClampedArray([10, 10, 10, 255])
+    const decode = vi.fn(px)
+    const first = await asyncChecks(b, a, { copies: false, decode })
+    const second = await asyncChecks(b, a, { copies: false, decode })
+    expect(decode).toHaveBeenCalledTimes(2)
+    expect(a.photoUrl).toHaveBeenCalledTimes(4)
+    expect(second).toEqual(first)
+  })
+
+  test('a photo that goes missing after a cached run is still reported missing', async () => {
+    const b = one('a')
+    const decode = decodeAt({ a: 0.5 })
+    await asyncChecks(b, assets(), { copies: false, decode })
+    const r = await asyncChecks(b, assets({ a: null }), { copies: false, decode })
+    expect(r.map((i) => i.check)).toEqual(['missing'])
   })
 })

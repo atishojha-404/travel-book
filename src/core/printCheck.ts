@@ -5,7 +5,8 @@ import { pageSide } from './layout/spreads'
 import { coverForCopy } from './pdf/plan'
 import { PT_TO_MM, pictureWindowBox } from './style'
 import { captionLook } from './styles'
-import { safeBox } from './units'
+import { isBackText } from './backRoles'
+import { bleedBox, safeBox } from './units'
 
 export type Severity = 'warn' | 'note'
 export type CheckId = 'blurry' | 'edge' | 'fold' | 'tiny' | 'dark' | 'empty' | 'missing'
@@ -70,6 +71,7 @@ function uprightPx(item: MediaItem): { w: number; h: number } {
 function dpiOf(item: MediaItem, crop: Box, win: { w: number; h: number }): number | null {
   if (win.w <= 0 || win.h <= 0) return null
   const { w, h } = uprightPx(item)
+  if (!(w > 0) || !(h > 0)) return null // pixel size unknown (e.g. a HEIC with no size tags): no verdict
   return Math.min((w * crop.w) / (win.w / MM_PER_INCH), (h * crop.h) / (win.h / MM_PER_INCH))
 }
 
@@ -109,7 +111,7 @@ function pageIssues(book: Book, page: Page, at: Where, side: 'left' | 'right', i
   const add = (i: PrintIssue | null) => { if (i) out.push(i) }
 
   if (page.background === 'photo' && page.bgPhotoId) {
-    add(blurry(book, at, byId, page.bgPhotoId, FULL_CROP, book.trim, null))
+    add(blurry(book, at, byId, page.bgPhotoId, FULL_CROP, bleedBox(book), null))
   }
   for (const [i, el] of page.elements.entries()) {
     const st = ('role' in el && el.role) || `#${i}`
@@ -132,7 +134,8 @@ function pageIssues(book: Book, page: Page, at: Where, side: 'left' | 'right', i
       if (el.type === 'text' && el.text.trim()) sizePt = Math.round(el.sizePt * 10) / 10
       else if (el.type === 'photo' && el.frame === 'polaroid' && el.caption?.trim()) sizePt = Math.round(captionLook(book.theme).sizeMm / PT_TO_MM * 10) / 10
       if (sizePt !== null && sizePt < 6) add(issue(at, 'tiny', 'warn', el.id, `Text is too small to read in print (${pt1(sizePt)} pt)`))
-      else if (sizePt !== null && sizePt < 8) add(issue(at, 'tiny', 'note', el.id, `Text is very small (${pt1(sizePt)} pt)`))
+      // the back cover's own small print is meant to be small: only the under-6 pt warning applies to it
+      else if (sizePt !== null && sizePt < 8 && !isBackText(el)) add(issue(at, 'tiny', 'note', el.id, `Text is very small (${pt1(sizePt)} pt)`))
     }
   }
   if (all && page.kind === 'content' && page.elements.length === 0 && !(page.background === 'photo' && page.bgPhotoId)) {

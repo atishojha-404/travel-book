@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MediaItem } from '../../src/core/media'
 import { newBook, type Book, type Element, type Page } from '../../src/core/model'
 import type { PrintIssue } from '../../src/core/printCheck'
 import { AssetContext, type AssetSource } from '../../src/ui/assets'
 import { PrintCheck } from '../../src/ui/PrintCheck'
-import type { DecodePixels } from '../../src/ui/printCheckAsync'
+import { clearLumaCache, type DecodePixels } from '../../src/ui/printCheckAsync'
 import { BookProvider, useBook } from '../../src/ui/useBook'
 
 afterEach(() => { cleanup(); vi.useRealTimers() })
@@ -69,6 +69,7 @@ const rows = () => screen.queryAllByTestId('print-issue')
 const settled = (text: string) => waitFor(() => expect(status()).toBe(text))
 
 describe('PrintCheck', () => {
+  beforeEach(clearLumaCache)
   it('shows all clear for a clean book', async () => {
     setup(clean())
     expect(screen.getByRole('heading', { name: 'Check before printing' })).toBeTruthy()

@@ -4,6 +4,11 @@ import type { MediaItem } from '../../src/core/media'
 import { fileName, pageLabel, photoUses, printCheck } from '../../src/core/printCheck'
 import { captionLook } from '../../src/core/styles'
 import { PT_TO_MM } from '../../src/core/style'
+import { PAGE_PRESETS } from '../../src/core/units'
+import { isBackText } from '../../src/core/backRoles'
+import { autoLayout } from '../../src/core/layout/autoLayout'
+import { fillBackCover } from '../../src/core/layout/backCover'
+import { applyLayout } from '../../src/core/layout/pageLayouts'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
 type TextEl = Extract<Element, { type: 'text' }>
@@ -52,12 +57,19 @@ describe('blurry', () => {
     expect(run(0, 0, { box }, media('p', px(300), 400))).toEqual([])
     expect(run(0, 0, { box }, media('p', px(300), 400, 6)).map((i) => i.message)).toEqual(['IMG_1.jpg will print blurry (102 dpi)'])
   })
-  test('a background photo uses the page trim', () => {
+  test('a photo of unknown pixel size gets no blurry issue', () => {
+    expect(run(0, 0)).toEqual([])
+    expect(run(0, 0, {}, media('p', 0, 0))).toEqual([])
+    expect(run(0, 0, {}, media('p', 0, 3000))).toEqual([])
+    const bg = book([page('c', 'cover', [], { background: 'photo', bgPhotoId: 'p' })])
+    expect(printCheck(bg, [media('p', 0, 0)], { copies: false })).toEqual([])
+  })
+  test('a background photo uses the bleed box the PDF fills', () => {
     const b = book([page('c', 'cover', [], { background: 'photo', bgPhotoId: 'p' })])
-    // 203.2 mm trim = 8 in: 1000 px is 125 dpi
+    // 203.2 mm trim + 2 x 3 mm bleed = 209.2 mm = 8.236 in: 1000 px is 121 dpi
     const r = printCheck(b, [media('p', 1000, 1000)], { copies: false })
     expect(r).toHaveLength(1)
-    expect(r[0]).toMatchObject({ severity: 'warn', elId: null, key: 'blurry:c:', message: 'IMG_1.jpg will print blurry (125 dpi)' })
+    expect(r[0]).toMatchObject({ severity: 'warn', elId: null, key: 'blurry:c:', message: 'IMG_1.jpg will print blurry (121 dpi)' })
   })
   test('a photo with no MediaItem gives no blurry issue', () => {
     expect(printCheck(onPage([photo('e')]), [], { copies: false })).toEqual([])
@@ -258,4 +270,44 @@ describe('photoUses', () => {
     const withCopies = photoUses(b, { copies: true })
     expect(withCopies.slice(3)).toEqual([{ pageId: 'c', elId: 'hero', photoId: 'q', label: "Maya's cover", copyId: 'm', stable: 'cover-hero' }])
   })
+})
+
+describe('the back cover and the Scattered layout', () => {
+  const items = Array.from({ length: 12 }, (_, i): MediaItem =>
+    ({ id: `i${i}`, relPath: `trip/i${i}.jpg`, size: 1, kind: 'jpg', takenAt: null, camera: null, orientation: 1, width: 4000, height: 3000 }))
+  const built = (preset: string, theme: Book['theme']) => {
+    const base = newBook('Trip', 'A')
+    const t = PAGE_PRESETS[preset]
+    const b0: Book = { ...base, theme, trim: { w: t.w, h: t.h, preset }, photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: null })), picks: items.map((i) => i.id) }
+    return fillBackCover(items)(autoLayout(b0, items))
+  }
+  test('an auto-built Minimal book gets no tiny-text issue from the back cover', () => {
+    for (const preset of ['A5', '8in']) {
+      const b = built(preset, 'minimal')
+      const back = b.pages.find((p) => p.kind === 'back')!
+      expect(back.elements.some(isBackText)).toBe(true)
+      expect(printCheck(b, items, { copies: false }).filter((i) => i.check === 'tiny' && i.label === 'Back cover')).toEqual([])
+    }
+  })
+  test('back-cover text under 6 pt is still a warning', () => {
+    const t = text('bt', 'tiny', { role: 'back-line', sizePt: 5 })
+    const b = book([page('c', 'cover'), page('k', 'back', [t])])
+    expect(printCheck(b, [], { copies: false }).map((i) => [i.check, i.severity])).toEqual([['tiny', 'warn']])
+  })
+
+  for (const preset of Object.keys(PAGE_PRESETS)) for (const n of [1, 2, 3, 4, 5, 6, 7]) {
+    test(`Scattered ${n} photos on ${preset} has no edge or fold issue`, () => {
+      const base = newBook('Trip', 'A')
+      const t = PAGE_PRESETS[preset]
+      for (const polaroid of [true, false]) {
+        const els = items.slice(0, n).map((it, k) => photo(`e${k}`, { photoId: it.id, frame: polaroid ? 'polaroid' : 'border', box: { x: 20 + k, y: 40, w: 50, h: 50 } }))
+        const pages = [page('c', 'cover'), page('l', 'content', els), page('r', 'content', els.map((e) => ({ ...e, id: `r${e.id}` })))]
+        const b0: Book = { ...base, trim: { w: t.w, h: t.h, preset }, photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: null })), pages }
+        const b = applyLayout('r', 'scatter')(applyLayout('l', 'scatter')(b0))
+        expect(b.pages[1].elements.map((e) => e.box)).not.toEqual(els.map((e) => e.box))
+        const bad = printCheck(b, items, { copies: false }).filter((i) => i.check === 'edge' || i.check === 'fold')
+        expect(bad).toEqual([])
+      }
+    })
+  }
 })

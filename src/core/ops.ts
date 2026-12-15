@@ -1,4 +1,4 @@
-import { panoramaPartner } from './layout/panorama'
+import { fillForPanoramas, isPanoramaHalf, panoramaPartner, repairPanoramas } from './layout/panorama'
 import { pageSide, repad } from './layout/spreads'
 import type { Book, Box, Element, FilterId, FrameId, Page, PageKind } from './model'
 import { PIECE_FIELDS } from './pieces'
@@ -63,11 +63,13 @@ export const addElement = (pageId: string, el: Element): Op => b =>
   withPage(b, pageId, p => (p.elements.some(e => e.id === el.id) ? p : { ...p, elements: [...p.elements, el] }))
 
 /** Removes an element; a panorama half takes its partner on the facing page with it. */
-export const removeElement = (pageId: string, elId: string): Op => b => {
+export const removeElement = (pageId: string, elId: string): Op => b => repairPanoramas(removeWithPartner(b, pageId, elId))
+
+function removeWithPartner(b: Book, pageId: string, elId: string): Book {
   const partner = panoramaPartner(b, pageId, elId)
   const out = withPage(b, pageId, p =>
     p.elements.some(e => e.id === elId) ? { ...p, elements: p.elements.filter(e => e.id !== elId) } : p)
-  return partner ? removeElement(partner.pageId, partner.elId)(out) : out
+  return partner ? removeWithPartner(out, partner.pageId, partner.elId) : out
 }
 
 export const moveElement = (pageId: string, elId: string, dx: number, dy: number): Op => b =>
@@ -97,7 +99,7 @@ function keepSides(b: Book, before: Page[], after: Page[]): Page[] {
     const now = pageSide(i)
     if (!old || old === now || !p.elements.length) return p
     const dx = now === 'right' ? shift : -shift
-    return { ...p, elements: p.elements.map(e => ({ ...e, box: { ...e.box, x: e.box.x + dx } })) }
+    return { ...p, elements: p.elements.map(e => (isPanoramaHalf(e) ? e : { ...e, box: { ...e.box, x: e.box.x + dx } })) }
   })
 }
 
@@ -128,7 +130,11 @@ export const setPaperForKind = (kind: PageKind, patch: PaperPatch): Op => b =>
 export function insertIndex(b: Book, afterIndex: number): number {
   const n = b.pages.length
   const backAt = n && b.pages[n - 1].kind === 'back' ? n - 1 : n
-  return Math.min(Math.max(afterIndex + 1, n ? 1 : 0), backAt)
+  // Never between a panorama's halves: after its left page, go after its right page.
+  const left = b.pages[afterIndex]?.elements.find(e => e.type === 'photo' && e.panorama?.half === 'left')
+  const right = b.pages[afterIndex + 1]?.elements.find(e => e.type === 'photo' && e.panorama?.half === 'right')
+  const skip = left?.type === 'photo' && right?.type === 'photo' && left.panorama?.id === right.panorama?.id ? 1 : 0
+  return Math.min(Math.max(afterIndex + 1 + skip, n ? 1 : 0), backAt)
 }
 
 /** The paper of a page inserted at `at`: copied from the nearest content page before it, else the style's content paper. */
@@ -137,9 +143,19 @@ function insertedPaper(b: Book, at: number): PaperPatch {
   return prev ? paperOf(prev) : stylePaper(b.theme, 'content')
 }
 
+/**
+ * The book with `spliced` as its pages after an insert or delete at `at`: panoramas get their blank pages, the count is
+ * re-padded, contents keep their side, and any half left without its partner becomes an ordinary photo.
+ */
+function rebuildPages(b: Book, spliced: Page[], at: number): Book {
+  const filled = fillForPanoramas(spliced, insertedPaper(b, at))
+  const pages = keepSides(b, b.pages, repad(filled, stylePaper(b.theme, 'notes')))
+  return repairPanoramas({ ...b, pages })
+}
+
 /** `pages` spliced in at `at`, then re-padded to a multiple of 4; see keepSides. */
 function placePages(b: Book, at: number, pages: Page[]): Book {
-  return { ...b, pages: keepSides(b, b.pages, repad([...b.pages.slice(0, at), ...pages, ...b.pages.slice(at)], stylePaper(b.theme, 'notes'))) }
+  return rebuildPages(b, [...b.pages.slice(0, at), ...pages, ...b.pages.slice(at)], at)
 }
 
 /** A blank content page (paper as insertedPaper) after `afterIndex` (see insertIndex), then re-padded. */
@@ -178,7 +194,7 @@ export function canDeletePage(b: Book, pageId: string): boolean {
 export const deletePage = (pageId: string): Op => b => {
   const p = b.pages.find(x => x.id === pageId)
   if (!p || !canDeletePage(b, pageId)) return b
-  return { ...b, pages: keepSides(b, b.pages, repad(b.pages.filter(x => x.id !== pageId), stylePaper(b.theme, 'notes'))) }
+  return rebuildPages(b, b.pages.filter(x => x.id !== pageId), b.pages.indexOf(p))
 }
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
@@ -226,7 +242,7 @@ export const addUserSticker = (s: { id: string; relPath: string }): Op => b =>
 
 /** Page (trim) size. Does not touch the layout; re-run autoLayout for pages already built. */
 export const setTrim = (trim: Book['trim']): Op => b =>
-  b.trim.w === trim.w && b.trim.h === trim.h && b.trim.preset === trim.preset ? b : { ...b, trim: { ...trim } }
+  b.trim.w === trim.w && b.trim.h === trim.h && b.trim.preset === trim.preset ? b : repairPanoramas({ ...b, trim: { ...trim } })
 
 export class History {
   private past: Book[] = []
@@ -304,7 +320,7 @@ export const setPrintMargins = (m: Partial<Margins>): Op => b => {
     const c = Math.min(hi, Math.max(lo, v))
     if (c !== b[k]) { next[k] = c; changed = true }
   }
-  return changed ? next : b
+  return changed ? repairPanoramas(next) : b
 }
 
 

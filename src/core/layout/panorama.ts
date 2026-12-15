@@ -1,7 +1,7 @@
 import type { Book, Box, Element, Page } from '../model'
 import { uid } from '../model'
-import { FULL_CROP, type Op } from '../ops'
-import { headingBottom, layoutArea, tapeOwner } from './pageLayouts'
+import { FULL_CROP, type Op, type PaperPatch } from '../ops'
+import { edgeArea, headingBottom, layoutArea, tapeOwner } from './pageLayouts'
 import { pageSide } from './spreads'
 import { safeBox } from '../units'
 
@@ -96,4 +96,60 @@ export const unmakePanorama = (pageId: string, elId: string): Op => b => {
   pages[leftIndex] = { ...left, elements: [photo, ...rest] }
   pages[leftIndex + 1] = { ...right, elements: right.elements.filter(e => !(e.type === 'photo' && e.panorama?.id === half.panorama!.id)) }
   return { ...b, pages }
+}
+
+const halfOf = (p: Page | undefined, side?: 'left' | 'right'): PhotoEl | undefined =>
+  p?.elements.find((e): e is PhotoEl => e.type === 'photo' && e.panorama !== undefined && (side === undefined || e.panorama.half === side))
+
+/** Whether the page at `i` holds the left half of a panorama whose right half is on the next page (both content pages). */
+function startsPair(pages: Page[], i: number): boolean {
+  const left = halfOf(pages[i], 'left'), right = halfOf(pages[i + 1], 'right')
+  return !!left && !!right && left.panorama!.id === right.panorama!.id && pages[i].kind === 'content' && pages[i + 1].kind === 'content'
+}
+
+/**
+ * Walks the pages: wherever a panorama's left half (with its right half on the next page) would sit on a right page,
+ * one blank content page with `paper` goes in just before it, putting it and everything after back on their side.
+ */
+export function fillForPanoramas(pages: Page[], paper: PaperPatch): Page[] {
+  let out = pages
+  for (let i = 0; i < out.length; i++) {
+    if (pageSide(i) === 'right' && startsPair(out, i)) {
+      out = [...out.slice(0, i), { id: uid(), kind: 'content', ...paper, elements: [] }, ...out.slice(i)]
+      i++ // the pair now starts one on, on a left page
+    }
+  }
+  return out
+}
+
+/**
+ * Every half not in a valid pair becomes an ordinary photo (no `panorama`, its page's edge-to-edge box, rotation 0,
+ * crop and filter kept); every valid pair's boxes are re-fitted. The same book when nothing changes.
+ */
+export function repairPanoramas(book: Book): Book {
+  if (!book.pages.some(p => halfOf(p))) return book
+  const pages = book.pages.slice()
+  let changed = false
+  const set = (i: number, elements: Element[]) => { pages[i] = { ...pages[i], elements }; changed = true }
+  const same = (a: Box, b: Box) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h
+  for (let i = 0; i < pages.length; i++) {
+    if (pageSide(i) === 'left' && startsPair(book.pages, i)) {
+      const boxes = panoramaBoxes(book, i)
+      for (const [j, side] of [[i, 'left'], [i + 1, 'right']] as const) {
+        const half = halfOf(pages[j], side)!
+        if (!same(half.box, boxes[side]) || half.rotation !== 0) set(j, pages[j].elements.map(e => (e === half ? { ...half, box: boxes[side], rotation: 0 } : e)))
+      }
+      i++
+      continue
+    }
+    if (halfOf(pages[i])) {
+      set(i, pages[i].elements.map(e => {
+        if (!(e.type === 'photo' && e.panorama)) return e
+        const { panorama: _p, ...rest } = e
+        void _p
+        return { ...rest, box: edgeArea(book, pages[i], i), rotation: 0 }
+      }))
+    }
+  }
+  return changed ? { ...book, pages } : book
 }

@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { Book, Element, Page } from '../../src/core/model'
 import { newBook } from '../../src/core/model'
-import { layoutArea, layoutPhotos } from '../../src/core/layout/pageLayouts'
-import { isPanoramaHalf, makePanorama, panoramaBoxes, panoramaFacing, panoramaPartner, unmakePanorama } from '../../src/core/layout/panorama'
-import { FULL_CROP, removeElement, setAllPhotoFrames, setCrop, setPhoto, setPhotoFilter } from '../../src/core/ops'
+import { edgeArea, layoutArea, layoutPhotos } from '../../src/core/layout/pageLayouts'
+import { fillForPanoramas, isPanoramaHalf, makePanorama, panoramaBoxes, panoramaFacing, panoramaPartner, repairPanoramas, unmakePanorama } from '../../src/core/layout/panorama'
+import { FULL_CROP, deletePage, insertPageAfter, insertPagesAfter, removeElement, setPrintMargins, setTrim, setAllPhotoFrames, setCrop, setPhoto, setPhotoFilter } from '../../src/core/ops'
 import { fromJson, toJson } from '../../src/core/serialize'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
@@ -154,5 +154,97 @@ describe('serialize', () => {
     o.pages[1].elements[0].panorama.half = 'middle'
     const back = fromJson(JSON.stringify(o))
     expect(back.pages[1].elements.some(e => e.id === 'e1')).toBe(false)
+  })
+})
+
+// cover, then pages at indexes 1..n, then back; 8 pages
+const eight = (): Book => book([page('cover', [], 'cover'), page('p1', [photo('e1', { filter: 'sepia' })]), page('p2'), page('p3'), page('p4'), page('p5'), page('p6'), page('back', [], 'back')])
+const pairAt = (b: Book, i: number) => {
+  const l = b.pages[i]?.elements.find(e => e.type === 'photo' && e.panorama?.half === 'left') as PhotoEl | undefined
+  const r = b.pages[i + 1]?.elements.find(e => e.type === 'photo' && e.panorama?.half === 'right') as PhotoEl | undefined
+  return !!l && !!r && l.panorama!.id === r.panorama!.id && i % 2 === 1
+}
+const panoIndex = (b: Book) => b.pages.findIndex(p => p.elements.some(e => e.type === 'photo' && e.panorama?.half === 'left'))
+
+describe('keeping panoramas whole', () => {
+  it('insert before a panorama: still a pair on one spread, a blank page before it, multiple of 4', () => {
+    const out = insertPageAfter(0)(makePanorama('p1')(eight()))
+    const i = panoIndex(out)
+    expect(pairAt(out, i)).toBe(true)
+    expect(out.pages[i - 1]).toMatchObject({ kind: 'content', elements: [] })
+    expect(out.pages.length % 4).toBe(0)
+  })
+  it('two panoramas later in the book, one page inserted early: both valid, multiple of 4', () => {
+    const b0 = eight()
+    const pages = [...b0.pages.slice(0, 3), page('q1', [photo('f1')]), page('q2'), ...b0.pages.slice(3)]
+    pages[1] = { ...pages[1], elements: [photo('e1')] }
+    let b = { ...b0, pages }
+    b = makePanorama('q1')(makePanorama('p1')(b))
+    const out = insertPageAfter(0)(b)
+    const idx = out.pages.map((p, i) => (p.elements.some(e => e.type === 'photo' && e.panorama?.half === 'left') ? i : -1)).filter(i => i >= 0)
+    expect(idx).toHaveLength(2)
+    for (const i of idx) expect(pairAt(out, i)).toBe(true)
+    expect(out.pages.length % 4).toBe(0)
+  })
+  it('delete a page before a panorama: valid pair, blank page before it, multiple of 4', () => {
+    const b0 = eight()
+    const b = makePanorama('p3')({ ...b0, pages: b0.pages.map(p => (p.id === 'p3' ? { ...p, elements: [photo('e3')] } : p)) })
+    const out = deletePage('p1')(b)
+    const i = panoIndex(out)
+    expect(pairAt(out, i)).toBe(true)
+    expect(out.pages[i - 1]).toMatchObject({ kind: 'content', elements: [] })
+    expect(out.pages.length % 4).toBe(0)
+  })
+  it('insertPageAfter / insertPagesAfter the left half page land after the right half page', () => {
+    const b = makePanorama('p1')(eight())
+    const a = insertPageAfter(1)(b)
+    expect(a.pages[3].elements).toHaveLength(0); expect(a.pages[3].kind).toBe('content')
+    expect(pairAt(a, 1)).toBe(true)
+    const np = page('new', [])
+    const c = insertPagesAfter(1, [np])(b)
+    expect(c.pages[3].id).toBe('new'); expect(pairAt(c, 1)).toBe(true)
+  })
+  it('deleting the page holding the right half leaves an ordinary edge-to-edge photo', () => {
+    const b = makePanorama('p1')(eight())
+    const out = deletePage(b.pages[2].id)(b)
+    const p = out.pages[1].elements[0] as PhotoEl
+    expect('panorama' in p).toBe(false)
+    expect(p.box).toEqual(edgeArea(out, out.pages[1], 1))
+    expect(p.crop).toEqual(FULL_CROP); expect(p.filter).toBe('sepia'); expect(p.rotation).toBe(0)
+  })
+  it('keepSides does not shift halves', () => {
+    const b = makePanorama('p1')(eight())
+    const out = insertPageAfter(0)(b)
+    const i = panoIndex(out)
+    expect((out.pages[i].elements[0] as PhotoEl).box.x).toBe(-3)
+    expect((out.pages[i + 1].elements[0] as PhotoEl).box.x).toBe(-b.trim.w - 3)
+  })
+  it('setTrim and setPrintMargins re-fit both halves', () => {
+    const b = makePanorama('p1')(eight())
+    const t = setTrim({ w: 210, h: 297, preset: 'a4' })(b)
+    expect(el(t, 1).box).toEqual(panoramaBoxes(t, 1).left); expect(el(t, 2).box).toEqual(panoramaBoxes(t, 1).right)
+    expect(el(t, 1).box.w).toBe(2 * 210 + 6)
+    const m = setPrintMargins({ bleed: 5 })(b)
+    expect(el(m, 1).box).toEqual(panoramaBoxes(m, 1).left); expect(el(m, 2).box.x).toBe(-b.trim.w - 5)
+  })
+  it('repairPanoramas turns a lone half into a photo and leaves a valid book alone', () => {
+    const lone = { ...eight(), pages: eight().pages.map(p => (p.id === 'p1' ? { ...p, elements: [photo('e1', { panorama: { id: 'x', half: 'left' } })] } : p)) }
+    const out = repairPanoramas(lone)
+    expect('panorama' in (el(out, 1))).toBe(false)
+    const ok = makePanorama('p1')(eight())
+    expect(repairPanoramas(ok)).toBe(ok)
+  })
+  it('fillForPanoramas adds a blank before a left half on a right page', () => {
+    const b = makePanorama('p1')(eight())
+    const shifted = [b.pages[0], page('x'), ...b.pages.slice(1)]
+    const out = fillForPanoramas(shifted, { background: 'lined' })
+    expect(out).toHaveLength(shifted.length + 1)
+    expect(out[2]).toMatchObject({ kind: 'content', elements: [] })
+  })
+  it('opening a saved book with a lone half gives an ordinary photo', () => {
+    const o = JSON.parse(toJson(makePanorama('p1')(eight())))
+    o.pages[2].elements = []
+    const back = fromJson(JSON.stringify(o))
+    expect('panorama' in (back.pages[1].elements[0] as PhotoEl)).toBe(false)
   })
 })

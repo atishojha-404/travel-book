@@ -11,7 +11,7 @@ below, with items that share code kept next to each other.
 - [x] 2. **Photo to the page edge:** a full-bleed layout that runs off the page into the bleed. (#11)
 - [x] 3. **Two-page panorama spread:** one photo across a spread, straight across for lay-flat binding, kept out of
   the fold (or split with a gap) for ordinary binding. (#12)
-- [ ] 4. **Print-shop cover file with spine:** a separate wide cover (back, spine, front), with the spine width from
+- [x] 4. **Print-shop cover file with spine:** a separate wide cover (back, spine, front), with the spine width from
   the page count. Includes page-count help and splitting long trips into volumes. (#1, #17)
 - [ ] 5. **Offline place names:** photo GPS gives place names for day headings, pieces, the back cover and the
   Places count. (#2)

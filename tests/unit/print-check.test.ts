@@ -350,6 +350,11 @@ describe('deliberate bleed', () => {
     expect(r.filter((i) => i.check === 'edge').map((i) => [i.severity, i.message])).toEqual([['note', NO_BLEED]])
     expect(kinds(r)).not.toContain('edge/warn')
   })
+  test('with no bleed, a left bleed does not hide a top violation, and the two keys differ', () => {
+    const r = run([photo('e', { box: { x: 0, y: 5, w: 100, h: 100 } })], 1, { bleed: 0, safe: 12 }).filter((i) => i.check === 'edge')
+    expect(r.map((i) => i.severity).sort()).toEqual(['note', 'warn'])
+    expect(new Set(r.map((i) => i.key)).size).toBe(2)
+  })
   test('text reaching the bleed line warns as today', () => {
     const t = text('e', 'Hello', { box: { x: -3, y: 50, w: 60, h: 10 } })
     expect(kinds(run([t], 1))).toEqual(['edge/warn'])

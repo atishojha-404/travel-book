@@ -138,7 +138,9 @@ function pageIssues(book: Book, page: Page, at: Where, side: 'left' | 'right', i
         } else add(issue(at, 'fold', el.type === 'text' ? 'warn' : 'note', el.id, `${what} runs into the centre fold`))
       }
       if (book.bleed === 0 && (reach.l || reach.r || reach.t || reach.b)) {
-        add(issue(at, 'edge', 'note', el.id, 'This book has no bleed, so a photo to the page edge may show a thin white line when trimmed', st))
+        // its own key: the same photo can also have an edge warning, and keys identify rows
+        const note = issue(at, 'edge', 'note', el.id, 'This book has no bleed, so a photo to the page edge may show a thin white line when trimmed', st)
+        add({ ...note, key: `${note.key}:no-bleed` })
       }
     }
     if (all) {

@@ -25,6 +25,8 @@ interface Props {
   run?: RunExport
   /** The print check's "Show me": opens Edit at the issue. */
   onShow?(issue: PrintIssue): void
+  /** Export is the open tab (it stays mounted when hidden): the print check runs only then. */
+  active?: boolean
 }
 
 const browserRun = (items: MediaItem[], folder: TripFolder | null, folderKey: string): RunExport => async (book, s, onProgress, signal) => {
@@ -50,7 +52,7 @@ type Status =
   | { state: 'cancelled' }
   | { state: 'error'; message: string }
 
-export function ExportScreen({ items, folder, folderKey, run, onShow }: Props) {
+export function ExportScreen({ items, folder, folderKey, run, onShow, active = true }: Props) {
   const { book, apply, saveProject, canSaveProject } = useBook()
   const [quality, setQuality] = useState<ExportSettings['quality']>('print')
   const [perPerson, setPerPerson] = useState(true)
@@ -97,7 +99,7 @@ export function ExportScreen({ items, folder, folderKey, run, onShow }: Props) {
     <div data-testid="export-screen" className="tb-page tb-export">
       <h2 className="tb-export__title">Export PDFs</h2>
 
-      <PrintCheck items={items} copies={perPerson && hasCrew} onShow={onShow} />
+      <PrintCheck active={active} items={items} copies={perPerson && hasCrew} onShow={onShow} />
 
       <Card title="Print">
         <fieldset disabled={running} className="tb-export__fieldset">

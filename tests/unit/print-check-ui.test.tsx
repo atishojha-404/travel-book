@@ -9,7 +9,7 @@ import { PrintCheck } from '../../src/ui/PrintCheck'
 import type { DecodePixels } from '../../src/ui/printCheckAsync'
 import { BookProvider, useBook } from '../../src/ui/useBook'
 
-afterEach(() => cleanup())
+afterEach(() => { cleanup(); vi.useRealTimers() })
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
 const FULL = { x: 0, y: 0, w: 1, h: 1 }
@@ -38,26 +38,30 @@ function source(over: Record<string, string | null> = {}) {
     return id in over ? over[id] : `url:${id}`
   })
   const assets = { photoUrl, userStickerUrl: vi.fn(async () => 's'), saveUserSticker: vi.fn() } as unknown as AssetSource
-  return { assets, photoUrl, over, hold: (id: string) => held.set(id, () => {}), release: (id: string) => held.get(id)?.() }
+  return { assets, photoUrl, over, hold: (id: string) => held.set(id, () => {}), release: (id: string) => { held.get(id)?.(); held.delete(id) } }
 }
 const decodeAt = (luma: Record<string, number> = {}): DecodePixels => async (url) => {
   const v = Math.round((luma[url.slice(4)] ?? 0.5) * 255)
   return new Uint8ClampedArray([v, v, v, 255])
 }
 
-function setup(b: Book, opts: { assets?: AssetSource; decode?: DecodePixels; copies?: boolean; onShow?: (i: PrintIssue) => void; items?: MediaItem[] } = {}) {
+type Opts = { assets?: AssetSource; decode?: DecodePixels; copies?: boolean; onShow?: (i: PrintIssue) => void; items?: MediaItem[]; active?: boolean }
+function setup(b: Book, opts: Opts = {}) {
   let api!: ReturnType<typeof useBook>
   function Probe() { api = useBook(); return null }
   const onShow = opts.onShow ?? vi.fn()
-  render(
-    <AssetContext.Provider value={opts.assets ?? source().assets}>
+  const assets = opts.assets ?? source().assets
+  const decode = opts.decode ?? decodeAt()
+  const view = (active: boolean) => (
+    <AssetContext.Provider value={assets}>
       <BookProvider initial={b} folderKey="k" save={async () => {}}>
         <Probe />
-        <PrintCheck items={opts.items ?? ITEMS} copies={opts.copies ?? false} onShow={onShow} decode={opts.decode ?? decodeAt()} />
+        <PrintCheck active={active} items={opts.items ?? ITEMS} copies={opts.copies ?? false} onShow={onShow} decode={decode} />
       </BookProvider>
-    </AssetContext.Provider>,
+    </AssetContext.Provider>
   )
-  return { api: () => api, onShow }
+  const { rerender } = render(view(opts.active ?? true))
+  return { api: () => api, onShow, setActive: (a: boolean) => rerender(view(a)) }
 }
 
 const status = () => screen.getByTestId('print-check-status').textContent
@@ -159,5 +163,67 @@ describe('PrintCheck', () => {
     await settled('1 thing to look at')
     expect(s.photoUrl).toHaveBeenCalledTimes(2)
     expect(rows()[0].textContent).toContain('a.jpg is missing and will print as a grey box')
+  })
+
+  it('keeps the rows while a re-run after a book change is checking', async () => {
+    const s = source()
+    const { api } = setup(book([page('c', 'cover'), page('p', 'content', [photo('e', 'a')]), page('x', 'content')]), { assets: s.assets, decode: decodeAt({ a: 0.1 }) })
+    await settled('2 things to look at')
+    s.hold('a')
+    // A margin edit: the quick rows are current at once, the last run's dark row stays until the new run is in.
+    act(() => api().apply((b) => ({ ...b, safe: 6 })))
+    expect(status()).toBe('Checking…')
+    expect(rows().map((r) => r.textContent)).toEqual([
+      'Fix before printingPage 2a.jpg may print very darkShow me',
+      'Worth a lookPage 3This page is emptyShow me',
+    ])
+    // A second change while that run is held: still no collapse, and a row for a new empty page shows at once.
+    act(() => api().apply((b) => ({ ...b, pages: [...b.pages, page('y', 'content')] })))
+    expect(status()).toBe('Checking…')
+    expect(rows()).toHaveLength(3)
+    await act(async () => s.release('a'))
+    await settled('3 things to look at')
+  })
+
+  it('runs nothing while hidden, then once when Export opens', async () => {
+    const s = source()
+    const { api, setActive } = setup(book([page('c', 'cover'), page('p', 'content', [photo('e', 'a')])]), { assets: s.assets, active: false })
+    act(() => api().apply((b) => ({ ...b, safe: 6 })))
+    act(() => api().apply((b) => ({ ...b, safe: 7 })))
+    await new Promise((r) => setTimeout(r, 400))
+    expect(s.photoUrl).not.toHaveBeenCalled()
+    setActive(true)
+    await settled('All clear: nothing should surprise you in print')
+    await new Promise((r) => setTimeout(r, 400))
+    expect(s.photoUrl).toHaveBeenCalledTimes(1)
+  })
+
+  it('stops a run in progress when Export is hidden', async () => {
+    const s = source()
+    s.hold('a')
+    const { setActive } = setup(book([page('c', 'cover'), page('p', 'content', [photo('e', 'a'), photo('f', 'b')])]), { assets: s.assets })
+    await waitFor(() => expect(s.photoUrl).toHaveBeenCalledWith('a'))
+    setActive(false)
+    await act(async () => s.release('a'))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(s.photoUrl).not.toHaveBeenCalledWith('b')
+  })
+
+  it('two edits 100 ms apart make one slow run', async () => {
+    vi.useFakeTimers()
+    const s = source()
+    const { api } = setup(book([page('c', 'cover'), page('p', 'content', [photo('e', 'a')])]), { assets: s.assets })
+    await act(async () => { await vi.advanceTimersByTimeAsync(0) })
+    expect(s.photoUrl).toHaveBeenCalledTimes(1)
+    act(() => api().apply((b) => ({ ...b, safe: 6 })))
+    await act(async () => { await vi.advanceTimersByTimeAsync(100) })
+    act(() => api().apply((b) => ({ ...b, safe: 7 })))
+    await act(async () => { await vi.advanceTimersByTimeAsync(299) })
+    expect(s.photoUrl).toHaveBeenCalledTimes(1)
+    await act(async () => { await vi.advanceTimersByTimeAsync(1) })
+    expect(s.photoUrl).toHaveBeenCalledTimes(2)
+    await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+    expect(s.photoUrl).toHaveBeenCalledTimes(2)
+    expect(status()).toBe('All clear: nothing should surprise you in print')
   })
 })

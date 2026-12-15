@@ -46,8 +46,8 @@ interface Props {
   /** Lets the host keep the spread across leaving and re-entering the editor. */
   initialSpread?: number
   onSpreadChange?(spread: number): void
-  /** Selected when the editor opens (the print check's "Show me"); read once, on mount. */
-  initialSelection?: Selection | null
+  /** The page (and element, if any) to start on, from the print check's "Show me"; read once, on mount. */
+  initialSelection?: { pageId: string; elId: string | null } | null
 }
 
 const SPECIAL_KINDS: SpecialKind[] = ['stats', 'packing', 'moments', 'awards', 'map']
@@ -57,7 +57,8 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const { book, apply, saveState } = useBook()
   const stickers = useStickerManifest(given)
   const [spread, setSpread] = useState(initialSpread)
-  const [selection, setSelection] = useState<Selection | null>(initialSelection)
+  const [selection, setSelection] = useState<Selection | null>(
+    initialSelection?.elId ? { pageId: initialSelection.pageId, elId: initialSelection.elId } : null)
   const [showGuides, setShowGuides] = useState(true)
   const [fitScale, setFitScale] = useState(3)
   // The page last clicked: where Add photo / Delete page act when no element is selected.

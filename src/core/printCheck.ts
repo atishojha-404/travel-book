@@ -20,6 +20,8 @@ export interface PrintIssue {
   message: string
   /** `${check}:${pageId ?? copyLabel}:${elId ?? ''}`, stable across re-runs. */
   key: string
+  /** On a personal-copy cover (pageId null): the crew member's id, for ordering. */
+  copyId?: string
 }
 
 /** `copyId` and `stable` are set on a personal copy's cover, whose element ids change on every call (see `issue`). */
@@ -82,7 +84,10 @@ export interface Where { pageId: string | null; label: string; /** Key part for 
  */
 export function issue(at: Where, check: CheckId, severity: Severity, elId: string | null, message: string, stable?: string): PrintIssue {
   const part = at.pageId ?? `copy-${at.copyId}`
-  return { check, severity, pageId: at.pageId, elId, label: at.label, message, key: `${check}:${part}:${(at.pageId === null ? stable : elId) ?? ''}` }
+  return {
+    check, severity, pageId: at.pageId, elId, label: at.label, message, key: `${check}:${part}:${(at.pageId === null ? stable : elId) ?? ''}`,
+    ...(at.pageId === null && at.copyId !== undefined && { copyId: at.copyId }),
+  }
 }
 
 function blurry(book: Book, at: Where, byId: Map<string, MediaItem>, photoId: string, crop: Box, win: { w: number; h: number }, elId: string | null, stable?: string): PrintIssue | null {

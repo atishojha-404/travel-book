@@ -14,6 +14,8 @@ const DEBOUNCE_MS = 300
 const CHECK_ORDER: CheckId[] = ['blurry', 'edge', 'fold', 'tiny', 'dark', 'empty', 'missing']
 
 interface Props {
+  /** Export is the open tab. While false nothing runs (and a run in progress stops); turning true runs at once. */
+  active?: boolean
   items: MediaItem[]
   /** Export's "one copy per crew member": check each member's own cover too. */
   copies: boolean
@@ -29,9 +31,7 @@ function merge(book: Book, quick: PrintIssue[], slow: PrintIssue[]): PrintIssue[
   const crewRank = new Map(book.crew.map((m, i) => [m.id, i]))
   const rank = (i: PrintIssue) => {
     if (i.pageId !== null) return pageRank.get(i.pageId) ?? book.pages.length
-    // A copy cover's key is `<check>:copy-<member id>:<stable>`.
-    const member = i.key.split(':')[1]?.slice('copy-'.length) ?? ''
-    return book.pages.length + 1 + (crewRank.get(member) ?? book.crew.length)
+    return book.pages.length + 1 + (crewRank.get(i.copyId ?? '') ?? book.crew.length)
   }
   const elRank = (i: PrintIssue) => {
     if (i.pageId === null || i.elId === null) return -1
@@ -44,25 +44,35 @@ function merge(book: Book, quick: PrintIssue[], slow: PrintIssue[]): PrintIssue[
     .map((x) => x.issue)
 }
 
+/** An issue's page and element are still in the book (a copy cover's member is still in the crew). */
+function stillThere(book: Book, i: PrintIssue): boolean {
+  if (i.pageId === null) return book.crew.some((m) => m.id === i.copyId)
+  const page = book.pages.find((p) => p.id === i.pageId)
+  return !!page && (i.elId === null || page.elements.some((e) => e.id === i.elId))
+}
+
 /** What a finished slow run was for: its results only count while all of these are unchanged. */
 interface Run { book: Book; items: MediaItem[]; copies: boolean; round: number }
 const same = (a: Run, b: Run) => a.book === b.book && a.items === b.items && a.copies === b.copies && a.round === b.round
 
-export function PrintCheck({ items, copies, onShow, decode }: Props) {
+export function PrintCheck({ active = true, items, copies, onShow, decode }: Props) {
   const { book } = useBook()
   const assets = useAssets()
   const [round, setRound] = useState(0) // "Check again"
   const [result, setResult] = useState<{ run: Run; issues: PrintIssue[] } | null>(null)
   const [progress, setProgress] = useState<{ run: Run; done: number; total: number } | null>(null)
-  const lastRound = useRef<number | null>(null)
+  // What the last started run was for: the first run, "Check again" and coming back to Export start at once.
+  const last = useRef<{ round: number; active: boolean } | null>(null)
 
-  const quick = useMemo(() => printCheck(book, items, { copies }), [book, items, copies, round]) // eslint-disable-line react-hooks/exhaustive-deps
+  const quick = useMemo(() => (active ? printCheck(book, items, { copies }) : []), [active, book, items, copies, round]) // eslint-disable-line react-hooks/exhaustive-deps
   const run: Run = useMemo(() => ({ book, items, copies, round }), [book, items, copies, round])
 
   useEffect(() => {
-    // The first run and "Check again" start at once; edits to the book wait until they pause.
-    const wait = lastRound.current === run.round ? DEBOUNCE_MS : 0
-    lastRound.current = run.round
+    const prev = last.current
+    last.current = { round: run.round, active }
+    if (!active) return
+    // Edits to the book wait until they pause.
+    const wait = prev && prev.active && prev.round === run.round ? DEBOUNCE_MS : 0
     const ac = new AbortController()
     const timer = setTimeout(() => {
       asyncChecks(run.book, assets, { copies: run.copies, decode, signal: ac.signal, onProgress: (done, total) => { if (!ac.signal.aborted) setProgress({ run, done, total }) } })
@@ -73,22 +83,25 @@ export function PrintCheck({ items, copies, onShow, decode }: Props) {
         })
     }, wait)
     return () => { clearTimeout(timer); ac.abort() }
-  }, [run, assets, decode])
+  }, [active, run, assets, decode])
 
-  const slow = result && same(result.run, run) ? result.issues : null
-  const issues = slow ? merge(book, quick, slow) : null
+  const fresh = !!result && same(result.run, run)
+  // While a new run is under way the list keeps the last run's dark and missing rows (for what still exists), so it
+  // never collapses; the quick rows are always current.
+  const slow = result ? (fresh ? result.issues : result.issues.filter((i) => stillThere(book, i))) : []
+  const issues = merge(book, quick, slow)
   const step = progress && same(progress.run, run) ? progress : null
 
   let status: string
-  if (!issues) status = step ? `Checking… (${step.done} of ${step.total})` : 'Checking…'
+  if (!fresh) status = step ? `Checking… (${step.done} of ${step.total})` : 'Checking…'
   else if (issues.length === 0) status = 'All clear: nothing should surprise you in print'
   else status = issues.length === 1 ? '1 thing to look at' : `${issues.length} things to look at`
 
   return (
     <Card title="Check before printing" className="tb-check"
       actions={<Button variant="ghost" size="sm" icon={<RefreshCw />} onClick={() => setRound((r) => r + 1)}>Check again</Button>}>
-      <p data-testid="print-check-status" role="status" className={issues && issues.length === 0 ? 'tb-check__status tb-check__status--clear' : 'tb-check__status'}>{status}</p>
-      {issues && issues.length > 0 && (
+      <p data-testid="print-check-status" role="status" className={fresh && issues.length === 0 ? 'tb-check__status tb-check__status--clear' : 'tb-check__status'}>{status}</p>
+      {issues.length > 0 && (
         <ul aria-label="Print issues" className="tb-check__list">
           {issues.map((i) => (
             <li key={i.key} data-testid="print-issue" className={`tb-check__row tb-check__row--${i.severity}`}>

@@ -3,6 +3,7 @@
 import { Crop, MousePointerClick, Replace, Trash2 } from 'lucide-react'
 import { useState, type CSSProperties } from 'react'
 import type { Box, DoodleEl, Element, FontId, Page, StyleId } from '../../core/model'
+import { isPanoramaHalf, makePanorama, unmakePanorama } from '../../core/layout/panorama'
 import { applyLayout } from '../../core/layout/pageLayouts'
 import { recolourDoodle, doodleColours } from '../../core/doodle'
 import { setAllPhotoFilters, setAllPhotoFrames, setCrop, setPhotoFilter, setPhotoFrame, setPieceField, updateElement } from '../../core/ops'
@@ -64,7 +65,7 @@ export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumbe
               <p className="tb-hint">Click an element on the page to edit it. Double-click text to type in place.</p>
             </div>
             {page && <PageLayout key={`layout-${page.id}`} book={book} page={page} pageIndex={book.pages.indexOf(page)}
-              onApply={(id) => apply(applyLayout(page.id, id))} />}
+              onApply={(id) => apply(applyLayout(page.id, id))} onPanorama={() => apply(makePanorama(page.id))} />}
             {page && <PagePaper key={page.id} page={page} pageNumber={pageNumber ?? book.pages.indexOf(page) + 1}
               onChoosePhoto={onChoosePaperPhoto} onOpenBookStyle={onOpenBookStyle} />}
           </>
@@ -72,6 +73,7 @@ export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumbe
             onRecolour={(name) => apply(recolourDoodle(selection.pageId, el.id, doodleColours(book.theme).find((c) => c.name === name)!.hex))}
             theme={book.theme}
             onPieceField={(key, value) => apply(setPieceField(selection.pageId, el.id, key, value))}
+            onBackToOnePage={() => apply(unmakePanorama(selection.pageId, el.id))}
             onReplacePhoto={onReplacePhoto} onCrop={(crop) => apply(setCrop(selection.pageId, el.id, crop))}
             look={{
               onFrame: (frame) => apply(setPhotoFrame(selection.pageId, el.id, frame)),
@@ -88,11 +90,12 @@ const label = (el: Element): string =>
     : el.type === 'piece' ? PIECE_LABEL[el.kind] : el.type === 'doodle' ? 'Doodle' : 'Stamp'
 
 interface FieldsProps {
-  el: Element; theme: StyleId; onRecolour(name: string): void; patch(p: Partial<Element>): void; onPieceField(key: string, value: string): void; onDelete(): void; onReplacePhoto?(opener: HTMLElement): void; onCrop(crop: Box): void
+  el: Element; theme: StyleId; onRecolour(name: string): void; patch(p: Partial<Element>): void; onPieceField(key: string, value: string): void; onDelete(): void; onBackToOnePage(): void; onReplacePhoto?(opener: HTMLElement): void; onCrop(crop: Box): void
   look: Omit<PhotoLookProps, 'el'>
 }
 
-function Fields({ el, theme, onRecolour, patch, onPieceField, onDelete, onReplacePhoto, onCrop, look }: FieldsProps) {
+function Fields({ el, theme, onRecolour, patch, onPieceField, onDelete, onBackToOnePage, onReplacePhoto, onCrop, look }: FieldsProps) {
+  const half = isPanoramaHalf(el)
   const [cropping, setCropping] = useState(false)
   return (
     <div>
@@ -108,7 +111,7 @@ function Fields({ el, theme, onRecolour, patch, onPieceField, onDelete, onReplac
       )}
       {el.type === 'photo' && (
         <>
-          {el.role !== 'crew-face' && <PhotoLook el={el} {...look} />}
+          {el.role !== 'crew-face' && <PhotoLook el={el} {...look} hideFrames={half} />}
           {el.frame === 'polaroid' && el.role !== 'crew-face' && (
             <Field label="Caption" maxLength={LIMITS.stringChars} value={el.caption ?? ''} onCommit={(caption) => patch({ caption })} />
           )}
@@ -117,6 +120,7 @@ function Fields({ el, theme, onRecolour, patch, onPieceField, onDelete, onReplac
             <div className="tb-editor__actions">
               {onReplacePhoto && <Button size="sm" icon={<Replace />} onClick={(e) => onReplacePhoto(e.currentTarget)}>Replace photo</Button>}
               <Button size="sm" icon={<Crop />} aria-expanded={cropping} onClick={() => setCropping((c) => !c)}>Adjust crop</Button>
+              {half && <Button size="sm" onClick={onBackToOnePage}>Back to one page</Button>}
             </div>
           )}
           {cropping && el.role !== 'crew-face' && <CropTool key={el.photoId} photoId={el.photoId} crop={el.crop} win={pictureWindow(el)} filter={el.filter} onCommit={onCrop} />}
@@ -132,8 +136,8 @@ function Fields({ el, theme, onRecolour, patch, onPieceField, onDelete, onReplac
       {el.type === 'piece' && <PieceFields el={el} onField={onPieceField} onColor={(color) => patch({ color })} />}
       {el.type === 'tape' && <Field label="Colour" type="color" value={el.color} onCommit={(color) => patch({ color })} />}
       {el.type === 'doodle' && <DoodleColour el={el} theme={theme} onPick={onRecolour} />}
-      <Field label="Rotation (°)" type="number" min={-180} max={180} step={0.5} value={String(el.rotation)}
-        onCommit={(v) => { const n = num(v, -180, 180); if (n !== null) patch({ rotation: n }) }} />
+      {!half && <Field label="Rotation (°)" type="number" min={-180} max={180} step={0.5} value={String(el.rotation)}
+        onCommit={(v) => { const n = num(v, -180, 180); if (n !== null) patch({ rotation: n }) }} />}
       <div className="tb-editor__foot">
         <Button size="sm" variant="ghost" icon={<Trash2 />} className="tb-editor__delete" onClick={onDelete}>Delete element</Button>
       </div>

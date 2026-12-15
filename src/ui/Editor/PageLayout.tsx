@@ -3,6 +3,7 @@
 // (unlike a radio group) arrow keys do nothing: Tab moves between buttons, and a click, Enter or Space applies one.
 import { useId } from 'react'
 import type { Book, Page } from '../../core/model'
+import { panoramaFacing } from '../../core/layout/panorama'
 import { LAYOUT_LABEL, layoutAreaFor, layoutCells, layoutPhotos, layoutsFor, type LayoutId } from '../../core/layout/pageLayouts'
 
 export interface PageLayoutProps {
@@ -10,14 +11,17 @@ export interface PageLayoutProps {
   page: Page
   pageIndex: number
   onApply(id: LayoutId): void
+  /** "Across both pages": offered when the page's one photo could span it and its empty facing page. */
+  onPanorama?(): void
 }
 
-export function PageLayout({ book, page, pageIndex, onApply }: PageLayoutProps) {
+export function PageLayout({ book, page, pageIndex, onApply, onPanorama }: PageLayoutProps) {
   const headingId = useId()
   if (page.kind !== 'content') return null
   const photos = layoutPhotos(page)
   const layouts = layoutsFor(photos.length)
-  if (layouts.length === 0) return null
+  const across = onPanorama !== undefined && panoramaFacing(book, pageIndex) !== null
+  if (layouts.length === 0 && !across) return null
   const ids = photos.map((p) => p.id)
   const { w, h } = book.trim
   return (
@@ -36,6 +40,15 @@ export function PageLayout({ book, page, pageIndex, onApply }: PageLayoutProps) 
             <span>{LAYOUT_LABEL[id]}</span>
           </button>
         ))}
+        {across && (
+          <button type="button" className="tb-layout__option" onClick={onPanorama}>
+            <svg aria-hidden="true" focusable="false" viewBox={`0 0 ${2 * w} ${h}`} className="tb-layout__preview">
+              <rect x={0.5} y={0.5} width={2 * w - 1} height={h - 1} rx={2} className="tb-layout__page" vectorEffect="non-scaling-stroke" />
+              <rect x={0} y={h * 0.2} width={2 * w} height={h * 0.6} rx={2} className="tb-layout__cell" />
+            </svg>
+            <span>Across both pages</span>
+          </button>
+        )}
       </div>
     </section>
   )

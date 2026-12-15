@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Book, Element, Page } from '../../src/core/model'
 import { newBook } from '../../src/core/model'
 import { updateElement } from '../../src/core/ops'
+import { makePanorama } from '../../src/core/layout/panorama'
 import { pickTapeColor } from '../../src/core/styles'
 import { LIMITS } from '../../src/core/serialize'
 import { POLAROID_CAPTION_MM } from '../../src/core/style'
@@ -438,5 +439,70 @@ describe('a doodle element', () => {
     const b = t.find('dd')!.box
     expect(b.w / b.h).toBeCloseTo(2)
     expect(b.w).not.toBeCloseTo(60)
+  })
+})
+
+describe('panorama halves in the editor', () => {
+  const photo: Element = { id: 'ph', type: 'photo', box: { x: 10, y: 30, w: 40, h: 30 }, rotation: 0, photoId: 'a.jpg', crop: { x: 0, y: 0, w: 1, h: 1 }, frame: 'none' }
+  // Pages: cover, crew, p1 (index 2, right), then p2/p3 (indices 3, 4) on spread 2.
+  function pano() {
+    const base = newBook('T', 'A')
+    const book: Book = { ...base, pages: [{ id: 'cv', kind: 'cover', background: 'lined', elements: [] }, { id: 'cr', kind: 'crew', background: 'lined', elements: [] }, page('p0'), page('p1', [photo]), page('p2'), page('p3')] }
+    let api!: ReturnType<typeof useBook>
+    function Probe() { api = useBook(); return null }
+    const r = render(
+      <BookProvider initial={book} folderKey="k" save={vi.fn(async () => {})}>
+        <Probe />
+        <Editor assets={fakeAssets()} scale={5} stickers={[]} initialSpread={2} />
+      </BookProvider>,
+    )
+    act(() => api.apply(makePanorama('p1')))
+    const half = () => r.container.querySelector('[data-testid="el"][data-id="ph"]') as HTMLElement
+    const select = () => { fireEvent.pointerDown(half(), { clientX: 0, clientY: 0, button: 0, pointerId: 1 }); fireEvent.pointerUp(half(), { clientX: 0, clientY: 0, pointerId: 1 }) }
+    return { ...r, api: () => api, half, select }
+  }
+
+  it('selects with no handles and does not move on drag', () => {
+    const t = pano()
+    t.select()
+    expect(t.half().hasAttribute('data-selected')).toBe(true)
+    expect(t.container.querySelectorAll('[data-handle]')).toHaveLength(0)
+    const before = t.api().book
+    fireEvent.pointerDown(t.half(), { clientX: 100, clientY: 100, button: 0, pointerId: 1 })
+    fireEvent.pointerMove(t.half(), { clientX: 150, clientY: 100, pointerId: 1 })
+    fireEvent.pointerUp(t.half(), { clientX: 150, clientY: 100, pointerId: 1 })
+    expect(t.api().book).toBe(before)
+  })
+
+  it('ignores arrow keys but Delete removes both halves', () => {
+    const t = pano()
+    t.select()
+    const before = t.api().book
+    fireEvent.keyDown(window, { key: 'ArrowRight' })
+    expect(t.api().book).toBe(before)
+    fireEvent.keyDown(window, { key: 'Delete' })
+    expect(t.api().book.pages.flatMap((p) => p.elements.filter((e) => e.type === 'photo'))).toHaveLength(0)
+  })
+
+  it('Inspector: no frame picker, crop and filters present, Back to one page unmakes it', () => {
+    const t = pano()
+    t.select()
+    expect(t.queryByRole('radiogroup', { name: 'Frame' })).toBeNull()
+    expect(t.getByRole('button', { name: 'Adjust crop' })).toBeTruthy()
+    expect(t.getByRole('radiogroup', { name: 'Filter' })).toBeTruthy()
+    fireEvent.click(t.getByRole('button', { name: 'Back to one page' }))
+    const photos = t.api().book.pages.flatMap((p) => p.elements.filter((e) => e.type === 'photo'))
+    expect(photos).toHaveLength(1)
+    expect(photos[0]).not.toHaveProperty('panorama')
+  })
+
+  it('draws a fold line on a panorama spread only', () => {
+    const t = pano()
+    expect(t.getAllByTestId('fold-line')).toHaveLength(1)
+    cleanup()
+    const base = newBook('T', 'A')
+    const book: Book = { ...base, pages: [page('a'), page('b'), page('c'), page('d')] }
+    const r = render(<BookProvider initial={book} folderKey="k" save={vi.fn(async () => {})}><Editor assets={fakeAssets()} scale={5} stickers={[]} initialSpread={1} /></BookProvider>)
+    expect(r.queryAllByTestId('fold-line')).toHaveLength(0)
   })
 })

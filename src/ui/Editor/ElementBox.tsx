@@ -6,9 +6,10 @@
 import { useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import type { Box, Element, StyleId } from '../../core/model'
 import { moveElement, updateElement } from '../../core/ops'
+import { isPanoramaHalf } from '../../core/layout/panorama'
 import { PIECE_LABEL } from '../../core/pieces'
 import { LIMITS } from '../../core/serialize'
-import { boxStyle } from '../render/common'
+import { boxStyle, trimClipPath } from '../render/common'
 import { TrimClip } from '../render/PageView'
 import { POLAROID_INSET } from '../../core/style'
 import { captionLook } from '../../core/styles'
@@ -85,6 +86,7 @@ export function ElementBox({ el, pageId, scale, selected, drawing = false, onSel
     e.stopPropagation()
     onSelect()
     root.current?.focus({ preventScroll: true })
+    if (isPanoramaHalf(el)) return // selects, but a panorama half cannot be dragged
     capture(e)
     gesture.current = { kind: 'move', x0: e.clientX, y0: e.clientY, px: e.clientX, py: e.clientY, active: false }
   }
@@ -161,9 +163,12 @@ export function ElementBox({ el, pageId, scale, selected, drawing = false, onSel
       onPointerCancel={() => { gesture.current = null; setPreview(null) }}
       onDoubleClick={(e) => { if (canEditInline) { e.stopPropagation(); setEditing(true) } }}
       style={{
-        ...boxStyle(box, rotation, scale), cursor: editing ? 'text' : 'move', touchAction: 'none', outline: 'none',
+        ...boxStyle(box, rotation, scale), cursor: editing ? 'text' : isPanoramaHalf(el) ? 'pointer' : 'move', touchAction: 'none', outline: 'none',
         pointerEvents: drawing ? 'none' : undefined,
-        boxShadow: selected ? '0 0 0 1.5px #2f6fd6' : undefined, zIndex: selected ? 1 : undefined,
+        // A half's box spans both pages: cut its hit area at its own page, so it does not cover the neighbour's elements
+        // (the outline goes inside, where the cut would not hide it).
+        ...(isPanoramaHalf(el) ? { clipPath: trimClipPath(box, rotation, book.trim, scale) } : {}),
+        boxShadow: selected ? `${isPanoramaHalf(el) ? 'inset ' : ''}0 0 0 1.5px #2f6fd6` : undefined, zIndex: selected ? 1 : undefined,
       }}>
       <TrimClip box={box} rotation={rotation} trim={book.trim} scale={scale}>{children}</TrimClip>
       {editing && <InlineEditor el={el} scale={scale} theme={book.theme} onDone={(v) => {
@@ -172,7 +177,7 @@ export function ElementBox({ el, pageId, scale, selected, drawing = false, onSel
         if (el.type === 'text' && v !== el.text) apply(updateElement(pageId, el.id, { text: v }))
         if (el.type === 'photo' && v !== (el.caption ?? '')) apply(updateElement(pageId, el.id, { caption: v }))
       }} />}
-      {selected && !editing && (
+      {selected && !editing && !isPanoramaHalf(el) && (
         <>
           {(['nw', 'ne', 'sw', 'se'] as Corner[]).map(handle)}
           <div data-handle="rotate" title="Rotate (Shift snaps to 15°)"

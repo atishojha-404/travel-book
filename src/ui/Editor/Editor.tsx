@@ -8,6 +8,7 @@ import { Bandage, Check, ChevronLeft, ChevronRight, FileMinus2, FilePlus2, Image
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { PIECE_KINDS, uid, type Element, type Page } from '../../core/model'
 import type { MediaItem } from '../../core/media'
+import { isPanoramaHalf } from '../../core/layout/panorama'
 import { addElement, addUserSticker, canDeletePage, deletePage, insertPageAfter, moveElement, removeElement, setPagePaper, setPhoto, type Op } from '../../core/ops'
 import { photoForPage } from '../../core/layout/diary'
 import { SPECIAL_LABEL, insertSpecial, specialDisabled, specialHint, type SpecialKind } from '../../core/layout/specialPages'
@@ -142,13 +143,15 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
         setSelection(null)
       } else if (selected && !mod && !e.altKey && Object.hasOwn(NUDGE, e.key)) {
         e.preventDefault()
+        const target = book.pages.find((p) => p.id === selected.pageId)?.elements.find((x) => x.id === selected.elId)
+        if (target && isPanoramaHalf(target)) return // a panorama half is locked in place
         const [dx, dy] = NUDGE[e.key].map((v) => v * (e.shiftKey ? 5 : 1))
         apply(moveElement(selected.pageId, selected.elId, dx, dy), { mergeKey: `nudge:${selected.pageId}:${selected.elId}` })
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [apply, selected, drawing])
+  }, [apply, book.pages, selected, drawing])
 
   /** The page new things go on: the selected element's page if visible, else the right-hand page. */
   const targetPage = useCallback(() => {

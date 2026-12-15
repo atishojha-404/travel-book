@@ -3,6 +3,7 @@
 import type { DragEvent } from 'react'
 import type { StrokeMm } from '../../core/doodle'
 import type { Book, Page } from '../../core/model'
+import { isPanoramaHalf } from '../../core/layout/panorama'
 import { PageView } from '../render/PageView'
 import { STICKER_MIME } from '../stickers'
 import { DrawLayer } from './DrawLayer'
@@ -69,10 +70,13 @@ export function SpreadView({ book, spread, scale, showGuides, selection, active 
       )} />
   )
 
+  const hasPanorama = [l, r].some((i) => i !== null && book.pages[i].elements.some(isPanoramaHalf))
+
   return (
-    <div data-testid="spread" data-spread={spread} style={{ display: 'flex', justifyContent: 'center', width: 'fit-content', margin: '0 auto' }}>
+    <div data-testid="spread" data-spread={spread} style={{ display: 'flex', justifyContent: 'center', width: 'fit-content', margin: '0 auto', position: 'relative' }}>
       {l !== null ? view(book.pages[l]) : blank}
       {r !== null ? view(book.pages[r]) : blank}
+      {hasPanorama && <div data-testid="fold-line" aria-hidden="true" style={{ position: 'absolute', left: '50%', top: 0, bottom: 0, borderLeft: '1px dashed #2f6fd6', pointerEvents: 'none', zIndex: 2 }} />}
     </div>
   )
 }

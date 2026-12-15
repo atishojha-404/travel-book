@@ -488,6 +488,12 @@ describe('panorama halves in the editor', () => {
     expect(t.half().style.boxShadow).toBe('')
   })
 
+  it('does not lift a selected half above its page (no z-index)', () => {
+    const t = pano()
+    t.select()
+    expect(t.half().style.zIndex).toBe('')
+  })
+
   it('ignores arrow keys but Delete removes both halves', () => {
     const t = pano()
     t.select()

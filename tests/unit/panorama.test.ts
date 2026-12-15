@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { Book, Element, Page } from '../../src/core/model'
 import { newBook } from '../../src/core/model'
-import { edgeArea, layoutArea, layoutPhotos } from '../../src/core/layout/pageLayouts'
+import { applyLayout, edgeArea, layoutArea, layoutPhotos } from '../../src/core/layout/pageLayouts'
 import { fillForPanoramas, isPanoramaHalf, makePanorama, panoramaBoxes, panoramaFacing, panoramaPartner, repairPanoramas, unmakePanorama } from '../../src/core/layout/panorama'
-import { FULL_CROP, deletePage, keepSides, insertPageAfter, insertPagesAfter, removeElement, setPrintMargins, setTrim, setAllPhotoFrames, setCrop, setPhoto, setPhotoFilter } from '../../src/core/ops'
+import { FULL_CROP, canDeletePage, deletePage, keepSides, insertPageAfter, insertPagesAfter, removeElement, setPrintMargins, setTrim, setAllPhotoFrames, setCrop, setPhoto, setPhotoFilter } from '../../src/core/ops'
 import { fromJson, toJson } from '../../src/core/serialize'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
@@ -188,12 +188,29 @@ describe('keeping panoramas whole', () => {
   })
   it('delete a page before a panorama: valid pair, blank page before it, multiple of 4', () => {
     const b0 = eight()
-    const b = makePanorama('p3')({ ...b0, pages: b0.pages.map(p => (p.id === 'p3' ? { ...p, elements: [photo('e3')] } : p)) })
+    const b = makePanorama('p3')({ ...b0, pages: b0.pages.map(p => (p.id === 'p3' ? { ...p, elements: [photo('e3')] } : p.id === 'p2' ? { ...p, elements: [photo('e2')] } : p)) })
     const out = deletePage('p1')(b)
     const i = panoIndex(out)
     expect(pairAt(out, i)).toBe(true)
     expect(out.pages[i - 1]).toMatchObject({ kind: 'content', elements: [] })
     expect(out.pages.length % 4).toBe(0)
+  })
+  it('pages before a panorama can be removed: the filler is consumed by the next delete', () => {
+    const b0 = eight()
+    const b = makePanorama('p3')({ ...b0, pages: b0.pages.map(p => (p.id === 'p3' ? { ...p, elements: [photo('e3')] } : p.id === 'p2' ? { ...p, elements: [photo('e2')] } : p)) })
+    const one = deletePage('p1')(b)
+    const i = panoIndex(one)
+    const filler = one.pages[i - 1]
+    expect(filler.elements).toEqual([])
+    expect(canDeletePage(one, filler.id)).toBe(false)
+    const two = deletePage(one.pages[i - 2].id)(one)
+    expect(pairAt(two, panoIndex(two))).toBe(true)
+    expect(two.pages.some(p => p.id === filler.id)).toBe(false)
+    // two content pages went (the filler and the page), none came back; re-padding only adds blank notes pages
+    const content = (x: Book) => x.pages.filter(p => p.kind === 'content').length
+    expect(content(two)).toBe(content(one) - 2)
+    expect(two.pages.length % 4).toBe(0)
+    expect(two.pages[two.pages.length - 1].kind).toBe('back')
   })
   it('insertPageAfter / insertPagesAfter the left half page land after the right half page', () => {
     const b = makePanorama('p1')(eight())
@@ -271,5 +288,16 @@ describe('keeping panoramas whole', () => {
     o.pages[2].elements = []
     const back = fromJson(JSON.stringify(o))
     expect('panorama' in (back.pages[1].elements[0] as PhotoEl)).toBe(false)
+  })
+})
+
+describe('Edge to edge beside a panorama half', () => {
+  it('keeps the half first and puts the photo right after it', () => {
+    const b0 = makePanorama('p1')(eight())
+    const withPhoto = { ...b0, pages: b0.pages.map((p, i) => (i === 1 ? { ...p, elements: [...p.elements, photo('extra')] } : p)) }
+    const out = applyLayout(withPhoto.pages[1].id, 'edge')(withPhoto)
+    expect(out.pages[1].elements.map(e => e.id)[0]).toBe(withPhoto.pages[1].elements[0].id)
+    expect(isPanoramaHalf(out.pages[1].elements[0])).toBe(true)
+    expect(out.pages[1].elements[1].id).toBe('extra')
   })
 })

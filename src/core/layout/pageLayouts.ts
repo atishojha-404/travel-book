@@ -238,7 +238,10 @@ export const applyLayout = (pageId: string, id: LayoutId): Op => b => {
 
   if (id === 'edge') {
     const i = elements.findIndex(e => e.id === order[0].id)
-    elements.unshift(...elements.splice(i, 1))
+    // after any leading panorama half (halves stay first, or the photo would hide under one)
+    let at = 0
+    while (at < elements.length && (elements[at].type === 'photo' && (elements[at] as PhotoEl).panorama !== undefined)) at++
+    elements.splice(at, 0, ...elements.splice(i, 1))
   }
 
   const same = elements.length === page.elements.length && elements.every((e, i) => {

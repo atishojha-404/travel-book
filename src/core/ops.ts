@@ -177,6 +177,7 @@ export const insertPagesAfter = (afterIndex: number, pages: Page[]): Op => b => 
   return placePages(b, at, pages.map(p => withPaper(p, paper)))
 }
 
+const isEmptyContent = (p: Page | undefined) => !!p && p.kind === 'content' && !p.elements.length
 const isBlankNotes = (p: Page) => p.kind === 'notes' && !p.elements.length
 
 /**
@@ -186,6 +187,7 @@ const isBlankNotes = (p: Page) => p.kind === 'notes' && !p.elements.length
 export function canDeletePage(b: Book, pageId: string): boolean {
   const i = b.pages.findIndex(x => x.id === pageId)
   if (i < 0 || FIXED_PAGE_KINDS.includes(b.pages[i].kind)) return false
+  if (isEmptyContent(b.pages[i]) && startsPair(b.pages, i + 1) && !isEmptyContent(b.pages[i - 1])) return false
   if (!isBlankNotes(b.pages[i])) return true
   const rest = b.pages.slice(i + 1).filter(x => x.kind !== 'back')
   return !(rest.every(isBlankNotes) && (b.pages.length - 1) % 4 !== 0)
@@ -195,7 +197,12 @@ export function canDeletePage(b: Book, pageId: string): boolean {
 export const deletePage = (pageId: string): Op => b => {
   const p = b.pages.find(x => x.id === pageId)
   if (!p || !canDeletePage(b, pageId)) return b
-  return rebuildPages(b, b.pages.filter(x => x.id !== pageId))
+  const pages = b.pages.filter(x => x.id !== pageId)
+  // A pair pushed onto a right page would get a filler before it; an empty page already there goes instead.
+  for (let i = 1; i < pages.length; i++) {
+    if (pageSide(i) === 'right' && startsPair(pages, i) && isEmptyContent(pages[i - 1])) { pages.splice(i - 1, 1); i-- }
+  }
+  return rebuildPages(b, pages)
 }
 
 type PhotoEl = Extract<Element, { type: 'photo' }>

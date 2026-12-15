@@ -169,7 +169,7 @@ export function ElementBox({ el, pageId, scale, selected, drawing = false, onSel
         // A half's box spans both pages: cut its hit area at its own page, so it does not cover the neighbour's elements.
         // Its selection ring is drawn separately (below), inside that cut.
         ...(locked ? { clipPath: trimClipPath(box, rotation, book.trim, scale) } : {}),
-        boxShadow: selected && !locked ? '0 0 0 1.5px #2f6fd6' : undefined, zIndex: selected ? 1 : undefined,
+        boxShadow: selected && !locked ? '0 0 0 1.5px #2f6fd6' : undefined, zIndex: selected && !locked ? 1 : undefined,
       }}>
       <TrimClip box={box} rotation={rotation} trim={book.trim} scale={scale}>{children}</TrimClip>
       {editing && <InlineEditor el={el} scale={scale} theme={book.theme} onDone={(v) => {

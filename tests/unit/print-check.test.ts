@@ -375,6 +375,14 @@ describe('panorama fold note', () => {
     const folds = run(b).filter((i) => i.check === 'fold' && i.pageId !== 's')
     expect(folds).toEqual([{ check: 'fold', severity: 'note', pageId: 'l', elId: b.pages[1].elements[0].id, label: 'Page 2', message: NOTE, key: `fold:l:${b.pages[1].elements[0].id}` }])
   })
+  test('blurry and no-bleed rows are reported once, on the left half', () => {
+    const b = pano()
+    const blurryRun = (bk: Book) => printCheck(bk, [media('p', 300, 300)], { copies: false })
+    const left = b.pages[1].elements[0].id
+    expect(blurryRun(b).filter((i) => i.check === 'blurry' && (i.pageId === 'l' || i.pageId === 'r')).map((i) => i.elId)).toEqual([left])
+    const nb = { ...b, bleed: 0 }
+    expect(run(nb).filter((i) => i.message.includes('no bleed') && (i.pageId === 'l' || i.pageId === 'r')).map((i) => i.elId)).toEqual([left])
+  })
   test('no edge warning on either half', () => {
     expect(run(pano()).filter((i) => i.check === 'edge')).toEqual([])
   })

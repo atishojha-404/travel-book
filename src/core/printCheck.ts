@@ -117,7 +117,7 @@ function pageIssues(book: Book, page: Page, at: Where, side: 'left' | 'right', i
   }
   for (const [i, el] of page.elements.entries()) {
     const st = ('role' in el && el.role) || `#${i}`
-    if (el.type === 'photo') add(blurry(book, at, byId, el.photoId, el.crop, pictureWindowBox(el), el.id, st))
+    if (el.type === 'photo' && el.panorama?.half !== 'right') add(blurry(book, at, byId, el.photoId, el.crop, pictureWindowBox(el), el.id, st))
     const what = whatOf(el) // null for tape, doodles and empty text: nothing to name, nothing to clip
     if (what !== null) {
       const b = rotatedBounds(el.box, el.rotation)
@@ -141,7 +141,7 @@ function pageIssues(book: Book, page: Page, at: Where, side: 'left' | 'right', i
             : 'Part of a photo sits in the centre fold; faces or text there will disappear'))
         } else add(issue(at, 'fold', el.type === 'text' ? 'warn' : 'note', el.id, `${what} runs into the centre fold`))
       }
-      if (book.bleed === 0 && (reach.l || reach.r || reach.t || reach.b)) {
+      if (book.bleed === 0 && !(el.type === 'photo' && el.panorama?.half === 'right') && (reach.l || reach.r || reach.t || reach.b)) {
         // its own key: the same photo can also have an edge warning, and keys identify rows
         const note = issue(at, 'edge', 'note', el.id, 'This book has no bleed, so a photo to the page edge may show a thin white line when trimmed', st)
         add({ ...note, key: `${note.key}:no-bleed` })

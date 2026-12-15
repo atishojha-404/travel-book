@@ -7,9 +7,11 @@ import type { Book, ExportSettings } from '../core/model'
 import { setCopyNameOnCover } from '../core/crew'
 import { PRINT_MARGIN_LIMITS, setPrintMargins } from '../core/ops'
 import { pagesForCopy, plannedCopies, type ExportProgress, type ExportResult } from '../core/pdf/plan'
+import type { PrintIssue } from '../core/printCheck'
 import { PAGE_PRESETS } from '../core/units'
 import type { TripFolder } from '../platform/folder'
 import { CircleCheck, FileDown, FileText } from 'lucide-react'
+import { PrintCheck } from './PrintCheck'
 import { useBook } from './useBook'
 import { Button, Callout, Card, ProgressBar } from './kit'
 
@@ -21,6 +23,8 @@ interface Props {
   folderKey: string
   /** Injected in tests; by default loads the PDF code and runs it in the page. */
   run?: RunExport
+  /** The print check's "Show me": opens Edit at the issue. */
+  onShow?(issue: PrintIssue): void
 }
 
 const browserRun = (items: MediaItem[], folder: TripFolder | null, folderKey: string): RunExport => async (book, s, onProgress, signal) => {
@@ -46,7 +50,7 @@ type Status =
   | { state: 'cancelled' }
   | { state: 'error'; message: string }
 
-export function ExportScreen({ items, folder, folderKey, run }: Props) {
+export function ExportScreen({ items, folder, folderKey, run, onShow }: Props) {
   const { book, apply, saveProject, canSaveProject } = useBook()
   const [quality, setQuality] = useState<ExportSettings['quality']>('print')
   const [perPerson, setPerPerson] = useState(true)
@@ -92,6 +96,8 @@ export function ExportScreen({ items, folder, folderKey, run }: Props) {
   return (
     <div data-testid="export-screen" className="tb-page tb-export">
       <h2 className="tb-export__title">Export PDFs</h2>
+
+      <PrintCheck items={items} copies={perPerson && hasCrew} onShow={onShow} />
 
       <Card title="Print">
         <fieldset disabled={running} className="tb-export__fieldset">

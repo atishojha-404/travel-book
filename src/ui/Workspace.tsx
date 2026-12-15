@@ -6,14 +6,17 @@ import { CreditsLink } from './CreditsLink'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { autoLayout } from '../core/layout/autoLayout'
 import { groupByDay, type MediaItem } from '../core/media'
+import { spreadOf } from '../core/layout/spreads'
 import type { Book } from '../core/model'
 import { setPicks, setTrim } from '../core/ops'
+import type { PrintIssue } from '../core/printCheck'
 import { pickPhotos, type Features } from '../core/score'
 import type { TripFolder } from '../platform/folder'
 import { AssetContext, type AssetSource } from './assets'
 import { ConfirmDialog } from './ConfirmDialog'
 import { CrewScreen } from './CrewScreen'
 import { Editor } from './Editor/Editor'
+import type { Selection } from './Editor/SpreadView'
 import { ExportScreen } from './ExportScreen'
 import { MAX_PER_DAY, MIN_PER_DAY, PICKS_PER_DAY, PickScreen } from './PickScreen'
 import { Button, Stepper } from './kit'
@@ -58,6 +61,9 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
   const tab: Tab = (chosen === 'edit' || chosen === 'export') && !hasPages ? 'pick' : chosen
   const [perDay, setPerDay] = useState(() => savedPerDay(items, book.picks, book.cameraOffsetsMin))
   const [spread, setSpread] = useState(0)
+  // What "Show me" selects when Edit opens; cleared once handed over, so a later visit to Edit starts unselected.
+  const [showSelection, setShowSelection] = useState<Selection | null>(null)
+  useEffect(() => { if (tab === 'edit' && showSelection) setShowSelection(null) }, [tab, showSelection])
   const [confirmRebuild, setConfirmRebuild] = useState(false)
   const [pendingTrim, setPendingTrim] = useState<Book['trim'] | null>(null)
   const [exportOpened, setExportOpened] = useState(false)
@@ -94,6 +100,14 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
     if (!t) return
     apply((b) => autoLayout(setTrim(t)(b), items))
     setSpread(0)
+    setTab('edit')
+  }
+
+  function showIssue(issue: PrintIssue) {
+    const i = book.pages.findIndex((p) => p.id === issue.pageId)
+    if (i < 0) return
+    setSpread(spreadOf(i))
+    setShowSelection(issue.elId ? { pageId: issue.pageId!, elId: issue.elId } : null)
     setTab('edit')
   }
 
@@ -137,11 +151,11 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
               onBuild={() => (hasPages ? setConfirmRebuild(true) : build())} onTrim={changeTrim} />
           )}
           {tab === 'crew' && <CrewScreen items={items} />}
-          {tab === 'edit' && hasPages && <Editor assets={assets} items={items} initialSpread={spread} onSpreadChange={setSpread} />}
+          {tab === 'edit' && hasPages && <Editor assets={assets} items={items} initialSpread={spread} onSpreadChange={setSpread} initialSelection={showSelection} />}
           {/* Kept mounted once opened, so a running export survives a look at another tab. */}
           {exportOpened && hasPages && (
             <div style={{ display: tab === 'export' ? 'contents' : 'none' }}>
-              <ExportScreen items={items} folder={folder} folderKey={folderKey} />
+              <ExportScreen items={items} folder={folder} folderKey={folderKey} onShow={showIssue} />
             </div>
           )}
         </div>

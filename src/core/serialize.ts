@@ -7,7 +7,7 @@ import type { MediaItem } from './media'
 import { DOODLE_MAX_NUMBERS, DOODLE_MAX_STROKES, DOODLE_PT_MARGIN } from './doodle'
 import { FILTER_IDS, FRAMES, PIECE_KINDS, type Book, type Box, type CrewMember, type PhotoRef, type PieceKind, type Stroke } from './model'
 import { MOOD, PIECE_FIELDS, WEATHER } from './pieces'
-import { MAX_TRIM_MM, MIN_TRIM_MM, PRINT_MARGIN_LIMITS, SIZE_PT_LIMITS } from './units'
+import { MAX_TRIM_MM, MIN_TRIM_MM, PRINT_MARGIN_LIMITS, PRINT_SHOP_LIMITS, SIZE_PT_LIMITS } from './units'
 import { repairPanoramas } from './layout/panorama'
 
 export class InvalidProject extends Error {
@@ -27,7 +27,7 @@ export interface ToJsonOptions { savedAt?: string; userStickerData?: Record<stri
 // ---- writing ---------------------------------------------------------------------------------------
 
 const TOP_ORDER = [
-  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'cover', 'trim', 'bleed', 'safe', 'gutterSafe', 'copyNameOnCover',
+  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'cover', 'trim', 'bleed', 'safe', 'gutterSafe', 'copyNameOnCover', 'printShop',
   'photos', 'picks', 'crew', 'pages', 'cameraOffsetsMin', 'userStickers', 'userStickerData',
 ]
 const FIRST = ['id', 'type', 'kind']
@@ -242,6 +242,17 @@ function cleanStickers(list: { id: string; relPath: string }[], data: Record<str
   })
 }
 
+/** A damaged printShop is dropped (never rejects the file); an out-of-range number is dropped, the rest is kept. */
+function cleanPrintShop(v: unknown): Book['printShop'] {
+  if (!isObj(v) || (v.binding !== 'softcover' && v.binding !== 'hardcover')) return undefined
+  const out: NonNullable<Book['printShop']> = { binding: v.binding }
+  for (const k of ['spineMm', 'wrapMm', 'maxPages'] as const) {
+    const n = v[k], [lo, hi] = PRINT_SHOP_LIMITS[k]
+    if (isNum(n) && n >= lo && n <= hi) out[k] = n
+  }
+  return out
+}
+
 export function parseProject(text: string): Project {
   let raw: unknown
   try { raw = JSON.parse(text) } catch { throw new InvalidProject('This file is not valid JSON, so it cannot be opened as a Travel Book project.') }
@@ -257,8 +268,11 @@ export function parseProject(text: string): Project {
   checkStrings(rest) // pages: per element, in readPages
   validate(raw)
   const data = readStickerData(userStickerData)
+  const printShop = cleanPrintShop(raw.printShop)
   const skipped: string[] = []
   const book = Object.fromEntries(TOP_ORDER.filter((k) => k !== 'savedAt' && k !== 'userStickerData' && k in raw).map((k) => [k, raw[k]])) as unknown as Book
+  if (printShop) book.printShop = printShop
+  else delete book.printShop
   for (const p of raw.pages as Record<string, unknown>[]) {
     if (isStr(p.id) && p.id.length > LIMITS.stringChars) fail('it contains a text that is far too long')
   }

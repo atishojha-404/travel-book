@@ -164,7 +164,7 @@ export function edgeArea(book: Book, page: Page, pageIndex: number): Box {
   const bottom = headingBottom(page, safeBox(book, pageSide(pageIndex)))
   if (bottom === undefined) return bb
   const top = bottom + 2 // no floor: a heading in the margin still pushes the photo's top to its bottom + 2
-  return { ...bb, y: top, h: bb.y + bb.h - top }
+  return { ...bb, y: top, h: Math.max(1, bb.y + bb.h - top) }
 }
 
 /** The area a layout fills: edgeArea for Edge to edge, layoutArea for the rest. */

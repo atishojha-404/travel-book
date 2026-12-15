@@ -353,6 +353,12 @@ describe('edge to edge', () => {
     expect(a.y).toBeCloseTo(S.y - 1)
     expect(a.y + a.h).toBeCloseTo(b.trim.h + b.bleed)
   })
+  it('edgeArea keeps a positive height under a heading taller than the page', () => {
+    const b = bookWith([{ ...heading, box: { ...heading.box, y: 10, h: 400 } }, photo('p', { x: 20, y: 60, w: 40, h: 40 }, 0)])
+    const a = edgeArea(b, b.pages[PAGE_INDEX], PAGE_INDEX)
+    expect(a.h).toBe(1)
+    expect(a.y).toBe(412)
+  })
   it('layoutAreaFor gives edgeArea for edge and layoutArea otherwise; layoutCells edge is the area', () => {
     const b = fixture(), pg = b.pages[PAGE_INDEX]
     expect(layoutAreaFor('edge', b, pg, PAGE_INDEX)).toEqual(edgeArea(b, pg, PAGE_INDEX))

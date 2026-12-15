@@ -80,6 +80,20 @@ describe('ElementBox', () => {
     }
   })
 
+  it('the trim clip follows the live box while dragging', () => {
+    const edge: Element = { id: 'ph', type: 'photo', box: { x: -3, y: -3, w: 209.2, h: 209.2 }, rotation: 0, photoId: 'x', crop: { x: 0, y: 0, w: 1, h: 1 }, frame: 'none' }
+    const t = setup([edge])
+    const e = t.el('ph')
+    const clip = () => (e.querySelector('[data-testid="el-clip"]') as HTMLElement).style.clipPath
+    const before = clip()
+    expect(before).toContain('polygon(')
+    fireEvent.pointerDown(e, { clientX: 100, clientY: 100, button: 0, pointerId: 1 })
+    fireEvent.pointerMove(e, { clientX: 150, clientY: 100, pointerId: 1 })
+    expect(clip()).toContain('polygon(')
+    expect(clip()).not.toBe(before)
+    fireEvent.pointerUp(e, { clientX: 150, clientY: 100, pointerId: 1 })
+  })
+
   it('rotate handle sets rotation', () => {
     const t = setup()
     t.select('e1')

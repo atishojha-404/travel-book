@@ -1,29 +1,29 @@
 import type { Book, Box, Element, Page } from '../model'
 import type { Op } from '../ops'
 import { hash } from '../styles'
-import { safeBox } from '../units'
+import { bleedBox, safeBox } from '../units'
 import { cellsFor, polaroidFit, tapeFit, tiltFor, topCentre } from './diary'
 import { pageSide } from './spreads'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
 
-export type LayoutId = 'full' | 'centre' | 'side' | 'stacked' | 'overlap' | 'big2' | 'row3' | 'grid4' | 'big3' | 'grid6' | 'scatter'
+export type LayoutId = 'full' | 'centre' | 'edge' | 'side' | 'stacked' | 'overlap' | 'big2' | 'row3' | 'grid4' | 'big3' | 'grid6' | 'scatter'
 export interface Cell { box: Box; rotation?: number }
 
 export const LAYOUT_LABEL: Record<LayoutId, string> = {
-  full: 'Full page', centre: 'Framed centre', side: 'Side by side', stacked: 'Stacked', overlap: 'Overlapping',
+  full: 'Full page', centre: 'Framed centre', edge: 'Edge to edge', side: 'Side by side', stacked: 'Stacked', overlap: 'Overlapping',
   big2: 'One big, two small', row3: 'Three in a row', grid4: 'Grid of four', big3: 'One big, three small',
   grid6: 'Grid of six', scatter: 'Scattered',
 }
 
 /** Layouts whose polaroids are placed at rotation 0. */
-export const STRAIGHT: ReadonlySet<LayoutId> = new Set<LayoutId>(['full', 'grid4', 'grid6'])
+export const STRAIGHT: ReadonlySet<LayoutId> = new Set<LayoutId>(['full', 'edge', 'grid4', 'grid6'])
 
 /** The layouts on offer for n layout photos, in display order, Scattered last. */
 export function layoutsFor(n: number): LayoutId[] {
   if (n < 1) return []
   const out: LayoutId[] =
-    n === 1 ? ['full', 'centre'] :
+    n === 1 ? ['full', 'centre', 'edge'] :
     n === 2 ? ['side', 'stacked', 'overlap'] :
     n === 3 ? ['big2', 'row3'] :
     n === 4 ? ['grid4', 'big3'] :
@@ -73,6 +73,7 @@ export function layoutCells(id: LayoutId, area: Box, n: number, ids: string[]): 
       const w = area.w * 0.7, h = area.h * 0.7
       return plain([{ x: area.x + (area.w - w) / 2, y: area.y + (area.h - h) / 2, w, h }])
     }
+    case 'edge': return plain([area])
     case 'side': return plain(grid(area, 2, 1))
     case 'stacked': return plain(grid(area, 1, 2))
     case 'overlap': {
@@ -148,6 +149,23 @@ export function layoutArea(book: Book, page: Page, pageIndex: number): Box {
   return { x: s.x, y, w: s.w, h: Math.max(1, s.y + s.h - y) }
 }
 
+/**
+ * The area Edge to edge fills: the bleed box, with its top moved down to 2 mm below the page's heading (found by the
+ * same rule as layoutArea) when there is one. The photo runs off the trim on the other three sides.
+ */
+export function edgeArea(book: Book, page: Page, pageIndex: number): Box {
+  const bb = bleedBox(book)
+  const top = layoutArea(book, page, pageIndex).y
+  const s = safeBox(book, pageSide(pageIndex))
+  if (top === s.y) return bb // no heading: layoutArea starts at the safe top
+  return { ...bb, y: top, h: bb.y + bb.h - top }
+}
+
+/** The area a layout fills: edgeArea for Edge to edge, layoutArea for the rest. */
+export function layoutAreaFor(id: LayoutId, book: Book, page: Page, pageIndex: number): Box {
+  return id === 'edge' ? edgeArea(book, page, pageIndex) : layoutArea(book, page, pageIndex)
+}
+
 /** The photo whose rotated top-centre is nearest a tape's centre, if within TAPE_MM. */
 function tapeOwner(tape: Box, photos: PhotoEl[]): PhotoEl | undefined {
   const c = mid(tape)
@@ -163,8 +181,9 @@ function tapeOwner(tape: Box, photos: PhotoEl[]): PhotoEl | undefined {
 
 /**
  * Rearrange a content page's layout photos into a layout. Only the photos' boxes and rotations change, and their
- * own tape moves with them (or goes, for a frame other than polaroid). Everything else on the page, every photo's
- * crop, frame, filter and caption, and the element order are kept.
+ * own tape moves with them (or goes, for a frame other than polaroid). Everything else on the page, and every photo's
+ * crop, filter and caption, are kept, as is the element order and each photo's frame. Edge to edge is the exception:
+ * it sets the frame to none and moves the photo to the start of the list, so everything else is drawn over it.
  */
 export const applyLayout = (pageId: string, id: LayoutId): Op => b => {
   const pi = b.pages.findIndex(p => p.id === pageId)
@@ -175,13 +194,14 @@ export const applyLayout = (pageId: string, id: LayoutId): Op => b => {
 
   // Overlap assigns by array order (later is drawn on top, so it gets the lower-right cell); the rest by reading order.
   const order = id === 'overlap' ? page.elements.filter((e): e is PhotoEl => photos.includes(e as PhotoEl)) : photos
-  const cells = layoutCells(id, layoutArea(b, page, pi), order.length, order.map(p => p.id))
+  const cells = layoutCells(id, layoutAreaFor(id, b, page, pi), order.length, order.map(p => p.id))
   const fit = id === 'full' || id === 'centre' ? Infinity : 90
 
   const placed = new Map<string, { box: Box; rotation: number; tape?: { box: Box; rotation: number } }>()
   order.forEach((p, i) => {
     const cell = cells[i]
-    if (p.frame === 'polaroid') {
+    if (id === 'edge') placed.set(p.id, { box: cell.box, rotation: 0 })
+    else if (p.frame === 'polaroid') {
       const rot = cell.rotation ?? (STRAIGHT.has(id) ? 0 : tiltFor(p.id))
       const { box, cx, cy } = polaroidFit(cell.box, rot, fit)
       placed.set(p.id, { box, rotation: rot, tape: tapeFit(cx, cy, box.w, box.h, rot) })
@@ -196,7 +216,11 @@ export const applyLayout = (pageId: string, id: LayoutId): Op => b => {
   for (const e of page.elements) {
     if (e.type === 'photo') {
       const at = placed.get(e.id)
-      elements.push(at ? { ...e, box: at.box, rotation: at.rotation } : e)
+      if (!at) elements.push(e)
+      else {
+        const moved = { ...e, box: at.box, rotation: at.rotation }
+        elements.push(id === 'edge' ? { ...moved, frame: 'none' } : moved)
+      }
     } else if (e.type === 'tape') {
       const owner = tapeOwner(e.box, allPhotos)
       const at = owner && placed.get(owner.id)
@@ -206,9 +230,14 @@ export const applyLayout = (pageId: string, id: LayoutId): Op => b => {
     } else elements.push(e)
   }
 
+  if (id === 'edge') {
+    const i = elements.findIndex(e => e.id === order[0].id)
+    elements.unshift(...elements.splice(i, 1))
+  }
+
   const same = elements.length === page.elements.length && elements.every((e, i) => {
     const o = page.elements[i]
-    return e === o || (e.box.x === o.box.x && e.box.y === o.box.y && e.box.w === o.box.w && e.box.h === o.box.h && e.rotation === o.rotation)
+    return e === o || (e.id === o.id && (e.type !== 'photo' || e.frame === (o as PhotoEl).frame) && e.box.x === o.box.x && e.box.y === o.box.y && e.box.w === o.box.w && e.box.h === o.box.h && e.rotation === o.rotation)
   })
   if (same) return b
   const pages = b.pages.slice()

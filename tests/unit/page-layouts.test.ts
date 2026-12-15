@@ -1,21 +1,21 @@
 import { describe, expect, it } from 'vitest'
-import { applyLayout, layoutArea, layoutCells, layoutPhotos, layoutsFor, scatterTilt, STRAIGHT, LAYOUT_LABEL, type LayoutId } from '../../src/core/layout/pageLayouts'
+import { applyLayout, edgeArea, layoutAreaFor, layoutArea, layoutCells, layoutPhotos, layoutsFor, scatterTilt, STRAIGHT, LAYOUT_LABEL, type LayoutId } from '../../src/core/layout/pageLayouts'
 import { cellsFor, rotatedBounds } from '../../src/core/layout/diary'
 import { pageSide } from '../../src/core/layout/spreads'
 import { newBook, type Book, type Box, type Element, type FrameId, type Page } from '../../src/core/model'
 import { History } from '../../src/core/ops'
-import { safeBox } from '../../src/core/units'
+import { bleedBox, safeBox } from '../../src/core/units'
 
 const AREAS: Box[] = [{ x: 10, y: 12, w: 120, h: 180 }, { x: 5, y: 8, w: 200, h: 120 }]
 const ids = (n: number) => Array.from({ length: n }, (_, i) => `photo-${i}`)
 const COUNTS: Record<LayoutId, number[]> = {
-  full: [1], centre: [1], side: [2], stacked: [2], overlap: [2], big2: [3], row3: [3], grid4: [4], big3: [4], grid6: [5, 6], scatter: [1, 2, 3, 4, 5, 6, 7],
+  full: [1], centre: [1], edge: [1], side: [2], stacked: [2], overlap: [2], big2: [3], row3: [3], grid4: [4], big3: [4], grid6: [5, 6], scatter: [1, 2, 3, 4, 5, 6, 7],
 }
 
 describe('layoutsFor', () => {
   it('matches the table', () => {
     expect(layoutsFor(0)).toEqual([])
-    expect(layoutsFor(1)).toEqual(['full', 'centre', 'scatter'])
+    expect(layoutsFor(1)).toEqual(['full', 'centre', 'edge', 'scatter'])
     expect(layoutsFor(2)).toEqual(['side', 'stacked', 'overlap', 'scatter'])
     expect(layoutsFor(3)).toEqual(['big2', 'row3', 'scatter'])
     expect(layoutsFor(4)).toEqual(['grid4', 'big3', 'scatter'])
@@ -25,7 +25,8 @@ describe('layoutsFor', () => {
   })
   it('has a label for every layout and marks the straight ones', () => {
     for (const id of Object.keys(COUNTS) as LayoutId[]) expect(LAYOUT_LABEL[id]).toBeTruthy()
-    expect([...STRAIGHT].sort()).toEqual(['full', 'grid4', 'grid6'])
+    expect(LAYOUT_LABEL.edge).toBe('Edge to edge')
+    expect([...STRAIGHT].sort()).toEqual(['edge', 'full', 'grid4', 'grid6'])
   })
 })
 
@@ -225,9 +226,9 @@ describe('applyLayout', () => {
     }
   })
 
-  // Every layout on offer for 1..6 photos, polaroid and border frames: the photos move and keep everything they had,
+  // Every layout on offer (but Edge to edge) for 1..6 photos, polaroid and border frames: the photos move and keep everything they had,
   // nothing else changes, a polaroid's tape is re-made on its new top edge, and no photo runs off the layout area.
-  for (let k = 1; k <= 6; k++) for (const id of layoutsFor(k)) for (const frame of ['polaroid', 'border'] as FrameId[]) {
+  for (let k = 1; k <= 6; k++) for (const id of layoutsFor(k).filter(l => l !== 'edge')) for (const frame of ['polaroid', 'border'] as FrameId[]) { // Edge to edge has its own tests below
     it(`${id} with ${k} ${frame} photo(s) keeps everything else and stays in the area`, () => {
       const ps = Array.from({ length: k }, (_, i) =>
         photo(`p${i}`, { x: 20 + (i % 3) * 55, y: 40 + Math.floor(i / 3) * 70, w: 20, h: 24 }, 2 - i, frame, { filter: 'sepia' }))
@@ -314,7 +315,7 @@ describe('applyLayout', () => {
     const face = photo('face', { x: 20, y: 30, w: 25, h: 25 }, 0, 'none', { role: 'crew-face' })
     const hero = photo('hero', { x: 120, y: 30, w: 40, h: 48 }, 3, 'polaroid', { role: 'cover-hero' })
     const b = bookWith([heading, face, hero, tapeOn('ht', hero), photo('p', { x: 60, y: 100, w: 40, h: 48 }, 2)])
-    expect(layoutsFor(layoutPhotos(b.pages[PAGE_INDEX]).length)).toEqual(['full', 'centre', 'scatter'])
+    expect(layoutsFor(layoutPhotos(b.pages[PAGE_INDEX]).length)).toEqual(['full', 'centre', 'edge', 'scatter'])
     const n = applyLayout(PAGE_ID, 'centre')(b)
     expect(byId(n, 'face')).toEqual(face)
     expect(byId(n, 'hero')).toEqual(hero)
@@ -330,5 +331,58 @@ describe('applyLayout', () => {
     expect(h.undo()).toBe(true)
     expect(h.current).toBe(b)
     expect(h.undo()).toBe(false)
+  })
+})
+
+describe('edge to edge', () => {
+  it('edgeArea is the bleed box when there is no heading, on both sides and for A4 and 8in', () => {
+    for (const preset of ['A4', '8in']) for (const idx of [0, 1]) {
+      const book = { ...newBook('T', preset), pages: [] as Page[] }
+      const page: Page = { id: 'p', kind: 'content', background: 'lined', elements: [photo('p', { x: 20, y: 20, w: 40, h: 40 }, 0)] }
+      expect(edgeArea(book, page, idx)).toEqual(bleedBox(book))
+    }
+  })
+  it('starts 2 mm below a heading and keeps the other three sides on the bleed line', () => {
+    const b = bookWith([{ ...heading, box: { ...heading.box, y: 18, h: 12 } }, photo('p', { x: 20, y: 60, w: 40, h: 40 }, 0)])
+    const { bleed, trim } = b
+    expect(edgeArea(b, b.pages[PAGE_INDEX], PAGE_INDEX)).toEqual({ x: -bleed, y: 32, w: trim.w + 2 * bleed, h: trim.h + bleed - 32 })
+  })
+  it('layoutAreaFor gives edgeArea for edge and layoutArea otherwise; layoutCells edge is the area', () => {
+    const b = fixture(), pg = b.pages[PAGE_INDEX]
+    expect(layoutAreaFor('edge', b, pg, PAGE_INDEX)).toEqual(edgeArea(b, pg, PAGE_INDEX))
+    expect(layoutAreaFor('full', b, pg, PAGE_INDEX)).toEqual(layoutArea(b, pg, PAGE_INDEX))
+    const a = edgeArea(b, pg, PAGE_INDEX)
+    expect(layoutCells('edge', a, 1, ['x'])).toEqual([{ box: a }])
+  })
+
+  function edgeBook(): Book {
+    const p = photo('p', { x: 40, y: 50, w: 60, h: 72 }, 4, 'polaroid', { filter: 'sepia' })
+    return bookWith([
+      { id: 'note', type: 'text', box: { x: 100, y: 150, w: 60, h: 20 }, rotation: -2, text: 'Hello', font: 'kalam', sizePt: 14, color: '#222', align: 'center' },
+      { id: 'sticker', type: 'sticker', box: { x: 70, y: 90, w: 18, h: 18 }, rotation: 10, stickerId: 'tw:1f3d4' },
+      p, tapeOn('t', p),
+    ])
+  }
+  it('places the photo on the edge area, frameless, first in the list, tape gone, rest untouched', () => {
+    const b = edgeBook()
+    const n = applyLayout(PAGE_ID, 'edge')(b)
+    const area = edgeArea(b, b.pages[PAGE_INDEX], PAGE_INDEX)
+    expect(els(n).map(e => e.id)).toEqual(['p', 'note', 'sticker'])
+    const after = byId(n, 'p') as PhotoEl, before = byId(b, 'p') as PhotoEl
+    expect(after.box).toEqual(area)
+    expect(after.rotation).toBe(0)
+    expect(after.frame).toBe('none')
+    expect(after.caption).toBe(before.caption); expect(after.filter).toBe(before.filter); expect(after.crop).toEqual(before.crop)
+    expect(byId(n, 'note')).toBe(byId(b, 'note')); expect(byId(n, 'sticker')).toBe(byId(b, 'sticker'))
+  })
+  it('is idempotent', () => {
+    const n = applyLayout(PAGE_ID, 'edge')(edgeBook())
+    expect(applyLayout(PAGE_ID, 'edge')(n)).toBe(n)
+  })
+  it('a later full layout works and leaves the frame none', () => {
+    const n = applyLayout(PAGE_ID, 'full')(applyLayout(PAGE_ID, 'edge')(edgeBook()))
+    expect((byId(n, 'p') as PhotoEl).frame).toBe('none')
+    const area = layoutArea(n, n.pages[PAGE_INDEX], PAGE_INDEX)
+    expect(byId(n, 'p').box.x).toBeCloseTo(area.x + 2)
   })
 })

@@ -27,10 +27,19 @@ function setup(content: Element[], spread = 2) {
       <Editor assets={assets} scale={2} stickers={[]} initialSpread={spread} />
     </BookProvider>,
   )
-  return { ...r, api: () => api, c2: () => api.book.pages.find((p) => p.id === 'c2')! }
+  return { ...r, api: () => api, book: () => api.book, c2: () => api.book.pages.find((p) => p.id === 'c2')! }
 }
 
 describe('page layout panel', () => {
+  it('offers Edge to edge for one photo, previewed from the bleed line', () => {
+    const t = setup([ph('a', 10)])
+    const group = t.getByRole('group', { name: 'Layout' })
+    const buttons = within(group).getAllByRole('button')
+    expect(buttons.map((b) => b.textContent)).toEqual(['Full page', 'Framed centre', 'Edge to edge', 'Scattered'])
+    const rect = buttons[2].querySelector('rect.tb-layout__cell')!
+    expect(Number(rect.getAttribute('x'))).toBe(-t.book().bleed)
+  })
+
   it('offers the layouts for the photo count as plain buttons with hidden previews', () => {
     const t = setup([ph('a', 10), ph('b', 50), ph('c', 90)])
     const group = t.getByRole('group', { name: 'Layout' })

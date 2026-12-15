@@ -474,6 +474,20 @@ describe('panorama halves in the editor', () => {
     expect(t.api().book).toBe(before)
   })
 
+  it('draws a selected half\'s ring inside the trim, and none when it is not selected', () => {
+    const t = pano()
+    expect(t.queryByTestId('half-ring')).toBeNull()
+    t.select()
+    const ring = t.getByTestId('half-ring')
+    const { trim, bleed } = t.api().book
+    // The left half's box starts one bleed left of the page and ends past the trim: the ring is the page's own part.
+    expect(parseFloat(ring.style.left)).toBeCloseTo(bleed * 5)
+    expect(parseFloat(ring.style.top)).toBeCloseTo(bleed * 5)
+    expect(parseFloat(ring.style.width)).toBeCloseTo(trim.w * 5)
+    expect(parseFloat(ring.style.height)).toBeCloseTo(trim.h * 5)
+    expect(t.half().style.boxShadow).toBe('')
+  })
+
   it('ignores arrow keys but Delete removes both halves', () => {
     const t = pano()
     t.select()

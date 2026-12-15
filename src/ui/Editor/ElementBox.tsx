@@ -86,7 +86,7 @@ export function ElementBox({ el, pageId, scale, selected, drawing = false, onSel
     e.stopPropagation()
     onSelect()
     root.current?.focus({ preventScroll: true })
-    if (isPanoramaHalf(el)) return // selects, but a panorama half cannot be dragged
+    if (locked) return // selects, but a panorama half cannot be dragged
     capture(e)
     gesture.current = { kind: 'move', x0: e.clientX, y0: e.clientY, px: e.clientX, py: e.clientY, active: false }
   }
@@ -139,6 +139,7 @@ export function ElementBox({ el, pageId, scale, selected, drawing = false, onSel
     }
   }
 
+  const locked = isPanoramaHalf(el)
   const canEditInline = el.type === 'text' || (el.type === 'photo' && el.frame === 'polaroid' && el.role !== 'crew-face')
 
   const handle = (corner: Corner) => {
@@ -163,12 +164,12 @@ export function ElementBox({ el, pageId, scale, selected, drawing = false, onSel
       onPointerCancel={() => { gesture.current = null; setPreview(null) }}
       onDoubleClick={(e) => { if (canEditInline) { e.stopPropagation(); setEditing(true) } }}
       style={{
-        ...boxStyle(box, rotation, scale), cursor: editing ? 'text' : isPanoramaHalf(el) ? 'pointer' : 'move', touchAction: 'none', outline: 'none',
+        ...boxStyle(box, rotation, scale), cursor: editing ? 'text' : locked ? 'pointer' : 'move', touchAction: 'none', outline: 'none',
         pointerEvents: drawing ? 'none' : undefined,
-        // A half's box spans both pages: cut its hit area at its own page, so it does not cover the neighbour's elements
-        // (the outline goes inside, where the cut would not hide it).
-        ...(isPanoramaHalf(el) ? { clipPath: trimClipPath(box, rotation, book.trim, scale) } : {}),
-        boxShadow: selected ? `${isPanoramaHalf(el) ? 'inset ' : ''}0 0 0 1.5px #2f6fd6` : undefined, zIndex: selected ? 1 : undefined,
+        // A half's box spans both pages: cut its hit area at its own page, so it does not cover the neighbour's elements.
+        // Its selection ring is drawn separately (below), inside that cut.
+        ...(locked ? { clipPath: trimClipPath(box, rotation, book.trim, scale) } : {}),
+        boxShadow: selected && !locked ? '0 0 0 1.5px #2f6fd6' : undefined, zIndex: selected ? 1 : undefined,
       }}>
       <TrimClip box={box} rotation={rotation} trim={book.trim} scale={scale}>{children}</TrimClip>
       {editing && <InlineEditor el={el} scale={scale} theme={book.theme} onDone={(v) => {
@@ -177,7 +178,16 @@ export function ElementBox({ el, pageId, scale, selected, drawing = false, onSel
         if (el.type === 'text' && v !== el.text) apply(updateElement(pageId, el.id, { text: v }))
         if (el.type === 'photo' && v !== (el.caption ?? '')) apply(updateElement(pageId, el.id, { caption: v }))
       }} />}
-      {selected && !editing && !isPanoramaHalf(el) && (
+      {selected && locked && (
+        // The half's box runs into the bleed and the other page; the ring hugs the part on this page (box meets trim).
+        <div data-testid="half-ring" style={{
+          position: 'absolute', pointerEvents: 'none', boxSizing: 'border-box', boxShadow: 'inset 0 0 0 1.5px #2f6fd6',
+          left: Math.max(0, -box.x) * scale, top: Math.max(0, -box.y) * scale,
+          width: (Math.min(box.w, book.trim.w - box.x) - Math.max(0, -box.x)) * scale,
+          height: (Math.min(box.h, book.trim.h - box.y) - Math.max(0, -box.y)) * scale,
+        }} />
+      )}
+      {selected && !editing && !locked && (
         <>
           {(['nw', 'ne', 'sw', 'se'] as Corner[]).map(handle)}
           <div data-handle="rotate" title="Rotate (Shift snaps to 15°)"

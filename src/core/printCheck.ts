@@ -1,0 +1,184 @@
+import type { MediaItem } from './media'
+import type { Book, Box, Element, Page } from './model'
+import { rotatedBounds } from './layout/diary'
+import { pageSide } from './layout/spreads'
+import { coverForCopy } from './pdf/plan'
+import { PT_TO_MM, pictureWindowBox } from './style'
+import { captionLook } from './styles'
+import { safeBox } from './units'
+
+export type Severity = 'warn' | 'note'
+export type CheckId = 'blurry' | 'edge' | 'fold' | 'tiny' | 'dark' | 'empty' | 'missing'
+
+export interface PrintIssue {
+  check: CheckId
+  severity: Severity
+  /** The page to open for "Show me"; null for personal-copy covers, which Edit does not show. */
+  pageId: string | null
+  elId: string | null
+  label: string
+  message: string
+  /** `${check}:${pageId ?? copyLabel}:${elId ?? ''}`, stable across re-runs. */
+  key: string
+}
+
+export interface PhotoUse { pageId: string; elId: string | null; photoId: string; label: string }
+
+const TOLERANCE_MM = 1
+const MM_PER_INCH = 25.4
+const MAX_WHAT = 30
+
+export function pageLabel(book: Book, index: number): string {
+  const kind = book.pages[index]?.kind
+  if (index === 0 && kind === 'cover') return 'Cover'
+  if (index === book.pages.length - 1 && kind === 'back') return 'Back cover'
+  return `Page ${index + 1}`
+}
+
+/** The photo's file name (the last part of its relPath), or its id. */
+export function fileName(book: Book, photoId: string): string {
+  const rel = book.photos.find((p) => p.id === photoId)?.relPath
+  return rel?.split(/[/\\]/).pop() || photoId
+}
+
+const pt1 = (n: number) => String(Math.round(n * 10) / 10)
+
+/** What an element is called in a message: its clipped text in curly quotes, or "A photo"… ; null for text with none. */
+function whatOf(el: Element): string | null {
+  switch (el.type) {
+    case 'text': {
+      const cps = Array.from(el.text.trim())
+      if (cps.length === 0) return null
+      return `“${cps.slice(0, MAX_WHAT).join('')}${cps.length > MAX_WHAT ? '…' : ''}”`
+    }
+    case 'photo': return 'A photo'
+    case 'sticker': return 'A sticker'
+    case 'stamp': return 'A stamp'
+    case 'piece': return `A ${el.kind}`
+    default: return null
+  }
+}
+
+/** A photo's pixels as shown upright (width and height swap for orientations 5 to 8). */
+function uprightPx(item: MediaItem): { w: number; h: number } {
+  return item.orientation >= 5 && item.orientation <= 8 ? { w: item.height, h: item.width } : { w: item.width, h: item.height }
+}
+
+function dpiOf(item: MediaItem, crop: Box, win: { w: number; h: number }): number | null {
+  if (win.w <= 0 || win.h <= 0) return null
+  const { w, h } = uprightPx(item)
+  return Math.min((w * crop.w) / (win.w / MM_PER_INCH), (h * crop.h) / (win.h / MM_PER_INCH))
+}
+
+const FULL_CROP: Box = { x: 0, y: 0, w: 1, h: 1 }
+
+/** Where an element or page is, for naming an issue. */
+interface Where { pageId: string | null; label: string }
+
+function issue(at: Where, check: CheckId, severity: Severity, elId: string | null, message: string): PrintIssue {
+  return { check, severity, pageId: at.pageId, elId, label: at.label, message, key: `${check}:${at.pageId ?? at.label}:${elId ?? ''}` }
+}
+
+function blurry(book: Book, at: Where, byId: Map<string, MediaItem>, photoId: string, crop: Box, win: { w: number; h: number }, elId: string | null): PrintIssue | null {
+  const item = byId.get(photoId)
+  if (!item) return null
+  const dpi = dpiOf(item, crop, win)
+  if (dpi === null) return null
+  const n = Math.round(dpi)
+  if (dpi < 150) return issue(at, 'blurry', 'warn', elId, `${fileName(book, photoId)} will print blurry (${n} dpi)`)
+  if (dpi < 200) return issue(at, 'blurry', 'note', elId, `${fileName(book, photoId)} may look soft (${n} dpi)`)
+  return null
+}
+
+/** The checks of one page, in page, element, then check order. `inside` is false for the cover and back, which have no fold. */
+function pageIssues(book: Book, page: Page, at: Where, side: 'left' | 'right', inside: boolean, byId: Map<string, MediaItem>, only: 'copy-cover' | 'all'): PrintIssue[] {
+  const out: PrintIssue[] = []
+  const safe = inside ? safeBox(book, side) : { x: book.safe, y: book.safe, w: book.trim.w - 2 * book.safe, h: book.trim.h - 2 * book.safe }
+  const all = only === 'all'
+  const add = (i: PrintIssue | null) => { if (i) out.push(i) }
+
+  if (page.background === 'photo' && page.bgPhotoId) {
+    add(blurry(book, at, byId, page.bgPhotoId, FULL_CROP, book.trim, null))
+  }
+  for (const el of page.elements) {
+    if (el.type === 'photo') add(blurry(book, at, byId, el.photoId, el.crop, pictureWindowBox(el), el.id))
+    const what = whatOf(el)
+    if (what !== null) {
+      const b = rotatedBounds(el.box, el.rotation)
+      const innerLeft = side === 'right'
+      const left = b.x < safe.x - TOLERANCE_MM, right = b.x + b.w > safe.x + safe.w + TOLERANCE_MM
+      const edge = b.y < safe.y - TOLERANCE_MM || b.y + b.h > safe.y + safe.h + TOLERANCE_MM
+        || (inside ? (innerLeft ? right : left) : left || right)
+      if (edge) add(issue(at, 'edge', 'warn', el.id, `${what} runs into the edge and may be trimmed`))
+      if (all && inside && (innerLeft ? left : right)) {
+        if (el.type === 'photo') add(issue(at, 'fold', 'warn', el.id, 'Part of a photo sits in the centre fold; faces or text there will disappear'))
+        else add(issue(at, 'fold', el.type === 'text' ? 'warn' : 'note', el.id, `${what} runs into the centre fold`))
+      }
+    }
+    if (all) {
+      let sizePt: number | null = null
+      if (el.type === 'text' && el.text.trim()) sizePt = el.sizePt
+      else if (el.type === 'photo' && el.frame === 'polaroid' && el.caption?.trim()) sizePt = captionLook(book.theme).sizeMm / PT_TO_MM
+      if (sizePt !== null && sizePt < 6) add(issue(at, 'tiny', 'warn', el.id, `Text is too small to read in print (${pt1(sizePt)} pt)`))
+      else if (sizePt !== null && sizePt < 8) add(issue(at, 'tiny', 'note', el.id, `Text is very small (${pt1(sizePt)} pt)`))
+    }
+  }
+  if (all && page.kind === 'content' && page.elements.length === 0 && !(page.background === 'photo' && page.bgPhotoId)) {
+    add(issue(at, 'empty', 'note', null, 'This page is empty'))
+  }
+  return out
+}
+
+const isOuterPage = (p: Page) => p.kind === 'cover' || p.kind === 'back'
+
+function copyCovers(book: Book): { page: Page; label: string }[] {
+  return book.crew.flatMap((m) => {
+    const page = coverForCopy(book, m)
+    return page ? [{ page, label: `${m.name.trim() || 'Friend'}'s cover` }] : []
+  })
+}
+
+/** Cover photo ids, by element id ('' for the background), on the book's own cover. */
+function coverPhotos(book: Book): Map<string, string> {
+  const own = book.pages.find((p) => p.kind === 'cover')
+  const m = new Map<string, string>()
+  if (!own) return m
+  if (own.background === 'photo' && own.bgPhotoId) m.set('', own.bgPhotoId)
+  for (const el of own.elements) if (el.type === 'photo') m.set(el.id, el.photoId)
+  return m
+}
+
+export function printCheck(book: Book, items: MediaItem[], opts: { copies: boolean }): PrintIssue[] {
+  const byId = new Map(items.map((i) => [i.id, i]))
+  const out = book.pages.flatMap((page, index) =>
+    pageIssues(book, page, { pageId: page.id, label: pageLabel(book, index) }, pageSide(index), !isOuterPage(page), byId, 'all'))
+  if (!opts.copies) return out
+
+  const own = book.pages.find((p) => p.kind === 'cover')
+  const ownIssues = own ? pageIssues(book, own, { pageId: own.id, label: 'Cover' }, 'right', false, byId, 'copy-cover') : []
+  const same = new Set(ownIssues.map((i) => `${i.check}|${i.elId}|${i.message}`))
+  for (const { page, label } of copyCovers(book)) {
+    for (const i of pageIssues(book, page, { pageId: null, label }, 'right', false, byId, 'copy-cover')) {
+      if (!same.has(`${i.check}|${i.elId}|${i.message}`)) out.push(i)
+    }
+  }
+  return out
+}
+
+export function photoUses(book: Book, opts: { copies: boolean }): PhotoUse[] {
+  const out: PhotoUse[] = []
+  const collect = (page: Page, pageId: string, label: string, skip?: Map<string, string>) => {
+    if (page.background === 'photo' && page.bgPhotoId && skip?.get('') !== page.bgPhotoId) {
+      out.push({ pageId, elId: null, photoId: page.bgPhotoId, label })
+    }
+    for (const el of page.elements) {
+      if (el.type === 'photo' && skip?.get(el.id) !== el.photoId) out.push({ pageId, elId: el.id, photoId: el.photoId, label })
+    }
+  }
+  book.pages.forEach((page, index) => collect(page, page.id, pageLabel(book, index)))
+  if (opts.copies) {
+    const skip = coverPhotos(book)
+    for (const { page, label } of copyCovers(book)) collect(page, page.id, label, skip)
+  }
+  return out
+}

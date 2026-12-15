@@ -8,7 +8,7 @@ below, with items that share code kept next to each other.
 
 - [x] 1. **Print-ready check:** flags photos too small for their size, text or faces near the trim or the fold,
   tiny captions, empty pages, missing photos and dark photos, before export. (#1, extended)
-- [ ] 2. **Photo to the page edge:** a full-bleed layout that runs off the page into the bleed. (#11)
+- [x] 2. **Photo to the page edge:** a full-bleed layout that runs off the page into the bleed. (#11)
 - [ ] 3. **Two-page panorama spread:** one photo across a spread, straight across for lay-flat binding, kept out of
   the fold (or split with a gap) for ordinary binding. (#12)
 - [ ] 4. **Print-shop cover file with spine:** a separate wide cover (back, spine, front), with the spine width from

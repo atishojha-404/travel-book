@@ -256,6 +256,6 @@ describe('photoUses', () => {
       { pageId: 'a', elId: 'e', photoId: 'p', label: 'Page 2' },
     ])
     const withCopies = photoUses(b, { copies: true })
-    expect(withCopies.slice(3)).toEqual([{ pageId: 'c', elId: 'hero', photoId: 'q', label: "Maya's cover" }])
+    expect(withCopies.slice(3)).toEqual([{ pageId: 'c', elId: 'hero', photoId: 'q', label: "Maya's cover", copyId: 'm', stable: 'cover-hero' }])
   })
 })

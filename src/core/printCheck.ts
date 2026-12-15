@@ -22,7 +22,8 @@ export interface PrintIssue {
   key: string
 }
 
-export interface PhotoUse { pageId: string; elId: string | null; photoId: string; label: string }
+/** `copyId` and `stable` are set on a personal copy's cover, whose element ids change on every call (see `issue`). */
+export interface PhotoUse { pageId: string; elId: string | null; photoId: string; label: string; copyId?: string; stable?: string }
 
 const TOLERANCE_MM = 1
 const MM_PER_INCH = 25.4
@@ -73,13 +74,13 @@ function dpiOf(item: MediaItem, crop: Box, win: { w: number; h: number }): numbe
 const FULL_CROP: Box = { x: 0, y: 0, w: 1, h: 1 }
 
 /** Where an element or page is, for naming an issue. */
-interface Where { pageId: string | null; label: string; /** Key part for a copy cover (the member's id); unused when pageId is set. */ copyId?: string }
+export interface Where { pageId: string | null; label: string; /** Key part for a copy cover (the member's id); unused when pageId is set. */ copyId?: string }
 
 /**
  * `keyEl` is what identifies the element in the key. On a copy cover, coverForCopy makes new element ids on every
  * call, so the key uses the element's role or position instead (`stable`), and the member's id, not their name.
  */
-function issue(at: Where, check: CheckId, severity: Severity, elId: string | null, message: string, stable?: string): PrintIssue {
+export function issue(at: Where, check: CheckId, severity: Severity, elId: string | null, message: string, stable?: string): PrintIssue {
   const part = at.pageId ?? `copy-${at.copyId}`
   return { check, severity, pageId: at.pageId, elId, label: at.label, message, key: `${check}:${part}:${(at.pageId === null ? stable : elId) ?? ''}` }
 }
@@ -173,18 +174,20 @@ export function printCheck(book: Book, items: MediaItem[], opts: { copies: boole
 
 export function photoUses(book: Book, opts: { copies: boolean }): PhotoUse[] {
   const out: PhotoUse[] = []
-  const collect = (page: Page, pageId: string, label: string, skip?: Map<string, string>) => {
+  const collect = (page: Page, pageId: string, label: string, skip?: Map<string, string>, copyId?: string) => {
     if (page.background === 'photo' && page.bgPhotoId && skip?.get('') !== page.bgPhotoId) {
-      out.push({ pageId, elId: null, photoId: page.bgPhotoId, label })
+      out.push({ pageId, elId: null, photoId: page.bgPhotoId, label, ...(copyId && { copyId, stable: '' }) })
     }
-    for (const el of page.elements) {
-      if (el.type === 'photo' && skip?.get(el.id) !== el.photoId) out.push({ pageId, elId: el.id, photoId: el.photoId, label })
+    for (const [i, el] of page.elements.entries()) {
+      if (el.type === 'photo' && skip?.get(el.id) !== el.photoId) {
+        out.push({ pageId, elId: el.id, photoId: el.photoId, label, ...(copyId && { copyId, stable: el.role || `#${i}` }) })
+      }
     }
   }
   book.pages.forEach((page, index) => collect(page, page.id, pageLabel(book, index)))
   if (opts.copies) {
     const skip = coverPhotos(book)
-    for (const { page, label } of copyCovers(book)) collect(page, page.id, label, skip)
+    for (const { page, label, id } of copyCovers(book)) collect(page, page.id, label, skip, id)
   }
   return out
 }

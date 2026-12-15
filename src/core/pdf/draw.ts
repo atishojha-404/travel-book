@@ -58,6 +58,9 @@ export interface AssetCache {
   stickers: Map<string, Promise<StickerSource | null>>
   illustrations: Map<IllustrationId, Promise<SvgDrawing | null>>
 }
+export const EXPORT_DPI = { print: 300, screen: 150 } as const
+export const JPEG_QUALITY = { print: 0.92, screen: 0.8 } as const
+
 export const newAssetCache = (): AssetCache => ({ images: new Map(), stickers: new Map(), illustrations: new Map() })
 
 export interface DrawContext {

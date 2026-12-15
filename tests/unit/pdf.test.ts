@@ -338,6 +338,37 @@ describe('exportAll', () => {
     expect((await PDFDocument.load(entries['Langtang 2024.pdf'])).getPageCount()).toBe(4)
   })
 
+  test('separate cover: an inside file with the book’s pages and a one-page cover file', async () => {
+    const book = { ...sampleBook(), crew: [] }
+    const { folder, written } = memFolder(true)
+    const progress = vi.fn()
+    const res = await exportAll(book, { ...print, coverMode: 'separate' }, fakeDeps().deps, folder, progress)
+    expect(res.files.map((f) => [f.name, f.pages])).toEqual([['Langtang 2024 - inside.pdf', 4], ['Langtang 2024 - cover.pdf', 1]])
+    const inside = await PDFDocument.load(await (written.get('exports/Langtang 2024 - inside.pdf') as Blob).arrayBuffer())
+    expect(inside.getPageCount()).toBe(4)
+    const cover = await PDFDocument.load(await (written.get('exports/Langtang 2024 - cover.pdf') as Blob).arrayBuffer())
+    expect(cover.getPageCount()).toBe(1)
+    const last = progress.mock.calls.at(-1)![0]
+    expect([last.done, last.total, last.copies]).toEqual([6, 6, 2])
+  })
+
+  test('default settings: the same files, page counts and boxes as before', async () => {
+    const { folder, written } = memFolder(true)
+    const res = await exportAll(sampleBook(), print, fakeDeps().deps, folder, () => {})
+    expect(res.files.map((f) => [f.name, f.pages])).toEqual([
+      ['Langtang 2024 - Sita.pdf', 4], ['Langtang 2024 - Ram.pdf', 4], ['Langtang 2024 - Ben-Jr.pdf', 4], ['Langtang 2024.pdf', 4],
+    ])
+    for (const blob of written.values()) {
+      const pdf = await PDFDocument.load(await (blob as Blob).arrayBuffer())
+      for (const page of pdf.getPages()) {
+        const t = page.getTrimBox(), m = page.getMediaBox()
+        expect([m.width, m.height].map((v) => +v.toFixed(3))).toEqual([mmToPt(209.2), mmToPt(209.2)].map((v) => +v.toFixed(3)))
+        expect([t.x, t.y, t.width].map((v) => +v.toFixed(3))).toEqual([mmToPt(3), mmToPt(3), mmToPt(203.2)].map((v) => +v.toFixed(3)))
+        expect(page.getBleedBox()).toEqual(m)
+      }
+    }
+  })
+
   test('a single file is downloaded as the PDF itself', async () => {
     const download = vi.fn()
     await exportAll(sampleBook(), { ...print, perPerson: false }, fakeDeps().deps, null, () => {}, { download })

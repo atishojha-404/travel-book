@@ -8,6 +8,7 @@ import { DOODLE_MAX_NUMBERS, DOODLE_MAX_STROKES, DOODLE_PT_MARGIN } from './dood
 import { FILTER_IDS, FRAMES, PIECE_KINDS, type Book, type Box, type CrewMember, type PhotoRef, type PieceKind, type Stroke } from './model'
 import { MOOD, PIECE_FIELDS, WEATHER } from './pieces'
 import { MAX_TRIM_MM, MIN_TRIM_MM, PRINT_MARGIN_LIMITS, SIZE_PT_LIMITS } from './units'
+import { repairPanoramas } from './layout/panorama'
 
 export class InvalidProject extends Error {
   constructor(message: string) {
@@ -141,13 +142,16 @@ function readStrokes(v: unknown): Stroke[] {
   return out
 }
 
+/** A photo's panorama link: absent, or an id and a half. */
+const validPanorama = (v: unknown): boolean => v === undefined || (isObj(v) && isStr(v.id) && inList(['left', 'right'], v.half))
+
 /** A usable element (geometry clamped, over-long text clipped), or null when it is damaged. */
 function readElement(e: unknown): Record<string, unknown> | null {
   if (!isObj(e) || !isStr(e.id) || !inList(ELEMENT_TYPES, e.type) || !isBox(e.box) || !isNum(e.rotation)) return null
   let strokes: Stroke[] = []
   switch (e.type) {
     case 'photo':
-      if (!isStr(e.photoId) || !isBox(e.crop) || !optStr(e.caption) || !optIn(PHOTO_ROLES, e.role)) return null
+      if (!isStr(e.photoId) || !isBox(e.crop) || !optStr(e.caption) || !optIn(PHOTO_ROLES, e.role) || !validPanorama(e.panorama)) return null
       break
     case 'text':
       if (!isStr(e.text) || !inList(FONTS, e.font) || !isNum(e.sizePt) || !isStr(e.color) || !inList(ALIGNS, e.align) || !optIn(TEXT_ROLES, e.role)) return null
@@ -267,7 +271,8 @@ export function parseProject(text: string): Project {
   book.trim = { w: clamp(t.w, MIN_TRIM_MM, MAX_TRIM_MM), h: clamp(t.h, MIN_TRIM_MM, MAX_TRIM_MM), preset: t.preset }
   for (const k of ['bleed', 'safe', 'gutterSafe'] as const) book[k] = clamp(book[k], PRINT_MARGIN_LIMITS[k][0], PRINT_MARGIN_LIMITS[k][1])
   book.userStickers = cleanStickers(book.userStickers, data)
-  return { book, savedAt: isStr(raw.savedAt) ? raw.savedAt : null, userStickerData: data, skipped }
+  const repaired = repairPanoramas(book)
+  return { book: repaired, savedAt: isStr(raw.savedAt) ? raw.savedAt : null, userStickerData: data, skipped }
 }
 
 export const fromJson = (text: string): Book => parseProject(text).book

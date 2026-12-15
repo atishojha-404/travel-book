@@ -120,9 +120,9 @@ function insetFit(c: Box, rotation: number): Box {
 
 const mid = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 })
 
-/** The photos a layout moves (those with no role), in reading order: rows top to bottom, then left to right. */
+/** The photos a layout moves (those with no role, and not a panorama half), in reading order: rows top to bottom, then left to right. */
 export function layoutPhotos(page: Page): PhotoEl[] {
-  const photos = page.elements.filter((e): e is PhotoEl => e.type === 'photo' && !e.role)
+  const photos = page.elements.filter((e): e is PhotoEl => e.type === 'photo' && !e.role && !e.panorama)
   const byY = photos.slice().sort((a, b) => mid(a.box).y - mid(b.box).y)
   const rows: PhotoEl[][] = []
   for (const p of byY) {
@@ -134,7 +134,7 @@ export function layoutPhotos(page: Page): PhotoEl[] {
 }
 
 /** The bottom (mm) of the page's heading, if it has one: the lowest-bottomed day-heading or title text whose top lies in the top quarter of the safe box. */
-function headingBottom(page: Page, s: Box): number | undefined {
+export function headingBottom(page: Page, s: Box): number | undefined {
   let bottom: number | undefined
   for (const e of page.elements) {
     if (e.type !== 'text' || (e.role !== 'day-heading' && e.role !== 'title')) continue
@@ -173,7 +173,7 @@ export function layoutAreaFor(id: LayoutId, book: Book, page: Page, pageIndex: n
 }
 
 /** The photo whose rotated top-centre is nearest a tape's centre, if within TAPE_MM. */
-function tapeOwner(tape: Box, photos: PhotoEl[]): PhotoEl | undefined {
+export function tapeOwner(tape: Box, photos: PhotoEl[]): PhotoEl | undefined {
   const c = mid(tape)
   let best: PhotoEl | undefined, bestD = TAPE_MM
   for (const p of photos) {
@@ -238,7 +238,10 @@ export const applyLayout = (pageId: string, id: LayoutId): Op => b => {
 
   if (id === 'edge') {
     const i = elements.findIndex(e => e.id === order[0].id)
-    elements.unshift(...elements.splice(i, 1))
+    // after any leading panorama half (halves stay first, or the photo would hide under one)
+    let at = 0
+    while (at < elements.length && (elements[at].type === 'photo' && (elements[at] as PhotoEl).panorama !== undefined)) at++
+    elements.splice(at, 0, ...elements.splice(i, 1))
   }
 
   const same = elements.length === page.elements.length && elements.every((e, i) => {

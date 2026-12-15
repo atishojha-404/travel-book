@@ -2,6 +2,7 @@ import type { MediaItem } from './media'
 import type { Book, Box, Element, Page } from './model'
 import { rotatedBounds } from './layout/diary'
 import { pageSide } from './layout/spreads'
+import { isPanoramaHalf } from './layout/panorama'
 import { coverForCopy } from './pdf/plan'
 import { PT_TO_MM, pictureWindowBox } from './style'
 import { captionLook } from './styles'
@@ -116,7 +117,7 @@ function pageIssues(book: Book, page: Page, at: Where, side: 'left' | 'right', i
   }
   for (const [i, el] of page.elements.entries()) {
     const st = ('role' in el && el.role) || `#${i}`
-    if (el.type === 'photo') add(blurry(book, at, byId, el.photoId, el.crop, pictureWindowBox(el), el.id, st))
+    if (el.type === 'photo' && el.panorama?.half !== 'right') add(blurry(book, at, byId, el.photoId, el.crop, pictureWindowBox(el), el.id, st))
     const what = whatOf(el) // null for tape, doodles and empty text: nothing to name, nothing to clip
     if (what !== null) {
       const b = rotatedBounds(el.box, el.rotation)
@@ -129,7 +130,10 @@ function pageIssues(book: Book, page: Page, at: Where, side: 'left' | 'right', i
       const edge = (b.y < safe.y - TOLERANCE_MM && !reach.t) || (b.y + b.h > safe.y + safe.h + TOLERANCE_MM && !reach.b)
         || (inside ? (innerLeft ? right && !reach.r : left && !reach.l) : (left && !reach.l) || (right && !reach.r))
       if (edge) add(issue(at, 'edge', 'warn', el.id, `${what} runs into the edge and may be trimmed`, st))
-      if (all && inside && (innerLeft ? left : right)) {
+      if (all && el.type === 'photo' && el.panorama?.half === 'left') {
+        // one note per panorama replaces the usual fold issue of both halves
+        add(issue(at, 'fold', 'note', el.id, 'This photo crosses the centre fold; keep faces and text out of the middle', st))
+      } else if (all && inside && (innerLeft ? left : right) && !isPanoramaHalf(el)) {
         if (el.type === 'photo') {
           const deliberate = innerLeft ? reach.l : reach.r
           add(issue(at, 'fold', deliberate ? 'note' : 'warn', el.id, deliberate
@@ -137,7 +141,7 @@ function pageIssues(book: Book, page: Page, at: Where, side: 'left' | 'right', i
             : 'Part of a photo sits in the centre fold; faces or text there will disappear'))
         } else add(issue(at, 'fold', el.type === 'text' ? 'warn' : 'note', el.id, `${what} runs into the centre fold`))
       }
-      if (book.bleed === 0 && (reach.l || reach.r || reach.t || reach.b)) {
+      if (book.bleed === 0 && !(el.type === 'photo' && el.panorama?.half === 'right') && (reach.l || reach.r || reach.t || reach.b)) {
         // its own key: the same photo can also have an edge warning, and keys identify rows
         const note = issue(at, 'edge', 'note', el.id, 'This book has no bleed, so a photo to the page edge may show a thin white line when trimmed', st)
         add({ ...note, key: `${note.key}:no-bleed` })

@@ -49,9 +49,11 @@ export interface PhotoLookProps {
   onFilter(filter: FilterId | null): void
   onAllFrames(frame: FrameId): void
   onAllFilters(filter: FilterId | null): void
+  /** A panorama half stays frameless, so the Frame picker is not offered. */
+  hideFrames?: boolean
 }
 
-export function PhotoLook({ el, onFrame, onFilter, onAllFrames, onAllFilters }: PhotoLookProps) {
+export function PhotoLook({ el, onFrame, onFilter, onAllFrames, onAllFilters, hideFrames = false }: PhotoLookProps) {
   const url = usePhotoUrl(el.photoId)
   const src = url.state === 'ready' ? url.value : null
   const filter: FilterChoice = el.filter ?? 'original'
@@ -65,10 +67,14 @@ export function PhotoLook({ el, onFrame, onFilter, onAllFrames, onAllFilters }: 
 
   return (
     <div className="tb-look">
-      <SwatchGroup label="Frame" options={frameOptions} value={el.frame} onSelect={(v) => onFrame(v)} className="tb-look__options" />
-      <Button size="sm" variant="ghost" className="tb-look__all" onClick={() => onAllFrames(el.frame)}>
-        Use this frame on all photos
-      </Button>
+      {!hideFrames && (
+        <>
+          <SwatchGroup label="Frame" options={frameOptions} value={el.frame} onSelect={(v) => onFrame(v)} className="tb-look__options" />
+          <Button size="sm" variant="ghost" className="tb-look__all" onClick={() => onAllFrames(el.frame)}>
+            Use this frame on all photos
+          </Button>
+        </>
+      )}
       <SwatchGroup label="Filter" options={filterOptions} value={filter} onSelect={(v) => onFilter(toFilter(v))} className="tb-look__options" />
       <Button size="sm" variant="ghost" className="tb-look__all" onClick={() => onAllFilters(el.filter ?? null)}>
         Use this filter on all photos

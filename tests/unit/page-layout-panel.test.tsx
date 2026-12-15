@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Book, Element, Page, PageKind } from '../../src/core/model'
 import { newBook } from '../../src/core/model'
+import { makePanorama } from '../../src/core/layout/panorama'
 import type { AssetSource } from '../../src/ui/assets'
 import { Editor } from '../../src/ui/Editor/Editor'
 import { BookProvider, useBook } from '../../src/ui/useBook'
@@ -35,7 +36,7 @@ describe('page layout panel', () => {
     const t = setup([ph('a', 10)])
     const group = t.getByRole('group', { name: 'Layout' })
     const buttons = within(group).getAllByRole('button')
-    expect(buttons.map((b) => b.textContent)).toEqual(['Full page', 'Framed centre', 'Edge to edge', 'Scattered'])
+    expect(buttons.map((b) => b.textContent)).toEqual(['Full page', 'Framed centre', 'Edge to edge', 'Scattered', 'Across both pages'])
     const rect = buttons[2].querySelector('rect.tb-layout__cell')!
     expect(Number(rect.getAttribute('x'))).toBe(-t.book().bleed)
   })
@@ -73,5 +74,29 @@ describe('page layout panel', () => {
     t.unmount()
     const u = setup([ph('a', 10)], 0)
     expect(u.queryByRole('group', { name: 'Layout' })).toBeNull()
+  })
+
+  describe('Across both pages', () => {
+    it('is offered after the other layouts when the facing page is empty, and applies makePanorama', () => {
+      const t = setup([ph('a', 10)])
+      const buttons = within(t.getByRole('group', { name: 'Layout' })).getAllByRole('button')
+      expect(buttons.map((b) => b.textContent)).toEqual(['Full page', 'Framed centre', 'Edge to edge', 'Scattered', 'Across both pages'])
+      fireEvent.click(buttons[4])
+      const c1 = t.book().pages.find((p) => p.id === 'c1')!
+      expect(c1.elements[0]).toMatchObject({ type: 'photo', panorama: { half: 'left' } })
+      expect(t.c2().elements[0]).toMatchObject({ type: 'photo', panorama: { half: 'right' } })
+    })
+
+    it('is not offered when the facing page has a photo', () => {
+      const t = setup([ph('a', 10)])
+      act(() => t.api().apply((b) => ({ ...b, pages: b.pages.map((p) => (p.id === 'c1' ? { ...p, elements: [ph('z', 5)] } : p)) })))
+      expect(within(t.getByRole('group', { name: 'Layout' })).queryByRole('button', { name: 'Across both pages' })).toBeNull()
+    })
+
+    it('shows no layout buttons on a page holding a half', () => {
+      const t = setup([ph('a', 10)])
+      act(() => t.api().apply(makePanorama('c2')))
+      expect(t.queryByRole('group', { name: 'Layout' })).toBeNull()
+    })
   })
 })

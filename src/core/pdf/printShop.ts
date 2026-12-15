@@ -59,12 +59,21 @@ export function spineInk(fill: string): '#1f1f1f' | '#f6efe0' {
 
 export type SpineText = { text: string | null; sizePt: number; reason: 'ok' | 'cut' | 'thin-book' | 'narrow' }
 
-const MIN_PT = 6, MAX_PT = 14, CHAR_EM = 0.6, LINE_EXTRA = 0.15
+// 0.7 em a character errs wide for every title font, so the screen's notes lean towards "cut"; the PDF still
+// measures the real line and shortens it further if needed.
+const MIN_PT = 6, MAX_PT = 14, CHAR_EM = 0.7, LINE_EXTRA = 0.15
 
-export function spineText(title: string, volume: number | null, spineMm: number, trimH: number, insidePages: number): SpineText {
+/** What follows the title on a volume's spine: " · 2" (nothing without volumes). */
+export const spineSuffix = (volume: number | null): string => (volume === null ? '' : ` · ${volume}`)
+
+/** The title as the spine shows it: on one line, and "Travel Book" when the book has none. */
+export const spineTitle = (title: string): string => title.replace(/\s+/g, ' ').trim() || 'Travel Book'
+
+export function spineText(bookTitle: string, volume: number | null, spineMm: number, trimH: number, insidePages: number): SpineText {
   if (insidePages <= 80) return { text: null, sizePt: 0, reason: 'thin-book' }
   if (spineMm < 6) return { text: null, sizePt: 0, reason: 'narrow' }
-  const suffix = volume === null ? '' : ` · ${volume}`
+  const title = spineTitle(bookTitle)
+  const suffix = spineSuffix(volume)
   const full = [...title + suffix]
   const lengthMm = trimH - 20, thickMm = spineMm - 4
   const em = (pt: number): number => pt * PT_TO_MM

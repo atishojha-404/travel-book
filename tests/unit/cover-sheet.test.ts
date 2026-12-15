@@ -136,7 +136,7 @@ function sheetStream(pdf: PDFDocument): string {
 describe('buildCoverPdf', () => {
   async function cover(book: Book, inside: number) {
     const events: TraceEvent[] = []
-    const bytes = await buildCoverPdf(book, print, deps((e) => events.push(e)), book.pages[0], book.pages.at(-1)!, inside, null, {})
+    const bytes = await buildCoverPdf(book, print, deps((e) => events.push(e)), book.pages[0], book.pages.at(-1)!, inside, null, null, {})
     return { pdf: await PDFDocument.load(bytes), events }
   }
 
@@ -156,6 +156,35 @@ describe('buildCoverPdf', () => {
     const { pdf } = await cover(bookOf(24), 120)
     // inFrame's rotation matrix for +90° (clockwise on screen): cos ≈ 0, sin = -1 → "c -1 1 c" (x axis points down the page).
     expect(sheetStream(pdf)).toMatch(/\n\S+ -1 1 \S+ 0 0 cm\n/)
+  })
+
+  test('a long title in the widest title fonts is drawn as one line, cut before the volume number', async () => {
+    for (const theme of ['minimal', 'vintage'] as const) {
+      const book: Book = { ...bookOf(24), theme, title: 'WWM MWW '.repeat(30).trim() }
+      const events: TraceEvent[] = []
+      const bytes = await buildCoverPdf(book, print, deps((e) => events.push(e)), book.pages[0], book.pages.at(-1)!, 120, 2, null, {})
+      const stream = sheetStream(await PDFDocument.load(bytes))
+      // Everything after the spine's rotation is the spine title: one filled path per line.
+      const spine = stream.slice(stream.search(/\n\S+ -1 1 \S+ 0 0 cm\n/))
+      expect(spine.match(/\nf\n/g), theme).toHaveLength(1)
+      const line = events.filter((e) => e.type === 'text').at(-1)!.text!
+      expect(line.endsWith('… · 2'), theme).toBe(true)
+    }
+  })
+
+  test('the document title matches the inside file: the book title, plus the friend\'s name on their copy', async () => {
+    const book = bookOf(24)
+    const titleOf = async (member: Book['crew'][number] | null) =>
+      (await PDFDocument.load(await buildCoverPdf(book, print, deps(), book.pages[0], book.pages.at(-1)!, 120, null, member, {}))).getTitle()
+    expect(await titleOf(null)).toBe('Trip')
+    expect(await titleOf(book.crew[0])).toBe('Trip - Asha')
+  })
+
+  test('an untitled book has "Travel Book" on its spine', async () => {
+    const book: Book = { ...bookOf(24), title: '' }
+    const events: TraceEvent[] = []
+    await buildCoverPdf(book, print, deps((e) => events.push(e)), book.pages[0], book.pages.at(-1)!, 120, 2, null, {})
+    expect(events.filter((e) => e.type === 'text').at(-1)!.text).toBe('Travel Book · 2')
   })
 
   test('80 inside pages: no spine title', async () => {

@@ -47,10 +47,13 @@ export function sizeLabel(book: Book): string {
   return fits ? preset.label : `${+book.trim.w.toFixed(1)} × ${+book.trim.h.toFixed(1)} mm`
 }
 
+/** What an export was asked to make, for the result line: separate inside and cover files, volumes, how many copies. */
+interface Made { separate: boolean; volumes: boolean; copies: number }
+
 type Status =
   | { state: 'idle' }
   | { state: 'running'; progress: ExportProgress | null }
-  | { state: 'done'; result: ExportResult }
+  | { state: 'done'; result: ExportResult; made: Made }
   | { state: 'cancelled' }
   | { state: 'error'; message: string }
 
@@ -87,12 +90,13 @@ export function ExportScreen({ items, folder, folderKey, run, onShow, active = t
   const toFolder = !!folder?.canWrite
 
   async function start() {
+    const made: Made = { separate: coverMode === 'separate', volumes: !!volumes, copies: new Set(files.map((f) => f.member?.id ?? null)).size }
     const ac = new AbortController()
     abort.current = ac
     setStatus({ state: 'running', progress: null })
     try {
       const result = await (run ?? browserRun(items, folder, folderKey))(book, settings, (p) => { if (!ac.signal.aborted) setStatus({ state: 'running', progress: p }) }, ac.signal)
-      setStatus({ state: 'done', result })
+      setStatus({ state: 'done', result, made })
       // The folder copy of the book is written on Save and on export (the PDFs are only as good as the
       // project that made them). It asks before replacing a file it has not seen, and a decline is not an error.
       if (result.target === 'folder' && canSaveProject) void saveProject()
@@ -178,8 +182,8 @@ export function ExportScreen({ items, folder, folderKey, run, onShow, active = t
                 {shop.binding === 'hardcover' && shopNumber('wrapMm', 'Wrap edge (mm)', shop.wrapMm, (n) => apply(setPrintShop({ wrapMm: n }), { mergeKey: 'printShop:wrapMm' }), 0.5)}
               </div>
               <p className="tb-hint tb-export__note">
-                {spine.typed ? 'your value' : 'worked out from the page count'}
-                {volumes && ' · Used for every volume'}
+                {spine.typed ? `your value${volumes ? ' · Used for every volume' : ''}`
+                  : volumes ? "Volume 1's spine; each volume gets its own" : 'worked out from the page count'}
               </p>
               {spine.typed && <Button variant="secondary" onClick={() => apply(setPrintShop({ spineMm: undefined }))} disabled={running}>Use the worked-out width</Button>}
               {spineNote.reason === 'thin-book' && <p className="tb-hint tb-export__note">No title on the spine: 80 pages or fewer</p>}
@@ -190,7 +194,7 @@ export function ExportScreen({ items, folder, folderKey, run, onShow, active = t
           )}
           <p className="tb-export__size">{plural(pages, 'page')}</p>
           <div className="tb-export__margins">
-            {shopNumber('maxPages', 'Most pages your shop takes', shop.maxPages, (n) => apply(setPrintShop({ maxPages: n }), { mergeKey: 'printShop:maxPages' }))}
+            {shopNumber('maxPages', 'Most pages your shop takes', shop.maxPages, (n) => apply(setPrintShop({ maxPages: Math.round(n) }), { mergeKey: 'printShop:maxPages' }))}
           </div>
           {overLimit && (
             <div className="tb-export__shop">
@@ -207,7 +211,8 @@ export function ExportScreen({ items, folder, folderKey, run, onShow, active = t
                 <ul className="tb-export__files">
                   {volumes.map((v, i) => (
                     <li key={i}>
-                      {volumeLabel(i + 1, v)} · {plural(v.length, 'page')}
+                      {volumeLabel(i + 1, v)} — {plural(v.length, 'page')}
+                      {coverMode === 'separate' && !spine.typed && `, spine ${spineWidthMm(v.length, book.printShop).mm.toFixed(1)} mm`}
                       {v.length > shop.maxPages && <span className="tb-export__note"> Volume {i + 1} has {v.length} pages; your shop takes up to {shop.maxPages}</span>}
                     </li>
                   ))}
@@ -247,7 +252,7 @@ export function ExportScreen({ items, folder, folderKey, run, onShow, active = t
       )}
       {status.state === 'cancelled' && <div className="tb-export__notice"><Callout tone="info"><p data-testid="export-status" className="tb-export__flat">Export cancelled.</p></Callout></div>}
       {status.state === 'error' && <div className="tb-export__notice"><Callout tone="error"><p data-testid="export-status" className="tb-export__flat">Export failed: {status.message}</p></Callout></div>}
-      {status.state === 'done' && <ResultSummary result={status.result} folder={folder} />}
+      {status.state === 'done' && <ResultSummary result={status.result} made={status.made} folder={folder} />}
     </div>
   )
 }
@@ -275,8 +280,17 @@ function LimitedNumber({ label, ariaLabel, bare, value, min, max, step, disabled
   return bare ? input : <label className="tb-export__margin"><span>{label}</span>{input}</label>
 }
 
-function ResultSummary({ result, folder }: { result: ExportResult; folder: TripFolder | null }) {
-  const n = plural(result.files.length, 'PDF')
+/** "3 PDFs", or in separate mode what the files are: "6 files: inside and cover for each of 3 copies,". */
+function madeLine(count: number, made: Made): string {
+  if (!made.separate) return plural(count, 'PDF')
+  const each = made.volumes
+    ? ` for each volume${made.copies > 1 ? ` of ${made.copies} copies` : ''}`
+    : made.copies > 1 ? ` for each of ${made.copies} copies` : ''
+  return `${plural(count, 'file')}: inside and cover${each},`
+}
+
+function ResultSummary({ result, made, folder }: { result: ExportResult; made: Made; folder: TripFolder | null }) {
+  const n = madeLine(result.files.length, made)
   const where = result.target === 'folder' ? `saved to ${folder?.name ?? 'the trip folder'}/exports/` : `downloaded as ${result.downloadName}`
   return (
     <div data-testid="export-result" className="tb-export__result">

@@ -4,7 +4,7 @@ import { coverSpots, text } from '../layout/diary'
 import { isPanoramaHalf } from '../layout/panorama'
 import { padToMultipleOf4 } from '../layout/spreads'
 import { LINE_HEIGHT, PT_TO_MM } from '../style'
-import { currentCover, stylePaper } from '../styles'
+import { currentCover, roleDefault, stylePaper } from '../styles'
 import type { Book, Box, Page } from '../model'
 
 /** How far from the ideal point a day start may be and still win over a nearer point mid-day. */
@@ -77,10 +77,13 @@ function coverWithVolume(book: Book, cover: Page, label: string): Page {
   const titleSize = Math.min(48, spots.title.h * 2.2)
   const above = hasDates ? spots.dates : spots.title
   const top = above.y + above.h
+  // The title's colour, so the line reads on the cover as the title does (cream on dark cloth, kraft and photos).
+  const title = cover.elements.find(e => e.type === 'text' && e.role === 'title')
+  const ink = title?.type === 'text' ? title.color : roleDefault(book.theme, design, 'title', 'cover').color
   const line = (pt: number) => {
     const box = { x: above.x, y: top, w: above.w, h: pt * PT_TO_MM * LINE_HEIGHT }
     // text() scales by the font; the size on the cover is the point size asked for.
-    return { ...text(book, box, label, null, pt, { align: 'center' }, design), sizePt: pt }
+    return { ...text(book, box, label, null, pt, { align: 'center', color: ink }, design), sizePt: pt }
   }
   let size = Math.min(16, Math.max(9, titleSize * 0.4))
   let el = line(size)

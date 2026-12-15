@@ -61,6 +61,18 @@ describe('spineText', () => {
     expect(r.reason).toBe('cut')
     expect(r.text!.endsWith('… · 2')).toBe(true)
   })
+  it('estimates 0.7 em a character, erring towards cut', () => {
+    // 190 mm of spine length at 6 pt (2.117 mm an em): 149 characters at 0.6 em, 128 at 0.7 em.
+    const r = spineText('x'.repeat(140), null, 10, 210, 120)
+    expect(r).toMatchObject({ reason: 'cut', sizePt: 6 })
+    expect([...r.text!]).toHaveLength(128)
+    expect(spineText('x'.repeat(128), null, 10, 210, 120).reason).toBe('ok')
+  })
+  it('a blank title is "Travel Book" on the spine, and a title is kept to one line', () => {
+    expect(spineText('', 2, 10, 210, 120).text).toBe('Travel Book · 2')
+    expect(spineText('   ', null, 10, 210, 120).text).toBe('Travel Book')
+    expect(spineText('Goa\n2024', null, 10, 210, 120).text).toBe('Goa 2024')
+  })
 })
 
 describe('spineInk / spineColor', () => {

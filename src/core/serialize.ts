@@ -247,7 +247,8 @@ function cleanPrintShop(v: unknown): Book['printShop'] {
   if (!isObj(v) || (v.binding !== 'softcover' && v.binding !== 'hardcover')) return undefined
   const out: NonNullable<Book['printShop']> = { binding: v.binding }
   for (const k of ['spineMm', 'wrapMm', 'maxPages'] as const) {
-    const n = v[k], [lo, hi] = PRINT_SHOP_LIMITS[k]
+    // A page count is whole; a hand-edited 150.6 is read as 151.
+    const n = k === 'maxPages' && isNum(v[k]) ? Math.round(v[k]) : v[k], [lo, hi] = PRINT_SHOP_LIMITS[k]
     if (isNum(n) && n >= lo && n <= hi) out[k] = n
   }
   return out

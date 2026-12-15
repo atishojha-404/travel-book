@@ -13,7 +13,7 @@ import { icon, pieceParts } from '../pieces'
 import { fitSlot } from '../pieceText'
 import { BAND_FRACTION, BAND_OPACITY, DOT_DIAMETER_MM, WEAVE_PITCH_MM, WEAVE_WIDTH_MM, paperSpec, type PaperSpec } from '../paper'
 import {
-  CREW_FACE_RING_MM, FILM, LINE_PITCH_MM, LINE_WIDTH_MM, PHOTO_MISSING_BG, PHOTO_MISSING_INK,
+  CREW_FACE_RING_MM, FILM, LINE_HEIGHT, LINE_PITCH_MM, LINE_WIDTH_MM, PHOTO_MISSING_BG, PHOTO_MISSING_INK,
   POLAROID_CARD, POLAROID_INSET, STAMP, TAPE_OPACITY, TAPE_TORN, filmHoles, pictureWindowBox, pictureWindowHasRoom,
   roundedRadius, stampFontMm,
 } from '../style'
@@ -248,18 +248,38 @@ function drawTextEl(ctx: DrawContext, el: Extract<Element, { type: 'text' }>, w:
   ctx.deps.trace?.({ page: ctx.pageIndex, type: 'text', text: el.text })
 }
 
+/**
+ * `text` + `keep` as it fits on one line `w` wide: when too wide, `text` (less any "…" it already ends with) is
+ * shortened by measured width and "…" goes between it and `keep`.
+ */
+function fitLine(fonts: ReturnType<typeof fontsFor>, text: string, keep: string, sizePt: number, w: number): string {
+  const width = (t: string) => shapeToPath(t, fonts.primary, sizePt, fonts.fallback).width
+  if (width(text + keep) <= w) return text + keep
+  const chars = Array.from(text.replace(/…$/u, ''))
+  while (chars.length && width(chars.join('') + '…' + keep) > w) chars.pop()
+  return chars.join('') + '…' + keep
+}
+
 /** One line, shortened with an ellipsis to fit `w`, centred in a `w` × `h` strip whose bottom-left is (x, y). */
 function drawCentredLine(ctx: DrawContext, text: string, font: FontId, sizePt: number, x: number, y: number, w: number, h: number, ink: Color, lineHeight: number) {
   const fonts = fontsFor(ctx, font)
-  let t = text
-  if (shapeToPath(t, fonts.primary, sizePt, fonts.fallback).width > w) {
-    const chars = Array.from(text)
-    while (chars.length && shapeToPath(chars.join('') + '…', fonts.primary, sizePt, fonts.fallback).width > w) chars.pop()
-    t = chars.join('') + '…'
-  }
-  const layout = layoutText(t, fonts, sizePt, w, 'center', lineHeight, false)
+  const layout = layoutText(fitLine(fonts, text, '', sizePt, w), fonts, sizePt, w, 'center', lineHeight, false)
   drawLines(ctx, layout, x, y + h - (h - layout.lineHeight) / 2, ink)
   ctx.deps.trace?.({ page: ctx.pageIndex, type: 'text', text })
+}
+
+/**
+ * One centred line in `box`, turned by `rotation` like an element and never wrapped: `text` is shortened with "…"
+ * by measured width, keeping `keep` after it (the spine's " · 2"). Traces the line as drawn.
+ */
+export function drawOneLine(ctx: DrawContext, box: Box, rotation: number, text: string, keep: string, font: FontId, sizePt: number, ink: string) {
+  return inFrame(ctx, box, rotation, (w, h) => {
+    const fonts = fontsFor(ctx, font)
+    const line = fitLine(fonts, text, keep, sizePt, w)
+    const layout = layoutText(line, fonts, sizePt, w, 'center', LINE_HEIGHT, false)
+    drawLines(ctx, layout, 0, h - (h - layout.lineHeight) / 2, color(ink))
+    ctx.deps.trace?.({ page: ctx.pageIndex, type: 'text', text: line })
+  })
 }
 
 // ---- Photos --------------------------------------------------------------------------------------

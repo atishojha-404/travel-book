@@ -113,6 +113,9 @@ export function fileNameFor(title: string, name: string | null, ext = 'pdf', suf
   return `${RESERVED.test(base) ? `${base}_` : base}.${ext}`
 }
 
+/** A copy's PDF title, the same for its whole book, inside and cover files: the book title, plus " - <name>" for a friend's. */
+export const pdfTitle = (book: Book, member: CrewMember | null): string => (member ? `${book.title} - ${member.name}` : book.title)
+
 export interface PlannedCopy { member: CrewMember | null; fileName: string }
 
 /** Who gets a copy: each friend when asked for, then the plain copy (also when nothing else is). */

@@ -2,14 +2,14 @@
 // wrap (the bleed, or a hardcover's turn-in) all round. Each panel is drawn exactly as the book's own page, at the
 // book's bleed, then placed on the sheet cropped at the spine edges.
 import { PDFDocument } from 'pdf-lib'
-import { text } from '../layout/diary'
-import type { Book, Box, ExportSettings, Page } from '../model'
+import type { Book, Box, CrewMember, ExportSettings, Page } from '../model'
 import { paperSpec } from '../paper'
 import { LINE_HEIGHT, PT_TO_MM } from '../style'
-import { currentCover } from '../styles'
+import { currentCover, roleDefault } from '../styles'
 import { mmToPt } from '../units'
-import { EXPORT_DPI, JPEG_QUALITY, color, drawBackground, drawElement, newAssetCache, type AssetCache, type ExportDeps } from './draw'
-import { printShopOf, spineColor, spineInk, spineText, spineWidthMm } from './printShop'
+import { EXPORT_DPI, JPEG_QUALITY, color, drawBackground, drawElement, drawOneLine, newAssetCache, type AssetCache, type ExportDeps } from './draw'
+import { pdfTitle } from './plan'
+import { printShopOf, spineColor, spineInk, spineSuffix, spineText, spineWidthMm } from './printShop'
 
 const abortError = () => new DOMException('Export cancelled', 'AbortError')
 
@@ -33,16 +33,17 @@ interface RunOptions { cache?: AssetCache; signal?: AbortSignal; onPage?(): void
 
 /**
  * The cover sheet PDF for one copy (and volume): `front` and `back` are its cover and back pages, `insidePageCount`
- * the inside file's page count, which sets the spine width and whether the spine carries the title.
+ * the inside file's page count, which sets the spine width and whether the spine carries the title; `member` is
+ * whose copy it is (null: the plain copy), for the document title.
  */
 export async function buildCoverPdf(
   book: Book, s: ExportSettings, deps: ExportDeps, front: Page, back: Page, insidePageCount: number, volume: number | null,
-  run: RunOptions = {},
+  member: CrewMember | null, run: RunOptions = {},
 ): Promise<Uint8Array> {
   const spineMm = spineWidthMm(insidePageCount, book.printShop).mm
   const g = sheetGeometry(book, spineMm)
   const doc = await PDFDocument.create()
-  doc.setTitle(book.title)
+  doc.setTitle(pdfTitle(book, member))
   if (book.author.trim()) doc.setAuthor(book.author.trim())
   doc.setCreator('Travel Book')
   doc.setProducer('Travel Book (pdf-lib)')
@@ -87,10 +88,12 @@ export async function buildCoverPdf(
   if (st.text) {
     const w = g.H - 20, h = st.sizePt * PT_TO_MM * LINE_HEIGHT
     const box = { x: g.W + g.S / 2 - w / 2, y: g.H / 2 - h / 2, w, h }
-    // text() scales the size by the font; the spine plan's size is the one to draw. Rotated 90° clockwise (the
-    // renderers' sign), the line runs down the spine: read top to bottom with the book face up.
-    const el = { ...text(book, box, st.text, 'title', st.sizePt, {}, currentCover(book)), sizePt: st.sizePt, color: spineInk(fill), rotation: 90 }
-    await drawElement({ doc, page: sheet, pageIndex: 0, book: { ...book, bleed: g.r }, deps, dpi, quality, cache, embedded: new Map() }, el)
+    // Rotated 90° clockwise (the renderers' sign), the line runs down the spine: read top to bottom with the book
+    // face up. One line only: the plan's estimate is checked against the real width and cut further if needed.
+    const suffix = spineSuffix(volume)
+    const { font } = roleDefault(book.theme, currentCover(book), 'title', 'cover')
+    await drawOneLine({ doc, page: sheet, pageIndex: 0, book: { ...book, bleed: g.r }, deps, dpi, quality, cache, embedded: new Map() },
+      box, 90, st.text.slice(0, st.text.length - suffix.length), suffix, font, st.sizePt, spineInk(fill))
   }
 
   // 5. Boxes: the whole sheet is bleed; the trim runs from the back's outer edge to the front's.

@@ -10,7 +10,7 @@ import { downloadBlob } from '../../platform/download'
 import type { TripFolder } from '../../platform/folder'
 import { buildCoverPdf } from './coverSheet'
 import { EXPORT_DPI, JPEG_QUALITY, drawBackground, drawElement, newAssetCache, type AssetCache, type ExportDeps } from './draw'
-import { fileNameFor, pagesForCopy, plannedFiles, type ExportProgress, type ExportResult } from './plan'
+import { fileNameFor, pagesForCopy, pdfTitle, plannedFiles, type ExportProgress, type ExportResult } from './plan'
 
 export type { ExportDeps, StickerSource, TraceEvent } from './draw'
 export { fileNameFor, pagesForCopy, plannedCopies, plannedFiles, type PlannedCopy, type PlannedFile } from './plan'
@@ -24,7 +24,7 @@ interface RunOptions { cache?: AssetCache; signal?: AbortSignal; onPage?(): void
 
 export async function buildPdf(book: Book, s: ExportSettings, deps: ExportDeps, dedicateTo: CrewMember | null, run: RunOptions = {}): Promise<Uint8Array> {
   const doc = await PDFDocument.create()
-  doc.setTitle(dedicateTo ? `${book.title} - ${dedicateTo.name}` : book.title)
+  doc.setTitle(pdfTitle(book, dedicateTo))
   if (book.author.trim()) doc.setAuthor(book.author.trim())
   doc.setCreator('Travel Book')
   doc.setProducer('Travel Book (pdf-lib)')
@@ -88,7 +88,7 @@ export async function exportAll(
     }
     if (c.part === 'inside') insideCount = c.pages.length
     const bytes = c.part === 'cover'
-      ? await buildCoverPdf(book, s, runDeps, c.pages[0], c.pages[1], insideCount, c.volume, run)
+      ? await buildCoverPdf(book, s, runDeps, c.pages[0], c.pages[1], insideCount, c.volume, c.member, run)
       : await buildPdf(book, s, runDeps, c.member, { ...run, pages: c.pages })
     if (opts.signal?.aborted) throw abortError()
     files.push({ name: c.fileName, size: bytes.byteLength, pages: c.part === 'cover' ? 1 : c.pages.length })

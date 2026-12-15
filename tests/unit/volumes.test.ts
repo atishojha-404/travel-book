@@ -1,10 +1,11 @@
 import { describe, expect, test } from 'vitest'
-import { newBook, uid, type Book, type CoverDesign, type Element, type Page } from '../../src/core/model'
+import { newBook, uid, type Book, type CoverDesign, type Element, type Page, type StyleId } from '../../src/core/model'
 import type { MediaItem } from '../../src/core/media'
 import { PAGE_PRESETS } from '../../src/core/units'
 import { layoutCover } from '../../src/core/layout/diary'
 import { pageSide } from '../../src/core/layout/spreads'
 import { isPanoramaHalf } from '../../src/core/layout/panorama'
+import { STYLES, roleDefault } from '../../src/core/styles'
 import { maxVolumes, splitPoints, volumeLabel, volumePages } from '../../src/core/pdf/volumes'
 
 type TextEl = Extract<Element, { type: 'text' }>
@@ -137,4 +138,30 @@ describe('the volume line on the cover', () => {
       for (const e of vol[0].elements) if (e !== line) expect(overlaps(line.box, e.box), e.type).toBe(false)
     })
   }
+
+  for (const theme of Object.keys(STYLES) as StyleId[]) for (const design of ['kraft', 'cloth', 'photo', 'illustrated'] as CoverDesign[]) {
+    test(`${theme} ${design}: the volume line is in the cover title's colour`, () => {
+      const base = { ...bookOf([], design), theme }
+      const cover = layoutCover(base, hero, design)
+      const pages = [cover, page('crew'), ...Array.from({ length: 36 }, (_, i) => page('content', Math.floor(i / 4) + 1)), page('back')]
+      const vol = volumePages({ ...base, pages }, pages, 2)[1]
+      const line = vol[0].elements.find((e): e is TextEl => e.type === 'text' && e.text.startsWith('Volume 2'))!
+      const title = vol[0].elements.find((e): e is TextEl => e.type === 'text' && e.role === 'title')!
+      expect(line.color).toBe(title.color)
+    })
+  }
+
+  test('a restyled title lends the line its colour; with no title, the style\'s cover title colour', () => {
+    const base = { ...bookOf([], 'cloth') }
+    const cover = layoutCover(base, hero, 'cloth')
+    const body = Array.from({ length: 36 }, (_, i) => page('content', Math.floor(i / 4) + 1))
+    const recoloured = { ...cover, elements: cover.elements.map(e => (e.type === 'text' && e.role === 'title' ? { ...e, color: '#ff0000' } : e)) }
+    const lineOf = (c: Page) => {
+      const pages = [c, ...body, page('back')]
+      return volumePages({ ...base, pages }, pages, 2)[1][0].elements.find((e): e is TextEl => e.type === 'text' && e.text.startsWith('Volume 2'))!
+    }
+    expect(lineOf(recoloured).color).toBe('#ff0000')
+    const untitled = { ...cover, elements: cover.elements.filter(e => !(e.type === 'text' && e.role === 'title')) }
+    expect(lineOf(untitled).color).toBe(roleDefault(base.theme, 'cloth', 'title', 'cover').color)
+  })
 })

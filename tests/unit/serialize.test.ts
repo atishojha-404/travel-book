@@ -691,4 +691,7 @@ describe('printShop', () => {
   it('drops an out-of-range number only', () => {
     expect(fromJson(withPs({ binding: 'softcover', spineMm: 200, wrapMm: 5 })).printShop).toEqual({ binding: 'softcover', wrapMm: 5 })
   })
+  it('rounds the most pages to a whole number', () => {
+    expect(fromJson(withPs({ binding: 'softcover', maxPages: 150.6 })).printShop).toEqual({ binding: 'softcover', maxPages: 151 })
+  })
 })

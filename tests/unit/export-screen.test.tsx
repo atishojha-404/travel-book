@@ -4,6 +4,9 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { newBook, type Book, type ExportSettings } from '../../src/core/model'
 import { setPrintMargins, setPrintShop } from '../../src/core/ops'
 import type { ExportProgress, ExportResult } from '../../src/core/pdf/export'
+import { pagesForCopy } from '../../src/core/pdf/plan'
+import { spineWidthMm } from '../../src/core/pdf/printShop'
+import { volumeLabel, volumePages } from '../../src/core/pdf/volumes'
 import { ExportScreen, type RunExport } from '../../src/ui/ExportScreen'
 import { BookProvider, useBook } from '../../src/ui/useBook'
 import type { TripFolder } from '../../src/platform/folder'
@@ -255,6 +258,57 @@ describe('Print shop group', () => {
     separate()
     fireEvent.click(screen.getByRole('button', { name: 'Export PDFs' }))
     for (const name of ['Softcover', 'Hardcover', 'Inside the book']) expect(screen.getByRole('radio', { name }).closest('fieldset')!.disabled).toBe(true)
+  })
+
+  it('the result says what the files are in separate mode, and keeps its wording inside the book', async () => {
+    const six: ExportResult = { ...result, files: Array.from({ length: 6 }, (_, i) => ({ name: `f${i}.pdf`, size: 1, pages: 8 })) }
+    setup(vi.fn(async () => six))
+    separate()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Export PDFs' })) })
+    expect(screen.getByTestId('export-result').textContent).toContain('6 files: inside and cover for each of 3 copies, downloaded as Langtang.zip')
+    cleanup()
+
+    setup(vi.fn(async () => result))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Export PDFs' })) })
+    expect(screen.getByTestId('export-result').textContent).toContain('3 PDFs downloaded as Langtang.zip')
+  })
+
+  it('with volumes, the result says inside and cover for each volume of each copy', async () => {
+    const twelve: ExportResult = { ...result, files: Array.from({ length: 12 }, (_, i) => ({ name: `f${i}.pdf`, size: 1, pages: 8 })) }
+    const { api } = setup(vi.fn(async () => twelve), longBook(40))
+    act(() => api().apply(setPrintShop({ maxPages: 24 })))
+    separate()
+    fireEvent.click(screen.getByRole('checkbox', { name: /split into/i }))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Export PDFs' })) })
+    expect(screen.getByTestId('export-result').textContent).toContain('12 files: inside and cover for each volume of 3 copies, downloaded as Langtang.zip')
+  })
+
+  it('with volumes, each volume shows its own worked-out spine', () => {
+    const b = longBook(40)
+    const { api } = setup(vi.fn(), b)
+    act(() => api().apply(setPrintShop({ maxPages: 24 })))
+    separate()
+    fireEvent.click(screen.getByRole('checkbox', { name: /split into/i }))
+    const vols = volumePages(api().book, pagesForCopy(api().book, null), 2)
+    vols.forEach((v, i) => {
+      const spine = spineWidthMm(v.length, undefined).mm.toFixed(1)
+      expect(screen.getByText(`${volumeLabel(i + 1, v)} — ${v.length} pages, spine ${spine} mm`)).toBeTruthy()
+    })
+    expect(screen.getByText("Volume 1's spine; each volume gets its own")).toBeTruthy()
+
+    fireEvent.change(screen.getByRole('spinbutton', { name: 'Spine width (mm)' }), { target: { value: '9.5' } })
+    expect(screen.queryByText(/spine \d/)).toBeNull()
+    expect(screen.getByText('your value · Used for every volume')).toBeTruthy()
+  })
+
+  it('the most pages your shop takes is a whole number', () => {
+    const { api } = setup(vi.fn())
+    const most = screen.getByRole('spinbutton', { name: 'Most pages your shop takes' })
+    fireEvent.change(most, { target: { value: '150.6' } })
+    expect(api().book.printShop?.maxPages).toBe(151)
+    fireEvent.change(most, { target: { value: '99.2' } })
+    fireEvent.blur(most)
+    expect(api().book.printShop?.maxPages).toBe(99)
   })
 
   it('can be typed into digit by digit, and clamps on blur', () => {

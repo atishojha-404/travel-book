@@ -62,7 +62,8 @@ export function BookStylePanel({ onClose, returnFocusTo, items }: Props) {
   const titleId = useId()
   const backHintId = useId()
   const [picking, setPicking] = useState(false)
-  const [renamed, setRenamed] = useState<number | null>(null)
+  /** The last "Put place names" click: how many headings it changed and how many were left to change after it. */
+  const [renamed, setRenamed] = useState<{ count: number; left: number } | null>(null)
   const photoButton = useRef<HTMLButtonElement>(null)
   const top = usePanelTop()
 
@@ -100,6 +101,8 @@ export function BookStylePanel({ onClose, returnFocusTo, items }: Props) {
   const backFilled = !!backPage?.elements.some(isBackElement)
 
   const headings = headingsToChange(book)
+  // An undo (or any edit) that changes what is left to change makes the old count wrong, so drop it.
+  if (renamed && renamed.left !== headings) setRenamed(null)
   const headingHintId = useId()
 
   const scale = PREVIEW_W / book.trim.w
@@ -159,9 +162,12 @@ export function BookStylePanel({ onClose, returnFocusTo, items }: Props) {
 
         <h3 className="tb-editor__section">Day headings</h3>
         <Button size="sm" disabled={headings === 0} aria-describedby={headingHintId}
-          onClick={() => { setRenamed(headings); apply(putPlacesInHeadings) }}>Put place names in day headings</Button>
+          onClick={() => {
+            setRenamed({ count: headings, left: headingsToChange(putPlacesInHeadings(book)) })
+            apply(putPlacesInHeadings)
+          }}>Put place names in day headings</Button>
         <p id={headingHintId} className="tb-hint" role="status">
-          {renamed !== null ? `Changed ${renamed} ${renamed === 1 ? 'heading' : 'headings'}` : headings === 0 ? 'No day headings to change' : 'Replaces dates in headings you have not edited'}
+          {renamed ? `Changed ${renamed.count} ${renamed.count === 1 ? 'heading' : 'headings'}` : headings === 0 ? 'No day headings to change' : 'Replaces dates in headings you have not edited'}
         </p>
       </Modal>
       {picking && (

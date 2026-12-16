@@ -215,6 +215,10 @@ describe('book-style', () => {
     act(() => t.api().undo())
     expect((t.page('c1').elements[0] as { text: string }).text).toBe('Day 2 · 14 Mar 2025')
     expect(t.api().canUndo).toBe(false)
+    // the heading can change again, so the old count is gone
+    expect(within(panel).queryByText('Changed 1 heading')).toBeNull()
+    expect(within(panel).getByText('Replaces dates in headings you have not edited')).toBeTruthy()
+    expect(btn.disabled).toBe(false)
   })
 
   it('the heading button is disabled with a hint when no heading can change', () => {

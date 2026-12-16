@@ -1,6 +1,6 @@
 // One day's part of the trip's route: its points, its distance and a small map of it. Pure and offline; only page
 // mm reach the map element. Kept free of pieces.ts so the day details piece can use it without an import cycle.
-import { doodleFromStrokes, type StrokeMm } from '../doodle'
+import { doodleFromStrokes, simplify, type StrokeMm } from '../doodle'
 import { uid, type Box, type DoodleEl } from '../model'
 import { ROUTE_COLOURS, haversineKm, projectRoute, routeUsable, type RoutePoint } from './routeMap'
 
@@ -12,6 +12,8 @@ const DOT_MM = 1.6
 const MARGIN_MM = 1.5
 /** Under this a distance is not worth a label. */
 const SHORTEST_KM = 0.1
+/** The faint whole route is simplified at this tolerance: invisible at map size, and it keeps saved books small. */
+const WHOLE_SIMPLIFY_MM = 0.05
 
 /**
  * The day's points in the route, preceded by the last point of the nearest earlier day that has points (as the
@@ -42,10 +44,11 @@ export function distanceLabel(km: number | null): string | null {
 
 /**
  * A small map of the trip in box: a faint frame, the whole route faint, the day's leg in its colour and a dot at
- * its first point. Null when the route is unusable or the day has no points in it.
+ * its first point. Null when the route is unusable or the day has no points in it. A caller drawing many days can
+ * work out `usable` (routeUsable) once and pass it in.
  */
-export function dayMap(points: RoutePoint[], day: number, box: Box): DoodleEl | null {
-  if (!routeUsable(points)) return null
+export function dayMap(points: RoutePoint[], day: number, box: Box, usable = routeUsable(points)): DoodleEl | null {
+  if (!usable) return null
   const first = points.findIndex((p) => p.day === day)
   if (first < 0) return null
   const xy = projectRoute(points, box, MARGIN_MM)
@@ -53,12 +56,13 @@ export function dayMap(points: RoutePoint[], day: number, box: Box): DoodleEl | 
   const legAt = [...(first > 0 ? [first - 1] : []), ...points.flatMap((p, i) => (p.day === day ? [i] : []))]
   const colour = ROUTE_COLOURS[(day - 1) % ROUTE_COLOURS.length]
 
+  // Only the whole route is simplified; the day's leg keeps every point.
   // The frame's corners are doubled so the curve-through-midpoints path stays a sharp square.
   const i = FRAME_MM / 2
   const [x0, y0, x1, y1] = [box.x + i, box.y + i, box.x + box.w - i, box.y + box.h - i]
   const strokes: StrokeMm[] = [
     { color: FAINT, widthMm: FRAME_MM, pts: [x0, y0, x1, y0, x1, y0, x1, y1, x1, y1, x0, y1, x0, y1, x0, y0] },
-    { color: FAINT, widthMm: WHOLE_MM, pts: flat(xy) },
+    { color: FAINT, widthMm: WHOLE_MM, pts: simplify(flat(xy), WHOLE_SIMPLIFY_MM) },
     { color: colour, widthMm: PART_MM, pts: flat(legAt.map((k) => xy[k])) },
     { color: colour, widthMm: DOT_MM, pts: [xy[first].x, xy[first].y] },
   ]

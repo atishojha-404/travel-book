@@ -62,11 +62,33 @@ describe('dayMap', () => {
         expect(y).toBeGreaterThanOrEqual(box.y - 1e-6); expect(y).toBeLessThanOrEqual(box.y + box.h + 1e-6)
       }
     }
-    // The whole route has every point; the day's part is day 2 joined from day 1's last; the dot is day 2's first.
-    expect(el.strokes[1].pts).toHaveLength(pts.length * 2)
+    // The whole route (a straight line here) is simplified to its ends; the day's part is day 2 joined from day 1's
+    // last, every point kept; the dot is day 2's first.
+    expect(el.strokes[1].pts).toHaveLength(2 * 2)
     expect(el.strokes[2].pts).toHaveLength(3 * 2)
     expect(el.strokes[3].pts).toHaveLength(2)
     expect(el.strokes[3].pts).toEqual(el.strokes[2].pts.slice(2, 4))
+  })
+
+  it('simplifies the faint whole route at 0.05 mm but keeps every point of the day\'s part', () => {
+    // An L: 100 points north (day 1) then 100 east (day 2), each with a wiggle far under 0.05 mm on the map.
+    const KM_LON = KM_LAT / Math.cos(27 * Math.PI / 180)
+    const wig = (i: number) => (i % 2 ? 1 : -1) * 0.0005 // km; the L is about 10 km across 17 mm
+    const L: RoutePoint[] = [
+      ...Array.from({ length: 100 }, (_, i) => ({ lat: 27 + (i * 0.1) * KM_LAT, lon: 86 + wig(i) * KM_LON, t: i, day: 1 })),
+      ...Array.from({ length: 100 }, (_, i) => ({ lat: 27 + (9.9 + wig(i)) * KM_LAT, lon: 86 + ((i + 1) * 0.1) * KM_LON, t: 100 + i, day: 2 })),
+    ]
+    const el = dayMap(L, 2, box)!
+    const whole = el.strokes[1].pts.length / 2
+    expect(whole).toBeGreaterThanOrEqual(3) // the corner stays
+    expect(whole).toBeLessThanOrEqual(6)
+    expect(el.strokes[2].pts).toHaveLength(101 * 2)
+  })
+
+  it('skips the usable-route check when the caller says the route is usable', () => {
+    const near = [p(1, 0, 1), p(1, 0.05, 2), p(2, 0.08, 3)]
+    expect(dayMap(near, 1, box, true)).not.toBeNull()
+    expect(dayMap(near, 1, box, false)).toBeNull()
   })
 
   it('is null for a day without points or an unusable route', () => {

@@ -6,6 +6,8 @@ import type { MediaItem } from '../../src/core/media'
 import { newBook, type Book, type Element, type Page } from '../../src/core/model'
 import { fromJson, toJson } from '../../src/core/serialize'
 import { safeBox } from '../../src/core/units'
+import { fitWidth } from '../../src/core/layout/specialCommon'
+import { sizeFactor } from '../../src/core/styles'
 
 const p2 = (n: number) => String(n).padStart(2, '0')
 
@@ -115,6 +117,22 @@ describe('first-page band', () => {
     expect(dayPages(out).filter((x) => x.first).map((x) => texts(x.p, 'day-heading')[0].text)).toEqual(['Day 1 · Namche Bazaar', 'Day 2'])
   })
 
+  test('a very long place heading on A5 beside a map shrinks to fit its width on one line', () => {
+    const its = itemsOf(trek)
+    const long = 'Llanfairpwllgwyngyll Railway Station and the Gardens Visitor Centre'
+    const b: Book = { ...bookOf(its, { p0: long, p1: long }), trim: { w: 148, h: 210, preset: 'A5' } }
+    const first = dayPages(autoLayout(b, its)).filter((x) => x.first)
+    const [h] = texts(first[0].p, 'day-heading')
+    expect(maps(first[0].p)).toHaveLength(1)
+    expect(h.text).toBe(`Day 1 · ${long}`)
+    const diaryPt = h.sizePt / sizeFactor('day-heading', h.font)
+    expect(diaryPt).toBeLessThan(26)
+    expect(fitWidth(h.text, h.box.w, 0.55)).toBeGreaterThanOrEqual(diaryPt - 1e-9)
+    // a short heading keeps its full size
+    const [short] = texts(first[1].p, 'day-heading')
+    expect(short.sizePt / sizeFactor('day-heading', short.font)).toBe(26)
+  })
+
   test('a long real route\'s map survives save and load', () => {
     const specs: Spec[] = Array.from({ length: 300 }, (_, i) => ({
       day: 1 + Math.floor(i / 150), hour: 6 + Math.floor((i % 150) / 10), min: (i % 10) * 5,
@@ -140,11 +158,11 @@ describe('sunrise and sunset on captions', () => {
     ])
     const out = autoLayout(bookOf(its), its)
     const caps = out.pages.flatMap((p) => photosOn(p)).map((e) => e.caption)
-    expect(caps).toEqual(['Day 1 · 14 Oct · sunrise', 'Day 1 · 14 Oct', 'Day 1 · 14 Oct'])
+    expect(caps).toEqual(['Day 1 · sunrise', 'Day 1 · 14 Oct', 'Day 1 · 14 Oct'])
   })
   test('an evening photo gets "sunset"', () => {
     const its = itemsOf([{ day: 1, hour: 17, min: 40, gps: ktm, utc: Date.UTC(2026, 9, 14, 11, 55) }])
     const caps = autoLayout(bookOf(its), its).pages.flatMap((p) => photosOn(p)).map((e) => e.caption)
-    expect(caps).toEqual(['Day 1 · 14 Oct · sunset'])
+    expect(caps).toEqual(['Day 1 · sunset'])
   })
 })

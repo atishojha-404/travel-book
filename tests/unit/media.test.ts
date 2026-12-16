@@ -75,6 +75,24 @@ describe('readExif', () => {
     const r = await readExif(fixtureBlob({ dateTimeOriginal: '2026:10:14 06:00:00', offset: '+05:45' }))
     expect(r.utc).toBe(Date.UTC(2026, 9, 14, 0, 15, 0))
   })
+  test('offset and gps stamp that agree give world time', async () => {
+    const r = await readExif(fixtureBlob({ dateTimeOriginal: '2026:10:14 06:00:00', offset: '+05:45', gps: [27.7, 85.3], gpsStamp: { date: '2026:10:14', time: [0, 17, 0] } }))
+    expect(r.utc).toBe(Date.UTC(2026, 9, 14, 0, 15, 0))
+  })
+  test('offset and a stale gps stamp 3 h apart: no world time', async () => {
+    const r = await readExif(fixtureBlob({ dateTimeOriginal: '2026:10:14 06:00:00', offset: '+05:45', gps: [27.7, 85.3], gpsStamp: { date: '2026:10:13', time: [21, 15, 0] } }))
+    expect(r.utc).toBeUndefined()
+  })
+  test('a gps stamp alone is kept only at a real time zone from the camera clock', async () => {
+    const off = await readExif(fixtureBlob({ dateTimeOriginal: '2026:10:14 06:00:00', gps: [27.7, 85.3], gpsStamp: { date: '2026:10:14', time: [2, 53, 0] } }))
+    expect(off.utc).toBeUndefined() // 3 h 07 min
+    const ok = await readExif(fixtureBlob({ dateTimeOriginal: '2026:10:14 06:00:00', gps: [27.7, 85.3], gpsStamp: { date: '2026:10:14', time: [0, 15, 0] } }))
+    expect(ok.utc).toBe(Date.UTC(2026, 9, 14, 0, 15, 0)) // 5 h 45 min
+  })
+  test('a negative offset', async () => {
+    const r = await readExif(fixtureBlob({ dateTimeOriginal: '2026:10:14 06:00:00', offset: '-08:00' }))
+    expect(r.utc).toBe(Date.UTC(2026, 9, 14, 14, 0, 0))
+  })
   test('world time dropped when more than 14 h from the camera clock', async () => {
     const r = await readExif(fixtureBlob({ dateTimeOriginal: '2026:10:14 06:00:00', gps: [1, 1], gpsStamp: { date: '2026:10:12', time: [0, 0, 0] } }))
     expect(r.utc).toBeUndefined()

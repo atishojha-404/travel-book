@@ -5,7 +5,7 @@
 import { ILLUSTRATIONS } from './illustrations'
 import type { MediaItem } from './media'
 import { DOODLE_MAX_NUMBERS, DOODLE_MAX_STROKES, DOODLE_PT_MARGIN } from './doodle'
-import { FILTER_IDS, FRAMES, PIECE_KINDS, type Book, type Box, type CrewMember, type PhotoRef, type PieceKind, type Stroke } from './model'
+import { FILTER_IDS, FRAMES, PIECE_KINDS, PLACE_MAX_CHARS, type Book, type Box, type CrewMember, type PhotoRef, type PieceKind, type Stroke } from './model'
 import { MOOD, PIECE_FIELDS, WEATHER } from './pieces'
 import { MAX_TRIM_MM, MIN_TRIM_MM, PRINT_MARGIN_LIMITS, PRINT_SHOP_LIMITS, SIZE_PT_LIMITS } from './units'
 import { repairPanoramas } from './layout/panorama'
@@ -277,6 +277,8 @@ export function parseProject(text: string): Project {
   for (const p of raw.pages as Record<string, unknown>[]) {
     if (isStr(p.id) && p.id.length > LIMITS.stringChars) fail('it contains a text that is far too long')
   }
+  // A bad place name is dropped (it is only a lookup result, found again on the next open), the photo still loads.
+  book.photos = book.photos.map((ph) => (ph.place === undefined || validPlace(ph.place) ? ph : withoutPlace(ph)))
   const knownPhotos = new Set(book.photos.map((ph) => ph.id))
   // A cover photo that is not in the book is dropped, the person still loads.
   book.crew = book.crew.map((c) => (c.coverPhotoId !== undefined && !knownPhotos.has(c.coverPhotoId) ? Object.fromEntries(Object.entries(c).filter(([k]) => k !== 'coverPhotoId')) as unknown as CrewMember : c))
@@ -288,6 +290,13 @@ export function parseProject(text: string): Project {
   book.userStickers = cleanStickers(book.userStickers, data)
   const repaired = repairPanoramas(book)
   return { book: repaired, savedAt: isStr(raw.savedAt) ? raw.savedAt : null, userStickerData: data, skipped }
+}
+
+const validPlace = (v: unknown): boolean => isStr(v) && v.length > 0 && v.length <= PLACE_MAX_CHARS
+function withoutPlace(ph: PhotoRef): PhotoRef {
+  const { place: _drop, ...rest } = ph
+  void _drop
+  return rest
 }
 
 export const fromJson = (text: string): Book => parseProject(text).book

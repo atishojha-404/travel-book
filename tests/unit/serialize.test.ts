@@ -76,6 +76,25 @@ describe('toJson / fromJson', () => {
   })
 })
 
+describe('photo places', () => {
+  it('round-trips a photo place', () => {
+    const b = sample()
+    b.photos[0] = { ...b.photos[0], place: 'Lukla' }
+    expect(fromJson(toJson(b)).photos[0].place).toBe('Lukla')
+  })
+
+  it('drops a place that is not a string or is too long, and still loads the rest', () => {
+    const raw = JSON.parse(toJson(sample()))
+    raw.photos[0].place = 42
+    raw.photos[1].place = 'x'.repeat(201)
+    const b = fromJson(JSON.stringify(raw))
+    expect('place' in b.photos[0]).toBe(false)
+    expect('place' in b.photos[1]).toBe(false)
+    expect(b.photos).toHaveLength(3)
+    expect(b.pages).toEqual(sample().pages)
+  })
+})
+
 describe('fromJson errors', () => {
   const bad = (text: string) => { try { fromJson(text) } catch (e) { return e } return null }
 

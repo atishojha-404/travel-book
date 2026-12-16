@@ -3,7 +3,13 @@ import { PAGE_PRESETS } from './units'
 export type Mm = number
 export interface Box { x: Mm; y: Mm; w: Mm; h: Mm }
 export type PageKind = 'cover' | 'crew' | 'dedication' | 'content' | 'notes' | 'back'
-export interface PhotoRef { id: string; relPath: string; size: number; takenAt: string | null } // ISO local time
+export interface PhotoRef {
+  id: string; relPath: string; size: number
+  takenAt: string | null // ISO local time
+  /** The nearest named place to where it was taken, from the offline place list; absent when unknown. */
+  place?: string
+}
+export const PLACE_MAX_CHARS = 200
 export type FontId = 'caveat' | 'kalam' | 'special-elite' | 'patrick-hand' | 'shadows' | 'amatic' | 'playfair' | 'nunito'
 export type TextRole =
   | 'title' | 'dates' | 'day-heading' | 'crew-name' | 'crew-nickname'

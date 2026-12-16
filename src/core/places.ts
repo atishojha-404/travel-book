@@ -2,6 +2,8 @@
 // Layout (little-endian, then gzipped): "TBPL", u32 version, u32 count, count x (i32 lat, i32 lon) in
 // 1e-4 degrees sorted by 1-degree cell then lat, count x u32 name offsets, then the names joined by "\n".
 import { haversineKm } from './layout/routeMap'
+import type { MediaItem } from './media'
+import { PLACE_MAX_CHARS, type Book } from './model'
 
 export interface PlaceRow { name: string; lat: number; lon: number }
 
@@ -100,6 +102,29 @@ export function nearestPlace(index: PlaceIndex, lat: number, lon: number, maxKm 
     }
   }
   return best < 0 ? null : index.nameAt(best)
+}
+
+/** Whether any photo without a place has a GPS fix to look up (else the place list need not be loaded). */
+export function needsPlaces(book: Book, items: MediaItem[]): boolean {
+  const unnamed = new Set(book.photos.filter((p) => p.place === undefined).map((p) => p.id))
+  return items.some((i) => i.gps && unnamed.has(i.id))
+}
+
+/**
+ * Sets `place` on each photo that has none yet and whose item has a GPS fix near a known place. Never overwrites a
+ * place already in the book, so a newer place list does not churn saved books. The same book when nothing changes.
+ */
+export function namePhotos(book: Book, items: MediaItem[], index: PlaceIndex): Book {
+  const gps = new Map(items.flatMap((i) => (i.gps ? [[i.id, i.gps] as const] : [])))
+  let changed = false
+  const photos = book.photos.map((p) => {
+    const fix = p.place === undefined ? gps.get(p.id) : undefined
+    const name = fix ? nearestPlace(index, fix[0], fix[1]) : null
+    if (!name) return p
+    changed = true
+    return { ...p, place: name.slice(0, PLACE_MAX_CHARS) }
+  })
+  return changed ? { ...book, photos } : book
 }
 
 const DEDUPE_KM = 1

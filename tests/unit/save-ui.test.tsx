@@ -83,6 +83,29 @@ describe('Save controls', () => {
     expect(status()).toBe('Saved to folder')
   })
 
+  it('a quiet rewrite after a save stays saved and adds no undo step', async () => {
+    const { api } = setup()
+    act(() => api().apply(setPicks(['a'])))
+    await act(async () => { await api().saveProject() })
+    expect(api().projectState).toBe('saved')
+    const undoable = api().canUndo
+    act(() => api().rewriteQuiet((b) => ({ ...b, title: 'Renamed' })))
+    expect(api().book.title).toBe('Renamed')
+    expect(api().projectState).toBe('saved')
+    act(() => api().undo())
+    expect(api().book.picks).toEqual([]) // the one undo step is still the pick
+    expect(api().book.title).toBe('Renamed') // and the rewrite reached it too
+    expect(undoable).toBe(true)
+  })
+
+  it('a quiet rewrite of an unsaved book leaves it unsaved', () => {
+    const { api } = setup()
+    act(() => api().apply(setPicks(['a'])))
+    expect(api().projectState).toBe('unsaved')
+    act(() => api().rewriteQuiet((b) => ({ ...b, title: 'Renamed' })))
+    expect(api().projectState).toBe('unsaved')
+  })
+
   it('a book opened from travelbook.json starts as saved', () => {
     const base = newBook('Goa', 'A')
     // same object as `initial` is what App passes

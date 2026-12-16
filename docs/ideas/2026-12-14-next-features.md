@@ -13,7 +13,7 @@ below, with items that share code kept next to each other.
   the fold (or split with a gap) for ordinary binding. (#12)
 - [x] 4. **Print-shop cover file with spine:** a separate wide cover (back, spine, front), with the spine width from
   the page count. Includes page-count help and splitting long trips into volumes. (#1, #17)
-- [ ] 5. **Offline place names:** photo GPS gives place names for day headings, pieces, the back cover and the
+- [x] 5. **Offline place names:** photo GPS gives place names for day headings, pieces, the back cover and the
   Places count. (#2)
 - [ ] 6. **Day line and mini map:** place, date, altitude and time of day on each day, with a small map of that
   day. (#7, #8)

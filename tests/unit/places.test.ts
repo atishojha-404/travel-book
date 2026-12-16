@@ -84,4 +84,14 @@ describe('rowsFromGeonames', () => {
     const [first] = rowsFromGeonames([row(1, 27.6896, 3500), row(2, 27.6869, 1200)].join('\n'))
     expect(first.lat).toBeCloseTo(27.6896, 4)
   })
+  it('drops historical, abandoned and destroyed places', () => {
+    for (const n of ['Old Town', 'Ghost Town', 'Lost Village']) expect(out.map((r) => r.name)).not.toContain(n)
+  })
+  it('drops section names with digits but keeps named neighbourhoods', () => {
+    expect(out.map((r) => r.name)).not.toContain('04 Hôtel-de-Ville')
+    expect(out.map((r) => r.name)).toContain('Shibuya')
+  })
+  it('drops numbered city districts such as Paris arrondissements', () => {
+    expect(out.map((r) => r.name)).not.toContain('Paris 04 Hôtel-de-Ville')
+  })
 })

@@ -103,6 +103,9 @@ export function nearestPlace(index: PlaceIndex, lat: number, lon: number, maxKm 
 }
 
 const DEDUPE_KM = 1
+// "Paris 04 Hôtel-de-Ville", "Lyon 03": arrondissements would beat the city's own name in the centre
+const DISTRICT = /^\p{L}+ (0[1-9]|1\d|20)( |$)/u
+const GONE = new Set(['PPLH', 'PPLQ', 'PPLW']) // historical, abandoned, destroyed
 
 /** Populated places (feature class P) from a GeoNames dump, one row per name and spot. */
 export function rowsFromGeonames(tsv: string): PlaceRow[] {
@@ -111,6 +114,7 @@ export function rowsFromGeonames(tsv: string): PlaceRow[] {
   for (const line of tsv.split('\n')) {
     const f = line.split('\t')
     if (f.length < 15 || f[6] !== 'P') continue
+    if (GONE.has(f[7]) || (f[7] === 'PPLX' && /\d/.test(f[1])) || DISTRICT.test(f[1])) continue // history, numbered districts
     const lat = Number(f[4])
     const lon = Number(f[5])
     const name = [...f[1]].every((ch) => ch >= ' ' && ch <= 'ſ') ? f[1] : f[2]

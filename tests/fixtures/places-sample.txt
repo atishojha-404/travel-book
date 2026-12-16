@@ -5,3 +5,9 @@
 9000002	Lukla	Lukla		27.6896	86.7314	P	PPL	NP						3500			
 9000003	Everest	Everest		27.9881	86.925	T	MT	NP						0			
 9000004	Sagarmatha	Sagarmatha		27.9	86.8	A	ADM1	NP						50000			
+9000005	Old Town	Old Town		27.5	86.1	P	PPLH	NP						1000				2020-01-01
+9000006	Ghost Town	Ghost Town		27.4	86.2	P	PPLQ	NP						1000				2020-01-01
+9000007	Lost Village	Lost Village		27.3	86.3	P	PPLW	NP						1000				2020-01-01
+9000008	04 Hôtel-de-Ville	04 Hôtel-de-Ville		27.2	86.4	P	PPLX	NP						1000				2020-01-01
+9000009	Shibuya	Shibuya		27.1	86.5	P	PPLX	NP						1000				2020-01-01
+9000010	Paris 04 Hôtel-de-Ville	Paris 04 Hotel-de-Ville		27.0	86.6	P	PPL	NP						27332				2020-01-01

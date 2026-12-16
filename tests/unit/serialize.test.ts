@@ -678,6 +678,19 @@ describe('doodles', () => {
     expect(out).toHaveLength(1); expect(out[0].role).toBeUndefined(); expect(out[0].strokes).toEqual([ok()])
   })
 
+  it('keeps a day-map role and drops role other', () => {
+    expect(read(doodle([ok()], { role: 'day-map' }))[0].role).toBe('day-map')
+    expect(read(doodle([ok()], { role: 'other' }))[0].role).toBeUndefined()
+  })
+
+  it('round-trips a day line and a day map', () => {
+    const b = withDoodle(doodle([ok()], { role: 'day-map' }))
+    b.pages[0].elements.push({ id: 'dl', type: 'text', box: { x: 1, y: 1, w: 50, h: 6 }, rotation: 0, text: 'Wed 14 Oct 2026', font: 'kalam', sizePt: 11, color: '#222222', align: 'left', role: 'day-line' })
+    const out = fromJson(toJson(b))
+    expect(out).toEqual(b)
+    expect(out.pages[0].elements.map((e) => (e as { role?: string }).role).slice(-2)).toEqual(['day-map', 'day-line'])
+  })
+
   it('round-trips back-cover text and photo roles', () => {
     const b = withDoodle(doodle([ok()], { role: 'back-barcode' }))
     b.pages[0].elements.push(

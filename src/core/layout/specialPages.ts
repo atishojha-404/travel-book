@@ -6,7 +6,7 @@ import { groupByDay, type MediaItem } from '../media'
 import { uid, type Book, type Box, type Element, type Page, type PieceKind } from '../model'
 import { shortDate } from '../dates'
 import { insertIndex, insertPagesAfter, type Op } from '../ops'
-import { newPiece } from '../pieces'
+import { sampleFields } from '../pieces'
 import { LINE_HEIGHT, PT_TO_MM } from '../style'
 import { STYLES } from '../styles'
 import { safeBox } from '../units'
@@ -91,13 +91,15 @@ export function tripCounts(book: Book): { days: number; photos: number; places: 
     if (e.type !== 'piece') continue
     if (PLACE_KINDS.includes(e.kind)) {
       const place = e.fields.place?.trim()
-      const example = newPiece(e.kind, book, p, { x: 0, y: 0 }).fields.place?.trim()
+      const example = sampleFields(e.kind, book).place?.trim()
       if (place && place.toLowerCase() !== example?.toLowerCase()) places.add(place.toLowerCase())
     }
     if (e.kind === 'day' && e.fields.distance) {
       for (const m of e.fields.distance.matchAll(KM)) km += Number(/^\d{1,3}(,\d{3})+$/.test(m[1]) ? m[1].replace(/,/g, '') : m[1].replace(',', '.'))
     }
   }
+  const picked = new Set(book.picks)
+  for (const ph of book.photos) if (ph.place && picked.has(ph.id)) places.add(ph.place.trim().toLowerCase())
   const range = book.dateRange
   return {
     days: range ? calendarDays(range[0], range[1]) : 0,

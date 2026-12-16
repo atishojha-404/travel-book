@@ -12,6 +12,9 @@ export interface FixtureExif {
   model?: string
   orientation?: number
   gps?: [number, number]
+  alt?: number // metres; negative -> GPSAltitudeRef 1
+  gpsStamp?: { date: string /* 'YYYY:MM:DD' */; time: [number, number, number] }
+  offset?: string // '+05:45', written as OffsetTimeOriginal
 }
 
 function rational(v: number): [[number, number], [number, number], [number, number]] {
@@ -37,6 +40,19 @@ export function makeJpeg(e: FixtureExif): Uint8Array {
     gps[piexif.GPSIFD.GPSLatitude] = rational(e.gps[0])
     gps[piexif.GPSIFD.GPSLongitudeRef] = e.gps[1] >= 0 ? 'E' : 'W'
     gps[piexif.GPSIFD.GPSLongitude] = rational(e.gps[1])
+  }
+  if (e.alt !== undefined) {
+    gps[piexif.GPSIFD.GPSAltitudeRef] = e.alt < 0 ? 1 : 0
+    gps[piexif.GPSIFD.GPSAltitude] = [Math.round(Math.abs(e.alt) * 10), 10]
+  }
+  if (e.gpsStamp) {
+    gps[piexif.GPSIFD.GPSDateStamp] = e.gpsStamp.date
+    gps[piexif.GPSIFD.GPSTimeStamp] = e.gpsStamp.time.map((n) => [n, 1])
+  }
+  // piexifjs predates EXIF 2.31 and does not know OffsetTimeOriginal (0x9011).
+  if (e.offset) {
+    piexif.TAGS.Exif[0x9011] = { name: 'OffsetTimeOriginal', type: 'Ascii' }
+    exif[0x9011] = e.offset
   }
   const bytes = piexif.dump({ '0th': zeroth, Exif: exif, GPS: gps })
   const out = piexif.insert(bytes, 'data:image/jpeg;base64,' + BASE_JPEG)

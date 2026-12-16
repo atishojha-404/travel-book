@@ -133,19 +133,21 @@ export function layoutPhotos(page: Page): PhotoEl[] {
   return rows.flatMap(r => r.sort((a, b) => mid(a.box).x - mid(b.box).x))
 }
 
-/** The bottom (mm) of the page's heading, if it has one: the lowest-bottomed day-heading or title text whose top lies in the top quarter of the safe box. */
+/** The bottom (mm) of the page's heading band, if it has one: the lowest-bottomed day-heading, day-line or title text,
+ * or day-map doodle, whose top lies in the top quarter of the safe box. */
 export function headingBottom(page: Page, s: Box): number | undefined {
   let bottom: number | undefined
   for (const e of page.elements) {
-    if (e.type !== 'text' || (e.role !== 'day-heading' && e.role !== 'title')) continue
+    const band = e.type === 'text' ? e.role === 'day-heading' || e.role === 'day-line' || e.role === 'title' : e.type === 'doodle' && e.role === 'day-map'
+    if (!band) continue
     if (e.box.y <= s.y + s.h / 4) bottom = Math.max(bottom ?? -Infinity, e.box.y + e.box.h)
   }
   return bottom
 }
 
 /**
- * The area a layout fills: the page's safe box, starting 2 mm below its heading. The heading is the lowest-bottomed
- * day-heading or title text whose top lies in the top quarter of the safe box.
+ * The area a layout fills: the page's safe box, starting 2 mm below its heading band (see headingBottom: heading,
+ * day line, small map or title).
  */
 export function layoutArea(book: Book, page: Page, pageIndex: number): Box {
   const s = safeBox(book, pageSide(pageIndex))

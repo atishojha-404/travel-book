@@ -136,3 +136,17 @@ keeps only `'back-barcode'`). Version stays 1.
 
 Module boundaries (a `dayLine.ts` / `sun.ts` split or similar), test fixtures for the new EXIF tags, and how
 auto-layout passes items' altitude and route points to the first-page band.
+
+## Changes after the final review (2026-12-16)
+
+*(Calls, each replacing the text above where they differ:)*
+- **World time.** `OffsetTimeOriginal` (with `DateTimeOriginal`) wins when present, because Android writes the GPS
+  stamp at the last location fix, which can be hours old. When both exist and disagree by more than 5 minutes, `utc` is
+  dropped. When only the GPS stamp exists, it is kept only if the camera clock minus it is within 2 minutes of a whole
+  multiple of 15 minutes (a real time zone); the 14-hour check stays.
+- **Caption with a label.** When a photo gets a sun label, its caption is `Day N · sunrise` (or `sunset`), without
+  the date: the day line now carries the date, and the dated form did not fit printed polaroid captions.
+- **Polar days.** No sun label on a day the sun does not cross the horizon at that place (midnight sun, polar night).
+- **Long headings.** The day heading's size shrinks so it fits its width on one line, never over the day line.
+- **Smaller saved files.** The faint whole-route stroke in each mini map is simplified at 0.05 mm (invisible at this
+  size); `routeUsable` is worked out once per layout.

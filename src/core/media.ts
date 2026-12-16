@@ -13,9 +13,11 @@ export interface MediaItem {
   width: number
   height: number
   gps?: [number, number]
+  alt?: number // metres above sea level, only with gps
+  utc?: number // ms since 1970 UTC, from the GPS stamp or the camera's UTC offset
 }
 
-export type ExifInfo = Pick<MediaItem, 'takenAt' | 'camera' | 'orientation' | 'width' | 'height' | 'gps'>
+export type ExifInfo = Pick<MediaItem, 'takenAt' | 'camera' | 'orientation' | 'width' | 'height' | 'gps' | 'alt' | 'utc'>
 
 const MEDIA_EXT = /\.(jpe?g|png|heic|heif|dng)$/i
 
@@ -97,6 +99,53 @@ async function parseTags(buf: ArrayBuffer): Promise<Record<string, unknown>> {
   })) ?? {}) as Record<string, unknown>
 }
 
+const HOUR = 3_600_000
+
+/** GPSAltitude (+ GPSAltitudeRef, 1 = below sea level) in metres; undefined outside -450..9000. */
+function exifAltitude(tags: Record<string, unknown>): number | undefined {
+  const a = Number(tags.GPSAltitude)
+  if (typeof tags.GPSAltitude !== 'number' || !Number.isFinite(a)) return undefined
+  const ref = tags.GPSAltitudeRef
+  const below = (typeof ref === 'number' ? ref : (ref as ArrayLike<number> | undefined)?.[0]) === 1
+  const alt = below ? -a : a
+  return alt >= -450 && alt <= 9000 ? alt : undefined
+}
+
+const MIN = 60_000
+
+/**
+ * Exact world time. OffsetTimeOriginal (with the wall clock) wins, because Android writes the GPS stamp at the last
+ * location fix, which can be hours old; when a GPS stamp also exists and disagrees by more than 5 minutes, neither is
+ * trusted. A GPS stamp alone is kept only when the wall clock minus it is within 2 minutes of a whole multiple of
+ * 15 minutes (a real time zone). Either way it must be within 14 h of the wall clock.
+ */
+function exifUtc(tags: Record<string, unknown>, takenAt: string | null): number | undefined {
+  if (!takenAt) return undefined
+  const wall = parseWall(takenAt)
+  let gpsUtc: number | undefined
+  const ts = tags.GPSTimeStamp
+  const ds = typeof tags.GPSDateStamp === 'string' ? /^(\d{4}):(\d{2}):(\d{2})/.exec(tags.GPSDateStamp.trim()) : null
+  if (ds && Array.isArray(ts) && ts.length === 3 && ts.every((n) => typeof n === 'number' && Number.isFinite(n))) {
+    gpsUtc = Date.UTC(+ds[1], +ds[2] - 1, +ds[3], ts[0], ts[1], Math.round(ts[2]))
+  }
+  let offUtc: number | undefined
+  const m = typeof tags.OffsetTimeOriginal === 'string' ? /^([+-])(\d{2}):(\d{2})$/.exec(tags.OffsetTimeOriginal.trim()) : null
+  if (m && +m[2] <= 14 && +m[3] <= 59) offUtc = wall - (m[1] === '-' ? -1 : 1) * (+m[2] * 60 + +m[3]) * MIN
+
+  let utc: number | undefined
+  if (offUtc !== undefined) {
+    if (gpsUtc !== undefined && Number.isFinite(gpsUtc) && Math.abs(gpsUtc - offUtc) > 5 * MIN) return undefined
+    utc = offUtc
+  } else if (gpsUtc !== undefined) {
+    const off = wall - gpsUtc
+    const zone = Math.round(off / (15 * MIN)) * 15 * MIN
+    if (!(Math.abs(off - zone) <= 2 * MIN)) return undefined
+    utc = gpsUtc
+  }
+  if (utc === undefined || !Number.isFinite(utc) || Math.abs(utc - wall) > 14 * HOUR) return undefined
+  return utc
+}
+
 export async function readExif(blob: Blob): Promise<ExifInfo> {
   // ArrayBuffers work in browsers, workers and Node alike (exifr's Node build rejects Blob).
   // EXIF almost always sits in the first couple of MB; fall back to the whole file otherwise.
@@ -123,6 +172,12 @@ export async function readExif(blob: Blob): Promise<ExifInfo> {
   const lat = tags.latitude
   const lon = tags.longitude
   if (typeof lat === 'number' && typeof lon === 'number' && Number.isFinite(lat) && Number.isFinite(lon)) out.gps = [lat, lon]
+  if (out.gps) {
+    const alt = exifAltitude(tags)
+    if (alt !== undefined) out.alt = alt
+  }
+  const utc = exifUtc(tags, takenAt)
+  if (utc !== undefined) out.utc = utc
   return out
 }
 

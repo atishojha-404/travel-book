@@ -72,7 +72,8 @@ const STYLES = ['diary', 'minimal', 'vintage', 'scrapbook']
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/
 const FONTS = ['caveat', 'kalam', 'special-elite', 'patrick-hand', 'shadows', 'amatic', 'playfair', 'nunito']
 const ALIGNS = ['left', 'center', 'right']
-const TEXT_ROLES = ['title', 'dates', 'day-heading', 'crew-name', 'crew-nickname', 'dedication-name', 'dedication-note', 'dedication-signature', 'body', 'back-blurb', 'back-line']
+const TEXT_ROLES = ['title', 'dates', 'day-heading', 'crew-name', 'crew-nickname', 'dedication-name', 'dedication-note', 'dedication-signature', 'body', 'back-blurb', 'back-line', 'day-line']
+const DOODLE_ROLES = ['back-barcode', 'day-map']
 const PHOTO_ROLES = ['crew-face', 'cover-hero', 'back-photo']
 const inList = (list: readonly string[], v: unknown): boolean => isStr(v) && list.includes(v)
 const optIn = (list: readonly string[], v: unknown): boolean => v === undefined || inList(list, v)
@@ -163,7 +164,7 @@ function readElement(e: unknown): Record<string, unknown> | null {
     case 'doodle': strokes = readStrokes(e.strokes); if (!strokes.length) return null; break
   }
   const out: Record<string, unknown> = { ...e, box: clampBox(e.box as Box, -BOX_LIMIT_MM, BOX_LIMIT_MM), rotation: clamp(e.rotation as number, -360, 360) }
-  if (e.type === 'doodle') { out.strokes = strokes; if (e.role !== 'back-barcode') delete out.role }
+  if (e.type === 'doodle') { out.strokes = strokes; if (!inList(DOODLE_ROLES, e.role)) delete out.role }
   if (e.type === 'photo') {
     out.crop = cropBox(e.crop as Box)
     if (!inList(FRAMES, e.frame)) out.frame = 'none'

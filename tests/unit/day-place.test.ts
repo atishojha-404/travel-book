@@ -68,8 +68,8 @@ describe('auto-layout headings', () => {
     ...newBook('T', 'A'), picks: items.map((i) => i.id),
     photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt, ...(places[i.id] ? { place: places[i.id] } : {}) })),
   })
-  test('a day with a place is headed with it; a day without keeps the date', () => {
-    expect(headings(autoLayout(base({ p0: 'Lukla', p1: 'Lukla' }), items))).toEqual(['Day 1 · Lukla', 'Day 2 · 14 Mar 2025'])
+  test('a day with a place is headed with it; a day without is just "Day N"', () => {
+    expect(headings(autoLayout(base({ p0: 'Lukla', p1: 'Lukla' }), items))).toEqual(['Day 1 · Lukla', 'Day 2'])
   })
   test('captions keep the date', () => {
     const out = autoLayout(base({ p0: 'Lukla' }), items)
@@ -93,6 +93,19 @@ describe('Put place names in day headings', () => {
     expect(headingsToChange(b)).toBe(1)
     expect(headingsToChange(out)).toBe(0)
     expect(putPlacesInHeadings(out)).toBe(out)
+  })
+  test('a bare "Day N" heading is rewritten too, on its own day only, and the day line is left alone', () => {
+    const line: Element = { ...heading('Thu 14 Mar 2025'), id: 'dl', role: 'day-line' } as Element
+    const c = bookOf({ a: 'Lukla' }, [
+      page('p1', 2, [heading('Day 2'), line, photo('1', 'a')]),
+      page('p2', 2, [heading('Day 3')]),
+    ])
+    const out = putPlacesInHeadings(c)
+    const els = out.pages[0].elements as { text: string }[]
+    expect(els[0].text).toBe('Day 2 · Lukla')
+    expect(els[1].text).toBe('Thu 14 Mar 2025')
+    expect((out.pages[1].elements[0] as { text: string }).text).toBe('Day 3')
+    expect(headingsToChange(c)).toBe(1)
   })
   test('the name is folded for a heading set in Kalam, not for one set in Caveat', () => {
     const z = bookOf({ a: 'Zürich' }, [page('p1', 1, [heading('Day 1 · 3 Mar 2025', 'kalam'), photo('1', 'a')]), page('p2', 1, [heading('Day 1 · 3 Mar 2025')])])

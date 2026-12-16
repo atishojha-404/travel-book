@@ -300,13 +300,29 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
         "role": "day-heading",
         "rotation": 0,
         "sizePt": 26,
-        "text": "Day 1 · 5 Nov 2024",
+        "text": "Day 1",
+        "type": "text",
+      },
+      {
+        "align": "left",
+        "box": [
+          5,
+          17,
+          183.2,
+          6,
+        ],
+        "color": "#3b3a36",
+        "font": "kalam",
+        "role": "day-line",
+        "rotation": 0,
+        "sizePt": 11,
+        "text": "Tue 5 Nov 2024",
         "type": "text",
       },
       {
         "box": [
           8.574,
-          60.179,
+          63.179,
           84.451,
           101.341,
         ],
@@ -325,7 +341,7 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
       {
         "box": [
           30.223,
-          56.814,
+          59.814,
           33.78,
           7,
         ],
@@ -336,7 +352,7 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
       {
         "box": [
           99.321,
-          59.155,
+          62.155,
           86.159,
           103.391,
         ],
@@ -355,7 +371,7 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
       {
         "box": [
           127.951,
-          55.73,
+          58.73,
           34.464,
           7,
         ],
@@ -456,13 +472,29 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
         "role": "day-heading",
         "rotation": 0,
         "sizePt": 26,
-        "text": "Day 2 · 6 Nov 2024",
+        "text": "Day 2",
+        "type": "text",
+      },
+      {
+        "align": "left",
+        "box": [
+          5,
+          17,
+          183.2,
+          6,
+        ],
+        "color": "#3b3a36",
+        "font": "kalam",
+        "role": "day-line",
+        "rotation": 0,
+        "sizePt": 11,
+        "text": "Wed 6 Nov 2024",
         "type": "text",
       },
       {
         "box": [
           9.602,
-          61.413,
+          64.413,
           82.395,
           98.874,
         ],
@@ -481,7 +513,7 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
       {
         "box": [
           29.524,
-          58.146,
+          61.146,
           32.958,
           7,
         ],
@@ -492,7 +524,7 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
       {
         "box": [
           98.622,
-          58.317,
+          61.317,
           87.555,
           105.066,
         ],
@@ -511,7 +543,7 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
       {
         "box": [
           126.945,
-          54.857,
+          57.857,
           35.022,
           7,
         ],
@@ -612,13 +644,29 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
         "role": "day-heading",
         "rotation": 0,
         "sizePt": 26,
-        "text": "Day 3 · 7 Nov 2024",
+        "text": "Day 3",
+        "type": "text",
+      },
+      {
+        "align": "left",
+        "box": [
+          5,
+          17,
+          183.2,
+          6,
+        ],
+        "color": "#3b3a36",
+        "font": "kalam",
+        "role": "day-line",
+        "rotation": 0,
+        "sizePt": 11,
+        "text": "Thu 7 Nov 2024",
         "type": "text",
       },
       {
         "box": [
           8.126,
-          59.641,
+          62.641,
           85.348,
           102.417,
         ],
@@ -637,7 +685,7 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
       {
         "box": [
           30.52,
-          56.242,
+          59.242,
           34.139,
           7,
         ],
@@ -648,7 +696,7 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
       {
         "box": [
           99,
-          58.77,
+          61.77,
           86.8,
           104.16,
         ],
@@ -667,7 +715,7 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
       {
         "box": [
           122.592,
-          55.327,
+          58.327,
           34.72,
           7,
         ],
@@ -768,13 +816,29 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
         "role": "day-heading",
         "rotation": 0,
         "sizePt": 26,
-        "text": "Day 4 · 8 Nov 2024",
+        "text": "Day 4",
+        "type": "text",
+      },
+      {
+        "align": "left",
+        "box": [
+          5,
+          17,
+          183.2,
+          6,
+        ],
+        "color": "#3b3a36",
+        "font": "kalam",
+        "role": "day-line",
+        "rotation": 0,
+        "sizePt": 11,
+        "text": "Fri 8 Nov 2024",
         "type": "text",
       },
       {
         "box": [
           8.356,
-          59.917,
+          62.917,
           84.888,
           101.866,
         ],
@@ -793,7 +857,7 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
       {
         "box": [
           37.276,
-          56.534,
+          59.534,
           33.955,
           7,
         ],
@@ -804,7 +868,7 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
       {
         "box": [
           100.801,
-          60.931,
+          63.931,
           83.198,
           99.837,
         ],
@@ -823,7 +887,7 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
       {
         "box": [
           121.4,
-          57.622,
+          60.622,
           33.279,
           7,
         ],

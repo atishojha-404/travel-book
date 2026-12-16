@@ -14,11 +14,13 @@ export type FontId = 'caveat' | 'kalam' | 'special-elite' | 'patrick-hand' | 'sh
 export type TextRole =
   | 'title' | 'dates' | 'day-heading' | 'crew-name' | 'crew-nickname'
   | 'dedication-name' | 'dedication-note' | 'dedication-signature' | 'body' | 'copy-name'
-  | 'back-blurb' | 'back-line'
+  | 'back-blurb' | 'back-line' | 'day-line'
 export type FrameId = 'none' | 'polaroid' | 'border' | 'rounded' | 'round' | 'film'
 export const FRAMES: readonly FrameId[] = ['none', 'polaroid', 'border', 'rounded', 'round', 'film']
 export type FilterId = 'bw' | 'sepia' | 'faded' | 'warm' | 'cool' | 'vivid'
 export const FILTER_IDS: readonly FilterId[] = ['bw', 'sepia', 'faded', 'warm', 'cool', 'vivid']
+/** A doodle's role only marks what made it; 'day-map' is a plain doodle in the editor. */
+export type DoodleRole = 'back-barcode' | 'day-map'
 export type PhotoRole = 'crew-face' | 'cover-hero' | 'back-photo'
 export type PieceKind = 'ticket' | 'boarding' | 'postcard' | 'tag' | 'day'
 export const PIECE_KINDS: readonly PieceKind[] = ['ticket', 'boarding', 'postcard', 'tag', 'day']
@@ -31,7 +33,7 @@ export type Element =
   | { id: string; type: 'tape'; box: Box; rotation: number; color: string }
   | { id: string; type: 'stamp'; box: Box; rotation: number; lines: string[]; color: string }
   | { id: string; type: 'piece'; box: Box; rotation: number; kind: PieceKind; fields: Record<string, string>; color: string }
-  | { id: string; type: 'doodle'; box: Box; rotation: number; strokes: Stroke[]; role?: 'back-barcode' }
+  | { id: string; type: 'doodle'; box: Box; rotation: number; strokes: Stroke[]; role?: DoodleRole }
 export type PieceEl = Extract<Element, { type: 'piece' }>
 export type DoodleEl = Extract<Element, { type: 'doodle' }>
 export type PaperKind = 'lined' | 'dotted' | 'grid' | 'plain' | 'kraft' | 'cloth' | 'watercolour' | 'map' | 'photo'

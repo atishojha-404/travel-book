@@ -1,6 +1,5 @@
 // The place a day is "about": the most common named place among its photos. Shared by auto-layout (headings), new
 // pieces and the "Put place names in day headings" action. Imports only low-level modules, so none of them cycle.
-import { shortDate } from './dates'
 import type { Book, Element } from './model'
 import type { Op } from './ops'
 import { placeFor } from './placeText'
@@ -22,12 +21,13 @@ export function dayPlace(book: Book, day: number): string | null {
     .flatMap((p) => p.elements.flatMap((e) => (e.type === 'photo' ? [place.get(e.photoId)] : []))))
 }
 
-/** A day heading as auto-layout writes it: the place when there is one (set in the heading's font), else the date. */
-export function dayHeading(book: Book, day: number, isoDate: string, place: string | null): string {
-  return `Day ${day} · ${place ? placeFor(place, STYLES[book.theme].headingFont) : shortDate(isoDate)}`
+/** A day heading as auto-layout writes it: with the place when there is one (set in the heading's font), else just
+ * the day number (the day line under it carries the date). */
+export function dayHeading(book: Book, day: number, place: string | null): string {
+  return place ? `Day ${day} · ${placeFor(place, STYLES[book.theme].headingFont)}` : `Day ${day}`
 }
 
-const GENERATED = /^Day (\d+) · \d{1,2} [A-Z][a-z]{2} \d{4}$/
+const GENERATED = /^Day (\d+)(?: · \d{1,2} [A-Z][a-z]{2} \d{4})?$/
 
 /** The new text of a heading element on a page of day `day`, or null when it stays (edited, or no place). */
 function renamed(book: Book, day: number | undefined, e: Element): string | null {

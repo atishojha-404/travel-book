@@ -254,7 +254,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
               ({ id: uid(), type: 'stamp', box: { x: cx - 18, y: cy - 8, w: 36, h: 16 }, rotation: -4, lines: ['VISITED', new Date().getFullYear().toString()], color: STYLES[book.theme].stamp[0] }))}>Add stamp</Button>
             <MenuButton label="Add piece" icon={<Ticket />} onOpen={() => { stopDrawing(); ensurePieceFonts(book.theme) }}
               items={PIECE_KINDS.map((kind) => ({ key: kind, label: PIECE_LABEL[kind] }))}
-              onChoose={(kind) => addCentred((x, y, _w, page) => newPiece(kind, book, page, { x, y }))} />
+              onChoose={(kind) => addCentred((x, y, _w, page) => newPiece(kind, book, page, { x, y }, items))} />
             <Button size="sm" variant="ghost" icon={<Bandage />} onClick={() => addCentred((cx, cy) => {
               const id = uid()
               return { id, type: 'tape', box: { x: cx - 18, y: cy - 3.5, w: 36, h: 7 }, rotation: -6, color: pickTapeColor(book.theme, id) }

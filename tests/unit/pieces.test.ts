@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { shortDate } from '../../src/core/dates'
+import type { MediaItem } from '../../src/core/media'
 import { newBook, PIECE_KINDS, type Book, type Page, type PieceEl, type PieceKind, type StyleId } from '../../src/core/model'
 import { icon, MOOD, newPiece, PIECE_FIELDS, PIECE_LABEL, PIECE_SIZE, pieceParts, tint, WEATHER, type Part } from '../../src/core/pieces'
 import { FONT_SCALE, STYLES } from '../../src/core/styles'
@@ -22,6 +23,18 @@ describe('newPiece', () => {
   it('a page that is not a day page uses the first date; no trip dates leave it empty (absent)', () => {
     expect(newPiece('ticket', book(), page(), centre).fields.date).toBe(shortDate('2024-11-02'))
     expect('date' in newPiece('ticket', book({ dateRange: null }), page({ day: 2 }), centre).fields).toBe(false)
+  })
+  it('a day piece starts with the day\'s distance when the route has one', () => {
+    const items = Array.from({ length: 13 }, (_, i): MediaItem => ({
+      id: `r${i}`, relPath: `r${i}.jpg`, size: 1, kind: 'jpg', takenAt: `2024-11-02T${String(8 + i).padStart(2, '0')}:00:00`,
+      camera: null, orientation: 1, width: 400, height: 300, gps: [27.7 + i / 111.195, 85.3],
+    }))
+    const b = book({ picks: items.map((i) => i.id) })
+    expect(newPiece('day', b, page({ day: 1 }), centre, items).fields.distance).toBe('12 km')
+    expect('distance' in newPiece('day', b, page({ day: 1 }), centre).fields).toBe(false)
+    expect('distance' in newPiece('day', b, page(), centre, items).fields).toBe(false)
+    expect('distance' in newPiece('day', b, page({ day: 5 }), centre, items).fields).toBe(false)
+    expect('distance' in newPiece('ticket', b, page({ day: 1 }), centre, items).fields).toBe(false)
   })
   it('is centred, at the default size, unrotated, with the accent', () => {
     for (const kind of PIECE_KINDS) {

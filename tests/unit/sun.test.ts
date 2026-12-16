@@ -28,4 +28,10 @@ describe('sun', () => {
     expect(sunLabel(at(-4) - 120_000, 27.7172, 85.324)).toBeNull()
     expect(sunLabel(at(6) + 120_000, 27.7172, 85.324)).toBeNull()
   })
+  test('no label on a day the sun does not cross the horizon (Tromsø)', () => {
+    // midnight sun: low in the north at 23:30 local, but it never sets
+    expect(sunLabel(Date.UTC(2026, 5, 21, 21, 30), 69.65, 18.96)).toBeNull()
+    // polar night: the sky brightens near noon, but the sun never rises
+    expect(sunLabel(Date.UTC(2026, 11, 21, 10, 30), 69.65, 18.96)).toBeNull()
+  })
 })

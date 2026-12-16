@@ -143,6 +143,9 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
     if (h.current === before) return
     const after = h.current
     setProjectBook((pb) => (pb === before ? after : pb))
+    // Same for the autosave: an unedited book is not autosaved just because names were found (else the next open
+    // would offer the autosave over travelbook.json). An edited one still autosaves, now with the names.
+    if (saved.current === before) saved.current = after
     setTick((t) => t + 1)
   }, [h])
   const projectState: ProjectState = projectBusy ? 'saving' : projectError ? 'error' : book === projectBook ? 'saved' : 'unsaved'

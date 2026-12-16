@@ -87,9 +87,11 @@ describe('photo places', () => {
     const raw = JSON.parse(toJson(sample()))
     raw.photos[0].place = 42
     raw.photos[1].place = 'x'.repeat(201)
+    raw.photos[2].place = ''
     const b = fromJson(JSON.stringify(raw))
     expect('place' in b.photos[0]).toBe(false)
     expect('place' in b.photos[1]).toBe(false)
+    expect('place' in b.photos[2]).toBe(false)
     expect(b.photos).toHaveLength(3)
     expect(b.pages).toEqual(sample().pages)
   })

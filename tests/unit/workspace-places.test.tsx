@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import { autoLayout } from '../../src/core/layout/autoLayout'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MediaItem } from '../../src/core/media'
 import { newBook, type Book } from '../../src/core/model'
@@ -25,8 +26,9 @@ const features = new Map<string, Features>(items.map((it, i) => [it.id, {
 }]))
 const assets: AssetSource = { photoUrl: async () => 'data:image/png;base64,AAAA', userStickerUrl: async () => null, saveUserSticker: async () => ({ id: 'x', relPath: 'x' }) }
 
-function setup() {
-  const book: Book = { ...newBook('Trek', 'A'), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: items.map((i) => i.id) }
+const unbuilt = (): Book => ({ ...newBook('Trek', 'A'), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: items.map((i) => i.id) })
+
+function setup(book: Book = unbuilt()) {
   let api!: ReturnType<typeof useBook>
   function Probe() { api = useBook(); return null }
   render(
@@ -71,6 +73,20 @@ describe('Workspace place names', () => {
     expect(api().book.pages.length).toBeGreaterThan(0)
     expect(api().book.photos[0].place).toBe('Lukla')
     expect(screen.queryByText('Finding place names…')).toBeNull()
+  })
+
+  it('a page size change on a built book waits for the place names too', async () => {
+    let resolve!: (v: PlaceIndex) => void
+    load.fn.mockReturnValue(new Promise((r) => { resolve = r }))
+    const api = setup(autoLayout(unbuilt(), items))
+    fireEvent.click(screen.getByRole('button', { name: 'Pick' }))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Page size' }), { target: { value: 'A4' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Change size and replace my layout' }))
+    expect(screen.getByText('Finding place names…')).toBeTruthy()
+    expect(api().book.trim.preset).toBe('8in')
+    await act(async () => { resolve(index) })
+    expect(api().book.trim.preset).toBe('A4')
+    expect(api().book.photos[0].place).toBe('Lukla')
   })
 
   it('Build gives up waiting after 5 seconds', async () => {

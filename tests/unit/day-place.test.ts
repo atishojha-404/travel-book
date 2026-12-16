@@ -68,8 +68,8 @@ describe('auto-layout headings', () => {
     ...newBook('T', 'A'), picks: items.map((i) => i.id),
     photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt, ...(places[i.id] ? { place: places[i.id] } : {}) })),
   })
-  test('a day with a place is headed with it; a day without keeps the date', () => {
-    expect(headings(autoLayout(base({ p0: 'Lukla', p1: 'Lukla' }), items))).toEqual(['Day 1 · Lukla', 'Day 2 · 14 Mar 2025'])
+  test('a day with a place is headed with it; a day without is just "Day N"', () => {
+    expect(headings(autoLayout(base({ p0: 'Lukla', p1: 'Lukla' }), items))).toEqual(['Day 1 · Lukla', 'Day 2'])
   })
   test('captions keep the date', () => {
     const out = autoLayout(base({ p0: 'Lukla' }), items)

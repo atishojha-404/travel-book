@@ -84,7 +84,7 @@ describe('autoLayout', () => {
   test('day heading text', () => {
     const book = autoLayout(bookWith(10), items(10))
     const h = book.pages.flatMap((p) => p.elements).find((e) => e.type === 'text' && e.role === 'day-heading')
-    expect(h && h.type === 'text' && h.text).toBe('Day 1 · 5 Nov 2024')
+    expect(h && h.type === 'text' && h.text).toBe('Day 1')
     expect(h && h.type === 'text' && h.font).toBe('caveat')
   })
   test('every picked photo appears exactly once; unpicked ones never', () => {
@@ -290,8 +290,8 @@ describe('layout in a style', () => {
       const d = texts(diary.pages[i])[j]
       expect(t.font, `${p.kind} ${t.role}`).toBe('special-elite')
       expect(t.color).toBe(p.kind === 'cover' || p.kind === 'back' ? CREAM : '#5a3e2b')
-      // The back blurb is in the body font (Kalam in Diary), the rest in the heading font (Caveat).
-      expect(t.sizePt).toBeCloseTo(d.sizePt * (t.role === 'back-blurb' ? FONT_SCALE['special-elite'] / FONT_SCALE.kalam : k), 6)
+      // The back blurb and day line are in the body font (Kalam in Diary), the rest in the heading font (Caveat).
+      expect(t.sizePt).toBeCloseTo(d.sizePt * (t.role === 'back-blurb' || t.role === 'day-line' ? FONT_SCALE['special-elite'] / FONT_SCALE.kalam : k), 6)
     }))
     const heading = out.pages.flatMap(texts).find((t) => t.role === 'day-heading')!
     expect(heading).toMatchObject({ font: 'special-elite', color: '#5a3e2b' })

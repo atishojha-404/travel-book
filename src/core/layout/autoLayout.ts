@@ -5,11 +5,15 @@ import { groupByDay, correctedTime, type MediaItem } from '../media'
 import { type Book, type Element, type Page, uid } from '../model'
 import { MONTHS } from '../dates'
 import { dayHeading, mostCommonPlace } from '../dayPlace'
+import { dayLine, highestAlt } from '../dayLine'
+import { sunLabel } from '../sun'
 import { safeBox } from '../units'
 import { backFor, currentCover, stylePaper } from '../styles'
 import { paperOf } from '../ops'
 import { fillBackCover } from './backCover'
 import { cellsFor, generatedPage, layoutCover, layoutCrewPage, layoutDedicationPage, polaroid, text, type CoverOptions } from './diary'
+import { dayMap } from './dayRoute'
+import { routePoints } from './routeMap'
 import { padToMultipleOf4, pageSide } from './spreads'
 
 const pad2 = (n: number) => String(n).padStart(2, '0')
@@ -17,6 +21,20 @@ const isoDate = (d: Date) => `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}
 
 /** Draft caption of a day's photos ("Day 2 · 6 Nov"); the user rewrites it. */
 const dayCaption = (day: number, iso: string): string => { const [, m, d] = iso.split('-').map(Number); return `Day ${day} · ${d} ${MONTHS[m - 1]}` }
+
+/** The caption with ' · sunrise' or ' · sunset' when the photo's place and world time put it in the low light. */
+function withSun(caption: string, it: MediaItem): string {
+  if (!it.gps || !Number.isFinite(it.utc) || !it.gps.every(Number.isFinite)) return caption
+  const label = sunLabel(it.utc!, it.gps[0], it.gps[1])
+  return label ? `${caption} · ${label}` : caption
+}
+
+// The band on a day's first page: a 12 mm heading, a 6 mm day line, a 2 mm gap; a 20 mm map at the top-right
+// pushes the photos to 22 mm and narrows heading and line by its width and a 2 mm gap.
+const HEADING_MM = 12
+const LINE_MM = 6
+const GAP_MM = 2
+const MAP_MM = 20
 
 /** Chunk into pages of up to 3, avoiding a lonely single photo after a full page. */
 function chunk<T>(xs: T[]): T[][] {
@@ -55,6 +73,7 @@ export function autoLayout(book: Book, items: MediaItem[]): Book {
   const cover = layoutCover(next, hero, design, opts)
   const pages: Page[] = [cover, layoutCrewPage(next), layoutDedicationPage(next, null)]
   const placeOf = new Map(book.photos.map((p) => [p.id, p.place]))
+  const route = routePoints(next, items)
   for (const g of days) {
     const place = mostCommonPlace(g.items.map((i) => placeOf.get(i.id)))
     chunk(g.items).forEach((group, pi) => {
@@ -63,12 +82,16 @@ export function autoLayout(book: Book, items: MediaItem[]): Book {
       const els: Element[] = []
       let area = s
       if (pi === 0) {
-        const hh = 12
-        els.push(text(next, { x: s.x, y: s.y, w: s.w, h: hh }, dayHeading(next, g.day, g.date, place), 'day-heading', 26, { align: 'left' }))
-        area = { x: s.x, y: s.y + hh + 2, w: s.w, h: s.h - hh - 2 }
+        const map = dayMap(route, g.day, { x: s.x + s.w - MAP_MM, y: s.y, w: MAP_MM, h: MAP_MM })
+        const w = s.w - (map ? MAP_MM + GAP_MM : 0)
+        els.push(text(next, { x: s.x, y: s.y, w, h: HEADING_MM }, dayHeading(next, g.day, place), 'day-heading', 26, { align: 'left' }))
+        els.push(text(next, { x: s.x, y: s.y + HEADING_MM, w, h: LINE_MM }, dayLine(g.date, highestAlt(g.items)), 'day-line', 11, { align: 'left' }))
+        if (map) els.push(map)
+        const top = map ? MAP_MM + GAP_MM : HEADING_MM + LINE_MM + GAP_MM
+        area = { x: s.x, y: s.y + top, w: s.w, h: s.h - top }
       }
       const cells = cellsFor(group.length as 1 | 2 | 3, area)
-      group.forEach((it, i) => els.push(...polaroid(next, cells[i], byId.get(it.id)!, 90, dayCaption(g.day, g.date))))
+      group.forEach((it, i) => { const m = byId.get(it.id)!; els.push(...polaroid(next, cells[i], m, 90, withSun(dayCaption(g.day, g.date), m))) })
       pages.push(generatedPage(next, 'content', els, g.day))
     })
   }

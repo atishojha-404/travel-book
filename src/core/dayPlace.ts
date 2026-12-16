@@ -27,7 +27,7 @@ export function dayHeading(book: Book, day: number, place: string | null): strin
   return place ? `Day ${day} · ${placeFor(place, STYLES[book.theme].headingFont)}` : `Day ${day}`
 }
 
-const GENERATED = /^Day (\d+) · \d{1,2} [A-Z][a-z]{2} \d{4}$/
+const GENERATED = /^Day (\d+)(?: · \d{1,2} [A-Z][a-z]{2} \d{4})?$/
 
 /** The new text of a heading element on a page of day `day`, or null when it stays (edited, or no place). */
 function renamed(book: Book, day: number | undefined, e: Element): string | null {

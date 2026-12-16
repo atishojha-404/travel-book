@@ -3,6 +3,9 @@
 // or the fonts: text is described as slots, fitted later.
 import { shortDate } from './dates'
 import { dayPlace } from './dayPlace'
+import { dayLegKm, distanceLabel } from './layout/dayRoute'
+import { routePoints } from './layout/routeMap'
+import type { MediaItem } from './media'
 import { placeFor } from './placeText'
 import { uid, type Book, type FontId, type Page, type PieceEl, type PieceKind, type StyleId } from './model'
 import { FONT_SCALE, STYLES } from './styles'
@@ -83,11 +86,17 @@ function exampleFields(kind: PieceKind, book: Book, page: Page): Record<string, 
 }
 
 /** A new piece centred on `centre`, at its default size, with example text and the style's accent. */
-export function newPiece(kind: PieceKind, book: Book, page: Page, centre: { x: number; y: number }): PieceEl {
+export function newPiece(kind: PieceKind, book: Book, page: Page, centre: { x: number; y: number }, items: MediaItem[] = []): PieceEl {
   const { w, h } = PIECE_SIZE[kind]
+  const fields = exampleFields(kind, book, page)
+  // A day piece starts with how far the day travelled, when the route says.
+  if (kind === 'day' && page.day !== undefined && items.length) {
+    const distance = distanceLabel(dayLegKm(routePoints(book, items), page.day))
+    if (distance) fields.distance = distance
+  }
   return {
     id: uid(), type: 'piece', box: { x: centre.x - w / 2, y: centre.y - h / 2, w, h }, rotation: 0, kind,
-    fields: exampleFields(kind, book, page), color: STYLES[book.theme].stamp[0],
+    fields, color: STYLES[book.theme].stamp[0],
   }
 }
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyLayout, edgeArea, layoutAreaFor, layoutArea, layoutCells, layoutPhotos, layoutsFor, scatterTilt, STRAIGHT, LAYOUT_LABEL, type LayoutId } from '../../src/core/layout/pageLayouts'
+import { applyLayout, edgeArea, headingBottom, layoutAreaFor, layoutArea, layoutCells, layoutPhotos, layoutsFor, scatterTilt, STRAIGHT, LAYOUT_LABEL, type LayoutId } from '../../src/core/layout/pageLayouts'
 import { cellsFor, rotatedBounds } from '../../src/core/layout/diary'
 import { pageSide } from '../../src/core/layout/spreads'
 import { newBook, type Book, type Box, type Element, type FrameId, type Page } from '../../src/core/model'
@@ -155,6 +155,16 @@ describe('layoutPhotos and layoutArea', () => {
     expect(a.x).toBe(S.x); expect(a.w).toBe(S.w)
     expect(a.y).toBeCloseTo(S.y + 12 + 2)
     expect(a.y + a.h).toBeCloseTo(S.y + S.h)
+  })
+  it('keeps clear of the day line and the small map too', () => {
+    const heading: Element = { id: 'h', type: 'text', box: { x: S.x, y: S.y, w: S.w - 22, h: 12 }, rotation: 0, text: 'Day 1', font: 'caveat', sizePt: 20, color: '#333', align: 'left', role: 'day-heading' }
+    const line: Element = { ...heading, id: 'l', box: { x: S.x, y: S.y + 12, w: S.w - 22, h: 6 }, text: 'Sat 2 Nov 2024', role: 'day-line' }
+    const map: Element = { id: 'm', type: 'doodle', box: { x: S.x + S.w - 20, y: S.y, w: 20, h: 20 }, rotation: 0, role: 'day-map', strokes: [] } as unknown as Element
+    const b = bookWith([heading, line, map, photo('p', { x: 40, y: 80, w: 40, h: 40 }, 0)])
+    expect(headingBottom(b.pages[PAGE_INDEX], S)).toBeCloseTo(S.y + 20)
+    expect(layoutArea(b, b.pages[PAGE_INDEX], PAGE_INDEX).y).toBeCloseTo(S.y + 22)
+    const alone = bookWith([map])
+    expect(headingBottom(alone.pages[PAGE_INDEX], S)).toBeCloseTo(S.y + 20)
   })
   it('starts below a title in the top quarter, and ignores one lower down', () => {
     const title = (id: string, y: number, h: number): Element => ({ id, type: 'text', box: { x: S.x, y, w: S.w, h }, rotation: 0, text: 'Our trip in numbers', font: 'caveat', sizePt: 26, color: '#333', align: 'center', role: 'title' })

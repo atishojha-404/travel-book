@@ -71,11 +71,17 @@ describe('rowsFromGeonames', () => {
   })
   it('falls back to the ascii name for other scripts', () => {
     expect(out.map((r) => r.name)).not.toContain('काठमाडौं')
-    expect(out.filter((r) => r.name === 'Kathmandu').length).toBeGreaterThanOrEqual(1)
+    expect(out.filter((r) => r.name === 'Kathmandu')).toHaveLength(2) // the two rows are about 2 km apart
   })
   it('merges same-name places under 1 km, keeping the larger', () => {
     const lukla = out.filter((r) => r.name === 'Lukla')
     expect(lukla).toHaveLength(1)
     expect(lukla[0].lat).toBeCloseTo(27.6896, 4)
+  })
+  it('keeps the larger place whichever order the rows come in', () => {
+    const row = (id: number, lat: number, pop: number) =>
+      [id, 'Lukla', 'Lukla', '', lat, 86.7314, 'P', '', '', '', '', '', '', '', pop].join('\t')
+    const [first] = rowsFromGeonames([row(1, 27.6896, 3500), row(2, 27.6869, 1200)].join('\n'))
+    expect(first.lat).toBeCloseTo(27.6896, 4)
   })
 })

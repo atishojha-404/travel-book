@@ -106,7 +106,8 @@ const DEDUPE_KM = 1
 
 /** Populated places (feature class P) from a GeoNames dump, one row per name and spot. */
 export function rowsFromGeonames(tsv: string): PlaceRow[] {
-  const kept: (PlaceRow & { pop: number })[] = []
+  type Kept = PlaceRow & { pop: number }
+  const byName = new Map<string, Kept[]>() // only same-name rows are compared, so this stays linear
   for (const line of tsv.split('\n')) {
     const f = line.split('\t')
     if (f.length < 15 || f[6] !== 'P') continue
@@ -115,9 +116,10 @@ export function rowsFromGeonames(tsv: string): PlaceRow[] {
     const name = [...f[1]].every((ch) => ch >= ' ' && ch <= 'ſ') ? f[1] : f[2]
     if (!name || !Number.isFinite(lat) || !Number.isFinite(lon)) continue
     const pop = Number(f[14]) || 0
-    const twin = kept.find((k) => k.name === name && haversineKm(k, { lat, lon }) < DEDUPE_KM)
-    if (!twin) kept.push({ name, lat, lon, pop })
+    const group = byName.get(name) ?? []
+    const twin = group.find((k) => haversineKm(k, { lat, lon }) < DEDUPE_KM)
+    if (!twin) { group.push({ name, lat, lon, pop }); byName.set(name, group) }
     else if (pop > twin.pop) Object.assign(twin, { lat, lon, pop })
   }
-  return kept.map(({ name, lat, lon }) => ({ name, lat, lon }))
+  return [...byName.values()].flat().map(({ name, lat, lon }) => ({ name, lat, lon }))
 }

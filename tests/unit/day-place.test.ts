@@ -1,5 +1,6 @@
 // Day places: the place of a day from its photos, and where it shows up: auto-layout headings, the "Put place names
 // in day headings" action, new pieces and the Places count.
+import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
 import { autoLayout } from '../../src/core/layout/autoLayout'
 import { tripCounts } from '../../src/core/layout/specialPages'
@@ -43,6 +44,12 @@ describe('accent folding', () => {
   test('folds accents and letters without a base', () => {
     expect(foldAccents('Zürich')).toBe('Zurich')
     expect(foldAccents('Łódź Ørsted Æble Straße Đà Œuvre')).toBe('Lodz Orsted AEble Strasse Da OEuvre')
+    expect(foldAccents('Reykjavík Höfðaborg Ðat Þingvellir þorp')).toBe('Reykjavik Hofdaborg Dat Thingvellir thorp')
+    expect(foldAccents('Ħamrun Ħal ħajt Ŧest ŧ Işık')).toBe('Hamrun Hal hajt Test t Isik')
+  })
+  test('the fold source has no invisible combining characters', () => {
+    const source = readFileSync('src/core/placeText.ts', 'utf8')
+    expect(/[\u0300-\u036f]/.test(source)).toBe(false)
   })
   test('only Kalam and Shadows Into Light fold', () => {
     expect(placeFor('Zürich', 'kalam')).toBe('Zurich')

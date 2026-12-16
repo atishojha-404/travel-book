@@ -11,7 +11,8 @@
     "e2e": "playwright test",
     "check": "tsc -b && vitest run && playwright test",
     "pick-report": "tsx scripts/pick-report.ts",
-    "make-papers": "tsx scripts/make-papers.ts"
+    "make-papers": "tsx scripts/make-papers.ts",
+    "make-places": "tsx scripts/make-places.ts"
   },
   "dependencies": {
     "exifr": "^7.1.3",

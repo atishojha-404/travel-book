@@ -1,0 +1,7 @@
+1283240	Kathmandu	Kathmandu		27.70169	85.3206	P	PPLC	NP						1442271			
+1283241	काठमाडौं	Kathmandu		27.7172	85.324	P	PPLC	NP						1442271			
+2657896	Zürich	Zurich		47.37174	8.54226	P	PPLA	CH						341730			
+9000001	Lukla	Lukla		27.6869	86.7314	P	PPL	NP						1200			
+9000002	Lukla	Lukla		27.6896	86.7314	P	PPL	NP						3500			
+9000003	Everest	Everest		27.9881	86.925	T	MT	NP						0			
+9000004	Sagarmatha	Sagarmatha		27.9	86.8	A	ADM1	NP						50000			

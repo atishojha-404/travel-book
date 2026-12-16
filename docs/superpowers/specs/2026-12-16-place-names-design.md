@@ -101,6 +101,16 @@ Success:
   - The result is cached in memory.
   - It resolves null on any failure, and the app carries on without names.
 
+### Choosing among nearby places (added after the final review, 2026-12-16)
+
+Plain nearest-point naming gave wrong-sounding names at famous spots (Eiffel Tower → "Neuilly-sur-Seine", Golden
+Gate → "Sausalito", Lukla → "Namche Bazaar" 13 km away). *(Call, replacing plain nearest within 15 km:)*
+- The data file (format version 2) stores a population tier per place: `min(9, floor(log10(max(1, population))))`.
+- Let `d0` be the distance to the nearest place. Candidates are places within `max(2 × d0, d0 + 5)` km. Among
+  them, the highest tier wins; ties go to the nearest.
+- The winner must also be close enough for its size: tier ≤ 3 (under 10,000 people) within 7 km, tier 4 within
+  12 km, tier ≥ 5 within 15 km. Otherwise the photo gets no name.
+
 ### Naming photos
 
 - **When:** after a scan or a reopen has read the photo items, and only if at least one item has GPS and its

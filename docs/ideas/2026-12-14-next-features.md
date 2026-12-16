@@ -15,7 +15,7 @@ below, with items that share code kept next to each other.
   the page count. Includes page-count help and splitting long trips into volumes. (#1, #17)
 - [x] 5. **Offline place names:** photo GPS gives place names for day headings, pieces, the back cover and the
   Places count. (#2)
-- [ ] 6. **Day line and mini map:** place, date, altitude and time of day on each day, with a small map of that
+- [x] 6. **Day line and mini map:** place, date, altitude and time of day on each day, with a small map of that
   day. (#7, #8)
 - [ ] 7. **"How it will print" preview and brightness lift.** (#13)
 - [ ] 8. **Hero page for each day's best photo** in auto-layout. (#14)

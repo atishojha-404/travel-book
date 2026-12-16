@@ -58,6 +58,28 @@ describe('readExif', () => {
     expect(r.gps![0]).toBeCloseTo(27.5, 3)
     expect(r.gps![1]).toBeCloseTo(85.25, 3)
   })
+  test('altitude with gps', async () => {
+    expect((await readExif(fixtureBlob({ gps: [27.9, 86.8], alt: 4380.4 }))).alt).toBeCloseTo(4380.4, 1)
+    expect((await readExif(fixtureBlob({ gps: [31.5, 35.5], alt: -420 }))).alt).toBeCloseTo(-420, 0)
+  })
+  test('altitude dropped without gps or out of range', async () => {
+    expect((await readExif(fixtureBlob({ alt: 500 }))).alt).toBeUndefined()
+    expect((await readExif(fixtureBlob({ gps: [1, 1], alt: 12000 }))).alt).toBeUndefined()
+    expect((await readExif(fixtureBlob({ gps: [1, 1], alt: -500 }))).alt).toBeUndefined()
+  })
+  test('world time from the gps stamp', async () => {
+    const r = await readExif(fixtureBlob({ dateTimeOriginal: '2026:10:14 06:00:00', gps: [27.7, 85.3], gpsStamp: { date: '2026:10:14', time: [0, 15, 0] } }))
+    expect(r.utc).toBe(Date.UTC(2026, 9, 14, 0, 15, 0))
+  })
+  test('world time from the offset when there is no gps stamp', async () => {
+    const r = await readExif(fixtureBlob({ dateTimeOriginal: '2026:10:14 06:00:00', offset: '+05:45' }))
+    expect(r.utc).toBe(Date.UTC(2026, 9, 14, 0, 15, 0))
+  })
+  test('world time dropped when more than 14 h from the camera clock', async () => {
+    const r = await readExif(fixtureBlob({ dateTimeOriginal: '2026:10:14 06:00:00', gps: [1, 1], gpsStamp: { date: '2026:10:12', time: [0, 0, 0] } }))
+    expect(r.utc).toBeUndefined()
+    expect((await readExif(fixtureBlob({ dateTimeOriginal: '2026:10:14 06:00:00' }))).utc).toBeUndefined()
+  })
 })
 
 describe('correctedTime', () => {

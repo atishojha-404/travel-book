@@ -9,9 +9,11 @@ import { groupByDay, type MediaItem } from '../core/media'
 import { spreadOf } from '../core/layout/spreads'
 import type { Book } from '../core/model'
 import { setPicks, setTrim } from '../core/ops'
+import { namePhotos, needsPlaces } from '../core/places'
 import type { PrintIssue } from '../core/printCheck'
 import { pickPhotos, type Features } from '../core/score'
 import type { TripFolder } from '../platform/folder'
+import { loadPlaces } from '../platform/places'
 import { AssetContext, type AssetSource } from './assets'
 import { ConfirmDialog } from './ConfirmDialog'
 import { CrewScreen } from './CrewScreen'
@@ -25,6 +27,9 @@ import { UndoRedo } from './UndoRedo'
 import { useBook } from './useBook'
 
 type Tab = 'pick' | 'crew' | 'edit' | 'export'
+
+/** How long Build waits for the place list before laying out without (the names still arrive later). */
+export const PLACES_WAIT_MS = 5000
 
 interface Props {
   assets: AssetSource
@@ -53,7 +58,7 @@ function savedPerDay(items: MediaItem[], picks: string[], offsets: Record<string
 }
 
 export function Workspace({ assets, items, videos, features, phase, autoPick, onChangeFolder, status, folder = null, folderKey = '', relink = null }: Props) {
-  const { book, apply } = useBook()
+  const { book, apply, rewriteQuiet } = useBook()
   const hasPages = book.pages.length > 0
   const [chosen, setTab] = useState<Tab>(hasPages ? 'edit' : 'pick')
   // Undoing the build leaves no pages: fall back to Pick rather than render nothing.
@@ -81,11 +86,43 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
     rePick(perDay)
   }) // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Photo place names, looked up once the trip's photos are read (a new scan or a reopened book). Opening is not an
+  // edit: the names go in without an undo step and leave a saved book saved.
+  const live = useRef(true)
+  useEffect(() => { live.current = true; return () => { live.current = false } }, [])
+  const placesStarted = useRef(false)
+  const placesPending = useRef<Promise<void> | null>(null)
+  useEffect(() => {
+    if (placesStarted.current || !needsPlaces(book, items)) return
+    placesStarted.current = true
+    const pending = loadPlaces().then((index) => {
+      if (index && live.current) rewriteQuiet((b) => namePhotos(b, items, index))
+    }).finally(() => { if (placesPending.current === pending) placesPending.current = null })
+    placesPending.current = pending
+  }, [items]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [findingPlaces, setFindingPlaces] = useState(false)
+
+  /** Lays out once the place names are in, waiting at most PLACES_WAIT_MS; at once when none are being looked up. */
+  async function layOutAfterPlaces(layout: () => void) {
+    const pending = placesPending.current
+    if (pending) {
+      setFindingPlaces(true)
+      let timer: ReturnType<typeof setTimeout> | undefined
+      await Promise.race([pending, new Promise<void>((r) => { timer = setTimeout(r, PLACES_WAIT_MS) })])
+      clearTimeout(timer)
+      if (!live.current) return
+      setFindingPlaces(false)
+    }
+    layout()
+  }
+
   function build() {
-    apply((b) => autoLayout(b, items))
-    setSpread(0)
     setConfirmRebuild(false)
-    setTab('edit')
+    void layOutAfterPlaces(() => {
+      apply((b) => autoLayout(b, items))
+      setSpread(0)
+      setTab('edit')
+    })
   }
 
   // Before the first build the size is just a setting. Once pages exist they were laid out for the old size,
@@ -98,9 +135,11 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
     const t = pendingTrim
     setPendingTrim(null)
     if (!t) return
-    apply((b) => autoLayout(setTrim(t)(b), items))
-    setSpread(0)
-    setTab('edit')
+    void layOutAfterPlaces(() => {
+      apply((b) => autoLayout(setTrim(t)(b), items))
+      setSpread(0)
+      setTab('edit')
+    })
   }
 
   function showIssue(issue: PrintIssue) {
@@ -144,9 +183,10 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
           </div>
         </header>
         {relink && <RelinkSummary info={relink} />}
+        {findingPlaces && <p role="status" className="tb-hint" style={{ margin: '8px 16px' }}>Finding place names…</p>}
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           {tab === 'pick' && (
-            <PickScreen items={items} videos={videos} perDay={perDay} busy={busy} hasPages={hasPages}
+            <PickScreen items={items} videos={videos} perDay={perDay} busy={busy || findingPlaces} hasPages={hasPages}
               onPerDay={(n) => { setPerDay(n); rePick(n, 'repick-slider') }}
               onBuild={() => (hasPages ? setConfirmRebuild(true) : build())} onTrim={changeTrim} />
           )}

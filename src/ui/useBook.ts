@@ -16,6 +16,11 @@ export type ProjectState = 'saved' | 'unsaved' | 'saving' | 'error'
 export interface BookApi {
   book: Book
   apply(op: Op, opts?: ApplyOptions): void
+  /**
+   * Applies `fn` to the book and every undo/redo snapshot without an undo step, for facts found out rather than
+   * edits (photo place names). A book that was saved stays saved.
+   */
+  rewriteQuiet(fn: Op): void
   undo(): void
   redo(): void
   canUndo: boolean
@@ -132,14 +137,25 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
       setProjectBusy(false)
     }
   }, [h])
+  const rewriteQuiet = useCallback((fn: Op) => {
+    const before = h.current
+    h.rewrite(fn)
+    if (h.current === before) return
+    const after = h.current
+    setProjectBook((pb) => (pb === before ? after : pb))
+    // Same for the autosave: an unedited book is not autosaved just because names were found (else the next open
+    // would offer the autosave over travelbook.json). An edited one still autosaves, now with the names.
+    if (saved.current === before) saved.current = after
+    setTick((t) => t + 1)
+  }, [h])
   const projectState: ProjectState = projectBusy ? 'saving' : projectError ? 'error' : book === projectBook ? 'saved' : 'unsaved'
 
   const api = useMemo<BookApi>(
     () => ({
-      book, apply, undo, redo, canUndo: h.canUndo, canRedo: h.canRedo, saveState,
+      book, apply, rewriteQuiet, undo, redo, canUndo: h.canUndo, canRedo: h.canRedo, saveState,
       projectState, projectError, projectTarget, canSaveProject: !!persist, saveProject,
     }),
-    [book, apply, undo, redo, h.canUndo, h.canRedo, saveState, projectState, projectError, projectTarget, persist, saveProject],
+    [book, apply, rewriteQuiet, undo, redo, h.canUndo, h.canRedo, saveState, projectState, projectError, projectTarget, persist, saveProject],
   )
   return createElement(BookContext.Provider, { value: api }, children)
 }

@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { newBook, type Book } from '../../src/core/model'
 import { setPicks } from '../../src/core/ops'
 import { SaveControls } from '../../src/ui/SaveControls'
-import { BookProvider, useBook, type PersistResult } from '../../src/ui/useBook'
+import { AUTOSAVE_DELAY_MS, BookProvider, useBook, type PersistResult } from '../../src/ui/useBook'
 import { ConfirmDialog } from '../../src/ui/ConfirmDialog'
 import { UndoRedo } from '../../src/ui/UndoRedo'
 
@@ -81,6 +81,59 @@ describe('Save controls', () => {
     expect(status()).toBe('Unsaved changes')
     act(() => api().undo())
     expect(status()).toBe('Saved to folder')
+  })
+
+  it('a quiet rewrite after a save stays saved and adds no undo step', async () => {
+    const { api } = setup()
+    act(() => api().apply(setPicks(['a'])))
+    await act(async () => { await api().saveProject() })
+    expect(api().projectState).toBe('saved')
+    const undoable = api().canUndo
+    act(() => api().rewriteQuiet((b) => ({ ...b, title: 'Renamed' })))
+    expect(api().book.title).toBe('Renamed')
+    expect(api().projectState).toBe('saved')
+    act(() => api().undo())
+    expect(api().book.picks).toEqual([]) // the one undo step is still the pick
+    expect(api().book.title).toBe('Renamed') // and the rewrite reached it too
+    expect(undoable).toBe(true)
+  })
+
+  it('a quiet rewrite of an unsaved book leaves it unsaved', () => {
+    const { api } = setup()
+    act(() => api().apply(setPicks(['a'])))
+    expect(api().projectState).toBe('unsaved')
+    act(() => api().rewriteQuiet((b) => ({ ...b, title: 'Renamed' })))
+    expect(api().projectState).toBe('unsaved')
+  })
+
+  describe('quiet rewrite and the autosave', () => {
+    afterEach(() => vi.useRealTimers())
+    function mount() {
+      vi.useFakeTimers()
+      const save = vi.fn(async () => {})
+      let api!: ReturnType<typeof useBook>
+      function Probe() { api = useBook(); return null }
+      const base = newBook('Goa', 'A')
+      render(<BookProvider initial={base} folderKey="k" save={save} savedProject={base}><Probe /></BookProvider>)
+      return { save, api: () => api }
+    }
+    const pastDebounce = () => act(async () => { await vi.advanceTimersByTimeAsync(AUTOSAVE_DELAY_MS * 2) })
+
+    it('does not autosave an unedited book', async () => {
+      const { save, api } = mount()
+      act(() => api().rewriteQuiet((b) => ({ ...b, title: 'Renamed' })))
+      await pastDebounce()
+      expect(save).not.toHaveBeenCalled()
+    })
+
+    it('still autosaves an edited book, once, with the rewrite in it', async () => {
+      const { save, api } = mount()
+      act(() => api().apply(setPicks(['a'])))
+      act(() => api().rewriteQuiet((b) => ({ ...b, title: 'Renamed' })))
+      await pastDebounce()
+      expect(save).toHaveBeenCalledTimes(1)
+      expect((save.mock.calls[0] as unknown as [string, Book])[1].title).toBe('Renamed')
+    })
   })
 
   it('a book opened from travelbook.json starts as saved', () => {

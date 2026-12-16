@@ -3,7 +3,8 @@
 // be filled here without an import cycle.
 import { groupByDay, correctedTime, type MediaItem } from '../media'
 import { type Book, type Element, type Page, uid } from '../model'
-import { MONTHS, shortDate } from '../dates'
+import { MONTHS } from '../dates'
+import { dayHeading, mostCommonPlace } from '../dayPlace'
 import { safeBox } from '../units'
 import { backFor, currentCover, stylePaper } from '../styles'
 import { paperOf } from '../ops'
@@ -53,7 +54,9 @@ export function autoLayout(book: Book, items: MediaItem[]): Book {
   }
   const cover = layoutCover(next, hero, design, opts)
   const pages: Page[] = [cover, layoutCrewPage(next), layoutDedicationPage(next, null)]
+  const placeOf = new Map(book.photos.map((p) => [p.id, p.place]))
   for (const g of days) {
+    const place = mostCommonPlace(g.items.map((i) => placeOf.get(i.id)))
     chunk(g.items).forEach((group, pi) => {
       const side = pageSide(pages.length)
       const s = safeBox(next, side)
@@ -61,7 +64,7 @@ export function autoLayout(book: Book, items: MediaItem[]): Book {
       let area = s
       if (pi === 0) {
         const hh = 12
-        els.push(text(next, { x: s.x, y: s.y, w: s.w, h: hh }, `Day ${g.day} · ${shortDate(g.date)}`, 'day-heading', 26, { align: 'left' }))
+        els.push(text(next, { x: s.x, y: s.y, w: s.w, h: hh }, dayHeading(next, g.day, g.date, place), 'day-heading', 26, { align: 'left' }))
         area = { x: s.x, y: s.y + hh + 2, w: s.w, h: s.h - hh - 2 }
       }
       const cells = cellsFor(group.length as 1 | 2 | 3, area)

@@ -20,7 +20,7 @@ const assets: AssetSource = { photoUrl: async () => 'data:image/png;base64,AAAA'
 const hero: Element = { id: 'h', type: 'photo', role: 'cover-hero', photoId: 'a.jpg', box: { x: 40, y: 60, w: 100, h: 80 }, rotation: -3, crop: { x: 0, y: 0, w: 1, h: 1 }, frame: 'polaroid' } as Element
 const title: Element = { id: 't', type: 'text', role: 'title', text: 'Trip', box: { x: 20, y: 20, w: 160, h: 20 }, rotation: 0, font: 'caveat', sizePt: 40, color: '#fdf6e3', align: 'center' } as Element
 
-function setup({ withHero = true, withPhotos = withHero, spread = 0, withBack = true, items }: { withHero?: boolean; withPhotos?: boolean; spread?: number; withBack?: boolean; items?: MediaItem[] } = {}) {
+function setup({ withHero = true, withPhotos = withHero, spread = 0, withBack = true, items, extra }: { withHero?: boolean; withPhotos?: boolean; spread?: number; withBack?: boolean; items?: MediaItem[]; extra?: Partial<Book> } = {}) {
   const book: Book = {
     ...newBook('T', 'A'),
     ...(items ? { picks: items.map((i) => i.id) } : {}),
@@ -30,6 +30,7 @@ function setup({ withHero = true, withPhotos = withHero, spread = 0, withBack = 
       pg('crew', 'crew'), pg('ded', 'dedication'), pg('c1', 'content'), pg('c2', 'content'), pg('n1', 'notes'), pg('x', 'content'),
       ...(withBack ? [pg('back', 'back', { background: 'kraft' })] : []),
     ],
+    ...extra,
   }
   let api!: ReturnType<typeof useBook>
   function Probe() { api = useBook(); return null }
@@ -195,5 +196,34 @@ describe('book-style', () => {
     const t = setup({ withBack: false })
     const panel = t.open()
     expect(within(panel).queryByRole('heading', { name: 'Back cover' })).toBeNull()
+  })
+
+  it('Put place names in day headings is one undo step, then says what it changed', () => {
+    const el = (id: string, text: string): Element => ({ id, type: 'text', role: 'day-heading', text, font: 'caveat', sizePt: 20, color: '#000', align: 'left', box: { x: 0, y: 0, w: 50, h: 10 }, rotation: 0 }) as Element
+    const photo = { id: 'ph', type: 'photo', photoId: 'a.jpg', box: { x: 0, y: 20, w: 50, h: 50 }, rotation: 0, crop: { x: 0, y: 0, w: 1, h: 1 } } as Element
+    const t = setup({ extra: {
+      photos: [{ id: 'a.jpg', relPath: 'a.jpg', size: 1, takenAt: null, place: 'Lukla' }],
+      pages: [pg('cover', 'cover', { background: 'kraft' }), pg('c1', 'content', { day: 2 }, [el('h', 'Day 2 · 14 Mar 2025'), photo]), pg('back', 'back')],
+    } })
+    const panel = t.open()
+    const btn = within(panel).getByRole('button', { name: 'Put place names in day headings' }) as HTMLButtonElement
+    expect(btn.disabled).toBe(false)
+    fireEvent.click(btn)
+    expect((t.page('c1').elements[0] as { text: string }).text).toBe('Day 2 · Lukla')
+    expect(within(panel).getByText('Changed 1 heading')).toBeTruthy()
+    expect(btn.disabled).toBe(true)
+    act(() => t.api().undo())
+    expect((t.page('c1').elements[0] as { text: string }).text).toBe('Day 2 · 14 Mar 2025')
+    expect(t.api().canUndo).toBe(false)
+    // the heading can change again, so the old count is gone
+    expect(within(panel).queryByText('Changed 1 heading')).toBeNull()
+    expect(within(panel).getByText('Replaces dates in headings you have not edited')).toBeTruthy()
+    expect(btn.disabled).toBe(false)
+  })
+
+  it('the heading button is disabled with a hint when no heading can change', () => {
+    const panel = setup().open()
+    expect((within(panel).getByRole('button', { name: 'Put place names in day headings' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(within(panel).getByText('No day headings to change')).toBeTruthy()
   })
 })

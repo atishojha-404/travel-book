@@ -37,3 +37,8 @@ come from https://github.com/google/fonts, unmodified. All are under the SIL Ope
 except Special Elite, which is under the Apache License 2.0; the licence texts are in `../fonts/`
 (`Caveat-OFL.txt`, `Kalam-OFL.txt`, `PatrickHand-OFL.txt`, `ShadowsIntoLight-OFL.txt`, `AmaticSC-OFL.txt`,
 `PlayfairDisplay-OFL.txt`, `Nunito-OFL.txt`, `SpecialElite-LICENSE.txt`).
+
+## Place names
+
+Place names: GeoNames (geonames.org), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
+The app's place list is a packed, filtered copy of the GeoNames cities500 data.

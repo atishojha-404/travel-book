@@ -2,6 +2,8 @@
 // values a new piece starts with, and the one layout both the editor and the PDF draw. Nothing here needs React
 // or the fonts: text is described as slots, fitted later.
 import { shortDate } from './dates'
+import { dayPlace } from './dayPlace'
+import { placeFor } from './placeText'
 import { uid, type Book, type FontId, type Page, type PieceEl, type PieceKind, type StyleId } from './model'
 import { FONT_SCALE, STYLES } from './styles'
 
@@ -58,8 +60,8 @@ function exampleDate(book: Book, page: Page): string {
   return shortDate(iso)
 }
 
-function exampleFields(kind: PieceKind, book: Book, page: Page): Record<string, string> {
-  const date = exampleDate(book, page)
+/** Today's example text of a piece (before any prefill); only tickets and postcards have a sample place. */
+export function sampleFields(kind: PieceKind, book: Book, date = ''): Record<string, string> {
   const all: Record<string, string> = (() => {
     switch (kind) {
       case 'ticket': return { title: 'Train', place: 'Kathmandu', date, number: '042' }
@@ -70,6 +72,14 @@ function exampleFields(kind: PieceKind, book: Book, page: Page): Record<string, 
     }
   })()
   return Object.fromEntries(Object.entries(all).filter(([, v]) => v !== ''))
+}
+
+/** Sample text, with the page's own place in place of the sample one for ticket, postcard and day pieces. */
+function exampleFields(kind: PieceKind, book: Book, page: Page): Record<string, string> {
+  const fields = sampleFields(kind, book, exampleDate(book, page))
+  const place = page.day !== undefined && (kind === 'ticket' || kind === 'postcard' || kind === 'day') ? dayPlace(book, page.day) : null
+  // The place slot is set in the style's heading font; fold the name when that font lacks accents.
+  return place ? { ...fields, place: placeFor(place, STYLES[book.theme].headingFont) } : fields
 }
 
 /** A new piece centred on `centre`, at its default size, with example text and the style's accent. */

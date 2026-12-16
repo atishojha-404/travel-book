@@ -72,8 +72,7 @@ Success:
   - the name: `name` (column 2, UTF-8) when every character is in U+0020–U+017F (Basic Latin, Latin-1 Supplement,
     Latin Extended-A); otherwise `asciiname` (column 3). *(Call: the handwriting fonts print missing glyphs as
     blanks; this keeps "Zürich" and "Kraków" but never prints a script the fonts lack. The builder checks that every
-    bundled font covers U+00C0–U+017F; for any that does not, names in that font fall back to plain ASCII at draw
-    time is out of scope — report it instead.)*
+    bundled font covers U+00C0–U+017F and reports any that does not; a per-font fallback is out of scope.)*
   - latitude and longitude (columns 5 and 6), each rounded to 1e-4°, which is about 11 m;
   - feature class P only.
 - **Duplicates:** places with the same name less than 1 km apart are kept once, keeping the one with the larger

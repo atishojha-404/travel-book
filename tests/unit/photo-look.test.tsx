@@ -213,6 +213,9 @@ describe('keys in a photo swatch group', () => {
     expect(t.getByText("Lifts shadows so the photo doesn't print murky")).toBeTruthy()
     const box = () => t.getByLabelText('Brighten for print') as HTMLInputElement
     expect(box().checked).toBe(false)
+    const descId = box().getAttribute('aria-describedby')
+    expect(descId).toBeTruthy()
+    expect(document.getElementById(descId!)?.textContent).toBe("Lifts shadows so the photo doesn't print murky")
     fireEvent.click(box())
     expect(t.find('e1').brighten).toBe(true)
     expect(box().checked).toBe(true)

@@ -5,7 +5,7 @@ import type { MediaItem } from '../../src/core/media'
 import { autoLayout } from '../../src/core/layout/autoLayout'
 import {
   History, addElement, brightenPhotos, deletePage, insertPageAfter, insertPagesAfter, moveElement, removeElement,
-  setAllPhotoFilters, setAllPhotoFrames, setPagePaper, setPaperForKind, setPhotoBrighten, setPhotoFilter, setPhotoFrame, setPicks, setPieceField, setTrim, updateElement,
+  setAllPhotoFilters, setAllPhotoFrames, setPagePaper, setPaperForKind, setPhoto, setPhotoBrighten, setPhotoFilter, setPhotoFrame, setPicks, setPieceField, setTrim, updateElement,
 } from '../../src/core/ops'
 
 function deepFreeze<T>(o: T): T {
@@ -301,6 +301,24 @@ describe('photo frame and filter ops', () => {
     page('p1', [photo('a'), photo('l', { frame: 'none', panorama: { id: 'x', half: 'left' } })]),
     page('p2', [photo('r', { frame: 'none', panorama: { id: 'x', half: 'right' } }), photo('b')]),
   ] })
+
+  it('setPhoto drops brighten when the photo changes, keeps the filter, and keeps brighten for the same photo', () => {
+    const b = { ...pb(), pages: [page('p1', [photo('a', { photoId: 'x', brighten: true, filter: 'warm' })])] }
+    const out = setPhoto('p1', 'a', 'y')(b)
+    expect(el(out, 'p1', 'a').photoId).toBe('y')
+    expect('brighten' in el(out, 'p1', 'a')).toBe(false)
+    expect(el(out, 'p1', 'a').filter).toBe('warm')
+    expect(setPhoto('p1', 'a', 'x')(b)).toBe(b)
+  })
+
+  it('setPhoto on a panorama half drops brighten from both halves', () => {
+    const b = setPhotoBrighten('p1', 'l', true)(panoBook())
+    const out = setPhoto('p2', 'r', 'z')(b)
+    for (const [pid, id] of [['p1', 'l'], ['p2', 'r']]) {
+      expect(el(out, pid, id).photoId).toBe('z')
+      expect('brighten' in el(out, pid, id)).toBe(false)
+    }
+  })
 
   it('setPhotoBrighten on a panorama half sets both halves', () => {
     const out = setPhotoBrighten('p2', 'r', true)(panoBook())

@@ -233,7 +233,12 @@ function withPhotoPair(b: Book, pageId: string, elId: string, fn: (e: PhotoEl) =
 
 /** Another photo in the same frame; the crop goes back to cover-fitting the whole new photo. */
 export const setPhoto = (pageId: string, elId: string, photoId: string): Op => b =>
-  withPhotoPair(b, pageId, elId, e => (e.photoId === photoId && sameBox(e.crop, FULL_CROP) ? e : { ...e, photoId, crop: { ...FULL_CROP } }))
+  withPhotoPair(b, pageId, elId, e => {
+    if (e.photoId === photoId && sameBox(e.crop, FULL_CROP)) return e
+    // Brighten belongs to the image, so another photo starts without it; the filter (a style) stays.
+    const { brighten: _drop, ...rest } = e
+    return { ...(e.photoId === photoId ? e : rest), photoId, crop: { ...FULL_CROP } }
+  })
 
 /** The part of the photo shown (fractions of the image), kept inside the image. */
 export const setCrop = (pageId: string, elId: string, crop: Box): Op => b =>

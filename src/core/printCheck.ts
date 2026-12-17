@@ -207,7 +207,7 @@ export function photoUses(book: Book, opts: { copies: boolean }): PhotoUse[] {
     }
     for (const [i, el] of page.elements.entries()) {
       if (el.type === 'photo' && skip?.get(el.id) !== el.photoId) {
-        out.push({ pageId, elId: el.id, photoId: el.photoId, label, ...(copyId && { copyId, stable: el.role || `#${i}` }), ...(el.brighten && { brighten: true as const }) })
+        out.push({ pageId, elId: el.id, photoId: el.photoId, label, ...(copyId && { copyId, stable: el.role || `#${i}` }), ...(el.brighten && el.role !== 'crew-face' && { brighten: true as const }) })
       }
     }
   }

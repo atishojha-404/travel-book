@@ -275,6 +275,16 @@ describe('photoUses', () => {
   })
 })
 
+describe('photoUses brighten', () => {
+  test('a crew face is never marked brightened', () => {
+    const b = book([page('c', 'cover'), page('a', 'content', [photo('e', { photoId: 'p', brighten: true }), photo('f', { photoId: 'p', role: 'crew-face', brighten: true })])])
+    const uses = photoUses(b, { copies: false })
+    expect(uses.find((u) => u.elId === 'e')?.brighten).toBe(true)
+    expect(uses.find((u) => u.elId === 'f')).toBeDefined()
+    expect('brighten' in uses.find((u) => u.elId === 'f')!).toBe(false)
+  })
+})
+
 describe('the back cover and the Scattered layout', () => {
   const items = Array.from({ length: 12 }, (_, i): MediaItem =>
     ({ id: `i${i}`, relPath: `trip/i${i}.jpg`, size: 1, kind: 'jpg', takenAt: null, camera: null, orientation: 1, width: 4000, height: 3000 }))

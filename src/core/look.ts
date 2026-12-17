@@ -3,7 +3,7 @@
 import { isBackText } from './backRoles'
 import { coverHero, coverSpots, rotatedBounds } from './layout/diary'
 import type { Book, CoverDesign, Element, IllustrationId, Page, StyleId } from './model'
-import { FULL_CROP, setPagePaper, updateElement, withPaper, type Op } from './ops'
+import { FULL_CROP, setPagePaper, withPaper, type Op } from './ops'
 import { CLOTH_COLOURS } from './style'
 import { STYLES, backFor, coverPaper, currentCover, pickTapeColor, placeOf, restyleText, roleDefault, samePaper, stylePaper } from './styles'
 
@@ -140,7 +140,9 @@ export const setCoverPhoto = (photoId: string): Op => b => {
   const hero = page.elements.find(isHero)
   if (hero) {
     if (hero.photoId === photoId) return b
-    return updateElement(page.id, hero.id, { photoId, crop: FULL_CROP })(b)
+    // Brighten belongs to the image, so the new photo starts without it; the filter stays.
+    const { brighten: _drop, ...rest } = hero
+    return { ...b, pages: b.pages.map((p) => (p === page ? { ...p, elements: p.elements.map((e) => (e === hero ? { ...rest, photoId, crop: { ...FULL_CROP } } : e)) } : p)) }
   }
   const hasDates = page.elements.some((e) => e.type === 'text' && e.role === 'dates')
   const made = coverHero(b, design, { id: photoId }, hasDates)

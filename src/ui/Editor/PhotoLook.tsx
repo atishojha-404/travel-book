@@ -82,10 +82,10 @@ export function PhotoLook({ el, onFrame, onFilter, onBrighten, onAllFrames, onAl
         Use this filter on all photos
       </Button>
       <label className="tb-look__brighten">
-        <input type="checkbox" checked={el.brighten === true} onChange={(e) => onBrighten(e.target.checked)} />
+        <input type="checkbox" aria-describedby="tb-brighten-hint" checked={el.brighten === true} onChange={(e) => onBrighten(e.target.checked)} />
         <span>Brighten for print</span>
       </label>
-      <p className="tb-hint">Lifts shadows so the photo doesn&apos;t print murky</p>
+      <p id="tb-brighten-hint" className="tb-hint">Lifts shadows so the photo doesn&apos;t print murky</p>
     </div>
   )
 }

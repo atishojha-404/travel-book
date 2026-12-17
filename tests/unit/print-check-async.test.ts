@@ -66,13 +66,24 @@ describe('asyncChecks with Brighten for print', () => {
     const out = await asyncChecks(two('a'), assets(), { copies: false, decode: decodeGrey({ a: 51 }) })
     expect(out).toMatchObject([
       { check: 'dark', severity: 'warn', elId: 'e', message: 'a.jpg may print very dark' },
-      { check: 'dark', severity: 'note', elId: 'f', message: 'a.jpg may print darker than on screen' },
+      { check: 'dark', severity: 'note', elId: 'f', message: 'a.jpg may print darker than on screen (already brightened)' },
     ])
   })
 
   test('a brightened use that comes out at 0.31 leaves the list', async () => {
     const out = await asyncChecks(two('a'), assets(), { copies: false, decode: decodeGrey({ a: 59 }) })
     expect(out.map((i) => [i.elId, i.severity])).toEqual([['e', 'note']])
+  })
+
+  test('a dark row for a brightened use ends with (already brightened), warn and note', async () => {
+    const warn = await asyncChecks(two('a'), assets(), { copies: false, decode: decodeGrey({ a: 20 }) })
+    expect(warn.map((i) => [i.elId, i.severity, i.message])).toEqual([
+      ['e', 'warn', 'a.jpg may print very dark'],
+      ['f', 'warn', 'a.jpg may print very dark (already brightened)'],
+    ])
+    clearLumaCache()
+    const note = await asyncChecks(two('a'), assets(), { copies: false, decode: decodeGrey({ a: 45 }) })
+    expect(note.find((i) => i.elId === 'f')).toMatchObject({ severity: 'note', message: 'a.jpg may print darker than on screen (already brightened)' })
   })
 
   test('one decode serves both values', async () => {

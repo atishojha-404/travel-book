@@ -119,10 +119,11 @@ export async function asyncChecks(
     const m = luma.get(u.photoId)
     // A brightened photo prints with the curve, so it is judged by the brightened value.
     const v = m && m !== 'missing' ? (u.brighten ? m.bright : m.plain) : m
+    const already = u.brighten ? ' (already brightened)' : ''
     let i: PrintIssue | null = null
     if (v === 'missing') i = issue(at, 'missing', 'warn', u.elId, `${fileName(book, u.photoId)} is missing and will print as a grey box`, u.stable)
-    else if (typeof v === 'number' && v < DARK_WARN) i = issue(at, 'dark', 'warn', u.elId, `${fileName(book, u.photoId)} may print very dark`, u.stable)
-    else if (typeof v === 'number' && v < DARK_NOTE) i = issue(at, 'dark', 'note', u.elId, `${fileName(book, u.photoId)} may print darker than on screen`, u.stable)
+    else if (typeof v === 'number' && v < DARK_WARN) i = issue(at, 'dark', 'warn', u.elId, `${fileName(book, u.photoId)} may print very dark${already}`, u.stable)
+    else if (typeof v === 'number' && v < DARK_NOTE) i = issue(at, 'dark', 'note', u.elId, `${fileName(book, u.photoId)} may print darker than on screen${already}`, u.stable)
     if (i) found.push({ pageId: u.copyId ? null : u.pageId, elId: u.elId, issue: i })
   }
   for (const s of userStickers) {

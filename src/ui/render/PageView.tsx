@@ -19,6 +19,9 @@ import { TextEl } from './TextEl'
 /** px/mm below which cloth is drawn as its base colour alone. */
 export const WEAVE_MIN_SCALE = 2
 
+/** The editor's "How it will print" view: paper looks a little darker and less saturated than a screen. Screen only. */
+export const PRINT_PREVIEW_FILTER = 'brightness(0.88) saturate(0.9)'
+
 export function background(page: Page, book: Book, scale: number): CSSProperties {
   const spec = paperSpec(page, book)
   const kind = page.background
@@ -107,8 +110,8 @@ function PhotoPaper({ book, scale, photo, band }: { book: Book; scale: number; p
 }
 
 /** Draws its children cut off at the trim, along the box's (live) position and rotation. Visual only. */
-export function TrimClip({ box, rotation, trim, scale, children }: { box: Box; rotation: number; trim: { w: number; h: number }; scale: number; children: ReactNode }) {
-  return <div data-testid="el-clip" style={{ position: 'absolute', inset: 0, clipPath: trimClipPath(box, rotation, trim, scale) }}>{children}</div>
+export function TrimClip({ box, rotation, trim, scale, dim, children }: { box: Box; rotation: number; trim: { w: number; h: number }; scale: number; dim?: string; children: ReactNode }) {
+  return <div data-testid="el-clip" data-print-dim={dim ? 'element' : undefined} style={{ position: 'absolute', inset: 0, clipPath: trimClipPath(box, rotation, trim, scale), filter: dim }}>{children}</div>
 }
 
 interface Props extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
@@ -120,9 +123,11 @@ interface Props extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
   renderElement?: (el: Element, content: ReactNode) => ReactNode
   /** Drawn over everything, guides included (the editor's draw layer). */
   overlay?: ReactNode
+  /** A CSS filter for the paper (the editor's "How it will print" view); the caller dims each element's content itself. */
+  dim?: string
 }
 
-export function PageView({ page, book, scale, showGuides = false, renderElement, overlay, style, ...rest }: Props) {
+export function PageView({ page, book, scale, showGuides = false, renderElement, overlay, dim, style, ...rest }: Props) {
   const index = book.pages.findIndex((p) => p.id === page.id)
   const side = pageSide(Math.max(0, index))
   const { w, h } = book.trim
@@ -135,7 +140,9 @@ export function PageView({ page, book, scale, showGuides = false, renderElement,
   const paper = spec.texture ? { backgroundColor: spec.base } : background(page, book, scale)
   return (
     <div data-testid="page" data-page-id={page.id} data-index={index} data-side={side} data-kind={page.kind}
-      style={{ position: 'relative', width: w * scale, height: h * scale, flex: 'none', ...paper, ...style }} {...rest}>
+      style={{ position: 'relative', width: w * scale, height: h * scale, flex: 'none', ...(dim ? {} : paper), ...style }} {...rest}>
+      {/* The paper layers sit in one box, so a dimming filter reaches them but not the elements' selection chrome. */}
+      <div data-print-dim={dim ? 'paper' : undefined} style={{ ...layer, inset: 0, ...(dim ? { ...paper, filter: dim } : {}) }}>
       {spec.texture && (
         <BleedLayer book={book} scale={scale} name="paper-texture">
           {(box) => <div data-testid="paper-texture" style={{ ...box, backgroundImage: `url(${paperUrl(spec.texture!)})`, backgroundSize: 'cover', backgroundPosition: 'center' }} />}
@@ -151,6 +158,7 @@ export function PageView({ page, book, scale, showGuides = false, renderElement,
             style={{ ...layer, left: -book.bleed * scale, bottom: -book.bleed * scale, width: (w + 2 * book.bleed) * scale, height: ILLUSTRATION_MAX_FRACTION * h * scale, objectFit: 'contain', objectPosition: 'center bottom', userSelect: 'none' }} />
         </div>
       )}
+      </div>
       {page.elements.map((el) => {
         // The drawing is cut off at the trim (the PDF's page shows the bleed, but print trims there); the element's own
         // box, outline and handles stay outside this wrapper, so they are never clipped. With renderElement the

@@ -4,7 +4,7 @@
 // Keyboard (ignored while typing in a field; undo/redo live in the Workspace nav): Escape ends draw mode or else deselects, Delete/Backspace removes the selection, arrows nudge it 1 mm
 // (Shift 5 mm; a burst of nudges is one undo step). Handled here against the selection, not
 // element focus, so they work right after adding from the tray or toolbar.
-import { Bandage, Check, ChevronLeft, ChevronRight, FileMinus2, FilePlus2, ImagePlus, Palette, PenLine, Ruler, Sparkles, Stamp, Ticket, TriangleAlert, Type } from 'lucide-react'
+import { Bandage, Check, ChevronLeft, ChevronRight, FileMinus2, FilePlus2, ImagePlus, Palette, PenLine, Printer, Ruler, Sparkles, Stamp, Ticket, TriangleAlert, Type } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { PIECE_KINDS, uid, type Element, type Page } from '../../core/model'
 import type { MediaItem } from '../../core/media'
@@ -61,6 +61,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const [selection, setSelection] = useState<Selection | null>(
     initialSelection?.elId ? { pageId: initialSelection.pageId, elId: initialSelection.elId } : null)
   const [showGuides, setShowGuides] = useState(true)
+  const [printPreview, setPrintPreview] = useState(false) // screen only: not saved, not an op
   const [fitScale, setFitScale] = useState(3)
   // The page last clicked: where Add photo / Delete page act when no element is selected.
   const [activePage, setActivePage] = useState<string | null>(initialSelection?.pageId ?? null)
@@ -282,6 +283,10 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
               <Ruler aria-hidden="true" className="tb-icon" /> Guides
             </label>
           </div>
+          <div className="tb-editor__group">
+            <Button size="sm" variant="ghost" icon={<Printer />} aria-pressed={printPreview} onClick={() => setPrintPreview((v) => !v)}>How it will print</Button>
+            {printPreview && <span className="tb-muted">Roughly how it will look on paper</span>}
+          </div>
           <span data-testid="save-status" data-state={saveState} className="tb-editor__save">
             {saveState === 'saved' ? <><Check aria-hidden="true" className="tb-icon" />Autosaved in this browser</>
               : saveState === 'error' ? <><TriangleAlert aria-hidden="true" className="tb-icon" />Autosave failed</>
@@ -294,7 +299,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
         <div className="tb-editor__body">
           <StickerTray stickers={stickers} userStickers={book.userStickers} onAdd={(id) => addSticker(id)} onUpload={upload} />
           <div ref={stage} className="tb-editor__stage">
-            <SpreadView book={book} spread={cur} scale={scale} showGuides={showGuides} selection={selected} active={target?.id ?? null}
+            <SpreadView book={book} spread={cur} scale={scale} showGuides={showGuides} selection={selected} active={target?.id ?? null} printPreview={printPreview}
               onSelect={(s) => { if (drawing) return; setSelection(s); if (s) setActivePage(s.pageId) }} onPageDown={setActivePage}
               onDropSticker={(pageId, id, x, y) => add(pageId, stickerAt(id, x, y))}
               drawing={drawing ? { color: penHex(book.theme, penColor), widthMm: PEN_WIDTHS.find((w) => w.id === penWidth)!.mm, onStroke } : null} />

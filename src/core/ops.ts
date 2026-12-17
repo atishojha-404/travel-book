@@ -347,6 +347,21 @@ function withFilter(e: PhotoEl, filter: FilterId | null): PhotoEl {
   return { ...e, filter }
 }
 
+/** "Brighten for print" on one photo (both panorama halves); off removes the key. Crew faces never change. */
+export const setPhotoBrighten = (pageId: string, elId: string, on: boolean): Op => b =>
+  withPhotoPair(b, pageId, elId, e => (e.role === 'crew-face' ? e : withBrighten(e, on)))
+
+/** Brightens each named photo (both halves of a panorama) as one undo step; crew faces and refs not in the book are skipped. */
+export const brightenPhotos = (refs: { pageId: string; elId: string }[]): Op => b =>
+  refs.reduce((acc, r) => setPhotoBrighten(r.pageId, r.elId, true)(acc), b)
+
+/** `e` with `brighten` on, or its key removed; the same object when nothing changes. */
+function withBrighten(e: PhotoEl, on: boolean): PhotoEl {
+  if ((e.brighten === true) === on) return e
+  if (!on) { const { brighten: _drop, ...rest } = e; return rest }
+  return { ...e, brighten: true }
+}
+
 /** Apply `fn` to every photo except crew faces (the cover photo included); untouched pages keep their identity. */
 function mapPhotos(b: Book, fn: (e: PhotoEl) => PhotoEl): Book {
   let changed = false

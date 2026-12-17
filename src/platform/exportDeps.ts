@@ -68,16 +68,16 @@ export async function createExportDeps(o: ExportDepsOptions): Promise<ExportDeps
   return {
     fonts,
     // One photo at a time, decoded in a worker: the full-resolution bitmap is closed before the next one.
-    async loadImage(photoId: string, crop: Box, target: { w: number; h: number }, quality: number, filter?: FilterId) {
+    async loadImage(photoId: string, crop: Box, target: { w: number; h: number }, quality: number, filter?: FilterId, brighten?: boolean) {
       const item = byId.get(photoId)
       const relPath = item?.relPath ?? o.book.photos.find((p) => p.id === photoId)?.relPath
       if (!item || !relPath) return null
       try {
         const file = await fileAt(relPath)
         if (!file) return null
-        // `filter` only when set, so an unfiltered job is the same message as before.
-        const job = { file, kind: item.kind, crop, target, quality, ...(filter ? { filter } : {}) }
-        return await (worker ? worker.run(job) : encodeWindow(file, item.kind, crop, target, quality, filter))
+        // `filter` and `brighten` only when set, so a plain job is the same message as before.
+        const job = { file, kind: item.kind, crop, target, quality, ...(filter ? { filter } : {}), ...(brighten ? { brighten: true } : {}) }
+        return await (worker ? worker.run(job) : encodeWindow(file, item.kind, crop, target, quality, filter, brighten))
       } catch {
         return null // missing or undecodable (e.g. a DNG without a preview): drawn as "Photo missing"
       }

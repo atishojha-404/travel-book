@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { FILTER_IDS } from '../../src/core/model'
-import { FILTERS, FILTER_LABEL, applyMatrix, matrixValues } from '../../src/core/filters'
+import { BRIGHTEN_EXPONENT, BRIGHTEN_TABLE, FILTERS, FILTER_LABEL, applyBrighten, applyMatrix, matrixValues } from '../../src/core/filters'
 
 const px = (r: number, g: number, b: number, a = 255) => new Uint8ClampedArray([r, g, b, a])
 
@@ -54,5 +54,27 @@ describe('filters', () => {
     const b = px(128, 128, 128)
     applyMatrix(b, FILTERS.vivid)
     expect(Math.abs(b[0] - 128)).toBeLessThanOrEqual(2)
+  })
+})
+
+describe('brighten', () => {
+  it('keeps black and white, lifts the shadows, and only goes up', () => {
+    expect(BRIGHTEN_EXPONENT).toBe(0.8)
+    expect(BRIGHTEN_TABLE).toHaveLength(256)
+    expect(BRIGHTEN_TABLE[0]).toBe(0)
+    expect(BRIGHTEN_TABLE[255]).toBe(255)
+    expect(BRIGHTEN_TABLE[56]).toBe(Math.round(255 * (56 / 255) ** 0.8))
+    expect(BRIGHTEN_TABLE[56]).toBe(76)
+    // Never goes down, and never lower than the input. Above the shadows the slope drops below 1, so rounding repeats
+    // some values there; in the shadows (slope above 1) every step goes up.
+    for (let i = 1; i < 256; i++) expect(BRIGHTEN_TABLE[i]).toBeGreaterThanOrEqual(BRIGHTEN_TABLE[i - 1])
+    for (let i = 1; i < 64; i++) expect(BRIGHTEN_TABLE[i]).toBeGreaterThan(BRIGHTEN_TABLE[i - 1])
+    for (let i = 0; i < 256; i++) expect(BRIGHTEN_TABLE[i]).toBeGreaterThanOrEqual(i)
+  })
+
+  it('applyBrighten changes the colour channels and leaves alpha alone', () => {
+    const d = new Uint8ClampedArray([56, 56, 56, 128, 0, 255, 56, 56])
+    applyBrighten(d)
+    expect([...d]).toEqual([76, 76, 76, 128, 0, 255, 76, 56])
   })
 })

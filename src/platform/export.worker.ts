@@ -3,10 +3,10 @@
 import { encodeWindow, type ExportImageJob, type ExportImageResult } from './exportImage'
 
 self.onmessage = async (e: MessageEvent<ExportImageJob>) => {
-  const { jobId, file, kind, crop, target, quality, filter } = e.data
+  const { jobId, file, kind, crop, target, quality, filter, brighten } = e.data
   let msg: ExportImageResult
   try {
-    msg = { jobId, bytes: await encodeWindow(file, kind, crop, target, quality, filter) }
+    msg = { jobId, bytes: await encodeWindow(file, kind, crop, target, quality, filter, brighten) }
   } catch (err) {
     msg = { jobId, error: err instanceof Error ? `${err.name}: ${err.message}` : String(err) }
   }

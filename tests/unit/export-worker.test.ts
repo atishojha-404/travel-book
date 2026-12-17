@@ -3,7 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { newBook, type FontId } from '../../src/core/model'
 import type { MediaItem } from '../../src/core/media'
 import type { TripFolder } from '../../src/platform/folder'
-import { FILTERS, applyMatrix } from '../../src/core/filters'
+import { BRIGHTEN_TABLE, FILTERS, applyMatrix } from '../../src/core/filters'
 
 // happy-dom has no createImageBitmap / OffscreenCanvas: decoding gives a fake bitmap and the canvas a solid image.
 vi.mock('../../src/platform/decode', () => ({
@@ -116,6 +116,38 @@ describe('filters in the export', () => {
       for (let k = 0; k < 3; k++) expect(Math.abs(out[i + k] - grey)).toBeLessThanOrEqual(3)
       expect(out[i + 3]).toBe(255)
     }
+  })
+
+  test('brighten is passed to the worker job only when on', async () => {
+    const posted: Record<string, unknown>[] = []
+    vi.stubGlobal('Worker', class {
+      onmessage: ((e: MessageEvent) => void) | null = null
+      postMessage(msg: { jobId: number }) {
+        posted.push(msg)
+        queueMicrotask(() => this.onmessage?.({ data: { jobId: msg.jobId, bytes: new Uint8Array([0xff, 0xd8]) } } as MessageEvent))
+      }
+      terminate() {}
+    })
+    const { createExportDeps } = await import('../../src/platform/exportDeps')
+    const deps = await createExportDeps({ book: newBook('T', ''), items: [item], folder, folderKey: 'k', fonts })
+    const crop = { x: 0, y: 0, w: 1, h: 1 }
+    await deps.loadImage('a.heic', crop, { w: 3, h: 2 }, 0.9, undefined, true)
+    await deps.loadImage('a.heic', crop, { w: 3, h: 2 }, 0.9, 'sepia')
+    expect(posted[0]).toEqual(expect.objectContaining({ brighten: true }))
+    expect('filter' in posted[0]).toBe(false)
+    expect('brighten' in posted[1]).toBe(false)
+  })
+
+  test('encodeWindow brightens before the filter', async () => {
+    const calls = stubCanvas()
+    const { encodeWindow } = await import('../../src/platform/exportImage')
+    const lifted = await encodeWindow(file, 'heic', { x: 0, y: 0, w: 1, h: 1 }, { w: 40, h: 30 }, 0.9, undefined, true)
+    expect(calls).toEqual(['draw', 'get', 'put', 'encode'])
+    expect([...lifted.slice(0, 4)]).toEqual([BRIGHTEN_TABLE[200], BRIGHTEN_TABLE[100], BRIGHTEN_TABLE[50], 255])
+    const both = await encodeWindow(file, 'heic', { x: 0, y: 0, w: 1, h: 1 }, { w: 40, h: 30 }, 0.9, 'bw', true)
+    const want = new Uint8ClampedArray([BRIGHTEN_TABLE[200], BRIGHTEN_TABLE[100], BRIGHTEN_TABLE[50], 255])
+    applyMatrix(want, FILTERS.bw)
+    expect([...both.slice(0, 4)]).toEqual([...want])
   })
 
   test('encodeWindow without a filter leaves the pixels alone', async () => {

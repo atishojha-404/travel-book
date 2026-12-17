@@ -582,6 +582,23 @@ describe('photo frame and filter', () => {
     expect(toJson(photoBook({}))).not.toContain('"filter"')
   })
 
+  it('keeps brighten only when it is exactly true', () => {
+    const b = photoBook({ brighten: true })
+    expect(fromJson(toJson(b))).toEqual(b)
+    expect(photoOf(fromJson(toJson(b))).brighten).toBe(true)
+    for (const v of [false, 'yes', 1]) {
+      const back = fromJson(textWith({ brighten: v }))
+      expect(back.pages[0].elements).toHaveLength(1)
+      expect('brighten' in photoOf(back)).toBe(false)
+    }
+  })
+
+  it('an old book without brighten loads unchanged and saves without the key', () => {
+    const b = photoBook({ filter: 'sepia' })
+    expect(fromJson(toJson(b))).toEqual(b)
+    expect(toJson(b)).not.toContain('"brighten"')
+  })
+
   describe('travel pieces', () => {
     const piece = (over: Record<string, unknown> = {}): PieceEl => ({
       id: 'pc', type: 'piece', box: { x: 1, y: 2, w: 70, h: 32 }, rotation: 0, kind: 'ticket', fields: { title: 'Train' }, color: '#c0392b', ...over,

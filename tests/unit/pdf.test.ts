@@ -77,7 +77,7 @@ async function pngBytes() {
 }
 
 function fakeDeps(trace?: (e: TraceEvent) => void) {
-  const loadImage = vi.fn(async (photoId: string, _crop: unknown, px: { w: number; h: number }, _q: number, _filter?: string) =>
+  const loadImage = vi.fn(async (photoId: string, _crop: unknown, px: { w: number; h: number }, _q: number, _filter?: string, _brighten?: boolean) =>
     photoId === 'gone' ? null : new Uint8Array(await sharp({ create: { width: px.w, height: px.h, channels: 3, background: '#4a7' } }).jpeg().toBuffer()))
   const loadSticker = vi.fn(async (id: string) => id.startsWith('tw:')
     ? { kind: 'svg' as const, text: readFileSync(`public/stickers/${id.slice(3)}.svg`, 'utf8') }
@@ -680,6 +680,22 @@ describe('photo frames and filters', () => {
     const { loadImage, cache } = await drawOne(photo('a', 'p1', box, { filter: 'sepia' }))
     expect(loadImage.mock.calls[0][4]).toBe('sepia')
     expect([...cache.images.keys()][0]).toMatch(/\|sepia$/)
+  })
+
+  test('loadImage receives brighten as its 6th argument and the cache key differs', async () => {
+    const plain = await drawOne(photo('a', 'p1', box))
+    const bright = await drawOne(photo('a', 'p1', box, { brighten: true }))
+    expect(bright.loadImage.mock.calls).toHaveLength(1)
+    expect(bright.loadImage.mock.calls[0]).toHaveLength(6)
+    expect(bright.loadImage.mock.calls[0][4]).toBeUndefined()
+    expect(bright.loadImage.mock.calls[0][5]).toBe(true)
+    const key = [...bright.cache.images.keys()][0]
+    expect(key).not.toBe([...plain.cache.images.keys()][0])
+    const both = await drawOne(photo('a', 'p1', box, { filter: 'sepia', brighten: true }))
+    expect(both.loadImage.mock.calls[0].slice(4)).toEqual(['sepia', true])
+    const sepia = await drawOne(photo('a', 'p1', box, { filter: 'sepia' }))
+    expect(sepia.loadImage.mock.calls[0]).toHaveLength(5)
+    expect(new Set([key, [...both.cache.images.keys()][0], [...sepia.cache.images.keys()][0]]).size).toBe(3)
   })
 
   test('same photo, two filters, two images', async () => {

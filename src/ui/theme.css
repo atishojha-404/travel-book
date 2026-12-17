@@ -2799,6 +2799,13 @@ input[type='radio'] {
   margin: calc(-1 * var(--tb-space-2)) 0 var(--tb-space-3);
 }
 
+.tb-look__brighten {
+  display: flex;
+  align-items: center;
+  gap: var(--tb-space-2);
+  margin-bottom: var(--tb-space-1);
+}
+
 .tb-look__thumb {
   display: block;
   width: 100%;

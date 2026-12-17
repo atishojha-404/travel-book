@@ -1,5 +1,6 @@
 // The print check's slow half: dark photos and missing photos or stickers. It reads the cached 512 px thumbnails
 // through the asset source, so it always agrees with the editor's own "Photo missing" box.
+import { BRIGHTEN_TABLE } from '../core/filters'
 import type { Book } from '../core/model'
 import { fileName, issue, pageLabel as labelOf, photoUses, type PrintIssue, type Where } from '../core/printCheck'
 import type { AssetSource } from './assets'
@@ -9,12 +10,23 @@ const DARK_NOTE = 0.30
 const SAMPLE_PX = 64
 
 /** Mean Rec. 709 luma (0 to 1) of RGBA pixels, ignoring alpha. */
-export function meanLuma(rgba: Uint8ClampedArray): number {
+export const meanLuma = (rgba: Uint8ClampedArray): number => meanLumas(rgba).plain
+
+/**
+ * Mean Rec. 709 luma (0 to 1) of RGBA pixels, plain and with the "Brighten for print" curve applied to each pixel,
+ * read in one pass.
+ */
+export function meanLumas(rgba: Uint8ClampedArray): { plain: number; bright: number } {
   const n = Math.floor(rgba.length / 4)
-  if (n === 0) return 0
-  let sum = 0
-  for (let i = 0; i < n * 4; i += 4) sum += 0.2126 * rgba[i] + 0.7152 * rgba[i + 1] + 0.0722 * rgba[i + 2]
-  return sum / n / 255
+  if (n === 0) return { plain: 0, bright: 0 }
+  const t = BRIGHTEN_TABLE
+  let plain = 0, bright = 0
+  for (let i = 0; i < n * 4; i += 4) {
+    const r = rgba[i], g = rgba[i + 1], b = rgba[i + 2]
+    plain += 0.2126 * r + 0.7152 * g + 0.0722 * b
+    bright += 0.2126 * t[r] + 0.7152 * t[g] + 0.0722 * t[b]
+  }
+  return { plain: plain / n / 255, bright: bright / n / 255 }
 }
 
 /** The pixels of the image at `url`, or null if it cannot be decoded. */
@@ -44,8 +56,10 @@ export const canvasDecode: DecodePixels = (url) => new Promise((resolve) => {
   img.src = url
 })
 
-/** Mean luma by photo id, kept for the session so a re-run does not decode an unchanged photo again. */
-const lumaCache = new Map<string, number | null>()
+type Lumas = { plain: number; bright: number }
+
+/** Plain and brightened mean luma by photo id, kept for the session so a re-run does not decode an unchanged photo again. */
+const lumaCache = new Map<string, Lumas | null>()
 
 /** Forgets every cached luma (tests, and a book whose photo files were replaced). */
 export const clearLumaCache = () => lumaCache.clear()
@@ -75,7 +89,7 @@ export async function asyncChecks(
   }
   const live = () => { if (opts.signal?.aborted) throw abortError() }
 
-  const luma = new Map<string, number | 'missing' | null>() // null: could not be decoded, so no verdict
+  const luma = new Map<string, Lumas | 'missing' | null>() // null: could not be decoded, so no verdict
   for (const id of photoIds) {
     live()
     const url = await assets.photoUrl(id)
@@ -84,7 +98,7 @@ export async function asyncChecks(
     else {
       if (!lumaCache.has(id)) {
         const px = await decode(url)
-        lumaCache.set(id, px ? meanLuma(px) : null)
+        lumaCache.set(id, px ? meanLumas(px) : null)
       }
       luma.set(id, lumaCache.get(id) ?? null)
     }
@@ -102,7 +116,9 @@ export async function asyncChecks(
   const found: { pageId: string | null; elId: string | null; issue: PrintIssue }[] = []
   for (const u of uses) {
     const at: Where = u.copyId ? { pageId: null, label: u.label, copyId: u.copyId } : { pageId: u.pageId, label: u.label }
-    const v = luma.get(u.photoId)
+    const m = luma.get(u.photoId)
+    // A brightened photo prints with the curve, so it is judged by the brightened value.
+    const v = m && m !== 'missing' ? (u.brighten ? m.bright : m.plain) : m
     let i: PrintIssue | null = null
     if (v === 'missing') i = issue(at, 'missing', 'warn', u.elId, `${fileName(book, u.photoId)} is missing and will print as a grey box`, u.stable)
     else if (typeof v === 'number' && v < DARK_WARN) i = issue(at, 'dark', 'warn', u.elId, `${fileName(book, u.photoId)} may print very dark`, u.stable)

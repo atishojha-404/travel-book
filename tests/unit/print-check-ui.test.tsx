@@ -115,7 +115,7 @@ describe('PrintCheck', () => {
       photos: [{ id: 'a', relPath: 'a.jpg', size: 1, takenAt: null }, { id: 'b', relPath: 'b.jpg', size: 1, takenAt: null }, { id: 'low', relPath: 'low.jpg', size: 1, takenAt: null }],
     }), { assets: s.assets, decode: decodeAt({ a: 0.1 }) })
     await settled('4 things to look at')
-    expect(rows().map((r) => r.textContent?.replace(/^(Fix before printing|Worth a look)/, '').replace(/Show me$/, ''))).toEqual([
+    expect(rows().map((r) => r.textContent?.replace(/^(Fix before printing|Worth a look)/, '').replace(/(Brighten)?Show me$/, ''))).toEqual([
       'Page 2a.jpg may print very dark',
       'Page 2low.jpg will print blurry (76 dpi)',
       'Page 3This page is empty',
@@ -175,7 +175,7 @@ describe('PrintCheck', () => {
     act(() => api().apply((b) => ({ ...b, safe: 6 })))
     expect(status()).toBe('Checking…')
     expect(rows().map((r) => r.textContent)).toEqual([
-      'Fix before printingPage 2a.jpg may print very darkShow me',
+      'Fix before printingPage 2a.jpg may print very darkBrightenShow me',
       'Worth a lookPage 3This page is emptyShow me',
     ])
     // A second change while that run is held: still no collapse, and a row for a new empty page shows at once.
@@ -226,5 +226,68 @@ describe('PrintCheck', () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
     expect(s.photoUrl).toHaveBeenCalledTimes(2)
     expect(status()).toBe('All clear: nothing should surprise you in print')
+  })
+})
+
+describe('Brighten from the print check', () => {
+  beforeEach(clearLumaCache)
+  const brightenButtons = () => screen.queryAllByRole('button', { name: 'Brighten' })
+  const allButton = () => screen.queryByRole('button', { name: /^Brighten all dark photos/ })
+  const findEl = (b: Book, pageId: string, elId: string) => b.pages.find((p) => p.id === pageId)!.elements.find((e) => e.id === elId) as PhotoEl
+
+  it('a dark book-page photo row has "Brighten"; one click brightens it in one undo step', async () => {
+    const { api } = setup(book([page('c', 'cover'), page('p', 'content', [photo('e', 'a')])]), { decode: decodeAt({ a: 0.1 }) })
+    await settled('1 thing to look at')
+    expect(rows()[0].textContent).toBe('Fix before printingPage 2a.jpg may print very darkBrightenShow me')
+    expect(allButton()).toBeNull()
+    const before = api().book
+    fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Brighten' }))
+    expect(findEl(api().book, 'p', 'e').brighten).toBe(true)
+    // At 0.1 the brightened photo is still dark after the re-run, but its row has no button now.
+    await waitFor(() => expect(brightenButtons()).toHaveLength(0))
+    expect(rows()).toHaveLength(1)
+    act(() => api().undo())
+    expect(api().book).toBe(before)
+  })
+
+  it('a fixed photo leaves the list after the re-run', async () => {
+    // Grey 59 (0.23) is a note; brightened it reads 0.31.
+    const grey = (v: number): DecodePixels => async () => new Uint8ClampedArray([v, v, v, 255])
+    setup(book([page('c', 'cover'), page('p', 'content', [photo('e', 'a')])]), { decode: grey(59) })
+    await settled('1 thing to look at')
+    fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Brighten' }))
+    await settled('All clear: nothing should surprise you in print')
+  })
+
+  it('no button for a crew face, a personal-copy cover or an already brightened photo', async () => {
+    const cover = page('c', 'cover', [photo('hero', 'a', { role: 'cover-hero', box: { x: 40, y: 40, w: 100, h: 100 } })])
+    const b = book([cover, page('p', 'content', [photo('f', 'b', { role: 'crew-face' }), photo('g', 'b', { brighten: true })])], {
+      crew: [{ id: 'm', name: 'Maya', coverPhotoId: 'b' }],
+    })
+    setup(b, { copies: true, decode: decodeAt({ a: 0.5, b: 0.05 }) })
+    await settled('3 things to look at')
+    expect(rows().map((r) => r.textContent?.includes('may print very dark'))).toEqual([true, true, true])
+    expect(rows()[2].textContent).toContain("Maya's cover")
+    expect(brightenButtons()).toHaveLength(0)
+    expect(allButton()).toBeNull()
+  })
+
+  it('"Brighten all dark photos" counts a panorama once and brightens every row in one undo step', async () => {
+    // Cover at 0, so p1 is a left page and p2 its facing right page.
+    const b = book([
+      page('c', 'cover'),
+      page('p1', 'content', [photo('e', 'a'), photo('l', 'b', { box: { x: 100, y: 50, w: 103.2, h: 100 }, panorama: { id: 'x', half: 'left' } })]),
+      page('p2', 'content', [photo('r', 'b', { box: { x: 0, y: 50, w: 103.2, h: 100 }, panorama: { id: 'x', half: 'right' } })]),
+    ])
+    const { api } = setup(b, { decode: decodeAt({ a: 0.1, b: 0.1 }) })
+    await waitFor(() => expect(rows().filter((r) => r.textContent?.includes('may print very dark'))).toHaveLength(3))
+    expect(brightenButtons()).toHaveLength(3)
+    const all = allButton()!
+    expect(all.textContent).toBe('Brighten all dark photos (2)')
+    const before = api().book
+    fireEvent.click(all)
+    for (const [pid, id] of [['p1', 'e'], ['p1', 'l'], ['p2', 'r']]) expect(findEl(api().book, pid, id).brighten).toBe(true)
+    act(() => api().undo())
+    expect(api().book).toBe(before)
   })
 })

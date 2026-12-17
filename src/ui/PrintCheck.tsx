@@ -1,9 +1,10 @@
 // "Check before printing" on Export: the quick checks at once, then the slow ones (dark and missing photos) from
 // the cached thumbnails. It re-runs by itself while the book changes, and never holds up the export.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Info, RefreshCw, TriangleAlert } from 'lucide-react'
+import { Info, RefreshCw, Sun, TriangleAlert } from 'lucide-react'
 import type { MediaItem } from '../core/media'
 import type { Book } from '../core/model'
+import { brightenPhotos } from '../core/ops'
 import { printCheck, type CheckId, type PrintIssue } from '../core/printCheck'
 import { useAssets } from './assets'
 import { Button, Card } from './kit'
@@ -51,12 +52,23 @@ function stillThere(book: Book, i: PrintIssue): boolean {
   return !!page && (i.elId === null || page.elements.some((e) => e.id === i.elId))
 }
 
+/**
+ * A dark row's photo that "Brighten" can fix: a photo element on a book page (not a personal copy's cover), not a
+ * crew face, not brightened yet. `photo` names the photo once, a panorama's two halves alike.
+ */
+function brightenable(book: Book, i: PrintIssue): { pageId: string; elId: string; photo: string } | null {
+  if (i.check !== 'dark' || i.pageId === null || i.elId === null) return null
+  const el = book.pages.find((p) => p.id === i.pageId)?.elements.find((e) => e.id === i.elId)
+  if (el?.type !== 'photo' || el.role === 'crew-face' || el.brighten) return null
+  return { pageId: i.pageId, elId: i.elId, photo: el.panorama ? `panorama:${el.panorama.id}` : `${i.pageId}:${i.elId}` }
+}
+
 /** What a finished slow run was for: its results only count while all of these are unchanged. */
 interface Run { book: Book; items: MediaItem[]; copies: boolean; round: number }
 const same = (a: Run, b: Run) => a.book === b.book && a.items === b.items && a.copies === b.copies && a.round === b.round
 
 export function PrintCheck({ active = true, items, copies, onShow, decode }: Props) {
-  const { book } = useBook()
+  const { book, apply } = useBook()
   const assets = useAssets()
   const [round, setRound] = useState(0) // "Check again"
   const [result, setResult] = useState<{ run: Run; issues: PrintIssue[] } | null>(null)
@@ -91,6 +103,9 @@ export function PrintCheck({ active = true, items, copies, onShow, decode }: Pro
   const slow = result ? (fresh ? result.issues : result.issues.filter((i) => stillThere(book, i))) : []
   const issues = merge(book, quick, slow)
   const step = progress && same(progress.run, run) ? progress : null
+  const fixes = new Map(issues.map((i) => [i.key, brightenable(book, i)]))
+  const allFixes = [...fixes.values()].filter((f) => f !== null)
+  const darkPhotos = new Set(allFixes.map((f) => f.photo)).size
 
   let status: string
   if (!fresh) status = step ? `Checking… (${step.done} of ${step.total})` : 'Checking…'
@@ -101,6 +116,12 @@ export function PrintCheck({ active = true, items, copies, onShow, decode }: Pro
     <Card title="Check before printing" className="tb-check"
       actions={<Button variant="ghost" size="sm" icon={<RefreshCw />} onClick={() => setRound((r) => r + 1)}>Check again</Button>}>
       <p data-testid="print-check-status" role="status" className={fresh && issues.length === 0 ? 'tb-check__status tb-check__status--clear' : 'tb-check__status'}>{status}</p>
+      {darkPhotos >= 2 && (
+        <Button variant="secondary" size="sm" icon={<Sun />} className="tb-check__brighten-all"
+          onClick={() => apply(brightenPhotos(allFixes.map(({ pageId, elId }) => ({ pageId, elId }))))}>
+          {`Brighten all dark photos (${darkPhotos})`}
+        </Button>
+      )}
       {issues.length > 0 && (
         <ul aria-label="Print issues" className="tb-check__list">
           {issues.map((i) => (
@@ -111,7 +132,10 @@ export function PrintCheck({ active = true, items, copies, onShow, decode }: Pro
               </span>
               <span className="tb-check__label">{i.label}</span>
               <span className="tb-check__message">{i.message}</span>
-              {i.pageId !== null && onShow && <Button variant="secondary" size="sm" className="tb-check__show" onClick={() => onShow(i)}>Show me</Button>}
+              <span className="tb-check__actions">
+                {fixes.get(i.key) && <Button variant="secondary" size="sm" onClick={() => apply(brightenPhotos([{ pageId: i.pageId!, elId: i.elId! }]))}>Brighten</Button>}
+                {i.pageId !== null && onShow && <Button variant="secondary" size="sm" onClick={() => onShow(i)}>Show me</Button>}
+              </span>
             </li>
           ))}
         </ul>

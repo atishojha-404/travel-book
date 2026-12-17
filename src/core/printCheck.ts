@@ -27,7 +27,8 @@ export interface PrintIssue {
 }
 
 /** `copyId` and `stable` are set on a personal copy's cover, whose element ids change on every call (see `issue`). */
-export interface PhotoUse { pageId: string; elId: string | null; photoId: string; label: string; copyId?: string; stable?: string }
+/** `brighten`: the element has "Brighten for print" on (never set for a photo background). */
+export interface PhotoUse { pageId: string; elId: string | null; photoId: string; label: string; copyId?: string; stable?: string; brighten?: true }
 
 const TOLERANCE_MM = 1
 const MM_PER_INCH = 25.4
@@ -206,7 +207,7 @@ export function photoUses(book: Book, opts: { copies: boolean }): PhotoUse[] {
     }
     for (const [i, el] of page.elements.entries()) {
       if (el.type === 'photo' && skip?.get(el.id) !== el.photoId) {
-        out.push({ pageId, elId: el.id, photoId: el.photoId, label, ...(copyId && { copyId, stable: el.role || `#${i}` }) })
+        out.push({ pageId, elId: el.id, photoId: el.photoId, label, ...(copyId && { copyId, stable: el.role || `#${i}` }), ...(el.brighten && { brighten: true as const }) })
       }
     }
   }

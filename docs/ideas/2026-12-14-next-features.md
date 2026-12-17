@@ -17,7 +17,7 @@ below, with items that share code kept next to each other.
   Places count. (#2)
 - [x] 6. **Day line and mini map:** place, date, altitude and time of day on each day, with a small map of that
   day. (#7, #8)
-- [ ] 7. **"How it will print" preview and brightness lift.** (#13)
+- [x] 7. **"How it will print" preview and brightness lift.** (#13)
 - [ ] 8. **Hero page for each day's best photo** in auto-layout. (#14)
 - [ ] 9. **Chapter openers** for each day or place, with a small map. (#15)
 - [ ] 10. **Overview map without the journey to and from home.** (#16)

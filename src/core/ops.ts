@@ -233,7 +233,12 @@ function withPhotoPair(b: Book, pageId: string, elId: string, fn: (e: PhotoEl) =
 
 /** Another photo in the same frame; the crop goes back to cover-fitting the whole new photo. */
 export const setPhoto = (pageId: string, elId: string, photoId: string): Op => b =>
-  withPhotoPair(b, pageId, elId, e => (e.photoId === photoId && sameBox(e.crop, FULL_CROP) ? e : { ...e, photoId, crop: { ...FULL_CROP } }))
+  withPhotoPair(b, pageId, elId, e => {
+    if (e.photoId === photoId && sameBox(e.crop, FULL_CROP)) return e
+    // Brighten belongs to the image, so another photo starts without it; the filter (a style) stays.
+    const { brighten: _drop, ...rest } = e
+    return { ...(e.photoId === photoId ? e : rest), photoId, crop: { ...FULL_CROP } }
+  })
 
 /** The part of the photo shown (fractions of the image), kept inside the image. */
 export const setCrop = (pageId: string, elId: string, crop: Box): Op => b =>
@@ -345,6 +350,21 @@ function withFilter(e: PhotoEl, filter: FilterId | null): PhotoEl {
   if (e.filter === (filter ?? undefined)) return e
   if (filter === null) { const { filter: _drop, ...rest } = e; return rest }
   return { ...e, filter }
+}
+
+/** "Brighten for print" on one photo (both panorama halves); off removes the key. Crew faces never change. */
+export const setPhotoBrighten = (pageId: string, elId: string, on: boolean): Op => b =>
+  withPhotoPair(b, pageId, elId, e => (e.role === 'crew-face' ? e : withBrighten(e, on)))
+
+/** Brightens each named photo (both halves of a panorama) as one undo step; crew faces and refs not in the book are skipped. */
+export const brightenPhotos = (refs: { pageId: string; elId: string }[]): Op => b =>
+  refs.reduce((acc, r) => setPhotoBrighten(r.pageId, r.elId, true)(acc), b)
+
+/** `e` with `brighten` on, or its key removed; the same object when nothing changes. */
+function withBrighten(e: PhotoEl, on: boolean): PhotoEl {
+  if ((e.brighten === true) === on) return e
+  if (!on) { const { brighten: _drop, ...rest } = e; return rest }
+  return { ...e, brighten: true }
 }
 
 /** Apply `fn` to every photo except crew faces (the cover photo included); untouched pages keep their identity. */

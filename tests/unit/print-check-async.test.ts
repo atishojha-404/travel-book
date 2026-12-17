@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest'
 import { newBook, type Book, type Element, type Page } from '../../src/core/model'
-import { asyncChecks, clearLumaCache, meanLuma, type DecodePixels } from '../../src/ui/printCheckAsync'
+import { asyncChecks, clearLumaCache, meanLuma, meanLumas, type DecodePixels } from '../../src/ui/printCheckAsync'
 import type { AssetSource } from '../../src/ui/assets'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
@@ -32,6 +32,71 @@ describe('meanLuma', () => {
     expect(meanLuma(new Uint8ClampedArray([255, 255, 255, 255, 255, 255, 255, 255]))).toBeCloseTo(1)
     expect(meanLuma(new Uint8ClampedArray([0, 0, 0, 255]))).toBe(0)
     expect(meanLuma(new Uint8ClampedArray([255, 0, 0, 0]))).toBeCloseTo(0.2126)
+  })
+})
+
+describe('meanLumas', () => {
+  test('uniform grey 56: plain 56/255, brightened 76/255', () => {
+    const { plain, bright } = meanLumas(new Uint8ClampedArray([56, 56, 56, 255, 56, 56, 56, 255]))
+    expect(plain).toBeCloseTo(56 / 255)
+    expect(bright).toBeCloseTo(76 / 255)
+  })
+
+  test('the bright mean is the mean of the curve per pixel, not the curve of the mean', () => {
+    // 0 and 255 stay put, so black and white average to a half; the curve of that mean would be about 0.57.
+    const { plain, bright } = meanLumas(new Uint8ClampedArray([0, 0, 0, 255, 255, 255, 255, 255]))
+    expect(plain).toBeCloseTo(0.5)
+    expect(bright).toBeCloseTo(0.5)
+    expect(meanLumas(new Uint8ClampedArray([]))).toEqual({ plain: 0, bright: 0 })
+  })
+})
+
+/** Decodes `url:<id>` to a flat grey of the given byte. */
+const decodeGrey = (grey: Record<string, number>): DecodePixels => async (url) => {
+  const v = grey[url.slice(4)] ?? 128
+  return new Uint8ClampedArray([v, v, v, 255])
+}
+
+describe('asyncChecks with Brighten for print', () => {
+  beforeEach(clearLumaCache)
+  // Grey 51: plain 0.20, brightened 70 (0.27). Grey 59: plain 0.23, brightened 79 (0.31).
+  const two = (id: string) => book([page('c', 'cover'), page('p', 'content', [photo('e', id), photo('f', id, { brighten: true })])])
+
+  test('an unbrightened use is judged plain, a brightened use by its brightened value', async () => {
+    const out = await asyncChecks(two('a'), assets(), { copies: false, decode: decodeGrey({ a: 51 }) })
+    expect(out).toMatchObject([
+      { check: 'dark', severity: 'warn', elId: 'e', message: 'a.jpg may print very dark' },
+      { check: 'dark', severity: 'note', elId: 'f', message: 'a.jpg may print darker than on screen (already brightened)' },
+    ])
+  })
+
+  test('a brightened use that comes out at 0.31 leaves the list', async () => {
+    const out = await asyncChecks(two('a'), assets(), { copies: false, decode: decodeGrey({ a: 59 }) })
+    expect(out.map((i) => [i.elId, i.severity])).toEqual([['e', 'note']])
+  })
+
+  test('a dark row for a brightened use ends with (already brightened), warn and note', async () => {
+    const warn = await asyncChecks(two('a'), assets(), { copies: false, decode: decodeGrey({ a: 20 }) })
+    expect(warn.map((i) => [i.elId, i.severity, i.message])).toEqual([
+      ['e', 'warn', 'a.jpg may print very dark'],
+      ['f', 'warn', 'a.jpg may print very dark (already brightened)'],
+    ])
+    clearLumaCache()
+    const note = await asyncChecks(two('a'), assets(), { copies: false, decode: decodeGrey({ a: 45 }) })
+    expect(note.find((i) => i.elId === 'f')).toMatchObject({ severity: 'note', message: 'a.jpg may print darker than on screen (already brightened)' })
+  })
+
+  test('one decode serves both values', async () => {
+    const decode = vi.fn(decodeGrey({ a: 51 }))
+    await asyncChecks(two('a'), assets(), { copies: false, decode })
+    await asyncChecks(two('a'), assets(), { copies: false, decode })
+    expect(decode).toHaveBeenCalledTimes(1)
+  })
+
+  test('a photo background is judged plain', async () => {
+    const b = book([page('c', 'cover'), page('p', 'content', [], { background: 'photo', bgPhotoId: 'a' })])
+    const out = await asyncChecks(b, assets(), { copies: false, decode: decodeGrey({ a: 51 }) })
+    expect(out).toMatchObject([{ check: 'dark', severity: 'warn', elId: null }])
   })
 })
 

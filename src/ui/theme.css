@@ -2770,8 +2770,19 @@ input[type='radio'] {
   overflow-wrap: anywhere;
 }
 
-.tb-check__show {
+.tb-check__actions {
   grid-column: 4;
+  display: flex;
+  gap: var(--tb-space-2);
+  justify-content: flex-end;
+}
+
+.tb-check__actions:empty {
+  display: none;
+}
+
+.tb-check__brighten-all {
+  margin-top: var(--tb-space-3);
 }
 
 @media (max-width: 640px) {
@@ -2783,7 +2794,7 @@ input[type='radio'] {
     grid-column: 1 / 3;
   }
 
-  .tb-check__show {
+  .tb-check__actions {
     grid-column: 3;
     grid-row: 1 / 3;
   }
@@ -2797,6 +2808,13 @@ input[type='radio'] {
 
 .tb-look__all {
   margin: calc(-1 * var(--tb-space-2)) 0 var(--tb-space-3);
+}
+
+.tb-look__brighten {
+  display: flex;
+  align-items: center;
+  gap: var(--tb-space-2);
+  margin-bottom: var(--tb-space-1);
 }
 
 .tb-look__thumb {

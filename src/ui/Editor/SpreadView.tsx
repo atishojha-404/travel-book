@@ -4,7 +4,7 @@ import type { DragEvent } from 'react'
 import type { StrokeMm } from '../../core/doodle'
 import type { Book, Page } from '../../core/model'
 import { isPanoramaHalf } from '../../core/layout/panorama'
-import { PageView } from '../render/PageView'
+import { PageView, PRINT_PREVIEW_FILTER } from '../render/PageView'
 import { STICKER_MIME } from '../stickers'
 import { DrawLayer } from './DrawLayer'
 import { ElementBox } from './ElementBox'
@@ -37,14 +37,17 @@ interface Props {
   onDropSticker(pageId: string, stickerId: string, xMm: number, yMm: number): void
   /** Set while drawing: each page gets a draw layer over its elements. */
   drawing?: Drawing | null
+  /** "How it will print": dim the pages (paper and content, not the selection chrome). */
+  printPreview?: boolean
 }
 
-export function SpreadView({ book, spread, scale, showGuides, selection, active = null, onSelect, onPageDown, onDropSticker, drawing = null }: Props) {
+export function SpreadView({ book, spread, scale, showGuides, selection, active = null, onSelect, onPageDown, onDropSticker, drawing = null, printPreview = false }: Props) {
   const [l, r] = spreadPages(book.pages.length, spread)
+  const dim = printPreview ? PRINT_PREVIEW_FILTER : undefined
   const blank = <div style={{ width: book.trim.w * scale, height: book.trim.h * scale, flex: 'none' }} />
 
   const view = (page: Page) => (
-    <PageView key={page.id} page={page} book={book} scale={scale} showGuides={showGuides} data-active={active === page.id || undefined}
+    <PageView key={page.id} page={page} book={book} scale={scale} showGuides={showGuides} dim={dim} data-active={active === page.id || undefined}
       style={{ boxShadow: 'var(--tb-spread-shadow)', outline: active === page.id ? '2px solid #2f6fd6aa' : undefined }}
       overlay={drawing && <DrawLayer pageId={page.id} scale={scale} trim={book.trim} color={drawing.color} widthMm={drawing.widthMm} onStroke={drawing.onStroke} />}
       onPointerDown={(e) => { if (e.button === 0) { onSelect(null); onPageDown?.(page.id) } }}
@@ -63,7 +66,7 @@ export function SpreadView({ book, spread, scale, showGuides, selection, active 
       }}
       renderElement={(el, content) => (
         <ElementBox el={el} pageId={page.id} scale={scale}
-          selected={selection?.pageId === page.id && selection.elId === el.id} drawing={!!drawing}
+          selected={selection?.pageId === page.id && selection.elId === el.id} drawing={!!drawing} dim={dim}
           onSelect={() => onSelect({ pageId: page.id, elId: el.id })}>
           {content}
         </ElementBox>

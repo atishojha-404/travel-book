@@ -6,7 +6,7 @@ import type { Box, DoodleEl, Element, FontId, Page, StyleId } from '../../core/m
 import { isPanoramaHalf, makePanorama, unmakePanorama } from '../../core/layout/panorama'
 import { applyLayout } from '../../core/layout/pageLayouts'
 import { recolourDoodle, doodleColours } from '../../core/doodle'
-import { setAllPhotoFilters, setAllPhotoFrames, setCrop, setPhotoFilter, setPhotoFrame, setPieceField, updateElement } from '../../core/ops'
+import { setAllPhotoFilters, setAllPhotoFrames, setCrop, setPhotoBrighten, setPhotoFilter, setPhotoFrame, setPieceField, updateElement } from '../../core/ops'
 import { PIECE_LABEL } from '../../core/pieces'
 import { pictureWindow } from '../../core/style'
 import { LIMITS } from '../../core/serialize'
@@ -78,6 +78,7 @@ export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumbe
             look={{
               onFrame: (frame) => apply(setPhotoFrame(selection.pageId, el.id, frame)),
               onFilter: (filter) => apply(setPhotoFilter(selection.pageId, el.id, filter)),
+              onBrighten: (on) => apply(setPhotoBrighten(selection.pageId, el.id, on)),
               onAllFrames: (frame) => apply(setAllPhotoFrames(frame)),
               onAllFilters: (filter) => apply(setAllPhotoFilters(filter)),
             }} />}
@@ -123,7 +124,7 @@ function Fields({ el, theme, onRecolour, patch, onPieceField, onDelete, onBackTo
               {half && <Button size="sm" onClick={onBackToOnePage}>Back to one page</Button>}
             </div>
           )}
-          {cropping && el.role !== 'crew-face' && <CropTool key={el.photoId} photoId={el.photoId} crop={el.crop} win={pictureWindow(el)} filter={el.filter} onCommit={onCrop} />}
+          {cropping && el.role !== 'crew-face' && <CropTool key={el.photoId} photoId={el.photoId} crop={el.crop} win={pictureWindow(el)} filter={el.filter} brighten={el.brighten} onCommit={onCrop} />}
         </>
       )}
       {el.type === 'stamp' && (

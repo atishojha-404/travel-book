@@ -37,9 +37,9 @@ function FrameDrawing({ frame }: { frame: FrameId }) {
   )
 }
 
-function FilterThumb({ src, filter }: { src: string | null; filter?: FilterId }) {
+function FilterThumb({ src, filter, brighten }: { src: string | null; filter?: FilterId; brighten?: boolean }) {
   return src
-    ? <img src={src} alt="" draggable={false} className="tb-look__thumb" style={{ filter: filterCss(filter) }} />
+    ? <img src={src} alt="" draggable={false} className="tb-look__thumb" style={{ filter: filterCss(filter, brighten) }} />
     : <span className="tb-look__thumb tb-look__thumb--empty" />
 }
 
@@ -47,13 +47,15 @@ export interface PhotoLookProps {
   el: Photo
   onFrame(frame: FrameId): void
   onFilter(filter: FilterId | null): void
+  /** Brighten for print, on or off. */
+  onBrighten(on: boolean): void
   onAllFrames(frame: FrameId): void
   onAllFilters(filter: FilterId | null): void
   /** A panorama half stays frameless, so the Frame picker is not offered. */
   hideFrames?: boolean
 }
 
-export function PhotoLook({ el, onFrame, onFilter, onAllFrames, onAllFilters, hideFrames = false }: PhotoLookProps) {
+export function PhotoLook({ el, onFrame, onFilter, onBrighten, onAllFrames, onAllFilters, hideFrames = false }: PhotoLookProps) {
   const url = usePhotoUrl(el.photoId)
   const src = url.state === 'ready' ? url.value : null
   const filter: FilterChoice = el.filter ?? 'original'
@@ -62,7 +64,7 @@ export function PhotoLook({ el, onFrame, onFilter, onAllFrames, onAllFilters, hi
     value, label, style: value === 'film' ? FILM_SWATCH : FRAME_SWATCH, icon: <FrameDrawing frame={value} />,
   }))
   const filterOptions: SwatchOption<FilterChoice>[] = FILTER_CHOICES.map((value) => ({
-    value, label: FILTER_LABEL[value], style: {}, icon: <FilterThumb src={src} filter={toFilter(value) ?? undefined} />,
+    value, label: FILTER_LABEL[value], style: {}, icon: <FilterThumb src={src} filter={toFilter(value) ?? undefined} brighten={el.brighten} />,
   }))
 
   return (
@@ -79,6 +81,11 @@ export function PhotoLook({ el, onFrame, onFilter, onAllFrames, onAllFilters, hi
       <Button size="sm" variant="ghost" className="tb-look__all" onClick={() => onAllFilters(el.filter ?? null)}>
         Use this filter on all photos
       </Button>
+      <label className="tb-look__brighten">
+        <input type="checkbox" aria-describedby="tb-brighten-hint" checked={el.brighten === true} onChange={(e) => onBrighten(e.target.checked)} />
+        <span>Brighten for print</span>
+      </label>
+      <p id="tb-brighten-hint" className="tb-hint">Lifts shadows so the photo doesn&apos;t print murky</p>
     </div>
   )
 }

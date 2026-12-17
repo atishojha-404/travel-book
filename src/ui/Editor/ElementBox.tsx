@@ -64,11 +64,13 @@ interface Props {
   /** Draw mode: the element ignores the pointer, so a press on any part of it (even past the page edge) neither
    * selects nor moves it. */
   drawing?: boolean
+  /** A CSS filter for the element's content only (the print preview); the outline and handles stay unfiltered. */
+  dim?: string
   onSelect(): void
   children: ReactNode
 }
 
-export function ElementBox({ el, pageId, scale, selected, drawing = false, onSelect, children }: Props) {
+export function ElementBox({ el, pageId, scale, selected, drawing = false, dim, onSelect, children }: Props) {
   const { apply, book } = useBook()
   const root = useRef<HTMLDivElement>(null)
   const gesture = useRef<Gesture | null>(null)
@@ -171,7 +173,7 @@ export function ElementBox({ el, pageId, scale, selected, drawing = false, onSel
         ...(locked ? { clipPath: trimClipPath(box, rotation, book.trim, scale) } : {}),
         boxShadow: selected && !locked ? '0 0 0 1.5px #2f6fd6' : undefined, zIndex: selected && !locked ? 1 : undefined,
       }}>
-      <TrimClip box={box} rotation={rotation} trim={book.trim} scale={scale}>{children}</TrimClip>
+      <TrimClip box={box} rotation={rotation} trim={book.trim} scale={scale} dim={dim}>{children}</TrimClip>
       {editing && <InlineEditor el={el} scale={scale} theme={book.theme} onDone={(v) => {
         setEditing(false)
         if (v === null) return

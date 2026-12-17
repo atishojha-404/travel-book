@@ -28,9 +28,10 @@ export interface TraceEvent { page: number; type: 'text' | 'sticker' | 'doodle';
 export interface ExportDeps {
   /**
    * JPEG of the part of the photo shown in the window (`crop` cover-fit), at most `targetPx`, with `filter`'s colour
-   * matrix applied to its pixels when given (omitted for an unfiltered photo); null if missing/undecodable.
+   * matrix applied to its pixels when given (omitted for an unfiltered photo), after the brighten curve when `brighten`
+   * (omitted when off); null if missing/undecodable.
    */
-  loadImage(photoId: string, crop: Box, targetPx: { w: number; h: number }, quality: number, filter?: FilterId): Promise<Uint8Array | null>
+  loadImage(photoId: string, crop: Box, targetPx: { w: number; h: number }, quality: number, filter?: FilterId, brighten?: boolean): Promise<Uint8Array | null>
   /** 'tw:…' bundled SVG or 'user:…' upload (PNG or SVG). */
   loadSticker(id: string): Promise<StickerSource | null>
   /** Rasterises an SVG the vector reader cannot handle (PNG bytes); optional. */
@@ -284,13 +285,15 @@ export function drawOneLine(ctx: DrawContext, box: Box, rotation: number, text: 
 
 // ---- Photos --------------------------------------------------------------------------------------
 
-function embedImage(ctx: DrawContext, photoId: string, crop: Box, winMm: { w: number; h: number }, filter?: FilterId): Promise<PDFImage | null> {
+function embedImage(ctx: DrawContext, photoId: string, crop: Box, winMm: { w: number; h: number }, filter?: FilterId, brighten?: boolean): Promise<PDFImage | null> {
   const px = { w: Math.max(1, Math.round(pxForMm(winMm.w, ctx.dpi))), h: Math.max(1, Math.round(pxForMm(winMm.h, ctx.dpi))) }
-  // The filter is part of the key (the same photo can print in two treatments); an unfiltered key is unchanged.
-  const key = `${photoId}|${crop.x},${crop.y},${crop.w},${crop.h}|${px.w}x${px.h}|${ctx.quality}${filter ? `|${filter}` : ''}`
+  // The filter and brighten are part of the key (the same photo can print in two treatments); a plain key is unchanged.
+  const key = `${photoId}|${crop.x},${crop.y},${crop.w},${crop.h}|${px.w}x${px.h}|${ctx.quality}${filter ? `|${filter}` : ''}${brighten ? '|brighten' : ''}`
   let blob = ctx.cache.images.get(key)
   if (!blob) {
-    const load = filter ? ctx.deps.loadImage(photoId, crop, px, ctx.quality, filter) : ctx.deps.loadImage(photoId, crop, px, ctx.quality)
+    // Extra arguments only when set, so a plain photo's call is the same as before.
+    const load = brighten ? ctx.deps.loadImage(photoId, crop, px, ctx.quality, filter, true)
+      : filter ? ctx.deps.loadImage(photoId, crop, px, ctx.quality, filter) : ctx.deps.loadImage(photoId, crop, px, ctx.quality)
     blob = load.then((b) => (b ? new Blob([b as BlobPart]) : null), () => null)
     ctx.cache.images.set(key, blob)
   }
@@ -406,7 +409,7 @@ async function drawPhoto(ctx: DrawContext, el: Extract<Element, { type: 'photo' 
   if (!pictureWindowHasRoom(el)) return
   // Rounded and round clip the picture (or the placeholder) in the element's own, rotated frame, like the crew face.
   if (clipPath) page.pushOperators(pushGraphicsState(), ...clipPath, clip(), endPath())
-  const img = await embedImage(ctx, el.photoId, el.crop, winMm, el.filter)
+  const img = await embedImage(ctx, el.photoId, el.crop, winMm, el.filter, el.brighten)
   if (img) page.drawImage(img, { x: win.x, y: win.y, width: win.w, height: win.h })
   else { fail(); drawMissing(ctx, win.x, win.y, win.w, win.h) }
   if (clipPath) page.pushOperators(popGraphicsState())

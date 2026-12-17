@@ -207,4 +207,28 @@ describe('keys in a photo swatch group', () => {
     expect(t.find('e1')).toBeTruthy()
     expect(t.undoSteps()).toBe(1)
   })
+  it('Brighten for print: a checkbox with a hint, one undo step per change, not for a crew face', () => {
+    const t = setup()
+    t.select('e1')
+    expect(t.getByText("Lifts shadows so the photo doesn't print murky")).toBeTruthy()
+    const box = () => t.getByLabelText('Brighten for print') as HTMLInputElement
+    expect(box().checked).toBe(false)
+    const descId = box().getAttribute('aria-describedby')
+    expect(descId).toBeTruthy()
+    expect(document.getElementById(descId!)?.textContent).toBe("Lifts shadows so the photo doesn't print murky")
+    fireEvent.click(box())
+    expect(t.find('e1').brighten).toBe(true)
+    expect(box().checked).toBe(true)
+    fireEvent.click(box())
+    expect(t.find('e1').brighten).toBeUndefined()
+    expect(t.undoSteps()).toBe(2)
+    expect(t.queryByRole('button', { name: /on all photos.*bright|bright.*all photos/i })).toBeNull()
+  })
+
+  it('Brighten for print is absent for a crew face', () => {
+    const t = setup(1)
+    t.select('f1')
+    expect(t.getByRole('heading', { name: 'Photo' })).toBeTruthy()
+    expect(t.queryByLabelText('Brighten for print')).toBeNull()
+  })
 })

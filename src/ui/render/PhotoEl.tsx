@@ -15,7 +15,7 @@ export function missingFontPx(wPx: number, scale: number): number {
   return sizePt * PT_TO_MM * scale
 }
 
-function Picture({ photoId, crop, w, h, scale, filter, style }: { photoId: string; crop: Box; w: number; h: number; scale: number; filter?: FilterId; style?: CSSProperties }) {
+function Picture({ photoId, crop, w, h, scale, filter, brighten, style }: { photoId: string; crop: Box; w: number; h: number; scale: number; filter?: FilterId; brighten?: boolean; style?: CSSProperties }) {
   const src = usePhotoUrl(photoId)
   const [nat, setNat] = useState<{ url: string; w: number; h: number } | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
@@ -36,7 +36,7 @@ function Picture({ photoId, crop, w, h, scale, filter, style }: { photoId: strin
         <img src={url} alt="" draggable={false} data-testid="photo-img"
           onLoad={(e) => setNat({ url, w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
           onError={() => setFailed(url)}
-          style={{ position: 'absolute', maxWidth: 'none', userSelect: 'none', pointerEvents: 'none', visibility: fit ? 'visible' : 'hidden', ...(fit ?? {}), filter: filterCss(filter) }} />
+          style={{ position: 'absolute', maxWidth: 'none', userSelect: 'none', pointerEvents: 'none', visibility: fit ? 'visible' : 'hidden', ...(fit ?? {}), filter: filterCss(filter, brighten) }} />
       )}
     </div>
   )
@@ -56,7 +56,7 @@ export function PhotoEl({ el, scale, theme }: { el: Photo; scale: number; theme:
   // No picture (nor placeholder) when the frame leaves it no room, as the PDF.
   const room = pictureWindowHasRoom(el)
   const picture = (style: CSSProperties) => room &&
-    <Picture photoId={el.photoId} crop={el.crop} w={win.w * scale} h={win.h * scale} scale={scale} filter={el.filter} style={style} />
+    <Picture photoId={el.photoId} crop={el.crop} w={win.w * scale} h={win.h * scale} scale={scale} filter={el.filter} brighten={el.brighten} style={style} />
   // The window inside a card or strip, placed in px from the shared mm geometry.
   const placed: CSSProperties = { left: win.x * scale, top: win.y * scale, width: win.w * scale, height: win.h * scale }
 

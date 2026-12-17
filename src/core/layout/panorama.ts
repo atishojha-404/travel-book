@@ -54,7 +54,7 @@ export function panoramaPartner(book: Book, pageId: string, elId: string): { pag
   return other && mate ? { pageId: other.id, elId: mate.id } : null
 }
 
-/** "Across both pages": the page's one photo becomes a panorama over it and its empty facing page. Whole-photo crop; the filter is kept. */
+/** "Across both pages": the page's one photo becomes a panorama over it and its empty facing page. Whole-photo crop; the filter and brighten are kept. */
 export const makePanorama = (pageId: string): Op => b => {
   const i = b.pages.findIndex(p => p.id === pageId)
   const facing = panoramaFacing(b, i)
@@ -65,7 +65,7 @@ export const makePanorama = (pageId: string): Op => b => {
   const id = uid()
   const half = (side: 'left' | 'right', elId: string): PhotoEl => ({
     id: elId, type: 'photo', box: boxes[side], rotation: 0, photoId: photo.photoId, crop: { ...FULL_CROP }, frame: 'none',
-    ...(photo.filter ? { filter: photo.filter } : {}), ...(photo.caption !== undefined ? { caption: photo.caption } : {}), panorama: { id, half: side },
+    ...(photo.filter ? { filter: photo.filter } : {}), ...(photo.brighten ? { brighten: true as const } : {}), ...(photo.caption !== undefined ? { caption: photo.caption } : {}), panorama: { id, half: side },
   })
   // The half on the photo's own page keeps its id, so a selection of it survives.
   const left = half('left', leftIndex === i ? photo.id : uid()), right = half('right', leftIndex === i ? uid() : photo.id)

@@ -4,8 +4,8 @@ import { newBook } from '../../src/core/model'
 import type { MediaItem } from '../../src/core/media'
 import { autoLayout } from '../../src/core/layout/autoLayout'
 import {
-  History, addElement, deletePage, insertPageAfter, insertPagesAfter, moveElement, removeElement,
-  setAllPhotoFilters, setAllPhotoFrames, setPagePaper, setPaperForKind, setPhotoFilter, setPhotoFrame, setPicks, setPieceField, setTrim, updateElement,
+  History, addElement, brightenPhotos, deletePage, insertPageAfter, insertPagesAfter, moveElement, removeElement,
+  setAllPhotoFilters, setAllPhotoFrames, setPagePaper, setPaperForKind, setPhoto, setPhotoBrighten, setPhotoFilter, setPhotoFrame, setPicks, setPieceField, setTrim, updateElement,
 } from '../../src/core/ops'
 
 function deepFreeze<T>(o: T): T {
@@ -275,6 +275,79 @@ describe('photo frame and filter ops', () => {
     const b = { ...pb(), pages: [page('p1', [face])] }
     expect(setPhotoFrame('p1', 'f', 'round')(b)).toBe(b)
     expect(setPhotoFilter('p1', 'f', 'bw')(b)).toBe(b)
+  })
+
+  it('setPhotoBrighten sets and removes the key; the same book when nothing changes', () => {
+    const b = pb()
+    expect(setPhotoBrighten('p1', 'a', false)(b)).toBe(b)
+    const on = setPhotoBrighten('p1', 'a', true)(b)
+    expect(el(on, 'p1', 'a').brighten).toBe(true)
+    expect('brighten' in el(on, 'p1', 'b')).toBe(false)
+    expect(setPhotoBrighten('p1', 'a', true)(on)).toBe(on)
+    const off = setPhotoBrighten('p1', 'a', false)(on)
+    expect('brighten' in el(off, 'p1', 'a')).toBe(false)
+    expect(el(off, 'p1', 'a')).toEqual(el(b, 'p1', 'a'))
+  })
+
+  it('setPhotoBrighten leaves a crew face alone', () => {
+    const face = photo('f', { role: 'crew-face', frame: 'none', caption: undefined })
+    const b = { ...pb(), pages: [page('p1', [face])] }
+    expect(setPhotoBrighten('p1', 'f', true)(b)).toBe(b)
+  })
+
+  // Cover at 0, so p1 (index 1) is a left page and p2 its facing right page.
+  const panoBook = (): Book => ({ ...newBook('T', 'A'), pages: [
+    { ...page('cv'), kind: 'cover' },
+    page('p1', [photo('a'), photo('l', { frame: 'none', panorama: { id: 'x', half: 'left' } })]),
+    page('p2', [photo('r', { frame: 'none', panorama: { id: 'x', half: 'right' } }), photo('b')]),
+  ] })
+
+  it('setPhoto drops brighten when the photo changes, keeps the filter, and keeps brighten for the same photo', () => {
+    const b = { ...pb(), pages: [page('p1', [photo('a', { photoId: 'x', brighten: true, filter: 'warm' })])] }
+    const out = setPhoto('p1', 'a', 'y')(b)
+    expect(el(out, 'p1', 'a').photoId).toBe('y')
+    expect('brighten' in el(out, 'p1', 'a')).toBe(false)
+    expect(el(out, 'p1', 'a').filter).toBe('warm')
+    expect(setPhoto('p1', 'a', 'x')(b)).toBe(b)
+  })
+
+  it('setPhoto on a panorama half drops brighten from both halves', () => {
+    const b = setPhotoBrighten('p1', 'l', true)(panoBook())
+    const out = setPhoto('p2', 'r', 'z')(b)
+    for (const [pid, id] of [['p1', 'l'], ['p2', 'r']]) {
+      expect(el(out, pid, id).photoId).toBe('z')
+      expect('brighten' in el(out, pid, id)).toBe(false)
+    }
+  })
+
+  it('setPhotoBrighten on a panorama half sets both halves', () => {
+    const out = setPhotoBrighten('p2', 'r', true)(panoBook())
+    expect(el(out, 'p1', 'l').brighten).toBe(true)
+    expect(el(out, 'p2', 'r').brighten).toBe(true)
+    const off = setPhotoBrighten('p1', 'l', false)(out)
+    expect('brighten' in el(off, 'p1', 'l')).toBe(false)
+    expect('brighten' in el(off, 'p2', 'r')).toBe(false)
+  })
+
+  it('brightenPhotos brightens every named photo and both panorama halves in one step', () => {
+    const b = panoBook()
+    const h = new History(b)
+    h.apply(brightenPhotos([{ pageId: 'p1', elId: 'a' }, { pageId: 'p2', elId: 'b' }, { pageId: 'p1', elId: 'l' }, { pageId: 'p9', elId: 'zz' }, { pageId: 'p1', elId: 'zz' }]))
+    const out = h.current
+    for (const [pid, id] of [['p1', 'a'], ['p2', 'b'], ['p1', 'l'], ['p2', 'r']]) expect(el(out, pid, id).brighten).toBe(true)
+    h.undo()
+    expect(h.current).toBe(b)
+    expect(brightenPhotos([{ pageId: 'p9', elId: 'zz' }])(b)).toBe(b)
+    expect(brightenPhotos([])(b)).toBe(b)
+    expect(brightenPhotos([{ pageId: 'p1', elId: 'a' }])(out)).toBe(out)
+  })
+
+  it('brightenPhotos skips crew faces', () => {
+    const face = photo('f', { role: 'crew-face', frame: 'none', caption: undefined })
+    const b = { ...pb(), pages: [page('p1', [face, photo('a')])] }
+    const out = brightenPhotos([{ pageId: 'p1', elId: 'f' }, { pageId: 'p1', elId: 'a' }])(b)
+    expect('brighten' in el(out, 'p1', 'f')).toBe(false)
+    expect(el(out, 'p1', 'a').brighten).toBe(true)
   })
 
   it('setAllPhotoFrames skips crew faces and includes the cover hero', () => {

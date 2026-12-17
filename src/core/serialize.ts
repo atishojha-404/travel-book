@@ -169,6 +169,7 @@ function readElement(e: unknown): Record<string, unknown> | null {
     out.crop = cropBox(e.crop as Box)
     if (!inList(FRAMES, e.frame)) out.frame = 'none'
     if (!inList(FILTER_IDS, e.filter)) delete out.filter
+    if (e.brighten !== true) delete out.brighten
   }
   if (e.type === 'photo' && isStr(e.caption)) out.caption = clip(e.caption)
   if (e.type === 'text') { out.text = clip(e.text as string); out.sizePt = clamp(e.sizePt as number, SIZE_PT_LIMITS[0], SIZE_PT_LIMITS[1]) }

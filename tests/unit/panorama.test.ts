@@ -41,6 +41,15 @@ describe('panoramaFacing', () => {
 })
 
 describe('makePanorama', () => {
+  it('keeps Brighten for print on both halves, and on the way back', () => {
+    const pages = pages5()
+    pages[1] = page('p1', [photo('e1', { brighten: true })])
+    const out = makePanorama('p1')(book(pages))
+    expect(el(out, 1).brighten).toBe(true)
+    expect(el(out, 2).brighten).toBe(true)
+    const back = unmakePanorama('p1', el(out, 1).id)(out)
+    expect(el(back, 1).brighten).toBe(true)
+  })
   it('spans both pages from a left page', () => {
     const out = makePanorama('p1')(book(pages5()))
     const l = el(out, 1), r = el(out, 2)

@@ -163,6 +163,17 @@ describe('look', () => {
     }
   })
 
+  it('setCoverPhoto drops brighten from the hero but keeps its filter; the same photo changes nothing', () => {
+    const b = laidOut()
+    const h = hero(b)!
+    const lit = { ...b, pages: b.pages.map((p) => (p.kind === 'cover' ? { ...p, elements: p.elements.map((e) => (e.id === h.id ? { ...e, brighten: true as const, filter: 'warm' as const } : e)) } : p)) }
+    const swapped = setCoverPhoto('p3')(lit)
+    expect(hero(swapped)!.photoId).toBe('p3')
+    expect('brighten' in hero(swapped)!).toBe(false)
+    expect(hero(swapped)!.filter).toBe('warm')
+    expect(setCoverPhoto(h.photoId)(lit)).toBe(lit)
+  })
+
   it('setCoverPhoto changes the hero, or the background on a photo cover', () => {
     const b = laidOut()
     const h = hero(b)!

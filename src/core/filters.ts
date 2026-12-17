@@ -79,6 +79,21 @@ export function applyMatrix(data: Uint8ClampedArray, m: ColorMatrix): void {
   }
 }
 
+/** "Brighten for print": a gamma lift per sRGB channel, out = 255 · (in / 255) ^ 0.8. Black and white stay put. */
+export const BRIGHTEN_EXPONENT = 0.8
+
+/** The brighten curve as a lookup table, input byte → output byte. */
+export const BRIGHTEN_TABLE: Uint8Array = Uint8Array.from({ length: 256 }, (_, i) => Math.round(255 * (i / 255) ** BRIGHTEN_EXPONENT))
+
+/** Applies the brighten curve in place to the colour channels of RGBA bytes; alpha is left alone. */
+export function applyBrighten(data: Uint8ClampedArray): void {
+  for (let i = 0; i + 3 < data.length; i += 4) {
+    data[i] = BRIGHTEN_TABLE[data[i]]
+    data[i + 1] = BRIGHTEN_TABLE[data[i + 1]]
+    data[i + 2] = BRIGHTEN_TABLE[data[i + 2]]
+  }
+}
+
 /** The `values` attribute of an feColorMatrix. */
 export function matrixValues(m: ColorMatrix): string {
   return m.map((n) => +n.toFixed(6)).join(' ')

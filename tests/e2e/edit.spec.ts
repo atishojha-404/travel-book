@@ -72,6 +72,19 @@ test('build a book, edit a caption and add a sticker; autosave restores them aft
   await expect(pages.nth(1).locator('[data-testid="photo-img"]').first()).toBeVisible()
   await page.screenshot({ path: SHOT })
 
+  // "How it will print" dims the page layer on screen only, and toggles back off.
+  const printToggle = page.getByRole('button', { name: 'How it will print' })
+  const paper = pages.first().locator('[data-print-dim="paper"]')
+  await expect(printToggle).toHaveAttribute('aria-pressed', 'false')
+  await expect(paper).toHaveCount(0)
+  await printToggle.click()
+  await expect(printToggle).toHaveAttribute('aria-pressed', 'true')
+  await expect(paper).toHaveCSS('filter', 'brightness(0.88) saturate(0.9)')
+  await expect(page.getByText('Roughly how it will look on paper')).toBeVisible()
+  await printToggle.click()
+  await expect(paper).toHaveCount(0)
+  await expect(page.getByText('Roughly how it will look on paper')).toHaveCount(0)
+
   // Reload: reopening the same folder offers the autosaved book; continuing lands in the editor.
   await page.reload()
   await openTrip(page)

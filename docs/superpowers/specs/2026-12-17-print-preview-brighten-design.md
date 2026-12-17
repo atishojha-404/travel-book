@@ -99,3 +99,11 @@ toggle in the editor's toolbar, and the op names (`setPhotoBrighten(pageId, elId
   are not changed.
 - **The preview dims whole pages**, paper colour and backgrounds included (white paper is what changes most), but not
   the app around them, the selection outlines or the handles.
+
+## Calls after the final review (2026-12-17)
+
+- **Brighten belongs to the image, not the frame.** Replacing a photo (`setPhoto`, the cover photo) drops `brighten`;
+  the filter, a style, is kept as today. Otherwise a bright replacement would print washed out unnoticed.
+- The print check judges crew faces by their plain value (they are never brightened on screen or in the PDF).
+- A dark row for a photo that is already brightened says so: its message ends ` (already brightened)`.
+- The "Brighten for print" hint is tied to its checkbox (`aria-describedby`).

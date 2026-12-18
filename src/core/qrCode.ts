@@ -1,5 +1,8 @@
 // The rules for a QR code element: what link is accepted, its caption, and its sizes in mm.
+import type { Box, QrEl } from './model'
 import { qrMatrix } from './qr'
+
+export type { QrEl }
 
 export const QR_MAX_CHARS = 200
 /** Quiet zone, in modules, on every side of the code. */
@@ -47,4 +50,18 @@ export function qrScanWidth(url: string): number {
 /** Box height: the code square, plus the caption strip when there is a caption. */
 export function qrBoxHeight(w: number, caption?: string): number {
   return cleanQrCaption(caption ?? '') ? w + QR_CAPTION_MM : w
+}
+
+/** Where the parts of a code sit, in element-local mm: the white card is the whole box, the code starts one quiet
+ *  zone in, and the caption strip is the bottom 6 mm (null without a caption). Shared by the editor and the PDF. */
+export function qrLayout(el: QrEl): { card: Box; module: number; origin: { x: number; y: number }; caption: Box | null } {
+  const { w, h } = el.box
+  const module = w / (qrModules(el.url) + 2 * QR_QUIET)
+  const origin = QR_QUIET * module
+  return {
+    card: { x: 0, y: 0, w, h },
+    module,
+    origin: { x: origin, y: origin },
+    caption: cleanQrCaption(el.caption ?? '') ? { x: 0, y: w, w, h: QR_CAPTION_MM } : null,
+  }
 }

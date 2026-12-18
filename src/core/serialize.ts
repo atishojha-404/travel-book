@@ -6,6 +6,7 @@ import { ILLUSTRATIONS } from './illustrations'
 import type { MediaItem } from './media'
 import { DOODLE_MAX_NUMBERS, DOODLE_MAX_STROKES, DOODLE_PT_MARGIN } from './doodle'
 import { FILTER_IDS, FRAMES, PIECE_KINDS, PLACE_MAX_CHARS, type Book, type Box, type CrewMember, type PhotoRef, type PieceKind, type Stroke } from './model'
+import { QR_MIN_W, cleanQrCaption, cleanQrLink, qrBoxHeight } from './qrCode'
 import { MOOD, PIECE_FIELDS, WEATHER } from './pieces'
 import { MAX_TRIM_MM, MIN_TRIM_MM, PRINT_MARGIN_LIMITS, PRINT_SHOP_LIMITS, SIZE_PT_LIMITS } from './units'
 import { repairPanoramas } from './layout/panorama'
@@ -64,7 +65,7 @@ const isStr = (v: unknown): v is string => typeof v === 'string'
 const optStr = (v: unknown): boolean => v === undefined || isStr(v)
 const isBox = (v: unknown): boolean => isObj(v) && isNum(v.x) && isNum(v.y) && isNum(v.w) && isNum(v.h)
 
-const ELEMENT_TYPES = ['photo', 'text', 'sticker', 'tape', 'stamp', 'piece', 'doodle']
+const ELEMENT_TYPES = ['photo', 'text', 'sticker', 'tape', 'stamp', 'piece', 'qr', 'doodle']
 const PAGE_KINDS = ['cover', 'crew', 'dedication', 'content', 'notes', 'back']
 const BACKGROUNDS = ['lined', 'dotted', 'grid', 'plain', 'kraft', 'cloth', 'watercolour', 'map', 'photo']
 const COVER_DESIGNS = ['kraft', 'cloth', 'photo', 'illustrated']
@@ -161,6 +162,7 @@ function readElement(e: unknown): Record<string, unknown> | null {
     case 'tape': if (!isStr(e.color)) return null; break
     case 'stamp': if (!Array.isArray(e.lines) || !e.lines.every(isStr) || !isStr(e.color)) return null; break
     case 'piece': if (!inList(PIECE_KINDS, e.kind) || !isObj(e.fields) || !isStr(e.color) || !HEX_COLOR.test(e.color)) return null; break
+    case 'qr': if (!isStr(e.url) || cleanQrLink(e.url) === null) return null; break
     case 'doodle': strokes = readStrokes(e.strokes); if (!strokes.length) return null; break
   }
   const out: Record<string, unknown> = { ...e, box: clampBox(e.box as Box, -BOX_LIMIT_MM, BOX_LIMIT_MM), rotation: clamp(e.rotation as number, -360, 360) }
@@ -174,6 +176,14 @@ function readElement(e: unknown): Record<string, unknown> | null {
   if (e.type === 'photo' && isStr(e.caption)) out.caption = clip(e.caption)
   if (e.type === 'text' && !isStr(e.noteBy)) delete out.noteBy
   if (e.type === 'text') { out.text = clip(e.text as string); out.sizePt = clamp(e.sizePt as number, SIZE_PT_LIMITS[0], SIZE_PT_LIMITS[1]) }
+  if (e.type === 'qr') {
+    out.url = cleanQrLink(e.url as string)
+    const caption = isStr(e.caption) ? cleanQrCaption(e.caption) : undefined
+    if (caption) out.caption = caption; else delete out.caption
+    const b = out.box as Box
+    const w = Math.max(QR_MIN_W, b.w)
+    out.box = { ...b, w, h: qrBoxHeight(w, caption) }
+  }
   if (e.type === 'piece') out.fields = readPieceFields(e.kind as string, e.fields as Record<string, unknown>)
   const { text: _t, caption: _c, ...rest } = out
   void _t; void _c

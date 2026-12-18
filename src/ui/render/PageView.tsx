@@ -9,6 +9,7 @@ import { usePhotoUrl } from '../assets'
 import { boxStyle, trimClipPath } from './common'
 import { PhotoEl } from './PhotoEl'
 import { DoodleView } from './DoodleEl'
+import { QrEl } from './QrEl'
 import { PieceEl } from './PieceEl'
 import { StampEl } from './StampEl'
 import { StickerEl } from './StickerEl'
@@ -70,6 +71,7 @@ export function ElementContent({ el, book, scale }: { el: Element; book: Book; s
     case 'sticker': return <StickerEl el={el} userStickers={book.userStickers} />
     case 'tape': return <TapeEl el={el} />
     case 'stamp': return <StampEl el={el} scale={scale} />
+    case 'qr': return <QrEl el={el} scale={scale} theme={book.theme} />
     case 'piece': return <PieceEl el={el} theme={book.theme} />
     case 'doodle': return <DoodleView el={el} />
   }

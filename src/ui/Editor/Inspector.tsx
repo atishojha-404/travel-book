@@ -91,7 +91,7 @@ export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumbe
 
 const label = (el: Element): string =>
   el.type === 'photo' ? 'Photo' : el.type === 'text' ? 'Text' : el.type === 'sticker' ? 'Sticker' : el.type === 'tape' ? 'Washi tape'
-    : el.type === 'piece' ? PIECE_LABEL[el.kind] : el.type === 'doodle' ? 'Doodle' : 'Stamp'
+    : el.type === 'piece' ? PIECE_LABEL[el.kind] : el.type === 'doodle' ? 'Doodle' : el.type === 'qr' ? 'QR code' : 'Stamp'
 
 interface FieldsProps {
   el: Element; theme: StyleId; onRecolour(name: string): void; patch(p: Partial<Element>): void; onPieceField(key: string, value: string): void; onDelete(): void; onBackToOnePage(): void; onReplacePhoto?(opener: HTMLElement): void; onCrop(crop: Box): void

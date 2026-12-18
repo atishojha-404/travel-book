@@ -33,8 +33,10 @@ export type Element =
   | { id: string; type: 'tape'; box: Box; rotation: number; color: string }
   | { id: string; type: 'stamp'; box: Box; rotation: number; lines: string[]; color: string }
   | { id: string; type: 'piece'; box: Box; rotation: number; kind: PieceKind; fields: Record<string, string>; color: string }
+  | { id: string; type: 'qr'; box: Box; rotation: number; url: string; caption?: string }
   | { id: string; type: 'doodle'; box: Box; rotation: number; strokes: Stroke[]; role?: DoodleRole }
 export type PieceEl = Extract<Element, { type: 'piece' }>
+export type QrEl = Extract<Element, { type: 'qr' }>
 export type DoodleEl = Extract<Element, { type: 'doodle' }>
 export type PaperKind = 'lined' | 'dotted' | 'grid' | 'plain' | 'kraft' | 'cloth' | 'watercolour' | 'map' | 'photo'
 export type IllustrationId = 'mountains' | 'beach' | 'city' | 'forest' | 'desert' | 'snow'

@@ -401,3 +401,29 @@ describe('panorama fold note', () => {
     expect(r.map((i) => `${i.check}/${i.severity}`)).toContain('fold/warn')
   })
 })
+
+describe('QR codes', () => {
+  type QrEl = Extract<Element, { type: 'qr' }>
+  const long = 'https://example.com/' + 'a'.repeat(180) // 200 characters
+  const qr = (id: string, w: number, extra: Partial<QrEl> = {}): QrEl =>
+    ({ id, type: 'qr', box: { x: 50, y: 50, w, h: w }, rotation: 0, url: long, ...extra })
+  const run = (els: Element[], at: 1 | 2 = 2) => printCheck(onPage(els, at), [media('p', 9999, 9999)], { copies: false })
+  test('a 20 mm code of a 200-character link is too small to scan', () => {
+    expect(run([qr('q', 20)])).toEqual([{
+      check: 'tiny', severity: 'warn', pageId: 'r', elId: 'q', label: 'Page 3',
+      message: 'This QR code is too small to scan reliably; make it at least 33 mm wide.', key: 'tiny:r:q',
+    }])
+  })
+  test('a 39 mm one is fine', () => {
+    expect(run([qr('q', 39)])).toEqual([])
+  })
+  test('a code across the fold is a warning', () => {
+    const r = run([qr('q', 39, { box: { x: 10, y: 50, w: 39, h: 39 } })])
+    expect(r).toEqual([{ check: 'fold', severity: 'warn', pageId: 'r', elId: 'q', label: 'Page 3', message: 'A QR code runs into the centre fold', key: 'fold:r:q' }])
+  })
+  test('a code outside the safe box gets an edge warning', () => {
+    const r = run([qr('q', 39, { box: { x: 50, y: 190, w: 39, h: 39 } })])
+    expect(r.map((i) => [i.check, i.message])).toEqual([['edge', 'A QR code runs into the edge and may be trimmed']])
+  })
+})
+

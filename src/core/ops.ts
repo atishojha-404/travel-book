@@ -170,13 +170,14 @@ export const insertPageAfter = (afterIndex: number): Op => b => {
 /**
  * Ready-made pages after `afterIndex`, placed, papered and re-padded exactly as insertPageAfter places a blank one:
  * each page's own paper is replaced by the paper Add page would give. Build them for the side of
- * `insertIndex(b, afterIndex)` (alternating from there), as pages already placed are not shifted.
+ * `insertIndex(b, afterIndex)` (alternating from there), as pages already placed are not shifted. With `keepPaper`
+ * the pages keep the paper they came with.
  */
-export const insertPagesAfter = (afterIndex: number, pages: Page[]): Op => b => {
+export const insertPagesAfter = (afterIndex: number, pages: Page[], keepPaper = false): Op => b => {
   if (!pages.length) return b
   const at = insertIndex(b, afterIndex)
   const paper = insertedPaper(b, at)
-  return placePages(b, at, pages.map(p => withPaper(p, paper)))
+  return placePages(b, at, keepPaper ? pages : pages.map(p => withPaper(p, paper)))
 }
 
 const isEmptyContent = (p: Page | undefined) => !!p && p.kind === 'content' && !p.elements.length

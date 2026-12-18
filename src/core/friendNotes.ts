@@ -3,8 +3,13 @@
 import { MONTHS } from './dates'
 import { dayPlace } from './dayPlace'
 import type { MediaItem } from './media'
-import type { Book } from './model'
+import { estimateTextHeightMm, text } from './layout/diary'
+import { pageSide } from './layout/spreads'
+import type { Book, Element, Page } from './model'
+import { deletePage, insertIndex, insertPagesAfter, type Op } from './ops'
 import { realDayDate } from './pieces'
+import { stylePaper } from './styles'
+import { safeBox } from './units'
 
 export interface NotesFile {
   memberId: string; memberName: string; title: string
@@ -152,5 +157,141 @@ export function readNotesFile(text: string): NotesFile | null {
     return { memberId, memberName, title, days, notes, other: note(o.other) }
   } catch {
     return null
+  }
+}
+
+// ---- Bringing a friend's notes into the book ----
+
+export const WRONG_BOOK = 'This notes file is for another book or a crew member who has been removed.'
+export const NOT_A_NOTES_FILE = "This isn't a Travel Book notes file."
+const GAP_MM = 4
+const START_PT = 14
+const MIN_PT = 10
+const HEADING_PT = 16
+
+type TextEl = Extract<Element, { type: 'text' }>
+const isFriendNote = (e: Element): e is TextEl => e.type === 'text' && e.role === 'friend-note'
+const isHeading = (e: Element) => e.type === 'text' && e.role === 'friends-heading'
+const hasHeading = (p: Page) => p.elements.some(isHeading)
+
+/** The message for a file this book cannot take (its member is not in the crew), or null when it can be added. */
+export function friendNotesProblem(file: NotesFile, book: Book): string | null {
+  return book.crew.some((m) => m.id === file.memberId) ? null : WRONG_BOOK
+}
+
+/** The success message: `Added Priya's notes: 5 days and a closing note.` */
+export function friendNotesSummary(file: NotesFile, book: Book): string {
+  const name = book.crew.find((m) => m.id === file.memberId)?.name ?? file.memberName
+  const n = Object.keys(file.notes).length
+  const parts = [...(n ? [`${n} ${n === 1 ? 'day' : 'days'}`] : []), ...(file.other ? ['a closing note'] : [])]
+  return `Added ${name}'s notes: ${parts.length ? parts.join(' and ') : 'nothing new'}.`
+}
+
+/** Takes the member's notes out of every page; a page left with only its heading is deleted through deletePage. */
+function removeOld(b: Book, memberId: string): Book {
+  const emptied: string[] = []
+  const pages = b.pages.map((p) => {
+    if (!p.elements.some((e) => isFriendNote(e) && e.noteBy === memberId)) return p
+    const elements = p.elements.filter((e) => !(isFriendNote(e) && e.noteBy === memberId))
+    if (elements.every(isHeading)) emptied.push(p.id)
+    return { ...p, elements }
+  })
+  return emptied.reduce((acc, id) => deletePage(id)(acc), { ...b, pages })
+}
+
+/** The bottom of everything on a page, in mm (0 when empty). */
+const lowest = (p: Page) => p.elements.reduce((y, e) => Math.max(y, e.box.y + e.box.h), 0)
+
+/**
+ * Places `notes` (already worded) on the page: under its lowest element, at the largest size from 14 pt down to
+ * 10 pt at which they all fit, else as many as fit at 10 pt. A page with no room for even one takes one anyway.
+ * Returns the page and how many notes it took.
+ */
+function fillPage(b: Book, page: Page, side: 'left' | 'right', notes: { text: string; by: string }[], title: string | null): { page: Page; taken: number } {
+  const area = safeBox(b, side)
+  const bottom = area.y + area.h
+  const elements = page.elements.slice()
+  let y = elements.length ? lowest(page) + GAP_MM : area.y
+  if (title !== null) {
+    const h = estimateTextHeightMm(title, HEADING_PT, area.w)
+    elements.push(text(b, { x: area.x, y: area.y, w: area.w, h }, title, 'friends-heading', HEADING_PT, { sizePt: HEADING_PT }))
+    y = area.y + h + GAP_MM
+  }
+  const fresh = !elements.some(isFriendNote)
+  const heights = (pt: number) => notes.map((n) => estimateTextHeightMm(n.text, pt, area.w))
+  const used = (hs: number[]) => hs.reduce((a, h) => a + h + GAP_MM, -GAP_MM)
+  let pt = START_PT
+  while (pt > MIN_PT && y + used(heights(pt)) > bottom) pt--
+  const hs = heights(pt)
+  let taken = 0, end = y
+  while (taken < notes.length && end + (taken ? GAP_MM : 0) + hs[taken] <= bottom) end += (taken ? GAP_MM : 0) + hs[taken++]
+  if (!taken && fresh && notes.length) taken = 1 // a single huge note still has to go somewhere
+  let top = y
+  for (let i = 0; i < taken; i++) {
+    const h = Math.min(hs[i], Math.max(bottom - top, 1))
+    elements.push(text(b, { x: area.x, y: top, w: area.w, h }, notes[i].text, 'friend-note', pt, { sizePt: pt, noteBy: notes[i].by, align: 'left' }))
+    top += h + GAP_MM
+  }
+  return { page: { ...page, elements }, taken }
+}
+
+/**
+ * Puts `notes` on the friends' notes pages for `day` (the "Anything else" pages when `day` is undefined): the existing
+ * ones first, then new ones straight after `anchorId`'s page (or after the last existing one).
+ */
+function place(b: Book, day: number | undefined, title: string, notes: { text: string; by: string }[], anchorOf: (b: Book) => number): Book {
+  let rest = notes
+  const existing = () => b.pages.filter((p) => p.kind === 'content' && p.day === day && hasHeading(p))
+  for (const old of existing()) {
+    if (!rest.length) return b
+    const side = pageSide(b.pages.findIndex((p) => p.id === old.id))
+    const { page, taken } = fillPage(b, old, side, rest, null)
+    rest = rest.slice(taken)
+    b = { ...b, pages: b.pages.map((p) => (p.id === old.id ? page : p)) }
+  }
+  while (rest.length) {
+    const group = existing()
+    const after = group.length ? b.pages.findIndex((p) => p.id === group[group.length - 1].id) : anchorOf(b)
+    const side = pageSide(insertIndex(b, after))
+    const blank: Page = { id: crypto.randomUUID(), kind: 'content', ...stylePaper(b.theme, 'notes'), elements: [], ...(day !== undefined ? { day } : {}) }
+    const { page, taken } = fillPage(b, blank, side, rest, title)
+    rest = rest.slice(taken)
+    b = insertPagesAfter(after, [page], true)(b)
+  }
+  return b
+}
+
+/** Adds the friend's notes to the book (see the spec: day pages, "Anything else", re-import). The book is unchanged if the member is not in the crew. */
+export function addFriendNotes(file: NotesFile, items: MediaItem[]): Op {
+  return (book) => {
+    const member = book.crew.find((m) => m.id === file.memberId)
+    if (!member) return book
+    let b = removeOld(book, member.id)
+    const byDate = new Map<number, string>()
+    const dayOf = new Map<string, number>()
+    const days = [...new Set(b.pages.flatMap((p) => (p.day === undefined ? [] : [p.day])))].sort((x, y) => x - y)
+    for (const day of days) { const d = realDayDate(b, day, items); if (d && !dayOf.has(d)) dayOf.set(d, day) }
+    const strays: { text: string; by: string }[] = []
+    for (const date of Object.keys(file.notes).sort()) {
+      const note = file.notes[date]
+      const day = dayOf.get(date)
+      if (day === undefined) { strays.push({ text: `${+date.slice(8)} ${MONTHS[+date.slice(5, 7) - 1]}: ${note}\n— ${member.name}`, by: member.id }); continue }
+      byDate.set(day, note)
+    }
+    for (const [day, note] of [...byDate].sort((x, y) => x[0] - y[0])) {
+      const lastOfDay = (bk: Book) => bk.pages.reduce((at, p, i) => (p.day === day ? i : at), -1)
+      b = place(b, day, `Notes from friends · Day ${day}`, [{ text: `${note}\n— ${member.name}`, by: member.id }], lastOfDay)
+    }
+    if (file.other) strays.push({ text: `${file.other}\n— ${member.name}`, by: member.id })
+    if (strays.length) {
+      // Before the trailing blank notes pages (the padding), which are then re-padded.
+      const beforePadding = (bk: Book) => {
+        let cut = bk.pages.length && bk.pages[bk.pages.length - 1].kind === 'back' ? bk.pages.length - 1 : bk.pages.length
+        while (cut > 0 && bk.pages[cut - 1].kind === 'notes' && !bk.pages[cut - 1].elements.length) cut--
+        return cut - 1
+      }
+      b = place(b, undefined, 'Notes from friends', strays, beforePadding)
+    }
+    return b
   }
 }

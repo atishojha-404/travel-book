@@ -23,6 +23,9 @@ const SPIKE_RATIO = 0.25
 const BREAK_KMH = 300
 const MIN_LEG_MS = 60_000
 const USABLE_KM = 0.1
+const HOME_KM = 30
+const AWAY_KM = 100
+const HOME_WINDOW_MS = 48 * 3_600_000
 
 export function haversineKm(a: { lat: number; lon: number }, b: { lat: number; lon: number }): number {
   const dLat = (b.lat - a.lat) * RAD
@@ -85,7 +88,24 @@ export function routePoints(book: Book, items: MediaItem[]): RoutePoint[] {
   // 5. The biggest segment; a tie goes to the later one.
   let best: RoutePoint[] = []
   for (const s of segments) if (s.length >= best.length) best = s
-  return best
+  return trimHome(unspiked, best)
+}
+
+/**
+ * Leaves the journey from and to home off a round trip. Home is the first cleaned point, and exists only when the
+ * trip starts and ends within HOME_KM of it and goes at least AWAY_KM away. From `kept` this drops points within
+ * HOME_KM of home that fall within 48 h of the first or last cleaned point. Returns `kept` itself when there is no
+ * home or when trimming would leave too little to draw.
+ */
+export function trimHome(cleaned: RoutePoint[], kept: RoutePoint[]): RoutePoint[] {
+  if (cleaned.length < 2) return kept
+  const home = cleaned[0]
+  const last = cleaned[cleaned.length - 1]
+  if (haversineKm(home, last) > HOME_KM) return kept
+  if (!cleaned.some((p) => haversineKm(home, p) >= AWAY_KM)) return kept
+  const trimmed = kept.filter((p) =>
+    !(haversineKm(home, p) <= HOME_KM && (p.t - home.t <= HOME_WINDOW_MS || last.t - p.t <= HOME_WINDOW_MS)))
+  return routeUsable(trimmed) ? trimmed : kept
 }
 
 /** At least 2 points, and not all within 100 m of each other. */

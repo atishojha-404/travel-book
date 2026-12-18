@@ -16,12 +16,15 @@ export interface FieldProps {
   max?: number
   step?: number
   maxLength?: number
+  /** Marks the input invalid and tied to the element (by id) that explains why. */
+  invalid?: boolean
+  describedBy?: string
   /** Extra class on the label, e.g. tb-editor__field--short for a short value. */
   className?: string
 }
 
 /** A draft-holding input: commits on blur, Enter (Ctrl/Cmd+Enter in a textarea) and unmount. */
-export function Field({ label, value, onCommit, multiline, type = 'text', min, max, step, maxLength, className, onDraft }: FieldProps) {
+export function Field({ label, value, onCommit, multiline, type = 'text', min, max, step, maxLength, className, onDraft, invalid, describedBy }: FieldProps) {
   const [draft, setDraft] = useState(value)
   const focused = useRef(false)
   const refused = useRef(false) // a commit was refused (Enter): the saved value comes back on blur
@@ -37,6 +40,7 @@ export function Field({ label, value, onCommit, multiline, type = 'text', min, m
   }
   const common = {
     'aria-label': label, value: draft, maxLength,
+    'aria-invalid': invalid || undefined, 'aria-describedby': invalid ? describedBy : undefined,
     onFocus: () => { focused.current = true },
     onBlur: () => { focused.current = false; commit(true) },
   }

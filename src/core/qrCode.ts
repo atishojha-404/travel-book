@@ -1,4 +1,5 @@
 // The rules for a QR code element: what link is accepted, its caption, and its sizes in mm.
+import { pinCorner } from './corner'
 import { uid, type Box, type QrEl } from './model'
 import { qrMatrix } from './qr'
 
@@ -75,7 +76,7 @@ export function newQrEl(url: string, caption: string | undefined, centre: { x: n
   return { id: uid(), type: 'qr', box: { x: centre.x - w / 2, y: centre.y - h / 2, w, h }, rotation: 0, url: link, caption: text }
 }
 
-/** What to change on a code for a new link and/or caption (the box height follows the caption, keeping x and y);
+/** What to change on a code for a new link and/or caption (the box height follows the caption, keeping the top-left corner on the page);
  *  null when the new link is not valid. */
 export function qrPatch(el: QrEl, change: { url?: string; caption?: string }): Partial<QrEl> | null {
   const patch: Partial<QrEl> = {}
@@ -87,7 +88,7 @@ export function qrPatch(el: QrEl, change: { url?: string; caption?: string }): P
   if (change.caption !== undefined) {
     const caption = cleanQrCaption(change.caption)
     patch.caption = caption
-    patch.box = { ...el.box, h: qrBoxHeight(el.box.w, caption) }
+    patch.box = pinCorner(el.box, el.rotation, 'se', el.box.w, qrBoxHeight(el.box.w, caption)) // the top-left stays put
   }
   return patch
 }

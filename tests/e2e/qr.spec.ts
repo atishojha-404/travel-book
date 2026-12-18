@@ -47,6 +47,7 @@ test('add a QR code on kraft paper, rotate it, decode it from a screenshot, and 
   await page.getByRole('button', { name: 'Add QR code' }).click()
   const form = page.getByRole('dialog', { name: 'Add QR code' })
   await form.getByRole('textbox', { name: 'Link' }).fill('example.com')
+  await form.getByRole('textbox', { name: 'Caption' }).focus() // the message shows once the field loses focus
   await expect(form.getByText('Paste a link that starts with https:// (200 characters at most).')).toBeVisible()
   await expect(form.getByRole('button', { name: 'Add', exact: true })).toBeDisabled()
   await form.getByRole('textbox', { name: 'Link' }).fill(LINK)

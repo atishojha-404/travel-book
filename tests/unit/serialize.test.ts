@@ -770,6 +770,10 @@ describe('qr elements', () => {
   it('keeps the width at least 15 mm', () => {
     expect((read({ box: { x: 10, y: 10, w: 3, h: 3 } })!.box as { w: number; h: number })).toMatchObject({ w: 15, h: 21 })
   })
+  it('clamps the width so the height stays within 1000 mm', () => {
+    expect((read({ box: { x: 0, y: 0, w: 5000, h: 5006 } })!.box as { w: number; h: number })).toMatchObject({ w: 994, h: 1000 })
+    expect((read({ box: { x: 0, y: 0, w: 5000, h: 5000 }, caption: undefined })!.box as { w: number; h: number })).toMatchObject({ w: 1000, h: 1000 })
+  })
   it('reads a blank caption as no caption and drops a non-string one', () => {
     expect(read({ caption: '   ' })).not.toHaveProperty('caption')
     expect(read({ caption: 5 })).not.toHaveProperty('caption')

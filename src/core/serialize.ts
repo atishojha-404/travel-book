@@ -6,7 +6,7 @@ import { ILLUSTRATIONS } from './illustrations'
 import type { MediaItem } from './media'
 import { DOODLE_MAX_NUMBERS, DOODLE_MAX_STROKES, DOODLE_PT_MARGIN } from './doodle'
 import { FILTER_IDS, FRAMES, PIECE_KINDS, PLACE_MAX_CHARS, type Book, type Box, type CrewMember, type PhotoRef, type PieceKind, type Stroke } from './model'
-import { QR_MIN_W, cleanQrCaption, cleanQrLink, qrBoxHeight } from './qrCode'
+import { QR_CAPTION_MM, QR_MIN_W, cleanQrCaption, cleanQrLink, qrBoxHeight } from './qrCode'
 import { MOOD, PIECE_FIELDS, WEATHER } from './pieces'
 import { MAX_TRIM_MM, MIN_TRIM_MM, PRINT_MARGIN_LIMITS, PRINT_SHOP_LIMITS, SIZE_PT_LIMITS } from './units'
 import { repairPanoramas } from './layout/panorama'
@@ -181,7 +181,7 @@ function readElement(e: unknown): Record<string, unknown> | null {
     const caption = isStr(e.caption) ? cleanQrCaption(e.caption) : undefined
     if (caption) out.caption = caption; else delete out.caption
     const b = out.box as Box
-    const w = Math.max(QR_MIN_W, b.w)
+    const w = Math.min(Math.max(QR_MIN_W, b.w), BOX_LIMIT_MM - (caption ? QR_CAPTION_MM : 0)) // the height stays in range too
     out.box = { ...b, w, h: qrBoxHeight(w, caption) }
   }
   if (e.type === 'piece') out.fields = readPieceFields(e.kind as string, e.fields as Record<string, unknown>)

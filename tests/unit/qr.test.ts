@@ -31,8 +31,8 @@ function linkOfBytes(n: number): string {
   return s
 }
 
+const capacities = [14, 26, 42, 62, 84, 106, 122, 152, 180, 213]
 describe('qrMatrix', () => {
-  const capacities = [14, 26, 42, 62, 84, 106, 122, 152, 180, 213]
   test('decodes back exactly for every version 1–10', () => {
     capacities.forEach((n, i) => {
       const v = i + 1
@@ -45,6 +45,22 @@ describe('qrMatrix', () => {
       // One byte more no longer fits this version.
       if (v < 10) expect(qrMatrix(linkOfBytes(n + 1))!.length).toBe(17 + 4 * (v + 1))
     })
+  })
+
+  test('writes the version information bits, in both copies, for versions 7-10', () => {
+    const info: Record<number, number> = { 7: 0x07c94, 8: 0x085bc, 9: 0x09a99, 10: 0x0a4d3 }
+    for (const v of [7, 8, 9, 10]) {
+      const m = qrMatrix(linkOfBytes(capacities[v - 1]))!
+      const n = m.length
+      expect(n).toBe(17 + 4 * v)
+      let topRight = 0, bottomLeft = 0
+      for (let i = 0; i < 18; i++) {
+        if (m[Math.floor(i / 3)][n - 11 + (i % 3)]) topRight |= 1 << i
+        if (m[n - 11 + (i % 3)][Math.floor(i / 3)]) bottomLeft |= 1 << i
+      }
+      expect(topRight).toBe(info[v])
+      expect(bottomLeft).toBe(info[v])
+    }
   })
 
   test('decodes back short and varied links', () => {

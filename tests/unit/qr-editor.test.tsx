@@ -43,8 +43,42 @@ describe('the Add QR code form', () => {
     const form = s.openForm()
     expect((form.getByRole('button', { name: 'Add' }) as HTMLButtonElement).disabled).toBe(true)
     fireEvent.change(form.getByRole('textbox', { name: 'Link' }), { target: { value: 'youtu.be/x' } })
+    fireEvent.blur(form.getByRole('textbox', { name: 'Link' }))
     expect(form.getByText(QR_LINK_MESSAGE)).toBeTruthy()
     expect((form.getByRole('button', { name: 'Add' }) as HTMLButtonElement).disabled).toBe(true)
+  })
+  it('refuses a 201-character link instead of cutting it, and ties the message to the field', () => {
+    const s = setup()
+    const form = s.openForm()
+    const link = form.getByRole('textbox', { name: 'Link' }) as HTMLInputElement
+    const long = 'https://example.com/' + 'a'.repeat(181)
+    expect(long.length).toBe(201)
+    fireEvent.change(link, { target: { value: long } })
+    expect(link.value.length).toBe(201)
+    expect(link.hasAttribute('maxlength')).toBe(false)
+    fireEvent.blur(link)
+    expect(form.getByText(QR_LINK_MESSAGE)).toBeTruthy()
+    expect((form.getByRole('button', { name: 'Add' }) as HTMLButtonElement).disabled).toBe(true)
+    expect(link.getAttribute('aria-invalid')).toBe('true')
+    expect(document.getElementById(link.getAttribute('aria-describedby')!)?.textContent).toBe(QR_LINK_MESSAGE)
+  })
+  it('shows the message only after blur or a paste, while Add stays disabled', () => {
+    const s = setup()
+    const form = s.openForm()
+    const link = form.getByRole('textbox', { name: 'Link' })
+    fireEvent.change(link, { target: { value: 'h' } })
+    expect(form.queryByText(QR_LINK_MESSAGE)).toBeNull()
+    expect((form.getByRole('button', { name: 'Add' }) as HTMLButtonElement).disabled).toBe(true)
+    fireEvent.blur(link)
+    expect(form.getByText(QR_LINK_MESSAGE)).toBeTruthy()
+  })
+  it('shows the message after a paste', () => {
+    const s = setup()
+    const form = s.openForm()
+    const link = form.getByRole('textbox', { name: 'Link' })
+    fireEvent.paste(link)
+    fireEvent.change(link, { target: { value: 'youtu.be/x' } })
+    expect(form.getByText(QR_LINK_MESSAGE)).toBeTruthy()
   })
   it('adds one centred 30 x 36 code in one undo step', () => {
     const s = setup()
@@ -120,6 +154,19 @@ describe('the Inspector', () => {
     expect(link.value).toBe(LINK)
     expect(s.inspector().queryByText(QR_LINK_MESSAGE)).toBeNull()
   })
+  it('a 201-character link is not cut to 200 and is not saved; the field is tied to the message', () => {
+    const s = withCode()
+    const link = s.inspector().getByRole('textbox', { name: 'Link' }) as HTMLInputElement
+    const long = 'https://example.com/' + 'a'.repeat(181)
+    fireEvent.focus(link)
+    fireEvent.change(link, { target: { value: long } })
+    expect(link.value.length).toBe(201)
+    expect(link.hasAttribute('maxlength')).toBe(false)
+    expect(link.getAttribute('aria-invalid')).toBe('true')
+    expect(document.getElementById(link.getAttribute('aria-describedby')!)?.textContent).toBe(QR_LINK_MESSAGE)
+    fireEvent.blur(link)
+    expect(s.codes()[0].url).toBe(LINK)
+  })
   it('a bad link committed with Enter is still reverted when the field loses focus', () => {
     const s = withCode()
     const link = s.inspector().getByRole('textbox', { name: 'Link' }) as HTMLInputElement
@@ -131,6 +178,10 @@ describe('the Inspector', () => {
     expect(link.value).toBe(LINK)
     expect(s.inspector().queryByText(QR_LINK_MESSAGE)).toBeNull()
     expect(s.codes()[0].url).toBe(LINK)
+  })
+  it('names the code element "QR code element"', () => {
+    const s = withCode()
+    expect(s.getByRole('button', { name: 'QR code element' })).toBeTruthy()
   })
   it('a good link is saved on blur', () => {
     const s = withCode()
@@ -153,6 +204,21 @@ describe('qrCode helpers', () => {
     expect(qrPatch(el('Scan'), { url: 'youtu.be/x' })).toBeNull()
     expect(qrPatch(el('Scan'), { caption: '  ' })).toMatchObject({ caption: undefined, box: { x: 10, y: 20, w: 30, h: 30 } })
     expect(qrPatch(el('Scan'), { url: ' https://a.example/b ' })).toEqual({ url: 'https://a.example/b' })
+  })
+  it.each([8, 90])('qrPatch keeps the top-left corner on the page when a caption is added or removed at %i degrees', (deg) => {
+    const corner = (b: { x: number; y: number; w: number; h: number }) => {
+      const r = (deg * Math.PI) / 180, c = Math.cos(r), sn = Math.sin(r)
+      const cx = b.x + b.w / 2, cy = b.y + b.h / 2
+      return { x: cx + (-b.w / 2) * c - (-b.h / 2) * sn, y: cy + (-b.w / 2) * sn + (-b.h / 2) * c }
+    }
+    for (const [from, caption] of [['Scan', ''], [undefined, 'Scan']] as const) {
+      const q = { ...el(from), rotation: deg }
+      const p = qrPatch(q, { caption })!
+      const box = p.box!
+      expect(box.h).toBe(from ? 30 : 36)
+      expect(corner(box).x).toBeCloseTo(corner(q.box).x, 6)
+      expect(corner(box).y).toBeCloseTo(corner(q.box).y, 6)
+    }
   })
   it('newQrEl centres the box and uses the default width', () => {
     const q = newQrEl(LINK, 'Scan to watch', { x: 100, y: 100 })

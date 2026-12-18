@@ -3,7 +3,9 @@ import { describe, expect, test } from 'vitest'
 import { addFriendNotes, friendNotesProblem, friendNotesSummary } from '../../src/core/friendNotes'
 import type { NotesFile } from '../../src/core/friendNotes'
 import { newBook, type Book, type Element, type Page } from '../../src/core/model'
+import { pageSide } from '../../src/core/layout/spreads'
 import { deletePage, updateElement } from '../../src/core/ops'
+import { safeBox } from '../../src/core/units'
 
 const photo = (id: string, photoId: string, panorama?: { id: string; half: 'left' | 'right' }): Element =>
   ({ id, type: 'photo', photoId, box: { x: 0, y: 0, w: 10, h: 10 }, rotation: 0, crop: { x: 0, y: 0, w: 1, h: 1 }, frame: 'none', ...(panorama ? { panorama } : {}) }) as Element
@@ -153,14 +155,41 @@ describe('addFriendNotes', () => {
   })
 })
 
+describe('a note too tall for one page', () => {
+  test('is split at word boundaries across pages: boxes inside the safe box, one signature, nothing lost', () => {
+    const base = book()
+    const small = { ...base, trim: { w: 210, h: 148, preset: 'A5-landscape' } } as Book
+    const note = Array.from({ length: 200 }, (_, i) => `line${i}\nx`).join('\n').slice(0, 2000)
+    const b = apply(small, file({ notes: { '2024-11-03': note } }))
+    const fp = friendsPages(b).filter((p) => p.day === 1)
+    const parts = fp.flatMap(notesOf)
+    expect(parts.length).toBeGreaterThanOrEqual(2)
+    for (const p of fp) {
+      const side = pageSide(b.pages.indexOf(p))
+      const s = safeBox(b, side)
+      for (const t of notesOf(p)) {
+        expect(t.noteBy).toBe('a')
+        expect(t.sizePt).toBeGreaterThanOrEqual(10)
+        expect(t.box.x).toBeGreaterThanOrEqual(s.x - 1e-6)
+        expect(t.box.y + t.box.h).toBeLessThanOrEqual(s.y + s.h + 1e-6)
+      }
+    }
+    const joined = parts.map((t) => t.text).join('')
+    expect(joined).toBe(note + '\n— Asha')
+    expect(joined.split('— Asha')).toHaveLength(2)
+    expect(parts.slice(0, -1).every((t) => !t.text.includes('— Asha'))).toBe(true)
+    const gone = apply(b, file({ notes: {} }))
+    expect(friendsPages(gone)).toHaveLength(0)
+  })
+})
+
 describe('friendNotesSummary', () => {
   test('counts days and mentions a closing note only when there is one', () => {
-    const b = book()
     const d = (n: number) => Object.fromEntries(DATES.slice(0, n).map((x) => [x, 'n']))
-    expect(friendNotesSummary(file({ notes: { ...d(3), '2024-11-06': 'n', '2024-11-07': 'n' }, other: 'bye' }), b)).toBe("Added Asha's notes: 5 days and a closing note.")
-    expect(friendNotesSummary(file({ notes: d(1) }), b)).toBe("Added Asha's notes: 1 day.")
-    expect(friendNotesSummary(file({ notes: d(2) }), b)).toBe("Added Asha's notes: 2 days.")
-    expect(friendNotesSummary(file({ notes: d(1), other: 'x' }), b)).toBe("Added Asha's notes: 1 day and a closing note.")
-    expect(friendNotesSummary(file({ other: 'x' }), b)).toBe("Added Asha's notes: a closing note.")
+    expect(friendNotesSummary(file({ notes: { ...d(3), '2024-11-06': 'n', '2024-11-07': 'n' }, other: 'bye' }))).toBe("Added Asha's notes: 5 days and a closing note.")
+    expect(friendNotesSummary(file({ notes: d(1) }))).toBe("Added Asha's notes: 1 day.")
+    expect(friendNotesSummary(file({ notes: d(2) }))).toBe("Added Asha's notes: 2 days.")
+    expect(friendNotesSummary(file({ notes: d(1), other: 'x' }))).toBe("Added Asha's notes: 1 day and a closing note.")
+    expect(friendNotesSummary(file({ other: 'x' }))).toBe("Added Asha's notes: a closing note.")
   })
 })

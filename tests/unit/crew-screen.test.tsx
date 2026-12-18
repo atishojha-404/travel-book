@@ -408,4 +408,15 @@ describe('CrewScreen friends\' notes', () => {
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe("This isn't a Travel Book notes file."))
     expect(api().book).toBe(before)
   })
+
+  it('a file over 2 MB is turned away without being read', async () => {
+    const { api } = setup({ crew: [m('1', 'Asha')], built: true })
+    const before = api().book
+    const text = vi.fn(async () => '')
+    const big = { name: 'big.html', size: 2_000_001, text } as unknown as File
+    fireEvent.change(screen.getByLabelText('Add notes from a friend'), { target: { files: [big] } })
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe("This isn't a Travel Book notes file."))
+    expect(text).not.toHaveBeenCalled()
+    expect(api().book).toBe(before)
+  })
 })

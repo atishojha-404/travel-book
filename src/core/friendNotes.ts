@@ -20,7 +20,7 @@ export interface NotesFile {
 
 const MAX_NOTE = 2000
 const MAX_ENTRIES = 400
-const MAX_INPUT = 2_000_000
+export const MAX_NOTES_FILE_BYTES = 2_000_000
 const MAX_FIELD = 500 // ids, names, titles and day labels
 
 /** A real calendar date written YYYY-MM-DD. */
@@ -130,7 +130,7 @@ const note = (s: string): string => s.trim().slice(0, MAX_NOTE).trim()
 
 /** The notes a returned file holds, or null when it has no readable, valid data block. Never throws. */
 export function readNotesFile(text: string): NotesFile | null {
-  if (typeof text !== 'string' || text.length > MAX_INPUT) return null
+  if (typeof text !== 'string' || text.length > MAX_NOTES_FILE_BYTES) return null
   const m = OPEN.exec(text)
   if (!m) return null
   try {
@@ -180,8 +180,8 @@ export function friendNotesProblem(file: NotesFile, book: Book): string | null {
 }
 
 /** The success message: `Added Priya's notes: 5 days and a closing note.` */
-export function friendNotesSummary(file: NotesFile, book: Book): string {
-  const name = book.crew.find((m) => m.id === file.memberId)?.name ?? file.memberName
+export function friendNotesSummary(file: NotesFile): string {
+  const name = file.memberName
   const n = Object.keys(file.notes).length
   const parts = [...(n ? [`${n} ${n === 1 ? 'day' : 'days'}`] : []), ...(file.other ? ['a closing note'] : [])]
   return `Added ${name}'s notes: ${parts.length ? parts.join(' and ') : 'nothing new'}.`
@@ -225,7 +225,7 @@ function fillPage(b: Book, page: Page, side: 'left' | 'right', notes: { text: st
   const hs = heights(pt)
   let taken = 0, end = y
   while (taken < notes.length && end + (taken ? GAP_MM : 0) + hs[taken] <= bottom) end += (taken ? GAP_MM : 0) + hs[taken++]
-  if (!taken && fresh && notes.length) taken = 1 // a single huge note still has to go somewhere
+  if (!taken && fresh && notes.length) taken = 1 // not reached for notes split by splitNote; never lose a note
   let top = y
   for (let i = 0; i < taken; i++) {
     const h = Math.min(hs[i], Math.max(bottom - top, 1))
@@ -236,11 +236,44 @@ function fillPage(b: Book, page: Page, side: 'left' | 'right', notes: { text: st
 }
 
 /**
+ * `body` and its signature as parts that each fit a whole fresh page at 10 pt (`cap` mm tall, `w` wide), split after
+ * whitespace (or inside a word longer than a line). Only the last part carries the signature; joined, the parts are
+ * `body + sig`. A note that fits whole is returned as it is.
+ */
+function splitNote(body: string, sig: string, cap: number, w: number): string[] {
+  const fits = (t: string) => estimateTextHeightMm(t, MIN_PT, w) <= cap
+  if (fits(body + sig)) return [body + sig]
+  const parts: string[] = []
+  let cur = ''
+  const tokens: string[] = body.match(/\S+\s*|\s+/g) ?? []
+  const push = (t: string) => { parts.push(cur); cur = t }
+  tokens.forEach((tok, i) => {
+    const last = i === tokens.length - 1
+    while (!fits(tok) && tok.length > 1) { // a word longer than a page: cut it by characters
+      let n = tok.length - 1
+      while (n > 1 && !fits(tok.slice(0, n))) n--
+      if (cur) push('')
+      parts.push(tok.slice(0, n)); tok = tok.slice(n)
+    }
+    if (cur && !fits(cur + tok + (last ? sig : ''))) push(tok)
+    else cur += tok
+  })
+  parts.push(cur + sig)
+  return parts
+}
+
+/**
  * Puts `notes` on the friends' notes pages for `day` (the "Anything else" pages when `day` is undefined): the existing
  * ones first, then new ones straight after `anchorId`'s page (or after the last existing one).
  */
 function place(b: Book, day: number | undefined, title: string, notes: { text: string; by: string }[], anchorOf: (b: Book) => number): Book {
-  let rest = notes
+  const area = safeBox(b, 'right')
+  const cap = area.y + area.h - (area.y + estimateTextHeightMm(title, HEADING_PT, area.w) + GAP_MM)
+  let rest = notes.flatMap((n) => {
+    const at = n.text.lastIndexOf('\n— ')
+    const body = n.text.slice(0, at), sig = n.text.slice(at)
+    return splitNote(body, sig, cap, area.w).map((text) => ({ text, by: n.by }))
+  })
   const existing = () => b.pages.filter((p) => p.kind === 'content' && p.day === day && hasHeading(p))
   for (const old of existing()) {
     if (!rest.length) return b

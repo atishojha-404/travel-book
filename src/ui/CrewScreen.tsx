@@ -6,7 +6,7 @@ import { ArrowDown, ArrowUp, FileDown, FileUp, ImagePlus, Trash2, UserPlus } fro
 import { applyCrew, setBookInfo, setCopyNameOnCover } from '../core/crew'
 import { coverHeroId } from '../core/look'
 import { coverForCopy } from '../core/pdf/plan'
-import { addFriendNotes, friendNotesProblem, MAX_NOTES_FILE_BYTES, friendNotesSummary, NOT_A_NOTES_FILE, notesFileDays, notesFileHtml, notesFileName, readNotesFile } from '../core/friendNotes'
+import { addFriendNotes, EMPTY_NOTES_FILE, friendNotesEmpty, friendNotesProblem, MAX_NOTES_FILE_BYTES, friendNotesSummary, NOT_A_NOTES_FILE, notesFileDays, notesFileHtml, notesFileName, readNotesFile } from '../core/friendNotes'
 import { downloadBlob } from '../platform/download'
 import { DEDICATION_NOTE_MAX, MAX_CREW, layoutCrewPage, layoutDedicationPage } from '../core/layout/diary'
 import type { MediaItem } from '../core/media'
@@ -73,8 +73,9 @@ export function CrewScreen({ items }: { items: MediaItem[] }) {
     const parsed = readNotesFile(await file.text())
     const problem = parsed ? friendNotesProblem(parsed, book) : NOT_A_NOTES_FILE
     if (!parsed || problem) { setNotesMsg({ ok: false, text: problem ?? NOT_A_NOTES_FILE }); return }
+    if (friendNotesEmpty(parsed)) { setNotesMsg({ ok: false, text: EMPTY_NOTES_FILE }); return }
     apply(addFriendNotes(parsed, items))
-    setNotesMsg({ ok: true, text: friendNotesSummary(parsed) })
+    setNotesMsg({ ok: true, text: friendNotesSummary(parsed, book) })
   }
 
   // Previews: the crew page re-lays out only when something it draws changes.

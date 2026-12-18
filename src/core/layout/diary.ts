@@ -232,11 +232,11 @@ const ESTIMATE_LINE_HEIGHT = LINE_HEIGHT + 0.15
 
 /**
  * Conservative (tall) estimate of text wrapped to a width: greedy word wrap on spaces, average glyph width
- * 0.5 em, line height ESTIMATE_LINE_HEIGHT. Over-long words are split across lines.
+ * `glyphEm` (0.5 em by default; 0.6 for monospace fonts), line height ESTIMATE_LINE_HEIGHT. Over-long words are split across lines.
  */
-export function estimateTextHeightMm(text: string, sizePt: number, widthMm: number): number {
+export function estimateTextHeightMm(text: string, sizePt: number, widthMm: number, glyphEm = 0.5): number {
   const em = sizePt * PT_TO_MM
-  const cpl = Math.max(1, Math.floor(widthMm / (em * 0.5)))
+  const cpl = Math.max(1, Math.floor(widthMm / (em * glyphEm)))
   let lines = 0
   for (const para of text.split('\n')) {
     let len = 0, n = 1

@@ -15,6 +15,7 @@ import { pickPhotos, type Features } from '../core/score'
 import type { TripFolder } from '../platform/folder'
 import { loadPlaces } from '../platform/places'
 import { AssetContext, type AssetSource } from './assets'
+import { FRIENDS_NOTES_WARNING, hasFriendNotes } from '../core/friendNotes'
 import { ConfirmDialog } from './ConfirmDialog'
 import { CrewScreen } from './CrewScreen'
 import { Editor } from './Editor/Editor'
@@ -59,6 +60,7 @@ function savedPerDay(items: MediaItem[], picks: string[], offsets: Record<string
 
 export function Workspace({ assets, items, videos, features, phase, autoPick, onChangeFolder, status, folder = null, folderKey = '', relink = null }: Props) {
   const { book, apply, rewriteQuiet } = useBook()
+  const friendsNotesWarning = hasFriendNotes(book) ? FRIENDS_NOTES_WARNING : ''
   const hasPages = book.pages.length > 0
   const [chosen, setTab] = useState<Tab>(hasPages ? 'edit' : 'pick')
   // Undoing the build leaves no pages: fall back to Pick rather than render nothing.
@@ -201,11 +203,11 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
         </div>
         {confirmRebuild && (
           <ConfirmDialog title="Rebuild the layout?" confirmLabel="Replace my layout" onCancel={() => setConfirmRebuild(false)} onConfirm={build}
-            message="This replaces your page layout: the pages are laid out again from the picked photos and your edits on them are lost. The crew, title and picks stay. You can undo it from the editor." />
+            message={`This replaces your page layout: the pages are laid out again from the picked photos and your edits on them are lost. The crew, title and picks stay. You can undo it from the editor.${friendsNotesWarning}`} />
         )}
         {pendingTrim && (
           <ConfirmDialog title="Change the page size?" confirmLabel="Change size and replace my layout" onCancel={() => setPendingTrim(null)} onConfirm={rebuildAtNewSize}
-            message="Changing the page size lays the pages out again at the new size: your edits on the pages are lost. The crew, title and picks stay. You can undo it from the editor." />
+            message={`Changing the page size lays the pages out again at the new size: your edits on the pages are lost. The crew, title and picks stay. You can undo it from the editor.${friendsNotesWarning}`} />
         )}
       </div>
     </AssetContext.Provider>

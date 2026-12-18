@@ -110,3 +110,18 @@ look of the friend's page (plain, readable, printable on a phone), the exact est
 - **Days without a real date** (no dated photos on their pages and none among the picks) are left out of the file.
   Book days are grouped by date, so two days never share one.
 - **Volumes** are worked out from the page list at export, so inserted pages need nothing special.
+
+## Calls after the final review (2026-12-18)
+
+- **Rebuilding warns about friends' notes.** When the book holds any `friend-note`, both rebuild confirmations (Build
+  and the page-size re-layout) add: `Friends' notes are removed too; bring their files in again afterwards.`
+- **A file with no notes never changes the book.** It shows `This file has no notes yet, so nothing was changed.`
+  and leaves that friend's earlier notes in place (the blank file the owner sent out has the same member id).
+- **A note is forced onto a page only when that page was just made for it**; on an existing page with no room it
+  goes to a new friends' notes page instead, so no note is ever placed outside the safe box.
+- **Monospace body fonts** are measured at a wider character estimate (0.6 em) when fitting notes, so notes in the
+  Vintage style do not spill past their boxes.
+- The success message uses the crew member's current name.
+- The friend's saved copy opens without the "Saved" message showing.
+- **At most 20 notes for dates that are not book days** are taken from a file (the rest are dropped), so a hostile
+  file cannot add dozens of pages.

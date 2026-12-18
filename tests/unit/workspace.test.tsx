@@ -136,6 +136,29 @@ describe('Workspace', () => {
     expect(screen.getByTestId('editor')).toBeTruthy()
   })
 
+  describe("friends' notes warning in the rebuild dialogs", () => {
+    const WARN = "Friends' notes are removed too; bring their files in again afterwards."
+    const note = { id: 'fn', type: 'text', role: 'friend-note', text: 'hi\n— A', noteBy: 'a', box: { x: 0, y: 0, w: 10, h: 10 }, rotation: 0, font: 'kalam', sizePt: 12, color: '#000', align: 'left' } as never
+    async function built(withNote: boolean) {
+      const w = setup({ autoPick: true })
+      await waitFor(() => expect(w.api().book.picks.length).toBe(8))
+      fireEvent.click(screen.getByRole('button', { name: 'Build book' }))
+      if (withNote) act(() => w.api().apply((b) => ({ ...b, pages: b.pages.map((p, i) => (i === 3 ? { ...p, elements: [...p.elements, note] } : p)) })))
+      fireEvent.click(tab('Pick'))
+      return w
+    }
+    it.each([true, false])('Rebuild layout dialog, friend notes %s', async (withNote) => {
+      await built(withNote)
+      fireEvent.click(screen.getByRole('button', { name: 'Rebuild layout' }))
+      expect(screen.getByRole('alertdialog').textContent?.includes(WARN)).toBe(withNote)
+    })
+    it.each([true, false])('page size dialog, friend notes %s', async (withNote) => {
+      await built(withNote)
+      fireEvent.change(screen.getByRole('combobox', { name: 'Page size' }), { target: { value: 'A5-landscape' } })
+      expect(screen.getByRole('alertdialog').textContent?.includes(WARN)).toBe(withNote)
+    })
+  })
+
   it('keeps the crew when the layout is rebuilt', async () => {
     const book = { ...newBook('Goa', 'Atish'), photos: [], crew: [{ id: '1', name: 'Asha' }] }
     const w = setup({ book, autoPick: true })

@@ -35,6 +35,11 @@ describe('panoramaFacing', () => {
     expect(panoramaFacing(book([page('c', [], 'cover'), page('p1', [photo('a')]), page('p2', [], 'notes')]), 1)).toBeNull()
     expect(panoramaFacing(book([page('c', [], 'cover'), page('p1', [photo('a'), photo('b')]), page('p2')]), 1)).toBeNull()
   })
+  it('is null when the free facing page is a chapter opener', () => {
+    const opener: Element = { id: 'ct', type: 'text', box: { x: 10, y: 10, w: 80, h: 10 }, rotation: 0, text: 'Paris', font: 'kalam', sizePt: 30, color: '#000', align: 'center', role: 'chapter-title' }
+    expect(panoramaFacing(book([page('c', [], 'cover'), page('p1', [photo('a')]), page('p2', [opener])]), 1)).toBeNull()
+    expect(panoramaFacing(book([page('c', [], 'cover'), page('p1', [photo('a')]), page('p2', [])]), 1)).toBe(2)
+  })
   it('is null for a left page with no page after it', () => {
     expect(panoramaFacing(book([page('c', [], 'cover'), page('p1', [photo('a')])]), 1)).toBeNull()
   })

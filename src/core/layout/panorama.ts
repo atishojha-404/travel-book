@@ -17,7 +17,7 @@ const photosOf = (p: Page): PhotoEl[] => p.elements.filter((e): e is PhotoEl => 
 /**
  * The index of the page facing `pageIndex` when "Across both pages" may be offered, else null: the page is content
  * with exactly one photo, and its facing page (left `i` faces `i + 1`, right `i >= 2` faces `i - 1`) exists, is
- * content and has no photos.
+ * content, has no photos and is not a chapter opener.
  */
 export function panoramaFacing(book: Book, pageIndex: number): number | null {
   const page = book.pages[pageIndex]
@@ -25,7 +25,8 @@ export function panoramaFacing(book: Book, pageIndex: number): number | null {
   const facing = pageSide(pageIndex) === 'left' ? pageIndex + 1 : pageIndex - 1
   if (pageIndex === 0 || facing < 1) return null
   const other = book.pages[facing]
-  return other && other.kind === 'content' && photosOf(other).length === 0 ? facing : null
+  const opener = other?.elements.some(e => e.type === 'text' && e.role === 'chapter-title')
+  return other && other.kind === 'content' && photosOf(other).length === 0 && !opener ? facing : null
 }
 
 /**

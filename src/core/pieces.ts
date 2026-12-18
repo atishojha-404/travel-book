@@ -2,10 +2,10 @@
 // values a new piece starts with, and the one layout both the editor and the PDF draw. Nothing here needs React
 // or the fonts: text is described as slots, fitted later.
 import { shortDate } from './dates'
-import { dayPlace } from './dayPlace'
+import { dayPlace, mostCommonPlace } from './dayPlace'
 import { dayLegKm, distanceLabel } from './layout/dayRoute'
 import { routePoints } from './layout/routeMap'
-import type { MediaItem } from './media'
+import { correctedTime, groupByDay, type MediaItem } from './media'
 import { placeFor } from './placeText'
 import { uid, type Book, type FontId, type Page, type PieceEl, type PieceKind, type StyleId } from './model'
 import { FONT_SCALE, STYLES } from './styles'
@@ -48,7 +48,8 @@ export const MOOD: PieceChoice[] = [
   { id: 'thoughtful', label: 'Thoughtful', twemoji: '1f914' },
 ]
 
-/** Day N's date ('YYYY-MM-DD') = the trip's first date + (N-1) days, by calendar arithmetic (no timezone). */
+/** Day N's date ('YYYY-MM-DD') = the trip's first date + (N-1) days, by calendar arithmetic (no timezone). Only a
+ * guess: book days count only dates with picked photos, so a gap in the trip or an unpicked first photo breaks it. */
 function dayDate(start: string, day: number): string {
   const [y, m, d] = start.split('-').map(Number)
   const t = new Date(Date.UTC(y, m - 1, d + day - 1))
@@ -56,11 +57,36 @@ function dayDate(start: string, day: number): string {
   return `${t.getUTCFullYear()}-${p(t.getUTCMonth() + 1)}-${p(t.getUTCDate())}`
 }
 
-/** The date a new piece on this page shows: the day page's date, else the trip's first date, else ''. */
-function exampleDate(book: Book, page: Page): string {
+/**
+ * The real date ('YYYY-MM-DD') of book day `day`, as the day line shows it, or null when nothing says. First the most
+ * common date among the photos on that day's pages (corrected by the camera offsets when the media items are known,
+ * as `groupByDay` does); then that day among the picks grouped by date, which is how auto-layout numbers the days.
+ */
+function realDayDate(book: Book, day: number, items: MediaItem[]): string | null {
+  const byId = new Map(items.map((i) => [i.id, i]))
+  const taken = new Map(book.photos.map((p) => [p.id, p.takenAt]))
+  const dates = book.pages.filter((p) => p.day === day).flatMap((p) => p.elements.flatMap((e) => {
+    if (e.type !== 'photo') return []
+    const item = byId.get(e.photoId)
+    if (item) { const t = correctedTime(item, book.cameraOffsetsMin); return t ? [t.toISOString().slice(0, 10)] : [] }
+    const at = taken.get(e.photoId)
+    return at ? [at.slice(0, 10)] : []
+  }))
+  const fromPages = mostCommonPlace(dates) // the most common string; ties go to page order
+  if (fromPages) return fromPages
+  const picks = new Set(book.picks)
+  const group = groupByDay(items.filter((i) => picks.has(i.id)), book.cameraOffsetsMin).find((g) => g.day === day)
+  return group && group.date !== 'undated' ? group.date : null
+}
+
+/** The date a new piece on this page shows: the day page's real date, else the trip's first date, else ''. */
+function exampleDate(book: Book, page: Page, items: MediaItem[]): string {
+  if (page.day !== undefined) {
+    const iso = realDayDate(book, page.day, items)
+    if (iso) return shortDate(iso)
+  }
   if (!book.dateRange) return ''
-  const iso = page.day !== undefined ? dayDate(book.dateRange[0], page.day) : book.dateRange[0]
-  return shortDate(iso)
+  return shortDate(page.day !== undefined ? dayDate(book.dateRange[0], page.day) : book.dateRange[0])
 }
 
 /** Today's example text of a piece (before any prefill); only tickets and postcards have a sample place. */
@@ -78,8 +104,8 @@ export function sampleFields(kind: PieceKind, book: Book, date = ''): Record<str
 }
 
 /** Sample text, with the page's own place in place of the sample one for ticket, postcard and day pieces. */
-function exampleFields(kind: PieceKind, book: Book, page: Page): Record<string, string> {
-  const fields = sampleFields(kind, book, exampleDate(book, page))
+function exampleFields(kind: PieceKind, book: Book, page: Page, items: MediaItem[]): Record<string, string> {
+  const fields = sampleFields(kind, book, exampleDate(book, page, items))
   const place = page.day !== undefined && (kind === 'ticket' || kind === 'postcard' || kind === 'day') ? dayPlace(book, page.day) : null
   // The place slot is set in the style's heading font; fold the name when that font lacks accents.
   return place ? { ...fields, place: placeFor(place, STYLES[book.theme].headingFont) } : fields
@@ -88,7 +114,7 @@ function exampleFields(kind: PieceKind, book: Book, page: Page): Record<string, 
 /** A new piece centred on `centre`, at its default size, with example text and the style's accent. */
 export function newPiece(kind: PieceKind, book: Book, page: Page, centre: { x: number; y: number }, items: MediaItem[] = []): PieceEl {
   const { w, h } = PIECE_SIZE[kind]
-  const fields = exampleFields(kind, book, page)
+  const fields = exampleFields(kind, book, page, items)
   // A day piece starts with how far the day travelled, when the route says.
   if (kind === 'day' && page.day !== undefined && items.length) {
     const distance = distanceLabel(dayLegKm(routePoints(book, items), page.day))

@@ -19,7 +19,7 @@ below, with items that share code kept next to each other.
   day. (#7, #8)
 - [x] 7. **"How it will print" preview and brightness lift.** (#13)
 - [x] 8. **Hero page for each day's best photo** in auto-layout. (#14)
-- [ ] 9. **Chapter openers** for each day or place, with a small map. (#15)
+- [x] 9. **Chapter openers** for each day or place, with a small map. (#15)
 - [ ] 10. **Overview map without the journey to and from home.** (#16)
 - [ ] 11. **Friends' notes files.** (#5)
 - [ ] 12. **QR codes for videos and albums.** (#6)

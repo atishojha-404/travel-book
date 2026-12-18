@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
 import { shortDate } from '../../src/core/dates'
 import type { MediaItem } from '../../src/core/media'
-import { newBook, PIECE_KINDS, type Book, type Page, type PieceEl, type PieceKind, type StyleId } from '../../src/core/model'
+import { newBook, PIECE_KINDS, type Book, type Element, type Page, type PieceEl, type PieceKind, type StyleId } from '../../src/core/model'
 import { icon, MOOD, newPiece, PIECE_FIELDS, PIECE_LABEL, PIECE_SIZE, pieceParts, tint, WEATHER, type Part } from '../../src/core/pieces'
 import { FONT_SCALE, STYLES } from '../../src/core/styles'
 
@@ -19,6 +19,35 @@ describe('newPiece', () => {
   })
   it('day arithmetic rolls over month ends', () => {
     expect(newPiece('ticket', book({ dateRange: ['2024-11-29', '2024-12-03'] }), page({ day: 4 }), centre).fields.date).toBe(shortDate('2024-12-02'))
+  })
+  describe('a trip with a gap (photos on 3 Nov and 6 Nov only)', () => {
+    const item = (id: string, takenAt: string, camera: string | null = null): MediaItem => ({
+      id, relPath: `${id}.jpg`, size: 1, kind: 'jpg', takenAt, camera, orientation: 1, width: 400, height: 300,
+    })
+    const photoEl = (photoId: string): Element =>
+      ({ id: `e-${photoId}`, type: 'photo', photoId, box: { x: 0, y: 0, w: 10, h: 10 }, rotation: 0, crop: { x: 0, y: 0, w: 1, h: 1 }, frame: 'none' }) as Element
+    const items = [item('a', '2024-11-03T10:00:00'), item('b', '2024-11-06T09:00:00', 'cam')]
+    // The date range starts on an unpicked earlier photo (1 Nov), and day 2 is the second date with picks.
+    const gap = (over: Partial<Book> = {}) => book({
+      dateRange: ['2024-11-01', '2024-11-06'], picks: ['a', 'b'],
+      photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })),
+      pages: [page({ id: 'd1', day: 1, elements: [photoEl('a')] }), page({ id: 'd2', day: 2, elements: [photoEl('b')] })],
+      ...over,
+    })
+    it('a ticket on day 2 reads 6 Nov, with or without the media items', () => {
+      const b = gap()
+      expect(newPiece('ticket', b, b.pages[1], centre, items).fields.date).toBe(shortDate('2024-11-06'))
+      expect(newPiece('ticket', b, b.pages[1], centre).fields.date).toBe(shortDate('2024-11-06'))
+      expect(newPiece('boarding', b, b.pages[0], centre, items).fields.date).toBe(shortDate('2024-11-03'))
+    })
+    it('a day page with no photos of its own takes the date of that book day among the picks', () => {
+      const b = gap()
+      expect(newPiece('ticket', b, page({ day: 2 }), centre, items).fields.date).toBe(shortDate('2024-11-06'))
+    })
+    it('the camera offset moves a photo to its corrected date', () => {
+      const b = gap({ cameraOffsetsMin: { cam: 24 * 60 } })
+      expect(newPiece('ticket', b, b.pages[1], centre, items).fields.date).toBe(shortDate('2024-11-07'))
+    })
   })
   it('a page that is not a day page uses the first date; no trip dates leave it empty (absent)', () => {
     expect(newPiece('ticket', book(), page(), centre).fields.date).toBe(shortDate('2024-11-02'))

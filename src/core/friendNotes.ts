@@ -8,7 +8,7 @@ import { pageSide } from './layout/spreads'
 import type { Book, Element, Page } from './model'
 import { deletePage, insertIndex, insertPagesAfter, type Op } from './ops'
 import { realDayDate } from './pieces'
-import { stylePaper } from './styles'
+import { STYLES, stylePaper } from './styles'
 import { safeBox } from './units'
 
 export interface NotesFile {
@@ -21,6 +21,7 @@ export interface NotesFile {
 const MAX_NOTE = 2000
 const MAX_ENTRIES = 400
 export const MAX_NOTES_FILE_BYTES = 2_000_000
+const MAX_OFF_DAY_NOTES = 20 // notes for dates that are not days of the book
 const MAX_FIELD = 500 // ids, names, titles and day labels
 
 /** A real calendar date written YYYY-MM-DD. */
@@ -74,6 +75,8 @@ const PAGE_SCRIPT = `
     boxes.forEach(function (b) { var v = b.value.trim(); if (v) notes[b.getAttribute('data-date')] = v; });
     data.notes = notes;
     data.other = other.value.trim();
+    var saved = document.getElementById('tb-saved');
+    saved.hidden = true;
     block.textContent = JSON.stringify(data).replace(/</g, '\\\\u003c').replace(/\\u2028/g, '\\\\u2028').replace(/\\u2029/g, '\\\\u2029');
     var text = '<!doctype html>\\n' + document.documentElement.outerHTML;
     var a = document.createElement('a');
@@ -82,7 +85,7 @@ const PAGE_SCRIPT = `
     document.body.appendChild(a);
     a.click();
     a.remove();
-    document.getElementById('tb-saved').hidden = false;
+    saved.hidden = false;
   });
 })();
 `
@@ -149,10 +152,14 @@ export function readNotesFile(text: string): NotesFile | null {
     const entries = Object.entries(o.notes)
     if (entries.length > MAX_ENTRIES) return null
     const notes: Record<string, string> = {}
+    const dayDates = new Set(days.map((d) => d.date))
+    let offDay = 0
     for (const [date, v] of entries) {
       if (!isDate(date) || typeof v !== 'string') return null
       const n = note(v)
-      if (n) notes[date] = n
+      if (!n) continue
+      if (!dayDates.has(date) && ++offDay > MAX_OFF_DAY_NOTES) continue
+      notes[date] = n
     }
     return { memberId, memberName, title, days, notes, other: note(o.other) }
   } catch {
@@ -163,6 +170,8 @@ export function readNotesFile(text: string): NotesFile | null {
 // ---- Bringing a friend's notes into the book ----
 
 export const WRONG_BOOK = 'This notes file is for another book or a crew member who has been removed.'
+export const FRIENDS_NOTES_WARNING = " Friends' notes are removed too; bring their files in again afterwards."
+export const EMPTY_NOTES_FILE = 'This file has no notes yet, so nothing was changed.'
 export const NOT_A_NOTES_FILE = "This isn't a Travel Book notes file."
 const GAP_MM = 4
 const START_PT = 14
@@ -179,9 +188,15 @@ export function friendNotesProblem(file: NotesFile, book: Book): string | null {
   return book.crew.some((m) => m.id === file.memberId) ? null : WRONG_BOOK
 }
 
-/** The success message: `Added Priya's notes: 5 days and a closing note.` */
-export function friendNotesSummary(file: NotesFile): string {
-  const name = file.memberName
+/** True when the file holds no day note and no closing note: importing it changes nothing. */
+/** True when the book holds any friend's note. */
+export const hasFriendNotes = (b: Book): boolean => b.pages.some((p) => p.elements.some(isFriendNote))
+
+export const friendNotesEmpty = (file: NotesFile): boolean => Object.keys(file.notes).length === 0 && !file.other
+
+/** The success message, with the member's current name in the book: `Added Priya's notes: 5 days and a closing note.` */
+export function friendNotesSummary(file: NotesFile, book: Book): string {
+  const name = book.crew.find((m) => m.id === file.memberId)?.name ?? file.memberName
   const n = Object.keys(file.notes).length
   const parts = [...(n ? [`${n} ${n === 1 ? 'day' : 'days'}`] : []), ...(file.other ? ['a closing note'] : [])]
   return `Added ${name}'s notes: ${parts.length ? parts.join(' and ') : 'nothing new'}.`
@@ -199,15 +214,19 @@ function removeOld(b: Book, memberId: string): Book {
   return emptied.reduce((acc, id) => deletePage(id)(acc), { ...b, pages })
 }
 
+/** Wider glyph estimate (em) for monospace body fonts, so Vintage notes do not spill past their boxes. */
+const glyphEmFor = (b: Book): number => (STYLES[b.theme].bodyFont === 'special-elite' ? 0.6 : 0.5)
+
 /** The bottom of everything on a page, in mm (0 when empty). */
 const lowest = (p: Page) => p.elements.reduce((y, e) => Math.max(y, e.box.y + e.box.h), 0)
 
 /**
  * Places `notes` (already worded) on the page: under its lowest element, at the largest size from 14 pt down to
- * 10 pt at which they all fit, else as many as fit at 10 pt. A page with no room for even one takes one anyway.
+ * 10 pt at which they all fit, else as many as fit at 10 pt. A page just made for these notes (`justMade`) with no room for even one takes one anyway;
+ * an existing page takes none, so the caller makes a new page.
  * Returns the page and how many notes it took.
  */
-function fillPage(b: Book, page: Page, side: 'left' | 'right', notes: { text: string; by: string }[], title: string | null): { page: Page; taken: number } {
+function fillPage(b: Book, page: Page, side: 'left' | 'right', notes: { text: string; by: string }[], title: string | null, justMade: boolean): { page: Page; taken: number } {
   const area = safeBox(b, side)
   const bottom = area.y + area.h
   const elements = page.elements.slice()
@@ -217,15 +236,15 @@ function fillPage(b: Book, page: Page, side: 'left' | 'right', notes: { text: st
     elements.push(text(b, { x: area.x, y: area.y, w: area.w, h }, title, 'friends-heading', HEADING_PT, { sizePt: HEADING_PT }))
     y = area.y + h + GAP_MM
   }
-  const fresh = !elements.some(isFriendNote)
-  const heights = (pt: number) => notes.map((n) => estimateTextHeightMm(n.text, pt, area.w))
+  const gem = glyphEmFor(b)
+  const heights = (pt: number) => notes.map((n) => estimateTextHeightMm(n.text, pt, area.w, gem))
   const used = (hs: number[]) => hs.reduce((a, h) => a + h + GAP_MM, -GAP_MM)
   let pt = START_PT
   while (pt > MIN_PT && y + used(heights(pt)) > bottom) pt--
   const hs = heights(pt)
   let taken = 0, end = y
   while (taken < notes.length && end + (taken ? GAP_MM : 0) + hs[taken] <= bottom) end += (taken ? GAP_MM : 0) + hs[taken++]
-  if (!taken && fresh && notes.length) taken = 1 // not reached for notes split by splitNote; never lose a note
+  if (!taken && justMade && notes.length) taken = 1 // not reached for notes split by splitNote; never lose a note
   let top = y
   for (let i = 0; i < taken; i++) {
     const h = Math.min(hs[i], Math.max(bottom - top, 1))
@@ -240,8 +259,8 @@ function fillPage(b: Book, page: Page, side: 'left' | 'right', notes: { text: st
  * whitespace (or inside a word longer than a line). Only the last part carries the signature; joined, the parts are
  * `body + sig`. A note that fits whole is returned as it is.
  */
-function splitNote(body: string, sig: string, cap: number, w: number): string[] {
-  const fits = (t: string) => estimateTextHeightMm(t, MIN_PT, w) <= cap
+function splitNote(body: string, sig: string, cap: number, w: number, glyphEm: number): string[] {
+  const fits = (t: string) => estimateTextHeightMm(t, MIN_PT, w, glyphEm) <= cap
   if (fits(body + sig)) return [body + sig]
   const parts: string[] = []
   let cur = ''
@@ -272,13 +291,13 @@ function place(b: Book, day: number | undefined, title: string, notes: { text: s
   let rest = notes.flatMap((n) => {
     const at = n.text.lastIndexOf('\n— ')
     const body = n.text.slice(0, at), sig = n.text.slice(at)
-    return splitNote(body, sig, cap, area.w).map((text) => ({ text, by: n.by }))
+    return splitNote(body, sig, cap, area.w, glyphEmFor(b)).map((text) => ({ text, by: n.by }))
   })
   const existing = () => b.pages.filter((p) => p.kind === 'content' && p.day === day && hasHeading(p))
   for (const old of existing()) {
     if (!rest.length) return b
     const side = pageSide(b.pages.findIndex((p) => p.id === old.id))
-    const { page, taken } = fillPage(b, old, side, rest, null)
+    const { page, taken } = fillPage(b, old, side, rest, null, false)
     rest = rest.slice(taken)
     b = { ...b, pages: b.pages.map((p) => (p.id === old.id ? page : p)) }
   }
@@ -287,7 +306,7 @@ function place(b: Book, day: number | undefined, title: string, notes: { text: s
     const after = group.length ? b.pages.findIndex((p) => p.id === group[group.length - 1].id) : anchorOf(b)
     const side = pageSide(insertIndex(b, after))
     const blank: Page = { id: crypto.randomUUID(), kind: 'content', ...stylePaper(b.theme, 'notes'), elements: [], ...(day !== undefined ? { day } : {}) }
-    const { page, taken } = fillPage(b, blank, side, rest, title)
+    const { page, taken } = fillPage(b, blank, side, rest, title, true)
     rest = rest.slice(taken)
     b = insertPagesAfter(after, [page], true)(b)
   }
@@ -298,7 +317,7 @@ function place(b: Book, day: number | undefined, title: string, notes: { text: s
 export function addFriendNotes(file: NotesFile, items: MediaItem[]): Op {
   return (book) => {
     const member = book.crew.find((m) => m.id === file.memberId)
-    if (!member) return book
+    if (!member || friendNotesEmpty(file)) return book
     let b = removeOld(book, member.id)
     const byDate = new Map<number, string>()
     const dayOf = new Map<string, number>()

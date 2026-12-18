@@ -37,6 +37,16 @@ test('a friend fills in the notes file, saves it, and the saved file reads back 
   await expect(page.getByLabel('Anything else')).toHaveValue('Thanks for everything')
   expect(await page.title()).not.toBe('pwned')
   expect(await page.locator('img').count()).toBe(0)
+  await expect(page.getByText(/^Saved\./)).toBeHidden()
+
+  // Save a second time from the reopened copy: the re-saved copy opens without the "Saved" message too.
+  const again = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Save my notes' }).click()
+  const saved2 = join(dir, 'second-' + (await again).suggestedFilename())
+  await (await again).saveAs(saved2)
+  await page.goto('file://' + saved2)
+  await expect(page.getByLabel('Anything else')).toHaveValue('Thanks for everything')
+  await expect(page.getByText(/^Saved\./)).toBeHidden()
   expect(errors).toEqual([])
 })
 

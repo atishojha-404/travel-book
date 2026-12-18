@@ -22,6 +22,19 @@ describe('notesFileHtml / readNotesFile', () => {
     const f = file()
     expect(readNotesFile(notesFileHtml(f))).toEqual({ ...f, notes: { '2024-11-03': NASTY.trim() } })
   })
+  test('line and paragraph separators and an HTML comment opener round-trip', () => {
+    const f = file({ notes: { '2024-11-03': 'a\u2028b\u2029c <!-- d' }, other: 'x\u2028<!--y' })
+    expect(readNotesFile(notesFileHtml(f))).toEqual(f)
+  })
+  test('keeps at most 20 notes for dates that are not in the file\'s own days, and all those that are', () => {
+    const notes: Record<string, string> = { '2024-11-03': 'day', '2024-11-04': 'day2' }
+    for (let i = 1; i <= 30; i++) notes[`2025-01-${String(i).padStart(2, '0')}`] = `n${i}`
+    const got = readNotesFile(jsonBlock({ ...good, days: [{ date: '2024-11-03', label: 'L' }, { date: '2024-11-04', label: 'L2' }], notes }))!
+    const keys = Object.keys(got.notes)
+    expect(keys.filter((k) => k.startsWith('2025-'))).toHaveLength(20)
+    expect(got.notes['2024-11-03']).toBe('day')
+    expect(got.notes['2024-11-04']).toBe('day2')
+  })
   test('the page has the CSP meta, no web addresses, and no raw markup from a note', () => {
     const html = notesFileHtml(file())
     expect(html).toContain(`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">`)

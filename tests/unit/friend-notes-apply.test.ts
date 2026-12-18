@@ -4,7 +4,7 @@ import { addFriendNotes, friendNotesProblem, friendNotesSummary } from '../../sr
 import type { NotesFile } from '../../src/core/friendNotes'
 import { newBook, type Book, type Element, type Page } from '../../src/core/model'
 import { pageSide } from '../../src/core/layout/spreads'
-import { deletePage, updateElement } from '../../src/core/ops'
+import { updateElement } from '../../src/core/ops'
 import { safeBox } from '../../src/core/units'
 
 const photo = (id: string, photoId: string, panorama?: { id: string; half: 'left' | 'right' }): Element =>
@@ -83,16 +83,16 @@ describe('addFriendNotes', () => {
     const d2 = friendsPages(b)[1]
     const sticker: Element = { id: 'st', type: 'sticker', box: { x: 5, y: 5, w: 10, h: 10 }, rotation: 0, stickerId: 'tw:1f3d4' }
     b = { ...b, pages: b.pages.map((p) => (p.id === d2.id ? { ...p, elements: [...p.elements, sticker] } : p)) }
-    const withoutNotes = apply(b, file({ notes: {} }))
-    expect(friendsPages(withoutNotes).map(heading)).toEqual(['Notes from friends · Day 2'])
+    const withoutNotes = apply(b, file({ notes: { '2024-11-05': 'A3' } }))
+    expect(friendsPages(withoutNotes).map(heading)).toEqual(['Notes from friends · Day 2', 'Notes from friends · Day 3'])
     expect(withoutNotes.pages.some((p) => p.id === d2.id)).toBe(true)
     expect(withoutNotes.pages.length % 4).toBe(0)
     expect(withoutNotes.pages.filter((p) => p.elements.some((e) => e.id === 'st'))).toHaveLength(1)
     // same result as deleting the emptied page by hand through the delete path
     const bare = apply(book(), file({ notes: { '2024-11-03': 'A1' } }))
-    const gone = apply(bare, file({ notes: {} }))
-    expect(gone.pages.map((p) => p.kind)).toEqual(deletePage(friendsPages(bare)[0].id)(bare).pages.map((p) => p.kind))
-    expect(friendsPages(gone)).toHaveLength(0)
+    const moved = apply(bare, file({ notes: { '2024-11-05': 'A3' } }))
+    expect(friendsPages(moved).map(heading)).toEqual(['Notes from friends · Day 3'])
+    expect(moved.pages.length).toBe(bare.pages.length)
   })
 
   test('a day ending in a panorama pair gets its page after the pair', () => {
@@ -178,18 +178,59 @@ describe('a note too tall for one page', () => {
     expect(joined).toBe(note + '\n— Asha')
     expect(joined.split('— Asha')).toHaveLength(2)
     expect(parts.slice(0, -1).every((t) => !t.text.includes('— Asha'))).toBe(true)
-    const gone = apply(b, file({ notes: {} }))
-    expect(friendsPages(gone)).toHaveLength(0)
   })
 })
 
 describe('friendNotesSummary', () => {
   test('counts days and mentions a closing note only when there is one', () => {
     const d = (n: number) => Object.fromEntries(DATES.slice(0, n).map((x) => [x, 'n']))
-    expect(friendNotesSummary(file({ notes: { ...d(3), '2024-11-06': 'n', '2024-11-07': 'n' }, other: 'bye' }))).toBe("Added Asha's notes: 5 days and a closing note.")
-    expect(friendNotesSummary(file({ notes: d(1) }))).toBe("Added Asha's notes: 1 day.")
-    expect(friendNotesSummary(file({ notes: d(2) }))).toBe("Added Asha's notes: 2 days.")
-    expect(friendNotesSummary(file({ notes: d(1), other: 'x' }))).toBe("Added Asha's notes: 1 day and a closing note.")
-    expect(friendNotesSummary(file({ other: 'x' }))).toBe("Added Asha's notes: a closing note.")
+    expect(friendNotesSummary(file({ notes: { ...d(3), '2024-11-06': 'n', '2024-11-07': 'n' }, other: 'bye' }), book())).toBe("Added Asha's notes: 5 days and a closing note.")
+    expect(friendNotesSummary(file({ notes: d(1) }), book())).toBe("Added Asha's notes: 1 day.")
+    expect(friendNotesSummary(file({ notes: d(2) }), book())).toBe("Added Asha's notes: 2 days.")
+    expect(friendNotesSummary(file({ notes: d(1), other: 'x' }), book())).toBe("Added Asha's notes: 1 day and a closing note.")
+    expect(friendNotesSummary(file({ other: 'x' }), book())).toBe("Added Asha's notes: a closing note.")
+  })
+  test("uses the member's current name in the book, not the name in the file", () => {
+    const b = book({ crew: [{ id: 'a', name: 'Ashwini' }, { id: 'b', name: 'Ben' }] })
+    expect(friendNotesSummary(file({ notes: { '2024-11-03': 'n' } }), b)).toBe("Added Ashwini's notes: 1 day.")
+  })
+})
+
+describe('after the final review', () => {
+  test("a friend's earlier notes survive importing their blank file, and nothing changes", () => {
+    const b = apply(book(), file({ notes: { '2024-11-03': 'Great start' }, other: 'Bye' }))
+    const again = apply(b, file({ notes: {}, other: '' }))
+    expect(again).toBe(b)
+    expect(friendsPages(again).flatMap(notesOf)).toHaveLength(2)
+  })
+
+  test('re-importing onto a kept page with no room makes a new page; every note box stays inside the safe box', () => {
+    const b0 = apply(book(), file({ notes: { '2024-11-03': 'Great start' } }))
+    const fp = friendsPages(b0)[0]
+    const side = pageSide(b0.pages.indexOf(fp))
+    const s = safeBox(b0, side)
+    const sticker: Element = { id: 'st', type: 'sticker', stickerId: 's', box: { x: s.x, y: s.y + s.h - 3, w: 20, h: 3 }, rotation: 0 } as unknown as Element
+    const kept = { ...b0, pages: b0.pages.map((p) => (p.id === fp.id ? { ...p, elements: [...p.elements, sticker] } : p)) }
+    const b = apply(kept, file({ notes: { '2024-11-03': 'Second try' } }))
+    const day1 = friendsPages(b).filter((p) => p.day === 1)
+    expect(day1).toHaveLength(2)
+    expect(notesOf(day1[0])).toHaveLength(0)
+    expect(notesOf(day1[1]).map((t) => t.text)).toEqual(['Second try\n— Asha'])
+    for (const p of day1) {
+      const sb = safeBox(b, pageSide(b.pages.indexOf(p)))
+      for (const t of notesOf(p)) {
+        expect(t.box.y + t.box.h).toBeLessThanOrEqual(sb.y + sb.h + 1e-6)
+        expect(t.box.y).toBeGreaterThanOrEqual(sb.y - 1e-6)
+      }
+    }
+  })
+
+  test('a monospace (Vintage) note box is taller than the same note in a proportional style', () => {
+    const note = 'We walked up to the old temple and had tea with the monks while the clouds rolled in over the valley below us. '.repeat(2).trim()
+    const heightIn = (theme: Book['theme']) => {
+      const b = apply(book({ theme }), file({ notes: { '2024-11-03': note } }))
+      return notesOf(friendsPages(b)[0])[0].box.h
+    }
+    expect(heightIn('vintage')).toBeGreaterThan(heightIn('minimal'))
   })
 })

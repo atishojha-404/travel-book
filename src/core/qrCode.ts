@@ -1,5 +1,5 @@
 // The rules for a QR code element: what link is accepted, its caption, and its sizes in mm.
-import type { Box, QrEl } from './model'
+import { uid, type Box, type QrEl } from './model'
 import { qrMatrix } from './qr'
 
 export type { QrEl }
@@ -64,4 +64,36 @@ export function qrLayout(el: QrEl): { card: Box; module: number; origin: { x: nu
     origin: { x: origin, y: origin },
     caption: cleanQrCaption(el.caption ?? '') ? { x: 0, y: w, w, h: QR_CAPTION_MM } : null,
   }
+}
+
+/** A new code centred on `centre`, at its default width; a blank caption means none. */
+export function newQrEl(url: string, caption: string | undefined, centre: { x: number; y: number }): QrEl {
+  const link = cleanQrLink(url) ?? url.trim()
+  const text = cleanQrCaption(caption ?? '')
+  const w = qrDefaultWidth(link)
+  const h = qrBoxHeight(w, text)
+  return { id: uid(), type: 'qr', box: { x: centre.x - w / 2, y: centre.y - h / 2, w, h }, rotation: 0, url: link, caption: text }
+}
+
+/** What to change on a code for a new link and/or caption (the box height follows the caption, keeping x and y);
+ *  null when the new link is not valid. */
+export function qrPatch(el: QrEl, change: { url?: string; caption?: string }): Partial<QrEl> | null {
+  const patch: Partial<QrEl> = {}
+  if (change.url !== undefined) {
+    const link = cleanQrLink(change.url)
+    if (!link) return null
+    patch.url = link
+  }
+  if (change.caption !== undefined) {
+    const caption = cleanQrCaption(change.caption)
+    patch.caption = caption
+    patch.box = { ...el.box, h: qrBoxHeight(el.box.w, caption) }
+  }
+  return patch
+}
+
+/** A freely resized box made square-keeping: x and y as given, width at least 15 mm, height from the caption. */
+export function qrResizeBox(el: QrEl, box: Box): Box {
+  const w = Math.max(QR_MIN_W, box.w)
+  return { x: box.x, y: box.y, w, h: qrBoxHeight(w, el.caption) }
 }

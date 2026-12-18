@@ -8,6 +8,7 @@ import type { Box, Element, StyleId } from '../../core/model'
 import { moveElement, updateElement } from '../../core/ops'
 import { isPanoramaHalf } from '../../core/layout/panorama'
 import { PIECE_LABEL } from '../../core/pieces'
+import { qrResizeBox } from '../../core/qrCode'
 import { LIMITS } from '../../core/serialize'
 import { boxStyle, trimClipPath } from '../render/common'
 import { TrimClip } from '../render/PageView'
@@ -44,6 +45,13 @@ export function resizeBox(box: Box, rotation: number, corner: Corner, dx: number
     w = box.w * f; h = box.h * f
   }
   w = Math.max(MIN_SIZE_MM, w); h = Math.max(MIN_SIZE_MM, h)
+  return pinCorner(box, rotation, corner, w, h)
+}
+
+/** `box` made `w` x `h` with the corner opposite `corner` staying where it is on the page. */
+export function pinCorner(box: Box, rotation: number, corner: Corner, w: number, h: number): Box {
+  const [sx, sy] = CORNER_SIGN[corner]
+  const c = Math.cos(rad(rotation)), s = Math.sin(rad(rotation))
   const dcx = (sx * (w - box.w)) / 2, dcy = (sy * (h - box.h)) / 2
   const cx = box.x + box.w / 2 + dcx * c - dcy * s
   const cy = box.y + box.h / 2 + dcx * s + dcy * c
@@ -117,6 +125,11 @@ export function ElementBox({ el, pageId, scale, selected, drawing = false, dim, 
       return { box: el.box, rotation: a === -180 ? 180 : a }
     }
     const dx = (e.clientX - g.x0) / scale, dy = (e.clientY - g.y0) / scale
+    if (el.type === 'qr') {
+      // The code stays square: the width follows the drag and the height comes from it; the far corner stays put.
+      const sized = qrResizeBox(el, resizeBox(el.box, el.rotation, g.corner, dx, dy, true))
+      return { box: pinCorner(el.box, el.rotation, g.corner, sized.w, sized.h), rotation: el.rotation }
+    }
     return { box: resizeBox(el.box, el.rotation, g.corner, dx, dy, e.shiftKey || el.type === 'piece' || el.type === 'doodle'), rotation: el.rotation }
   }
 

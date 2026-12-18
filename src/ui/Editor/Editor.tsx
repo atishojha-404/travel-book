@@ -4,7 +4,7 @@
 // Keyboard (ignored while typing in a field; undo/redo live in the Workspace nav): Escape ends draw mode or else deselects, Delete/Backspace removes the selection, arrows nudge it 1 mm
 // (Shift 5 mm; a burst of nudges is one undo step). Handled here against the selection, not
 // element focus, so they work right after adding from the tray or toolbar.
-import { Bandage, Check, ChevronLeft, ChevronRight, FileMinus2, FilePlus2, ImagePlus, Palette, PenLine, Printer, Ruler, Sparkles, Stamp, Ticket, TriangleAlert, Type } from 'lucide-react'
+import { Bandage, Check, ChevronLeft, ChevronRight, FileMinus2, FilePlus2, ImagePlus, Palette, PenLine, Printer, QrCode, Ruler, Sparkles, Stamp, Ticket, TriangleAlert, Type } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { PIECE_KINDS, uid, type Element, type Page } from '../../core/model'
 import type { MediaItem } from '../../core/media'
@@ -13,6 +13,7 @@ import { addElement, addUserSticker, canDeletePage, deletePage, insertPageAfter,
 import { photoForPage } from '../../core/layout/diary'
 import { SPECIAL_LABEL, insertSpecial, specialDisabled, specialHint, type SpecialKind } from '../../core/layout/specialPages'
 import { PIECE_LABEL, newPiece } from '../../core/pieces'
+import { newQrEl } from '../../core/qrCode'
 import { pageSide, spreadOf } from '../../core/layout/spreads'
 import { safeBox } from '../../core/units'
 import { PEN_WIDTHS, commitStroke, type StrokeMm } from '../../core/doodle'
@@ -31,6 +32,7 @@ import { Inspector } from './Inspector'
 import { MenuButton } from './MenuButton'
 import { photoPatch } from './PagePaper'
 import { PhotoPicker } from './PhotoPicker'
+import { QrForm } from './QrForm'
 import { SpreadView, spreadCount, spreadPages, type Selection } from './SpreadView'
 import { StickerTray } from './StickerTray'
 
@@ -75,6 +77,8 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const [bookStyle, setBookStyle] = useState(false)
   const bookStyleOpener = useRef<HTMLElement | null>(null)
   const openBookStyle = (opener: HTMLElement) => { bookStyleOpener.current = opener; setBookStyle(true) }
+  const [qrForm, setQrForm] = useState(false)
+  const qrButton = useRef<HTMLButtonElement>(null)
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; number: number } | null>(null)
   // Draw mode, and the pen (kept while the editor is open). `doodleFor`: the doodle each page's strokes go into
   // this draw session.
@@ -253,6 +257,8 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
             })}>Add text</Button>
             <Button size="sm" variant="ghost" icon={<Stamp />} onClick={() => addCentred((cx, cy) =>
               ({ id: uid(), type: 'stamp', box: { x: cx - 18, y: cy - 8, w: 36, h: 16 }, rotation: -4, lines: ['VISITED', new Date().getFullYear().toString()], color: STYLES[book.theme].stamp[0] }))}>Add stamp</Button>
+            <Button ref={qrButton} size="sm" variant="ghost" icon={<QrCode />} onClick={() => { stopDrawing(); setQrForm(true) }}
+              title="Add a code that opens a link, such as a video or an album">Add QR code</Button>
             <MenuButton label="Add piece" icon={<Ticket />} onOpen={() => { stopDrawing(); ensurePieceFonts(book.theme) }}
               items={PIECE_KINDS.map((kind) => ({ key: kind, label: PIECE_LABEL[kind] }))}
               onChoose={(kind) => addCentred((x, y, _w, page) => newPiece(kind, book, page, { x, y }, items))} />
@@ -317,6 +323,8 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
               : picker === 'paper' ? book.pages.find((p) => p.id === paperPage.current)?.bgPhotoId : undefined}
             onPick={picked} onCancel={() => setPicker(null)} returnFocusTo={pickerOpener} />
         )}
+        {qrForm && <QrForm returnFocusTo={qrButton} onCancel={() => setQrForm(false)}
+          onAdd={(url, caption) => { setQrForm(false); addCentred((cx, cy) => newQrEl(url, caption, { x: cx, y: cy })) }} />}
         {bookStyle && <BookStylePanel items={items} onClose={() => setBookStyle(false)} returnFocusTo={bookStyleOpener} />}
         {confirmDelete && (
           <ConfirmDialog title={`Delete page ${confirmDelete.number}?`} confirmLabel="Delete page"

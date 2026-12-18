@@ -6,7 +6,10 @@ import { cx } from '../kit'
 export interface FieldProps {
   label: string
   value: string
-  onCommit(v: string): void
+  /** Return false to refuse the value: on blur the field then shows the saved value again. */
+  onCommit(v: string): void | false
+  /** Called with every draft, and with the saved value when a refused draft is dropped. */
+  onDraft?(v: string): void
   multiline?: boolean
   type?: 'text' | 'number' | 'color'
   min?: number
@@ -18,18 +21,22 @@ export interface FieldProps {
 }
 
 /** A draft-holding input: commits on blur, Enter (Ctrl/Cmd+Enter in a textarea) and unmount. */
-export function Field({ label, value, onCommit, multiline, type = 'text', min, max, step, maxLength, className }: FieldProps) {
+export function Field({ label, value, onCommit, multiline, type = 'text', min, max, step, maxLength, className, onDraft }: FieldProps) {
   const [draft, setDraft] = useState(value)
   const focused = useRef(false)
-  const pending = useRef<{ v: string; commit: (v: string) => void } | null>(null)
+  const pending = useRef<{ v: string; commit: (v: string) => void | false } | null>(null)
   useEffect(() => { if (!focused.current) setDraft(value) }, [value]) // undo/redo from elsewhere
   useEffect(() => () => { const p = pending.current; if (p) p.commit(p.v) }, [])
-  const change = (v: string) => { setDraft(v); pending.current = v !== value ? { v, commit: onCommit } : null }
-  const commit = () => { const p = pending.current; pending.current = null; if (p) p.commit(p.v) }
+  const change = (v: string) => { setDraft(v); onDraft?.(v); pending.current = v !== value ? { v, commit: onCommit } : null }
+  const commit = (blur = false) => {
+    const p = pending.current
+    pending.current = null
+    if (p && p.commit(p.v) === false && blur) { setDraft(value); onDraft?.(value) }
+  }
   const common = {
     'aria-label': label, value: draft, maxLength,
     onFocus: () => { focused.current = true },
-    onBlur: () => { focused.current = false; commit() },
+    onBlur: () => { focused.current = false; commit(true) },
   }
   return (
     <label className={cx('tb-editor__field', className)}>

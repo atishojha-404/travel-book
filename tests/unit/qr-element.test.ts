@@ -41,7 +41,39 @@ describe('qrLayout', () => {
   })
 })
 
+async function drawn(el: QrEl) {
+  const book: Book = newBook('T', 'A')
+  const doc = await PDFDocument.create()
+  const page = doc.addPage([mmToPt(book.trim.w + 2 * book.bleed), mmToPt(book.trim.h + 2 * book.bleed)])
+  const deps = { loadImage: async () => null, loadSticker: async () => null, fonts, trace: () => {} }
+  const ctx: DrawContext = { doc, page, pageIndex: 0, book, deps, dpi: 300, quality: 0.8, cache: newAssetCache(), embedded: new Map() }
+  await drawElement(ctx, el)
+  return page.node.normalizedEntries().Contents.asArray()
+    .map((ref) => Buffer.from((doc.context.lookup(ref) as unknown as { getUnencodedContents(): Uint8Array }).getUnencodedContents()).toString('latin1')).join('\n')
+}
+
 describe('the PDF', () => {
+  test('is not mirrored: row 0 is drawn highest and the finders are top-left, top-right and bottom-left', async () => {
+    const content = await drawn(qr({ caption: undefined, box: { x: 20, y: 20, w: 33, h: 33 } })) // 33 mm: one module is 1 mm
+    // Each run is a q block: ink, then a translate to its bottom-left corner, then the rectangle from 0 0.
+    const rects = [...content.matchAll(/^1 0 0 1 ([\d.]+) ([\d.]+) cm\n1 0 0 1 0 0 cm\n1 0 0 1 0 0 cm\n0 0 m\n0 [\d.]+ l\n([\d.]+) [\d.]+ l/gm)]
+      .map((m) => ({ x: +m[1], y: +m[2], w: +m[3] }))
+    const m = qrMatrix(LINK)!
+    expect(rects).toHaveLength(qrRuns(m).length)
+    const mod = mmToPt(1)
+    const x0 = Math.min(...rects.map((r) => r.x)), yTop = Math.max(...rects.map((r) => r.y))
+    const back = m.map((row) => row.map(() => false))
+    for (const r of rects) {
+      const row = Math.round((yTop - r.y) / mod), col = Math.round((r.x - x0) / mod)
+      for (let i = 0; i < Math.round(r.w / mod); i++) back[row][col + i] = true
+    }
+    expect(back).toEqual(m) // module for module: row 0 at the top, column 0 at the left
+    const n = m.length
+    const finder = (r: number, c: number) => back[r][c] && back[r + 6][c + 6] && back[r][c + 6] && back[r + 6][c] && !back[r + 1][c + 1] && back[r + 2][c + 2]
+    expect(finder(0, 0)).toBe(true)
+    expect(finder(0, n - 7)).toBe(true)
+    expect(finder(n - 7, 0)).toBe(true)
+  })
   test('traces the code and draws one rectangle per run, plus the card and the caption', async () => {
     const book: Book = newBook('T', 'A')
     const doc = await PDFDocument.create()

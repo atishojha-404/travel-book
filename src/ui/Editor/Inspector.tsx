@@ -2,13 +2,14 @@
 // so each edit is one undo step.
 import { Crop, MousePointerClick, Replace, Trash2 } from 'lucide-react'
 import { useState, type CSSProperties } from 'react'
-import type { Box, DoodleEl, Element, FontId, Page, StyleId } from '../../core/model'
+import type { Box, DoodleEl, QrEl, Element, FontId, Page, StyleId } from '../../core/model'
 import type { MediaItem } from '../../core/media'
 import { isPanoramaHalf, makePanorama, unmakePanorama } from '../../core/layout/panorama'
 import { applyLayout } from '../../core/layout/pageLayouts'
 import { recolourDoodle, doodleColours } from '../../core/doodle'
 import { setAllPhotoFilters, setAllPhotoFrames, setCrop, setPhotoBrighten, setPhotoFilter, setPhotoFrame, setPieceField, updateElement } from '../../core/ops'
 import { PIECE_LABEL } from '../../core/pieces'
+import { QR_CAPTION_MAX, QR_LINK_MESSAGE, QR_MAX_CHARS, cleanQrLink, qrPatch } from '../../core/qrCode'
 import { pictureWindow } from '../../core/style'
 import { LIMITS } from '../../core/serialize'
 import { FONT_LABEL, FONT_STACK } from '../render/fonts'
@@ -137,6 +138,7 @@ function Fields({ el, theme, onRecolour, patch, onPieceField, onDelete, onBackTo
           <Field label="Colour" type="color" value={el.color} onCommit={(color) => patch({ color })} />
         </>
       )}
+      {el.type === 'qr' && <QrFields el={el} patch={patch} />}
       {el.type === 'piece' && <PieceFields el={el} onField={onPieceField} onColor={(color) => patch({ color })} />}
       {el.type === 'tape' && <Field label="Colour" type="color" value={el.color} onCommit={(color) => patch({ color })} />}
       {el.type === 'doodle' && <DoodleColour el={el} theme={theme} onPick={onRecolour} />}
@@ -146,6 +148,20 @@ function Fields({ el, theme, onRecolour, patch, onPieceField, onDelete, onBackTo
         <Button size="sm" variant="ghost" icon={<Trash2 />} className="tb-editor__delete" onClick={onDelete}>Delete element</Button>
       </div>
     </div>
+  )
+}
+
+/** A code's Link and Caption: a link that cannot be a code is not saved, and the message shows until it is fixed. */
+function QrFields({ el, patch }: { el: QrEl; patch(p: Partial<Element>): void }) {
+  const [bad, setBad] = useState(false)
+  return (
+    <>
+      <Field label="Link" maxLength={QR_MAX_CHARS} value={el.url} onDraft={(v) => setBad(!cleanQrLink(v))}
+        onCommit={(url) => { const p = qrPatch(el, { url }); if (!p) return false; patch(p) }} />
+      {bad && <p role="alert" className="tb-hint">{QR_LINK_MESSAGE}</p>}
+      <Field label="Caption" maxLength={QR_CAPTION_MAX} value={el.caption ?? ''}
+        onCommit={(caption) => { const p = qrPatch(el, { caption }); if (p) patch(p) }} />
+    </>
   )
 }
 

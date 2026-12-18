@@ -38,8 +38,8 @@ const validFix = ([lat, lon]: [number, number]) =>
   Number.isFinite(lat) && Number.isFinite(lon) && !(lat === 0 && lon === 0) &&
   lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180
 
-/** Picked photos with gps and a time, cleaned, as the one segment the map draws (in time order). */
-export function routePoints(book: Book, items: MediaItem[]): RoutePoint[] {
+/** Picked photos with gps and a time, cleaned, as the one segment the map draws (in time order). `trim: false` keeps the journey from and to home (for comparing). */
+export function routePoints(book: Book, items: MediaItem[], trim = true): RoutePoint[] {
   const picks = new Set(book.picks)
   // Day numbers come from every dated pick, with or without gps, so they match the book's day pages.
   const picked = items.filter((i) => picks.has(i.id) && i.takenAt)
@@ -73,9 +73,22 @@ export function routePoints(book: Book, items: MediaItem[]): RoutePoint[] {
     return !(ap > SPIKE_KM && pc > SPIKE_KM && haversineKm(a, c) < SPIKE_RATIO * Math.min(ap, pc))
   })
 
-  // 4. Split at legs too fast for the ground.
+  // 4-5. Home is left off first, then the route is split and the biggest part drawn. If that leaves too little to
+  // draw, the route is worked out as before, with the journey from home still on it.
+  if (trim) {
+    const trimmed = trimHome(unspiked)
+    if (trimmed !== unspiked) {
+      const best = biggestSegment(trimmed)
+      if (routeUsable(best)) return best
+    }
+  }
+  return biggestSegment(unspiked)
+}
+
+/** Splits at legs too fast for the ground and returns the biggest part; a tie goes to the later one. */
+function biggestSegment(points: RoutePoint[]): RoutePoint[] {
   const segments: RoutePoint[][] = []
-  for (const p of unspiked) {
+  for (const p of points) {
     const seg = segments[segments.length - 1]
     const prev = seg?.[seg.length - 1]
     if (prev) {
@@ -84,28 +97,26 @@ export function routePoints(book: Book, items: MediaItem[]): RoutePoint[] {
     }
     segments.push([p])
   }
-
-  // 5. The biggest segment; a tie goes to the later one.
   let best: RoutePoint[] = []
   for (const s of segments) if (s.length >= best.length) best = s
-  return trimHome(unspiked, best)
+  return best
 }
 
 /**
  * Leaves the journey from and to home off a round trip. Home is the first cleaned point, and exists only when the
- * trip starts and ends within HOME_KM of it and goes at least AWAY_KM away. From `kept` this drops points within
- * HOME_KM of home that fall within 48 h of the first or last cleaned point. Returns `kept` itself when there is no
- * home or when trimming would leave too little to draw.
+ * trip starts and ends within HOME_KM of it, goes at least AWAY_KM away, and spends most of its points (more than
+ * half) over HOME_KM from it. Then every point within HOME_KM of home that falls within 48 h of the first or last
+ * point is dropped. Returns `cleaned` itself when there is no home.
  */
-export function trimHome(cleaned: RoutePoint[], kept: RoutePoint[]): RoutePoint[] {
-  if (cleaned.length < 2) return kept
+export function trimHome(cleaned: RoutePoint[]): RoutePoint[] {
+  if (cleaned.length < 2) return cleaned
   const home = cleaned[0]
   const last = cleaned[cleaned.length - 1]
-  if (haversineKm(home, last) > HOME_KM) return kept
-  if (!cleaned.some((p) => haversineKm(home, p) >= AWAY_KM)) return kept
-  const trimmed = kept.filter((p) =>
+  if (haversineKm(home, last) > HOME_KM) return cleaned
+  if (!cleaned.some((p) => haversineKm(home, p) >= AWAY_KM)) return cleaned
+  if (cleaned.filter((p) => haversineKm(home, p) > HOME_KM).length * 2 <= cleaned.length) return cleaned
+  return cleaned.filter((p) =>
     !(haversineKm(home, p) <= HOME_KM && (p.t - home.t <= HOME_WINDOW_MS || last.t - p.t <= HOME_WINDOW_MS)))
-  return routeUsable(trimmed) ? trimmed : kept
 }
 
 /** At least 2 points, and not all within 100 m of each other. */

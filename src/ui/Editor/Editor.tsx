@@ -305,7 +305,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
               drawing={drawing ? { color: penHex(book.theme, penColor), widthMm: PEN_WIDTHS.find((w) => w.id === penWidth)!.mm, onStroke } : null} />
           </div>
           <Inspector selection={selected} onReplacePhoto={(opener) => openPicker('replace', opener)}
-            page={target} pageNumber={targetNo} onOpenBookStyle={openBookStyle}
+            page={target} pageNumber={targetNo} onOpenBookStyle={openBookStyle} items={items}
             onChoosePaperPhoto={(opener) => { if (target) { paperPage.current = target.id; openPicker('paper', opener) } }} onDelete={() => {
             if (!selected) return
             apply(removeElement(selected.pageId, selected.elId))

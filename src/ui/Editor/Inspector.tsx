@@ -3,6 +3,7 @@
 import { Crop, MousePointerClick, Replace, Trash2 } from 'lucide-react'
 import { useState, type CSSProperties } from 'react'
 import type { Box, DoodleEl, Element, FontId, Page, StyleId } from '../../core/model'
+import type { MediaItem } from '../../core/media'
 import { isPanoramaHalf, makePanorama, unmakePanorama } from '../../core/layout/panorama'
 import { applyLayout } from '../../core/layout/pageLayouts'
 import { recolourDoodle, doodleColours } from '../../core/doodle'
@@ -49,9 +50,11 @@ interface InspectorProps {
   onChoosePaperPhoto?(opener: HTMLElement): void
   /** Opens the Book style panel (shown on the cover and back pages). */
   onOpenBookStyle?(opener: HTMLElement): void
+  /** The trip's photos, so a layout can fit a whole photo at its own shape. */
+  items?: MediaItem[]
 }
 
-export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumber, onChoosePaperPhoto, onOpenBookStyle }: InspectorProps) {
+export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumber, onChoosePaperPhoto, onOpenBookStyle, items }: InspectorProps) {
   const { book, apply } = useBook()
   const el = selection ? book.pages.find((p) => p.id === selection.pageId)?.elements.find((e) => e.id === selection.elId) : undefined
 
@@ -65,7 +68,7 @@ export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumbe
               <p className="tb-hint">Click an element on the page to edit it. Double-click text to type in place.</p>
             </div>
             {page && <PageLayout key={`layout-${page.id}`} book={book} page={page} pageIndex={book.pages.indexOf(page)}
-              onApply={(id) => apply(applyLayout(page.id, id))} onPanorama={() => apply(makePanorama(page.id))} />}
+              onApply={(id) => apply(applyLayout(page.id, id, items))} onPanorama={() => apply(makePanorama(page.id))} />}
             {page && <PagePaper key={page.id} page={page} pageNumber={pageNumber ?? book.pages.indexOf(page) + 1}
               onChoosePhoto={onChoosePaperPhoto} onOpenBookStyle={onOpenBookStyle} />}
           </>

@@ -3,6 +3,7 @@ import { applyLayout, edgeArea, headingBottom, layoutAreaFor, layoutArea, layout
 import { cellsFor, rotatedBounds } from '../../src/core/layout/diary'
 import { pageSide } from '../../src/core/layout/spreads'
 import { newBook, type Book, type Box, type Element, type FrameId, type Page } from '../../src/core/model'
+import type { MediaItem } from '../../src/core/media'
 import { History } from '../../src/core/ops'
 import { bleedBox, safeBox } from '../../src/core/units'
 
@@ -406,5 +407,37 @@ describe('edge to edge', () => {
     expect((byId(n, 'p') as PhotoEl).frame).toBe('none')
     const area = layoutArea(n, n.pages[PAGE_INDEX], PAGE_INDEX)
     expect(byId(n, 'p').box.x).toBeCloseTo(area.x + 2)
+  })
+
+  describe('a whole frameless photo on a one-photo page', () => {
+    const item = (w: number, h: number): MediaItem => ({ id: 'p.jpg', relPath: 'p.jpg', size: 1, kind: 'jpg', takenAt: null, camera: null, orientation: 1, width: w, height: h })
+    const whole = { x: 0, y: 0, w: 1, h: 1 }
+    const one = (frame: FrameId, crop = whole) => bookWith([photo('p', { x: 50, y: 50, w: 60, h: 60 }, 0, frame, { crop })])
+    for (const id of ['full', 'centre'] as const) for (const [w, h] of [[1000, 2000], [4000, 3000]]) {
+      it(`${id} fits a ${w}x${h} photo inside the area at its own aspect, crop unchanged`, () => {
+        const b = one('none')
+        const area = layoutAreaFor(id, b, b.pages[PAGE_INDEX], PAGE_INDEX)
+        const after = byId(applyLayout(PAGE_ID, id, [item(w, h)])(b), 'p') as PhotoEl
+        expect(after.box.w / after.box.h).toBeCloseTo(w / h)
+        expect(after.box.x).toBeGreaterThanOrEqual(area.x - 1e-6); expect(after.box.y).toBeGreaterThanOrEqual(area.y - 1e-6)
+        expect(after.box.x + after.box.w).toBeLessThanOrEqual(area.x + area.w + 1e-6)
+        expect(after.box.y + after.box.h).toBeLessThanOrEqual(area.y + area.h + 1e-6)
+        expect(after.box.x + after.box.w / 2).toBeCloseTo(area.x + area.w / 2); expect(after.box.y + after.box.h / 2).toBeCloseTo(area.y + area.h / 2)
+        expect(after.crop).toEqual(whole)
+      })
+    }
+    it('edge to edge still fills the edge area', () => {
+      const b = one('none')
+      const area = layoutAreaFor('edge', b, b.pages[PAGE_INDEX], PAGE_INDEX)
+      expect(byId(applyLayout(PAGE_ID, 'edge', [item(1000, 2000)])(b), 'p').box).toEqual(area)
+    })
+    it('leaves a polaroid, a cropped photo and an unknown photo as without the sizes', () => {
+      for (const [frame, crop] of [['polaroid', whole], ['none', { x: 0.1, y: 0, w: 0.5, h: 1 }]] as const) {
+        const b = one(frame, crop)
+        expect(byId(applyLayout(PAGE_ID, 'full', [item(1000, 2000)])(b), 'p')).toEqual(byId(applyLayout(PAGE_ID, 'full')(b), 'p'))
+      }
+      const b = one('none')
+      expect(byId(applyLayout(PAGE_ID, 'full', [])(b), 'p')).toEqual(byId(applyLayout(PAGE_ID, 'full')(b), 'p'))
+    })
   })
 })

@@ -1,7 +1,9 @@
 import type { Book, Box, Element, Page } from '../model'
-import type { Op } from '../ops'
+import type { MediaItem } from '../media'
+import { FULL_CROP, type Op } from '../ops'
 import { hash } from '../styles'
 import { bleedBox, safeBox } from '../units'
+import { containBox } from './hero'
 import { cellsFor, polaroidFit, tapeFit, tiltFor, topCentre } from './diary'
 import { pageSide } from './spreads'
 
@@ -118,6 +120,8 @@ function insetFit(c: Box, rotation: number): Box {
   return { x: c.x + c.w / 2 - (w * k) / 2, y: c.y + c.h / 2 - (h * k) / 2, w: w * k, h: h * k }
 }
 
+const sameCrop = (a: Box, b: Box) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h
+
 const mid = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 })
 
 /** The photos a layout moves (those with no role, and not a panorama half), in reading order: rows top to bottom, then left to right. */
@@ -192,8 +196,10 @@ export function tapeOwner(tape: Box, photos: PhotoEl[]): PhotoEl | undefined {
  * own tape moves with them (or goes, for a frame other than polaroid). Everything else on the page, and every photo's
  * crop, filter and caption, are kept, as is the element order and each photo's frame. Edge to edge is the exception:
  * it sets the frame to none and moves the photo to the start of the list, so everything else is drawn over it.
+ * Full page and Framed centre fit a frameless photo whose crop is the whole photo at its own shape (centred, never
+ * cropped), when `items` has its size; Edge to edge fills and crops.
  */
-export const applyLayout = (pageId: string, id: LayoutId): Op => b => {
+export const applyLayout = (pageId: string, id: LayoutId, items: readonly MediaItem[] = []): Op => b => {
   const pi = b.pages.findIndex(p => p.id === pageId)
   const page = b.pages[pi]
   if (!page || page.kind !== 'content') return b
@@ -214,7 +220,8 @@ export const applyLayout = (pageId: string, id: LayoutId): Op => b => {
       const { box, cx, cy } = polaroidFit(cell.box, rot, fit)
       placed.set(p.id, { box, rotation: rot, tape: tapeFit(cx, cy, box.w, box.h, rot) })
     } else {
-      placed.set(p.id, { box: insetFit(cell.box, cell.rotation ?? 0), rotation: cell.rotation ?? 0 })
+      const item = (id === 'full' || id === 'centre') && p.frame === 'none' && sameCrop(p.crop, FULL_CROP) ? items.find(i => i.id === p.photoId) : undefined
+      placed.set(p.id, { box: item ? containBox(item, insetFit(cell.box, 0)) : insetFit(cell.box, cell.rotation ?? 0), rotation: cell.rotation ?? 0 })
     }
   })
 

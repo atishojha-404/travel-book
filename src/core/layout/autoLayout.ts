@@ -12,6 +12,8 @@ import { backFor, currentCover, stylePaper } from '../styles'
 import { paperOf } from '../ops'
 import { fillBackCover } from './backCover'
 import { cellsFor, generatedPage, layoutCover, layoutCrewPage, layoutDedicationPage, polaroid, text, type CoverOptions } from './diary'
+import { heroPage, HERO_MIN_PHOTOS, pickHero } from './hero'
+import type { Features } from '../score'
 import { dayMap } from './dayRoute'
 import { fitWidth } from './specialCommon'
 import { routePoints, routeUsable } from './routeMap'
@@ -53,7 +55,8 @@ function chunk<T>(xs: T[]): T[][] {
   return out
 }
 
-export function autoLayout(book: Book, items: MediaItem[]): Book {
+/** `features` (when given) picks each qualifying day's best printable photo for a page of its own. */
+export function autoLayout(book: Book, items: MediaItem[], features?: Map<string, Features>): Book {
   const byId = new Map(items.map((i) => [i.id, i]))
   const picked = new Set(book.picks)
   const offsets = book.cameraOffsetsMin
@@ -64,25 +67,28 @@ export function autoLayout(book: Book, items: MediaItem[]): Book {
   let next: Book = { ...book, dateRange }
 
   const days = groupByDay(items.filter((i) => picked.has(i.id)), offsets).filter((g) => g.date !== 'undated' && g.items.length)
-  const hero = days[0]?.items[0]
+  const coverPhoto = days[0]?.items[0]
 
   // The cover design and its options are book-level and survive a re-layout; the cloth colour lives on the cover page.
   let design = currentCover(book)
-  // A photo cover needs a photo: with no hero, fall back to kraft so there is never a photo background without one.
-  if (design === 'photo' && !hero) { design = 'kraft'; next = { ...next, cover: { design: 'kraft' } } }
+  // A photo cover needs a photo: with no cover photo, fall back to kraft so there is never a photo background without one.
+  if (design === 'photo' && !coverPhoto) { design = 'kraft'; next = { ...next, cover: { design: 'kraft' } } }
   const oldCover = book.pages.find((p) => p.kind === 'cover')
   const opts: CoverOptions = {
     clothColor: oldCover?.background === 'cloth' ? oldCover.paperColor : undefined,
     illustration: book.cover?.illustration,
   }
-  const cover = layoutCover(next, hero, design, opts)
+  const cover = layoutCover(next, coverPhoto, design, opts)
   const pages: Page[] = [cover, layoutCrewPage(next), layoutDedicationPage(next, null)]
   const placeOf = new Map(book.photos.map((p) => [p.id, p.place]))
   const route = routePoints(next, items)
   const usable = routeUsable(route)
   for (const g of days) {
     const place = mostCommonPlace(g.items.map((i) => placeOf.get(i.id)))
-    chunk(g.items).forEach((group, pi) => {
+    // The hero follows the day's first page, so its safe box is for the side of the page after that one.
+    const hero = features && g.items.length >= HERO_MIN_PHOTOS ? pickHero(g.items, features, coverPhoto?.id, safeBox(next, pageSide(pages.length + 1))) : null
+    const grid = hero ? g.items.filter((i) => i.id !== hero.id) : g.items
+    chunk(grid).forEach((group, pi) => {
       const side = pageSide(pages.length)
       const s = safeBox(next, side)
       const els: Element[] = []
@@ -101,6 +107,7 @@ export function autoLayout(book: Book, items: MediaItem[]): Book {
       const cells = cellsFor(group.length as 1 | 2 | 3, area)
       group.forEach((it, i) => { const m = byId.get(it.id)!; els.push(...polaroid(next, cells[i], m, 90, captionFor(g.day, g.date, m))) })
       pages.push(generatedPage(next, 'content', els, g.day))
+      if (pi === 0 && hero) pages.push(heroPage(next, hero, safeBox(next, pageSide(pages.length)), g.day))
     })
   }
   pages.push({ id: uid(), kind: 'back', ...paperOf(backFor({ design, clothColor: cover.paperColor })), elements: [] })

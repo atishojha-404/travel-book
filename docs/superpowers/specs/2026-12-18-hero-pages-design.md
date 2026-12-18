@@ -87,3 +87,12 @@ The helper names (e.g. `pickHero`, `heroPage`), where the contain-fit helper liv
   them as today.
 - `Workspace` reads the features map at the moment of the layout call (it is a mutable ref). Existing tests that
   pass features into Build are updated to the new output where they change; tests without features stay as they are.
+
+## Calls after the final review (2026-12-18)
+
+- **Page size waits for scores.** The page-size setting is disabled while the folder is still being read (the same
+  `busy` that disables Build), so a re-layout never runs on half-loaded scores and the same folder always gives the
+  same book.
+- **The layouts panel never crops a whole frameless photo by accident.** On a one-photo page, "Full page" and
+  "Framed centre" fit a frameless photo whose crop is the whole photo inside their area at its own shape (centred,
+  as the hero is placed). "Edge to edge" still fills the page and crops: that is what it is for.

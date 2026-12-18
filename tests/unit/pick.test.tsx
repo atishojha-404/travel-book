@@ -18,7 +18,7 @@ const assets = (url: string | null = 'data:image/png;base64,AAAA'): AssetSource 
   photoUrl: async () => url, userStickerUrl: async () => null, saveUserSticker: async () => ({ id: 'x', relPath: 'x' }),
 })
 
-function setup(items: MediaItem[], opts: { videos?: string[]; picks?: string[]; url?: string | null; pages?: boolean } = {}) {
+function setup(items: MediaItem[], opts: { videos?: string[]; picks?: string[]; url?: string | null; pages?: boolean; busy?: boolean } = {}) {
   const book: Book = { ...newBook('T', 'A'), picks: opts.picks ?? [], pages: opts.pages ? [{ id: 'pg', kind: 'cover', background: 'kraft', elements: [] }] : [] }
   let api!: ReturnType<typeof useBook>
   function Probe() { api = useBook(); return null }
@@ -27,7 +27,7 @@ function setup(items: MediaItem[], opts: { videos?: string[]; picks?: string[]; 
     <AssetContext.Provider value={assets(opts.url)}>
       <BookProvider initial={book} folderKey="k" save={async () => {}}>
         <Probe />
-        <PickScreen items={items} videos={opts.videos ?? []} perDay={8} onPerDay={onPerDay} onBuild={onBuild} onTrim={() => {}} hasPages={!!opts.pages} busy={false} />
+        <PickScreen items={items} videos={opts.videos ?? []} perDay={8} onPerDay={onPerDay} onBuild={onBuild} onTrim={() => {}} hasPages={!!opts.pages} busy={!!opts.busy} />
       </BookProvider>
     </AssetContext.Provider>,
   )
@@ -35,6 +35,14 @@ function setup(items: MediaItem[], opts: { videos?: string[]; picks?: string[]; 
 }
 
 describe('PickScreen', () => {
+  it('disables the page size while the folder is still loading, and enables it when done', () => {
+    const busy = setup([item(0)], { busy: true })
+    expect(within(busy.r.container).getByLabelText<HTMLSelectElement>('Page size').disabled).toBe(true)
+    busy.r.unmount()
+    const done = setup([item(0)])
+    expect(within(done.r.container).getByLabelText<HTMLSelectElement>('Page size').disabled).toBe(false)
+  })
+
   it('virtualises: a 2,000-photo trip renders far fewer than 200 <img>', async () => {
     const items = Array.from({ length: 2000 }, (_, i) => item(i, { takenAt: `2024-11-${p2(1 + Math.floor(i / 70))}T10:${p2(i % 60)}:00` }))
     const { r } = setup(items)

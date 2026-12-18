@@ -22,7 +22,7 @@ below, with items that share code kept next to each other.
 - [x] 9. **Chapter openers** for each day or place, with a small map. (#15)
 - [x] 10. **Overview map without the journey to and from home.** (#16)
 - [x] 11. **Friends' notes files.** (#5)
-- [ ] 12. **QR codes for videos and albums.** (#6)
+- [x] 12. **QR codes for videos and albums.** (#6)
 - [ ] 13. **Shareable flipbook and spread images.** (#3)
 - [ ] 14. **Keep earlier versions of a book.** (#18)
 - [ ] 15. **Writing prompts for each day.** (#4)

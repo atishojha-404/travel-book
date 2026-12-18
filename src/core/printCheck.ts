@@ -6,6 +6,7 @@ import { isPanoramaHalf } from './layout/panorama'
 import { coverForCopy } from './pdf/plan'
 import { PT_TO_MM, pictureWindowBox } from './style'
 import { captionLook } from './styles'
+import { QR_QUIET, qrModules, qrScanWidth } from './qrCode'
 import { isBackText } from './backRoles'
 import { bleedBox, safeBox } from './units'
 
@@ -61,6 +62,7 @@ function whatOf(el: Element): string | null {
     case 'photo': return 'A photo'
     case 'sticker': return 'A sticker'
     case 'stamp': return 'A stamp'
+    case 'qr': return 'A QR code'
     case 'piece': return `A ${el.kind}`
     default: return null
   }
@@ -140,13 +142,18 @@ function pageIssues(book: Book, page: Page, at: Where, side: 'left' | 'right', i
           add(issue(at, 'fold', deliberate ? 'note' : 'warn', el.id, deliberate
             ? 'This photo runs into the centre fold; a little of it will be hidden in the binding'
             : 'Part of a photo sits in the centre fold; faces or text there will disappear'))
-        } else add(issue(at, 'fold', el.type === 'text' ? 'warn' : 'note', el.id, `${what} runs into the centre fold`))
+        } else add(issue(at, 'fold', el.type === 'text' || el.type === 'qr' ? 'warn' : 'note', el.id, `${what} runs into the centre fold`))
       }
       if (book.bleed === 0 && !(el.type === 'photo' && el.panorama?.half === 'right') && (reach.l || reach.r || reach.t || reach.b)) {
         // its own key: the same photo can also have an edge warning, and keys identify rows
         const note = issue(at, 'edge', 'note', el.id, 'This book has no bleed, so a photo to the page edge may show a thin white line when trimmed', st)
         add({ ...note, key: `${note.key}:no-bleed` })
       }
+    }
+    if (el.type === 'qr') {
+      // a code is checked wherever elements are, copy covers included
+      const modules = qrModules(el.url)
+      if (modules > 0 && el.box.w / (modules + 2 * QR_QUIET) < 0.5) add(issue(at, 'tiny', 'warn', el.id, `This QR code is too small to scan reliably; make it at least ${qrScanWidth(el.url)} mm wide.`, st))
     }
     if (all) {
       let sizePt: number | null = null // rounded like the message, so a threshold and its display agree

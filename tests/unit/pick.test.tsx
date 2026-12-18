@@ -91,6 +91,7 @@ describe('PickScreen', () => {
     const video = screen.getByRole('button', { name: /clip\.MOV/ }) as HTMLButtonElement
     expect(video.disabled).toBe(true)
     expect(video.title).toMatch(/video/i)
+    expect(video.title).toBe('Video: not used in the book — add a QR code to link to it instead')
     expect(video.classList.contains('is-unusable')).toBe(true)
     expect(screen.getByTestId('pick-count').textContent).toMatch(/0 of 1/) // only dated photos are pickable
   })

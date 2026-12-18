@@ -746,3 +746,38 @@ describe('printShop', () => {
     expect(fromJson(withPs({ binding: 'softcover', maxPages: 150.6 })).printShop).toEqual({ binding: 'softcover', maxPages: 151 })
   })
 })
+
+describe('qr elements', () => {
+  const qrBook = (el: Record<string, unknown>): Book => {
+    const b = sample()
+    b.pages[0].elements.push({ id: 'q', type: 'qr', box: { x: 10, y: 10, w: 30, h: 36 }, rotation: 0, url: 'https://youtu.be/abc', caption: 'Scan to watch', ...el } as never)
+    return b
+  }
+  const read = (el: Record<string, unknown>) => parseProject(toJson(qrBook(el))).book.pages[0].elements.find((e) => e.id === 'q') as unknown as Record<string, unknown> | undefined
+
+  it('round-trips', () => {
+    const b = qrBook({})
+    expect(fromJson(toJson(b))).toEqual(b)
+  })
+  it('drops one with a bad link', () => {
+    expect(read({ url: 'javascript:alert(1)' })).toBeUndefined()
+    expect(read({ url: 42 })).toBeUndefined()
+  })
+  it('reads a hand-edited height back as width + 6 with a caption, width without', () => {
+    expect((read({ box: { x: 10, y: 10, w: 30, h: 50 } })!.box as { h: number }).h).toBe(36)
+    expect((read({ box: { x: 10, y: 10, w: 30, h: 50 }, caption: undefined })!.box as { h: number }).h).toBe(30)
+  })
+  it('keeps the width at least 15 mm', () => {
+    expect((read({ box: { x: 10, y: 10, w: 3, h: 3 } })!.box as { w: number; h: number })).toMatchObject({ w: 15, h: 21 })
+  })
+  it('clamps the width so the height stays within 1000 mm', () => {
+    expect((read({ box: { x: 0, y: 0, w: 5000, h: 5006 } })!.box as { w: number; h: number })).toMatchObject({ w: 994, h: 1000 })
+    expect((read({ box: { x: 0, y: 0, w: 5000, h: 5000 }, caption: undefined })!.box as { w: number; h: number })).toMatchObject({ w: 1000, h: 1000 })
+  })
+  it('reads a blank caption as no caption and drops a non-string one', () => {
+    expect(read({ caption: '   ' })).not.toHaveProperty('caption')
+    expect(read({ caption: 5 })).not.toHaveProperty('caption')
+    expect(read({ caption: 5 })!.box).toMatchObject({ h: 30 })
+  })
+})
+

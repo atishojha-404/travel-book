@@ -142,6 +142,57 @@ describe('ElementBox', () => {
     expect(b.w / b.h).toBeCloseTo(96 / 40)
   })
 
+  it('a QR code stays square from any corner, stops at 15 mm and keeps the far corner', () => {
+    const code: Element = { id: 'qq', type: 'qr', box: { x: 50, y: 50, w: 30, h: 36 }, rotation: 0, url: 'https://youtu.be/x', caption: 'Scan to watch' }
+    const t = setup([code])
+    const drag = (corner: string, dx: number, dy: number) => {
+      t.select('qq')
+      const h = t.el('qq').querySelector(`[data-handle="${corner}"]`) as HTMLElement
+      fireEvent.pointerDown(h, { clientX: 0, clientY: 0, button: 0, pointerId: 4 })
+      fireEvent.pointerMove(h, { clientX: dx, clientY: dy, pointerId: 4 })
+      fireEvent.pointerUp(h, { clientX: dx, clientY: dy, pointerId: 4 })
+      return t.find('qq')!.box
+    }
+    let b = drag('nw', -50, -10) // 10 mm out to the left: 40 wide, the bottom-right corner (80, 86) stays
+    expect(b.w).toBeCloseTo(40)
+    expect(b.h).toBeCloseTo(46)
+    expect(b.x + b.w).toBeCloseTo(80)
+    expect(b.y + b.h).toBeCloseTo(86)
+    b = drag('se', -2000, -2000) // far past the corner: 15 mm wide, caption strip on top of it
+    expect(b.w).toBeCloseTo(15)
+    expect(b.h).toBeCloseTo(21)
+    expect(b.x).toBeCloseTo(40)
+    expect(b.y).toBeCloseTo(40)
+  })
+
+  it.each([8, 90])('a QR code rotated %i degrees keeps the opposite corner fixed and the box rule from every corner', (rot) => {
+    const corners = { nw: [-1, -1], ne: [1, -1], sw: [-1, 1], se: [1, 1] } as const
+    const a = (rot * Math.PI) / 180
+    const at = (b: { x: number; y: number; w: number; h: number }, sx: number, sy: number) => {
+      const lx = (sx * b.w) / 2, ly = (sy * b.h) / 2
+      return [b.x + b.w / 2 + lx * Math.cos(a) - ly * Math.sin(a), b.y + b.h / 2 + lx * Math.sin(a) + ly * Math.cos(a)]
+    }
+    for (const [corner, [sx, sy]] of Object.entries(corners)) {
+      for (const [dx, dy] of [[60, 20], [-3000, -3000]]) {
+        const code: Element = { id: 'qq', type: 'qr', box: { x: 60, y: 60, w: 30, h: 36 }, rotation: rot, url: 'https://youtu.be/x', caption: 'Scan to watch' }
+        const t = setup([code])
+        const before = t.find('qq')!.box
+        t.select('qq')
+        const h = t.el('qq').querySelector(`[data-handle="${corner}"]`) as HTMLElement
+        fireEvent.pointerDown(h, { clientX: 0, clientY: 0, button: 0, pointerId: 5 })
+        fireEvent.pointerMove(h, { clientX: dx, clientY: dy, pointerId: 5 })
+        fireEvent.pointerUp(h, { clientX: dx, clientY: dy, pointerId: 5 })
+        const b = t.find('qq')!.box
+        expect(b.w).toBeGreaterThanOrEqual(15 - 1e-9)
+        expect(b.h).toBeCloseTo(b.w + 6)
+        const [fx0, fy0] = at(before, -sx, -sy), [fx1, fy1] = at(b, -sx, -sy)
+        expect(fx1).toBeCloseTo(fx0)
+        expect(fy1).toBeCloseTo(fy0)
+        t.unmount()
+      }
+    }
+  }, 30_000) // many renders and drags; slow on a busy machine
+
   it('a piece shrinks when a corner is dragged straight in along one axis, and grows when dragged out', () => {
     const piece: Element = { id: 'pc', type: 'piece', kind: 'boarding', box: { x: 10, y: 20, w: 96, h: 40 }, rotation: 0, fields: {}, color: '#2a8c82' }
     const drag = (dx: number, dy: number) => {

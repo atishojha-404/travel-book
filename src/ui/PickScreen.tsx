@@ -22,7 +22,7 @@ export const formatDay = shortDate
 interface Cell { id: string; label: string; item?: MediaItem; reason?: string }
 
 const NO_DATE = 'No date: it cannot be placed on a day'
-const VIDEO = 'Video: videos are not used in the book'
+const VIDEO = 'Video: not used in the book — add a QR code to link to it instead'
 
 interface Props {
   items: MediaItem[]

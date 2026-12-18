@@ -5,9 +5,11 @@
 // pointer travel under DRAG_THRESHOLD_PX is a click, not a gesture.
 import { useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import type { Box, Element, StyleId } from '../../core/model'
+import { CORNER_SIGN, pinCorner, type Corner } from '../../core/corner'
 import { moveElement, updateElement } from '../../core/ops'
 import { isPanoramaHalf } from '../../core/layout/panorama'
 import { PIECE_LABEL } from '../../core/pieces'
+import { qrResizeBox } from '../../core/qrCode'
 import { LIMITS } from '../../core/serialize'
 import { boxStyle, trimClipPath } from '../render/common'
 import { TrimClip } from '../render/PageView'
@@ -20,8 +22,6 @@ export const MIN_SIZE_MM = 3
 export const DRAG_THRESHOLD_PX = 3
 const HANDLE_PX = 10
 
-type Corner = 'nw' | 'ne' | 'sw' | 'se'
-const CORNER_SIGN: Record<Corner, [number, number]> = { nw: [-1, -1], ne: [1, -1], sw: [-1, 1], se: [1, 1] }
 
 type Gesture = { px: number; py: number; active: boolean } & (
   | { kind: 'move'; x0: number; y0: number }
@@ -44,10 +44,7 @@ export function resizeBox(box: Box, rotation: number, corner: Corner, dx: number
     w = box.w * f; h = box.h * f
   }
   w = Math.max(MIN_SIZE_MM, w); h = Math.max(MIN_SIZE_MM, h)
-  const dcx = (sx * (w - box.w)) / 2, dcy = (sy * (h - box.h)) / 2
-  const cx = box.x + box.w / 2 + dcx * c - dcy * s
-  const cy = box.y + box.h / 2 + dcx * s + dcy * c
-  return { x: cx - w / 2, y: cy - h / 2, w, h }
+  return pinCorner(box, rotation, corner, w, h)
 }
 
 /** Clockwise angle (degrees, -180..180] of the pointer around a centre; 0 = straight up. */
@@ -117,6 +114,11 @@ export function ElementBox({ el, pageId, scale, selected, drawing = false, dim, 
       return { box: el.box, rotation: a === -180 ? 180 : a }
     }
     const dx = (e.clientX - g.x0) / scale, dy = (e.clientY - g.y0) / scale
+    if (el.type === 'qr') {
+      // Codes always keep their shape (Shift has no effect). The code stays square: the width follows the drag and the height comes from it; the far corner stays put.
+      const sized = qrResizeBox(el, resizeBox(el.box, el.rotation, g.corner, dx, dy, true))
+      return { box: pinCorner(el.box, el.rotation, g.corner, sized.w, sized.h), rotation: el.rotation }
+    }
     return { box: resizeBox(el.box, el.rotation, g.corner, dx, dy, e.shiftKey || el.type === 'piece' || el.type === 'doodle'), rotation: el.rotation }
   }
 
@@ -160,7 +162,7 @@ export function ElementBox({ el, pageId, scale, selected, drawing = false, dim, 
   }
 
   return (
-    <div ref={root} tabIndex={0} role="button" aria-label={`${el.type === 'piece' ? PIECE_LABEL[el.kind] : el.type === 'doodle' ? 'Doodle' : el.type} element`} aria-pressed={selected}
+    <div ref={root} tabIndex={0} role="button" aria-label={`${el.type === 'piece' ? PIECE_LABEL[el.kind] : el.type === 'doodle' ? 'Doodle' : el.type === 'qr' ? 'QR code' : el.type} element`} aria-pressed={selected}
       data-testid="el" data-id={el.id} data-type={el.type} data-selected={selected || undefined}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
       onPointerCancel={() => { gesture.current = null; setPreview(null) }}

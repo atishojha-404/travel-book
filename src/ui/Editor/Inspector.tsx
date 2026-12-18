@@ -1,14 +1,15 @@
 // Properties of the selected element. Typed fields commit on blur / Enter (not per keystroke),
 // so each edit is one undo step.
 import { Crop, MousePointerClick, Replace, Trash2 } from 'lucide-react'
-import { useState, type CSSProperties } from 'react'
-import type { Box, DoodleEl, Element, FontId, Page, StyleId } from '../../core/model'
+import { useId, useState, type CSSProperties } from 'react'
+import type { Box, DoodleEl, QrEl, Element, FontId, Page, StyleId } from '../../core/model'
 import type { MediaItem } from '../../core/media'
 import { isPanoramaHalf, makePanorama, unmakePanorama } from '../../core/layout/panorama'
 import { applyLayout } from '../../core/layout/pageLayouts'
 import { recolourDoodle, doodleColours } from '../../core/doodle'
 import { setAllPhotoFilters, setAllPhotoFrames, setCrop, setPhotoBrighten, setPhotoFilter, setPhotoFrame, setPieceField, updateElement } from '../../core/ops'
 import { PIECE_LABEL } from '../../core/pieces'
+import { QR_CAPTION_MAX, QR_LINK_MESSAGE, cleanQrLink, qrPatch } from '../../core/qrCode'
 import { pictureWindow } from '../../core/style'
 import { LIMITS } from '../../core/serialize'
 import { FONT_LABEL, FONT_STACK } from '../render/fonts'
@@ -91,7 +92,7 @@ export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumbe
 
 const label = (el: Element): string =>
   el.type === 'photo' ? 'Photo' : el.type === 'text' ? 'Text' : el.type === 'sticker' ? 'Sticker' : el.type === 'tape' ? 'Washi tape'
-    : el.type === 'piece' ? PIECE_LABEL[el.kind] : el.type === 'doodle' ? 'Doodle' : 'Stamp'
+    : el.type === 'piece' ? PIECE_LABEL[el.kind] : el.type === 'doodle' ? 'Doodle' : el.type === 'qr' ? 'QR code' : 'Stamp'
 
 interface FieldsProps {
   el: Element; theme: StyleId; onRecolour(name: string): void; patch(p: Partial<Element>): void; onPieceField(key: string, value: string): void; onDelete(): void; onBackToOnePage(): void; onReplacePhoto?(opener: HTMLElement): void; onCrop(crop: Box): void
@@ -137,6 +138,7 @@ function Fields({ el, theme, onRecolour, patch, onPieceField, onDelete, onBackTo
           <Field label="Colour" type="color" value={el.color} onCommit={(color) => patch({ color })} />
         </>
       )}
+      {el.type === 'qr' && <QrFields el={el} patch={patch} />}
       {el.type === 'piece' && <PieceFields el={el} onField={onPieceField} onColor={(color) => patch({ color })} />}
       {el.type === 'tape' && <Field label="Colour" type="color" value={el.color} onCommit={(color) => patch({ color })} />}
       {el.type === 'doodle' && <DoodleColour el={el} theme={theme} onPick={onRecolour} />}
@@ -146,6 +148,21 @@ function Fields({ el, theme, onRecolour, patch, onPieceField, onDelete, onBackTo
         <Button size="sm" variant="ghost" icon={<Trash2 />} className="tb-editor__delete" onClick={onDelete}>Delete element</Button>
       </div>
     </div>
+  )
+}
+
+/** A code's Link and Caption: a link that cannot be a code is not saved, and the message shows until it is fixed. */
+function QrFields({ el, patch }: { el: QrEl; patch(p: Partial<Element>): void }) {
+  const [bad, setBad] = useState(false)
+  const msg = useId()
+  return (
+    <>
+      <Field label="Link" invalid={bad} describedBy={msg} value={el.url} onDraft={(v) => setBad(!cleanQrLink(v))}
+        onCommit={(url) => { const p = qrPatch(el, { url }); if (!p) return false; patch(p) }} />
+      {bad && <p id={msg} role="alert" className="tb-hint">{QR_LINK_MESSAGE}</p>}
+      <Field label="Caption" maxLength={QR_CAPTION_MAX} value={el.caption ?? ''}
+        onCommit={(caption) => { const p = qrPatch(el, { caption }); if (p) patch(p) }} />
+    </>
   )
 }
 

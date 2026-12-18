@@ -8,7 +8,7 @@ import {
 } from 'pdf-lib'
 import { illustrationBox } from '../illustrations'
 import { strokePath, strokeWidthMm } from '../doodle'
-import type { Book, Box, DoodleEl, Element, FilterId, FontId, IllustrationId, Page } from '../model'
+import type { Book, Box, DoodleEl, Element, FilterId, FontId, IllustrationId, Page, QrEl } from '../model'
 import { icon, pieceParts } from '../pieces'
 import { fitSlot } from '../pieceText'
 import { BAND_FRACTION, BAND_OPACITY, DOT_DIAMETER_MM, WEAVE_PITCH_MM, WEAVE_WIDTH_MM, paperSpec, type PaperSpec } from '../paper'
@@ -17,13 +17,15 @@ import {
   POLAROID_CARD, POLAROID_INSET, STAMP, TAPE_OPACITY, TAPE_TORN, filmHoles, pictureWindowBox, pictureWindowHasRoom,
   roundedRadius, stampFontMm,
 } from '../style'
-import { captionLook } from '../styles'
+import { captionLook, STYLES } from '../styles'
+import { qrMatrix, qrRuns } from '../qr'
+import { QR_INK, cleanQrCaption, qrLayout } from '../qrCode'
 import { bleedBox, mmToPt, pxForMm } from '../units'
 import { multiply, normalizeColor, parseSvg, type Matrix, type SvgDrawing } from './svg'
 import { layoutText, shapeToPath, type TextLayout } from './text'
 
 export type StickerSource = { kind: 'svg'; text: string } | { kind: 'png'; bytes: Uint8Array }
-export interface TraceEvent { page: number; type: 'text' | 'sticker' | 'doodle'; text?: string; id?: string; vector?: true; strokes?: number }
+export interface TraceEvent { page: number; type: 'text' | 'sticker' | 'doodle' | 'qr'; text?: string; url?: string; caption?: string; id?: string; vector?: true; strokes?: number }
 
 export interface ExportDeps {
   /**
@@ -210,6 +212,7 @@ export async function drawElement(ctx: DrawContext, el: Element) {
     case 'tape': return inFrame(ctx, el.box, el.rotation, (w, h) => drawTape(ctx, el, w, h))
     case 'stamp': return inFrame(ctx, el.box, el.rotation, (w, h) => drawStamp(ctx, el, w, h))
     case 'piece': return inFrame(ctx, el.box, el.rotation, (w, h) => drawPiece(ctx, el, w, h))
+    case 'qr': return inFrame(ctx, el.box, el.rotation, (w, h) => drawQr(ctx, el, w, h))
     case 'doodle': return inFrame(ctx, el.box, el.rotation, (_w, h) => drawDoodle(ctx, el, h))
   }
 }
@@ -492,6 +495,35 @@ function drawStamp(ctx: DrawContext, el: Extract<Element, { type: 'stamp' }>, w:
   const blockH = layout.lines.length * layout.lineHeight
   drawLines(ctx, layout, b, h - (h - blockH) / 2, ink, STAMP.opacity)
   for (const l of el.lines) ctx.deps.trace?.({ page: ctx.pageIndex, type: 'text', text: l })
+}
+
+// ---- QR codes ------------------------------------------------------------------------------------
+
+const QR_CARD_RADIUS_MM = 1.5
+const QR_CAPTION_PT = 9
+
+/** A white rounded card, one filled rectangle per run of dark modules and the caption on the strip, from qrLayout. */
+function drawQr(ctx: DrawContext, el: QrEl, w: number, h: number) {
+  const { page } = ctx
+  const { module, origin, caption } = qrLayout(el)
+  page.drawSvgPath(rectPath({ x: 0, y: 0, w: el.box.w, h: el.box.h }, QR_CARD_RADIUS_MM), { x: 0, y: h, scale: mmToPt(1), color: rgb(1, 1, 1) })
+  const m = qrMatrix(el.url)
+  const ink = color(QR_INK)
+  if (m) {
+    for (const r of qrRuns(m)) {
+      page.drawRectangle({ x: mmToPt(origin.x + r.x * module), y: h - mmToPt(origin.y + (r.y + 1) * module), width: mmToPt(r.w * module), height: mmToPt(module), color: ink })
+    }
+  } else {
+    // Cannot happen for a saved code (serialize drops it); a grey cross rather than a silent gap.
+    const grey = color('#999999')
+    page.drawLine({ start: { x: 0, y: 0 }, end: { x: w, y: h }, thickness: 1, color: grey })
+    page.drawLine({ start: { x: 0, y: h }, end: { x: w, y: 0 }, thickness: 1, color: grey })
+  }
+  const text = cleanQrCaption(el.caption ?? '')
+  if (caption && text) {
+    drawCentredLine(ctx, text, STYLES[ctx.book.theme].bodyFont, QR_CAPTION_PT, mmToPt(caption.x), h - mmToPt(caption.y + caption.h), mmToPt(caption.w), mmToPt(caption.h), ink, LINE_HEIGHT)
+  }
+  ctx.deps.trace?.({ page: ctx.pageIndex, type: 'qr', url: el.url, ...(text ? { caption: text } : {}) })
 }
 
 // ---- Travel pieces -------------------------------------------------------------------------------

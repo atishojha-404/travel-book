@@ -68,3 +68,16 @@ a middle day (kept); a trip where trimming would leave too little (unchanged); s
   least 100 km away, a trimmed route always keeps that far point, so it can never shrink to one spot.
 - **Tests use new, spread-out, multi-day fixtures** for the trim (the existing route fixtures are small clusters that
   will find no home under the 100 km rule). Playwright runs in full, since the e2e trip fixtures may change.
+
+## Calls after the final review (2026-12-18)
+
+- **Home must be a place you mostly were not.** Home exists only when, besides the 30 km and 100 km rules, more
+  than half of the cleaned points are over 30 km from it. A stay in Goa with a day trip to Gokarna (first and last
+  photos in Goa) no longer takes Goa for home; a Pune → Goa road trip still finds Pune. *(Call: a round trip that
+  starts and ends at its main base, such as a Kochi loop with few Kochi photos, can still lose its base's first and
+  last two days from the maps — the "hotel" risk accepted in the outline.)*
+- **Trim before the split, not after.** Home points are dropped from the cleaned points before the route is split at
+  flights and the biggest part chosen, so a trip with many home photos before a flight keeps the destination. If
+  the result is not `routeUsable`, the route is worked out as before, untrimmed.
+- Correction to "Too little stays `routeUsable`" above: the far point can sit in another part of a split route, so
+  the trim can still leave too little; the `routeUsable` fallback is what guarantees a map.

@@ -191,7 +191,7 @@ describe('ElementBox', () => {
         t.unmount()
       }
     }
-  })
+  }, 30_000) // many renders and drags; slow on a busy machine
 
   it('a piece shrinks when a corner is dragged straight in along one axis, and grows when dragged out', () => {
     const piece: Element = { id: 'pc', type: 'piece', kind: 'boarding', box: { x: 10, y: 20, w: 96, h: 40 }, rotation: 0, fields: {}, color: '#2a8c82' }

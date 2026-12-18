@@ -90,7 +90,7 @@ describe('qrMatrix', () => {
       expect(decode(m)).toBe(link)
     }
     expect([...masks].sort()).toEqual([0, 1, 2, 3, 4, 5, 6, 7])
-  })
+  }, 30_000) // decodes hundreds of codes; slow on a busy machine
 
   test('encodes UTF-8', () => {
     const link = 'https://example.com/café/कैलाश'

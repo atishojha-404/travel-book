@@ -67,11 +67,11 @@ function whatOf(el: Element): string | null {
 }
 
 /** A photo's pixels as shown upright (width and height swap for orientations 5 to 8). */
-function uprightPx(item: MediaItem): { w: number; h: number } {
+export function uprightPx(item: MediaItem): { w: number; h: number } {
   return item.orientation >= 5 && item.orientation <= 8 ? { w: item.height, h: item.width } : { w: item.width, h: item.height }
 }
 
-function dpiOf(item: MediaItem, crop: Box, win: { w: number; h: number }): number | null {
+export function dpiOf(item: MediaItem, crop: Box, win: { w: number; h: number }): number | null {
   if (win.w <= 0 || win.h <= 0) return null
   const { w, h } = uprightPx(item)
   if (!(w > 0) || !(h > 0)) return null // pixel size unknown (e.g. a HEIC with no size tags): no verdict

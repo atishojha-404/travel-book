@@ -20,7 +20,7 @@ below, with items that share code kept next to each other.
 - [x] 7. **"How it will print" preview and brightness lift.** (#13)
 - [x] 8. **Hero page for each day's best photo** in auto-layout. (#14)
 - [x] 9. **Chapter openers** for each day or place, with a small map. (#15)
-- [ ] 10. **Overview map without the journey to and from home.** (#16)
+- [x] 10. **Overview map without the journey to and from home.** (#16)
 - [ ] 11. **Friends' notes files.** (#5)
 - [ ] 12. **QR codes for videos and albums.** (#6)
 - [ ] 13. **Shareable flipbook and spread images.** (#3)

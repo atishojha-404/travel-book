@@ -60,6 +60,19 @@ describe('the Add QR code form', () => {
     expect(s.undoSteps()).toBe(1)
     expect(s.codes()).toHaveLength(0)
   })
+  it('Escape and Cancel close the form without adding anything', () => {
+    const s = setup()
+    let form = s.openForm()
+    fireEvent.change(form.getByRole('textbox', { name: 'Link' }), { target: { value: LINK } })
+    fireEvent.keyDown(form.getByRole('textbox', { name: 'Link' }), { key: 'Escape' })
+    expect(s.queryByRole('dialog', { name: 'Add QR code' })).toBeNull()
+    form = s.openForm()
+    fireEvent.change(form.getByRole('textbox', { name: 'Link' }), { target: { value: LINK } })
+    fireEvent.click(form.getByRole('button', { name: 'Cancel' }))
+    expect(s.queryByRole('dialog', { name: 'Add QR code' })).toBeNull()
+    expect(s.codes()).toHaveLength(0)
+    expect(s.api().canUndo).toBe(false)
+  })
   it('two codes added with the same link get different ids and keep link and caption', () => {
     const s = setup()
     for (let i = 0; i < 2; i++) {
@@ -106,6 +119,18 @@ describe('the Inspector', () => {
     expect(s.codes()[0].url).toBe(LINK)
     expect(link.value).toBe(LINK)
     expect(s.inspector().queryByText(QR_LINK_MESSAGE)).toBeNull()
+  })
+  it('a bad link committed with Enter is still reverted when the field loses focus', () => {
+    const s = withCode()
+    const link = s.inspector().getByRole('textbox', { name: 'Link' }) as HTMLInputElement
+    fireEvent.focus(link)
+    fireEvent.change(link, { target: { value: 'nope' } })
+    fireEvent.keyDown(link, { key: 'Enter' })
+    expect(s.codes()[0].url).toBe(LINK)
+    fireEvent.blur(link)
+    expect(link.value).toBe(LINK)
+    expect(s.inspector().queryByText(QR_LINK_MESSAGE)).toBeNull()
+    expect(s.codes()[0].url).toBe(LINK)
   })
   it('a good link is saved on blur', () => {
     const s = withCode()

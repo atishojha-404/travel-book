@@ -126,7 +126,7 @@ export function ElementBox({ el, pageId, scale, selected, drawing = false, dim, 
     }
     const dx = (e.clientX - g.x0) / scale, dy = (e.clientY - g.y0) / scale
     if (el.type === 'qr') {
-      // The code stays square: the width follows the drag and the height comes from it; the far corner stays put.
+      // Codes always keep their shape (Shift has no effect). The code stays square: the width follows the drag and the height comes from it; the far corner stays put.
       const sized = qrResizeBox(el, resizeBox(el.box, el.rotation, g.corner, dx, dy, true))
       return { box: pinCorner(el.box, el.rotation, g.corner, sized.w, sized.h), rotation: el.rotation }
     }

@@ -24,14 +24,16 @@ export interface FieldProps {
 export function Field({ label, value, onCommit, multiline, type = 'text', min, max, step, maxLength, className, onDraft }: FieldProps) {
   const [draft, setDraft] = useState(value)
   const focused = useRef(false)
+  const refused = useRef(false) // a commit was refused (Enter): the saved value comes back on blur
   const pending = useRef<{ v: string; commit: (v: string) => void | false } | null>(null)
   useEffect(() => { if (!focused.current) setDraft(value) }, [value]) // undo/redo from elsewhere
   useEffect(() => () => { const p = pending.current; if (p) p.commit(p.v) }, [])
-  const change = (v: string) => { setDraft(v); onDraft?.(v); pending.current = v !== value ? { v, commit: onCommit } : null }
+  const change = (v: string) => { refused.current = false; setDraft(v); onDraft?.(v); pending.current = v !== value ? { v, commit: onCommit } : null }
   const commit = (blur = false) => {
     const p = pending.current
     pending.current = null
-    if (p && p.commit(p.v) === false && blur) { setDraft(value); onDraft?.(value) }
+    if (p && p.commit(p.v) === false) refused.current = true
+    if (blur && refused.current) { refused.current = false; setDraft(value); onDraft?.(value) }
   }
   const common = {
     'aria-label': label, value: draft, maxLength,

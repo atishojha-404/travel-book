@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { notesFileHtml, type NotesFile } from '../../src/core/friendNotes'
 import { autoLayout } from '../../src/core/layout/autoLayout'
 import { DEDICATION_NOTE_MAX } from '../../src/core/layout/diary'
 import type { MediaItem } from '../../src/core/media'
@@ -9,6 +10,9 @@ import { AssetContext, type AssetSource } from '../../src/ui/assets'
 import { CrewScreen } from '../../src/ui/CrewScreen'
 import { FaceCrop } from '../../src/ui/FaceCrop'
 import { BookProvider, useBook } from '../../src/ui/useBook'
+
+const downloads: { name: string; blob: Blob }[] = []
+vi.mock('../../src/platform/download', () => ({ downloadBlob: (name: string, blob: Blob) => { downloads.push({ name, blob }) } }))
 
 afterEach(() => cleanup())
 
@@ -364,5 +368,55 @@ describe('CrewScreen personal covers', () => {
     expect(screen.queryByText('Cover photo')).toBeNull()
     expect(screen.queryByTestId('copy-cover-preview')).toBeNull()
     expect(screen.queryByRole('checkbox', { name: "Put each friend's name on their cover" })).toBeNull()
+  })
+})
+
+describe('CrewScreen friends\' notes', () => {
+  const notes = (over: Partial<NotesFile> = {}): NotesFile => ({ memberId: '1', memberName: 'Asha', title: 'Goa', days: [], notes: { '2024-11-05': 'Lovely day' }, other: 'Thanks', ...over })
+  const upload = (text: string) => {
+    const input = screen.getByLabelText('Add notes from a friend') as HTMLInputElement
+    fireEvent.change(input, { target: { files: [new File([text], 'notes-from-Asha.html', { type: 'text/html' })] } })
+  }
+
+  it('Notes file downloads notes-for-<name>.html for that person', async () => {
+    downloads.length = 0
+    setup({ crew: [m('1', 'Asha R'), m('2', 'Ben')], built: true })
+    fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Notes file' }))
+    expect(downloads.map((d) => d.name)).toEqual(['notes-for-Asha-R.html'])
+    const html = await downloads[0].blob.text()
+    expect(html).toContain('id="tb-notes"')
+    expect(html).toContain('Day 1')
+  })
+
+  it('a valid file is added as one undo step and the summary is shown', async () => {
+    const { api } = setup({ crew: [m('1', 'Asha')], built: true })
+    const before = api().book
+    upload(notesFileHtml(notes()))
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe("Added Asha's notes: 1 day and a closing note."))
+    const during = api().book
+    expect(during.pages.some((p) => p.elements.some((e) => e.type === 'text' && e.role === 'friend-note'))).toBe(true)
+    act(() => api().undo())
+    expect(api().book.pages).toEqual(before.pages)
+  })
+
+  it('shows the matching message for a wrong-book file and for a file that is not a notes file', async () => {
+    const { api } = setup({ crew: [m('1', 'Asha')], built: true })
+    const before = api().book
+    upload(notesFileHtml(notes({ memberId: 'zzz' })))
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe('This notes file is for another book or a crew member who has been removed.'))
+    upload('<html>just a page</html>')
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe("This isn't a Travel Book notes file."))
+    expect(api().book).toBe(before)
+  })
+
+  it('a file over 2 MB is turned away without being read', async () => {
+    const { api } = setup({ crew: [m('1', 'Asha')], built: true })
+    const before = api().book
+    const text = vi.fn(async () => '')
+    const big = { name: 'big.html', size: 2_000_001, text } as unknown as File
+    fireEvent.change(screen.getByLabelText('Add notes from a friend'), { target: { files: [big] } })
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toBe("This isn't a Travel Book notes file."))
+    expect(text).not.toHaveBeenCalled()
+    expect(api().book).toBe(before)
   })
 })

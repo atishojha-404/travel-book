@@ -14,7 +14,7 @@ export type FontId = 'caveat' | 'kalam' | 'special-elite' | 'patrick-hand' | 'sh
 export type TextRole =
   | 'title' | 'dates' | 'day-heading' | 'crew-name' | 'crew-nickname'
   | 'dedication-name' | 'dedication-note' | 'dedication-signature' | 'body' | 'copy-name'
-  | 'back-blurb' | 'back-line' | 'day-line' | 'chapter-title' | 'chapter-dates'
+  | 'back-blurb' | 'back-line' | 'day-line' | 'chapter-title' | 'chapter-dates' | 'friends-heading' | 'friend-note'
 export type FrameId = 'none' | 'polaroid' | 'border' | 'rounded' | 'round' | 'film'
 export const FRAMES: readonly FrameId[] = ['none', 'polaroid', 'border', 'rounded', 'round', 'film']
 export type FilterId = 'bw' | 'sepia' | 'faded' | 'warm' | 'cool' | 'vivid'
@@ -28,7 +28,7 @@ export const PIECE_KINDS: readonly PieceKind[] = ['ticket', 'boarding', 'postcar
 export interface Stroke { color: string /* #rrggbb */; width: number; pts: number[] }
 export type Element =
   | { id: string; type: 'photo'; box: Box; rotation: number; photoId: string; crop: Box /* 0..1 fractions */; frame: FrameId; filter?: FilterId; brighten?: true; caption?: string; role?: PhotoRole; panorama?: { id: string; half: 'left' | 'right' } }
-  | { id: string; type: 'text'; box: Box; rotation: number; text: string; font: FontId; sizePt: number; color: string; align: 'left' | 'center' | 'right'; role?: TextRole }
+  | { id: string; type: 'text'; box: Box; rotation: number; text: string; font: FontId; sizePt: number; color: string; align: 'left' | 'center' | 'right'; role?: TextRole; /** Id of the crew member whose note this is; removed when the owner edits the text. */ noteBy?: string }
   | { id: string; type: 'sticker'; box: Box; rotation: number; stickerId: string /* 'tw:1f3d4' or 'user:<id>' */ }
   | { id: string; type: 'tape'; box: Box; rotation: number; color: string }
   | { id: string; type: 'stamp'; box: Box; rotation: number; lines: string[]; color: string }

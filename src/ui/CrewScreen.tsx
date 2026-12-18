@@ -2,10 +2,12 @@
 // dedication note), and live previews of the crew page and the selected person's dedication page.
 // Every change is an undoable op that refreshes only the generated crew/dedication pages.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { ArrowDown, ArrowUp, ImagePlus, Trash2, UserPlus } from 'lucide-react'
+import { ArrowDown, ArrowUp, FileDown, FileUp, ImagePlus, Trash2, UserPlus } from 'lucide-react'
 import { applyCrew, setBookInfo, setCopyNameOnCover } from '../core/crew'
 import { coverHeroId } from '../core/look'
 import { coverForCopy } from '../core/pdf/plan'
+import { addFriendNotes, EMPTY_NOTES_FILE, friendNotesEmpty, friendNotesProblem, MAX_NOTES_FILE_BYTES, friendNotesSummary, NOT_A_NOTES_FILE, notesFileDays, notesFileHtml, notesFileName, readNotesFile } from '../core/friendNotes'
+import { downloadBlob } from '../platform/download'
 import { DEDICATION_NOTE_MAX, MAX_CREW, layoutCrewPage, layoutDedicationPage } from '../core/layout/diary'
 import type { MediaItem } from '../core/media'
 import { uid, type Box, type CrewMember } from '../core/model'
@@ -29,6 +31,7 @@ export function CrewScreen({ items }: { items: MediaItem[] }) {
   const [activeId, setActiveId] = useState<string | null>(null)
   const [choosing, setChoosing] = useState<{ id: string; photoId: string | null } | null>(null)
   const [coverOpen, setCoverOpen] = useState<string | null>(null)
+  const [notesMsg, setNotesMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const chooseBtn = useRef<Record<string, HTMLButtonElement | null>>({})
   const coverBtn = useRef<Record<string, HTMLButtonElement | null>>({})
   useEffect(() => { installFonts() }, [])
@@ -60,6 +63,21 @@ export function CrewScreen({ items }: { items: MediaItem[] }) {
     setNewName('')
   }
 
+  const saveNotesFile = (m: CrewMember) => {
+    const html = notesFileHtml({ memberId: m.id, memberName: m.name, title: book.title, days: notesFileDays(book, items), notes: {}, other: '' })
+    downloadBlob(notesFileName('for', m.name), new Blob([html], { type: 'text/html' }))
+  }
+  async function addNotes(file: File | undefined) {
+    if (!file) return
+    if (file.size > MAX_NOTES_FILE_BYTES) { setNotesMsg({ ok: false, text: NOT_A_NOTES_FILE }); return }
+    const parsed = readNotesFile(await file.text())
+    const problem = parsed ? friendNotesProblem(parsed, book) : NOT_A_NOTES_FILE
+    if (!parsed || problem) { setNotesMsg({ ok: false, text: problem ?? NOT_A_NOTES_FILE }); return }
+    if (friendNotesEmpty(parsed)) { setNotesMsg({ ok: false, text: EMPTY_NOTES_FILE }); return }
+    apply(addFriendNotes(parsed, items))
+    setNotesMsg({ ok: true, text: friendNotesSummary(parsed, book) })
+  }
+
   // Previews: the crew page re-lays out only when something it draws changes.
   const crewSig = JSON.stringify(crew.map((c) => [c.name, c.nickname, c.facePhotoId, c.faceCrop]))
   const crewPage = useMemo(() => layoutCrewPage(book), [crewSig, book.trim, book.dateRange, book.safe, book.gutterSafe]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -87,6 +105,15 @@ export function CrewScreen({ items }: { items: MediaItem[] }) {
             <input className="tb-input" aria-label="New person name" placeholder="Name" value={newName} onChange={(e) => setNewName(e.target.value)} />
             <Button type="submit" variant="primary" icon={<UserPlus size={16} />} disabled={!newName.trim()}>Add person</Button>
           </form>
+          <div className="tb-row">
+            <label className="tb-btn tb-btn--secondary tb-btn--sm tb-filebtn">
+              <FileUp className="tb-icon" aria-hidden="true" />
+              Add notes from a friend
+              <input type="file" accept=".html,text/html" aria-label="Add notes from a friend" className="tb-filebtn__input"
+                onChange={(e) => { const input = e.currentTarget; void addNotes(input.files?.[0]).finally(() => { input.value = '' }) }} />
+            </label>
+          </div>
+          {notesMsg && <p role={notesMsg.ok ? 'status' : 'alert'} className={notesMsg.ok ? 'tb-hint' : 'tb-crew__error'}>{notesMsg.text}</p>}
           {crew.length > MAX_CREW && <p role="status" className="tb-crew__warn">Crew page fits {MAX_CREW} people</p>}
         </Card>
 
@@ -112,6 +139,7 @@ export function CrewScreen({ items }: { items: MediaItem[] }) {
                 </div>
                 <div className="tb-row">
                   <Button size="sm" ref={(el) => { chooseBtn.current[m.id] = el }} icon={<ImagePlus size={14} />} onClick={() => { setCoverOpen(null); setChoosing(choosing?.id === m.id ? null : { id: m.id, photoId: null }) }}>Choose face</Button>
+                  <Button size="sm" icon={<FileDown size={14} />} onClick={() => saveNotesFile(m)}>Notes file</Button>
                   {m.facePhotoId && <Button size="sm" variant="ghost" onClick={() => update(m.id, { facePhotoId: undefined, faceCrop: undefined })}>Remove face</Button>}
                 </div>
                 {choosing?.id === m.id && choosing.photoId === null && (

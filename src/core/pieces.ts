@@ -62,7 +62,7 @@ function dayDate(start: string, day: number): string {
  * common date among the photos on that day's pages (corrected by the camera offsets when the media items are known,
  * as `groupByDay` does); then that day among the picks grouped by date, which is how auto-layout numbers the days.
  */
-function realDayDate(book: Book, day: number, items: MediaItem[]): string | null {
+export function realDayDate(book: Book, day: number, items: MediaItem[]): string | null {
   const byId = new Map(items.map((i) => [i.id, i]))
   const taken = new Map(book.photos.map((p) => [p.id, p.takenAt]))
   const dates = book.pages.filter((p) => p.day === day).flatMap((p) => p.elements.flatMap((e) => {

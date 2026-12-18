@@ -72,7 +72,7 @@ const STYLES = ['diary', 'minimal', 'vintage', 'scrapbook']
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/
 const FONTS = ['caveat', 'kalam', 'special-elite', 'patrick-hand', 'shadows', 'amatic', 'playfair', 'nunito']
 const ALIGNS = ['left', 'center', 'right']
-const TEXT_ROLES = ['title', 'dates', 'day-heading', 'crew-name', 'crew-nickname', 'dedication-name', 'dedication-note', 'dedication-signature', 'body', 'back-blurb', 'back-line', 'day-line', 'chapter-title', 'chapter-dates']
+const TEXT_ROLES = ['title', 'dates', 'day-heading', 'crew-name', 'crew-nickname', 'dedication-name', 'dedication-note', 'dedication-signature', 'body', 'back-blurb', 'back-line', 'day-line', 'chapter-title', 'chapter-dates', 'friends-heading', 'friend-note']
 const DOODLE_ROLES = ['back-barcode', 'day-map', 'chapter-map']
 const PHOTO_ROLES = ['crew-face', 'cover-hero', 'back-photo']
 const inList = (list: readonly string[], v: unknown): boolean => isStr(v) && list.includes(v)
@@ -172,6 +172,7 @@ function readElement(e: unknown): Record<string, unknown> | null {
     if (e.brighten !== true) delete out.brighten
   }
   if (e.type === 'photo' && isStr(e.caption)) out.caption = clip(e.caption)
+  if (e.type === 'text' && !isStr(e.noteBy)) delete out.noteBy
   if (e.type === 'text') { out.text = clip(e.text as string); out.sizePt = clamp(e.sizePt as number, SIZE_PT_LIMITS[0], SIZE_PT_LIMITS[1]) }
   if (e.type === 'piece') out.fields = readPieceFields(e.kind as string, e.fields as Record<string, unknown>)
   const { text: _t, caption: _c, ...rest } = out

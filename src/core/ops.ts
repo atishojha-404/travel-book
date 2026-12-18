@@ -40,7 +40,9 @@ export const updateElement = (pageId: string, elId: string, patch: Partial<Eleme
     const i = p.elements.findIndex(e => e.id === elId)
     if (i < 0) return p
     const elements = p.elements.slice()
-    elements[i] = { ...p.elements[i], ...patch } as Element
+    const next = { ...p.elements[i], ...patch } as Element
+    if (next.type === 'text' && 'text' in patch) delete next.noteBy // edited text is the owner's now
+    elements[i] = next
     return { ...p, elements }
   })
 

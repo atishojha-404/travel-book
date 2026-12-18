@@ -107,7 +107,7 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
       <div className="tb-pick__panels">
         <details className="tb-card tb-pick__panel" open>
           <summary>Book settings<ChevronDown className="tb-icon tb-pick__chevron" aria-hidden="true" /></summary>
-          <PageSizeSetting trim={book.trim} onChange={onTrim} />
+          <PageSizeSetting trim={book.trim} onChange={onTrim} disabled={busy} />
           {hasPages && <p className="tb-hint">Changing the page size lays the pages out again (you are asked first).</p>}
         </details>
         {cameras.length > 0 && (

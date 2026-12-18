@@ -33,7 +33,7 @@ describe('pickHero', () => {
     // 4000x3000 with orientation 6 is 3000 wide x 4000 tall: fitted in 180x260 it is 180 wide, so 3000 px / 7.09 in = 423 dpi
     const p = mk('p', { orientation: 6 })
     expect(pickHero([p], new Map([['p', feat(1000)]]), undefined, SAFE)?.id).toBe('p')
-    // 2000x1000 px upright-portrait is 1000x2000 after rotation: 180 mm wide -> 141 dpi, rejected; unrotated 2000 wide -> 282 dpi
+    // 2000x1000 px upright-portrait is 1000x2000 after rotation: 130 mm wide in 180x260 -> ~195 dpi, under 200, rejected; unrotated 2000 wide -> 282 dpi
     expect(pickHero([mk('q', { orientation: 6, width: 2000, height: 1000 })], new Map([['q', feat(1000)]]), undefined, SAFE)).toBeNull()
     expect(pickHero([mk('q', { orientation: 1, width: 2000, height: 1000 })], new Map([['q', feat(1000)]]), undefined, SAFE)?.id).toBe('q')
   })

@@ -2,6 +2,7 @@
 // score) and kept only when it prints sharp at the size it would get.
 import type { MediaItem } from '../media'
 import { uid, type Book, type Box, type Page } from '../model'
+import { FULL_CROP } from '../ops'
 import { dpiOf, uprightPx } from '../printCheck'
 import { isRejected, qualityScore, type Features } from '../score'
 import { generatedPage } from './diary'
@@ -11,9 +12,10 @@ export const HERO_MIN_PHOTOS = 4
 /** A hero must print at least this sharp (dpi) with the whole photo fitted in the safe box. */
 export const HERO_MIN_DPI = 200
 
-const FULL_CROP: Box = { x: 0, y: 0, w: 1, h: 1 }
-
-/** The largest box with the photo's upright aspect ratio inside `safe`, centred. Never a crop. */
+/**
+ * The largest box with the photo's upright aspect ratio inside `safe`, centred. Never a crop. The fallback aspect for
+ * an unknown size is never reached by heroes (pickHero excludes unsized photos); it serves applyLayout.
+ */
 export function containBox(item: MediaItem, safe: Box): Box {
   const { w: pw, h: ph } = uprightPx(item)
   const aspect = pw > 0 && ph > 0 ? pw / ph : safe.w / safe.h

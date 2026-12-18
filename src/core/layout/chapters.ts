@@ -60,6 +60,7 @@ const TITLE_H = 18
 const DATES_H = 8
 const GAP_MM = 4
 const MAP_INSET_MM = 20
+const MIN_MAP_MM = 20
 
 /**
  * The opener page of a chapter: its place large and centred, its dates under it and, when the route is usable and
@@ -70,19 +71,15 @@ export function chapterOpener(book: Book, chapter: Chapter, safe: Box, route: Ro
   const place = placeFor(chapter.place, font)
   const textsH = TITLE_H + GAP_MM + DATES_H
   const side = Math.max(0, Math.min(Math.min(safe.w, safe.h) - MAP_INSET_MM, safe.h - textsH - GAP_MM))
-  const map = (box: Box) => chapterMap(route, chapter.days, box, usable)
-  // Without a map the texts alone are centred.
-  const withMap = side > 0 ? map({ x: safe.x + (safe.w - side) / 2, y: 0, w: side, h: side }) : null
-  const groupH = textsH + (withMap ? GAP_MM + side : 0)
-  const top = safe.y + (safe.h - groupH) / 2
+  // The map is drawn only when it is at least as big as a day map. It is built once, at the box it would have
+  // below the texts; if there is none (unusable route, no points, too small) the texts alone are centred.
+  const mapTop = safe.y + (safe.h - (textsH + GAP_MM + side)) / 2 + textsH + GAP_MM
+  const mapEl = side >= MIN_MAP_MM ? chapterMap(route, chapter.days, { x: safe.x + (safe.w - side) / 2, y: mapTop, w: side, h: side }, usable) : null
+  const top = mapEl ? mapTop - textsH - GAP_MM : safe.y + (safe.h - textsH) / 2
   const els: Page['elements'] = [
     text(book, { x: safe.x, y: top, w: safe.w, h: TITLE_H }, place, 'chapter-title', Math.min(TITLE_MAX_PT, fitWidth(place, safe.w, TITLE_EM))),
     text(book, { x: safe.x, y: top + TITLE_H + GAP_MM, w: safe.w, h: DATES_H }, chapterDates(chapter.first, chapter.last, chapter.days.length), 'chapter-dates', DATES_PT),
   ]
-  if (withMap) {
-    const box = { x: safe.x + (safe.w - side) / 2, y: top + textsH + GAP_MM, w: side, h: side }
-    const el = map(box)
-    if (el) els.push(el)
-  }
+  if (mapEl) els.push(mapEl)
   return generatedPage(book, 'content', els, chapter.days[0])
 }

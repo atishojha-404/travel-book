@@ -80,3 +80,13 @@ generalised to several days or a sibling is added, and exact vertical spacing.
 - **Pieces added on an opener** take the chapter's first day (date, place, distance), like any page of that day.
 - **"Covers every day"** means every day of the book: if some days have no place, a single chapter does not cover
   them all, and its opener is made.
+
+## Calls after the final review (2026-12-18)
+
+- **A panorama never starts on an opener either:** `panoramaFacing` returns null when the page itself holds a
+  `chapter-title` element, as well as when the facing page does (one shared check).
+- **No tiny maps:** the opener draws its map only when the map's side is at least 20 mm (the day map's size);
+  otherwise it shows the name and dates alone.
+- The opener's map is built once, at its final box.
+- The title keeps today's sizing rule (as day headings: up to 36 pt, shrunk to one line, no floor). *(Call: a very
+  long place name is rare, and the print check already warns on tiny text.)*

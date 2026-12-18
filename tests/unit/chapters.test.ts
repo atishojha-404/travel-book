@@ -113,6 +113,16 @@ describe('chapterOpener', () => {
     const bottom = safe.y + safe.h - (page.elements[1].box.y + page.elements[1].box.h)
     expect(top).toBeCloseTo(bottom, 6)
   })
+  it('draws no map when its side would be under 20 mm, and still centres the texts', () => {
+    const narrow = { x: 10, y: 10, w: 30, h: 100 } // side = 30 - 20 = 10
+    const page = chapterOpener(book, chapter, narrow, route, true)
+    expect(page.elements.map((e) => (e as { role?: string }).role)).toEqual(['chapter-title', 'chapter-dates'])
+    const top = page.elements[0].box.y - narrow.y
+    const bottom = narrow.y + narrow.h - (page.elements[1].box.y + page.elements[1].box.h)
+    expect(top).toBeCloseTo(bottom, 6)
+    const exact = chapterOpener(book, chapter, { ...narrow, w: 40 }, route, true) // side = 20
+    expect(exact.elements.map((e) => (e as { role?: string }).role)).toContain('chapter-map')
+  })
   it('round-trips through the saved format', () => {
     const b = { ...book, pages: [chapterOpener(book, chapter, safe, route, true)] }
     const out = fromJson(toJson(b))
@@ -187,6 +197,11 @@ describe('autoLayout with chapters', () => {
     const { all, book } = trip([['2026-11-03', 'Paris', 2], ['2026-11-04', 'Paris', 2]])
     const out = autoLayout(book, all)
     expect(out.pages.some(isOpener)).toBe(false)
+    // the same trip with no places at all lays out the same pages
+    const bare = trip([['2026-11-03', null, 2], ['2026-11-04', null, 2]])
+    const ref = autoLayout(bare.book, bare.all)
+    const shape = (pages: Page[]) => pages.map((p) => ({ kind: p.kind, els: p.elements.map((e) => [e.type, e.type === 'photo' ? e.photoId : null]) }))
+    expect(shape(out.pages)).toEqual(shape(ref.pages))
   })
   it('lays a hero on a chapter first day inside the safe box of the side it lands on', () => {
     const { all, book } = trip([['2026-11-03', 'Paris', 6], ['2026-11-04', 'Paris', 2], ['2026-11-05', 'Lyon', 2]])

@@ -12,21 +12,22 @@ export type PanoramaLink = { id: string; half: 'left' | 'right' }
 
 export const isPanoramaHalf = (el: Element): boolean => el.type === 'photo' && el.panorama !== undefined
 
+const isOpener = (p: Page): boolean => p.elements.some(e => e.type === 'text' && e.role === 'chapter-title')
+
 const photosOf = (p: Page): PhotoEl[] => p.elements.filter((e): e is PhotoEl => e.type === 'photo')
 
 /**
  * The index of the page facing `pageIndex` when "Across both pages" may be offered, else null: the page is content
  * with exactly one photo, and its facing page (left `i` faces `i + 1`, right `i >= 2` faces `i - 1`) exists, is
- * content, has no photos and is not a chapter opener.
+ * content, has no photos and is not a chapter opener (nor is the page itself).
  */
 export function panoramaFacing(book: Book, pageIndex: number): number | null {
   const page = book.pages[pageIndex]
-  if (!page || page.kind !== 'content' || photosOf(page).length !== 1) return null
+  if (!page || page.kind !== 'content' || photosOf(page).length !== 1 || isOpener(page)) return null
   const facing = pageSide(pageIndex) === 'left' ? pageIndex + 1 : pageIndex - 1
   if (pageIndex === 0 || facing < 1) return null
   const other = book.pages[facing]
-  const opener = other?.elements.some(e => e.type === 'text' && e.role === 'chapter-title')
-  return other && other.kind === 'content' && photosOf(other).length === 0 && !opener ? facing : null
+  return other && other.kind === 'content' && photosOf(other).length === 0 && !isOpener(other) ? facing : null
 }
 
 /**

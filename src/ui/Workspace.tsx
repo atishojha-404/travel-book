@@ -119,7 +119,7 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
   function build() {
     setConfirmRebuild(false)
     void layOutAfterPlaces(() => {
-      apply((b) => autoLayout(b, items))
+      apply((b) => autoLayout(b, items, features))
       setSpread(0)
       setTab('edit')
     })
@@ -136,7 +136,7 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
     setPendingTrim(null)
     if (!t) return
     void layOutAfterPlaces(() => {
-      apply((b) => autoLayout(setTrim(t)(b), items))
+      apply((b) => autoLayout(setTrim(t)(b), items, features))
       setSpread(0)
       setTab('edit')
     })

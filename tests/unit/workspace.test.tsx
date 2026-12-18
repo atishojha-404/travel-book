@@ -280,5 +280,47 @@ describe('Workspace', () => {
       expect(w.api().book).toBe(built)
     })
   })
+
+  describe('hero pages', () => {
+    // One day of 6 big photos; the scores arrive after the first render, into the same Map (as App's ref does).
+    const big: MediaItem[] = Array.from({ length: 6 }, (_, i) => ({
+      id: `h${i}.jpg`, relPath: `h${i}.jpg`, size: 1, kind: 'jpg' as const, takenAt: `2024-11-05T${p2(8 + i)}:00:00`,
+      camera: 'c', orientation: 1, width: 4000, height: 3000,
+    }))
+    const bigBook = (): Book => ({ ...newBook('Goa', 'Atish'), photos: big.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: big.map((i) => i.id) })
+    const heroPages = (b: Book) => b.pages.filter((p) => p.kind === 'content' && p.elements.length === 1 && p.elements[0].type === 'photo' && p.elements[0].frame === 'none')
+
+    function mount() {
+      const scores = new Map<string, Features>()
+      let api!: ReturnType<typeof useBook>
+      function Probe() { api = useBook(); return null }
+      render(
+        <BookProvider initial={bigBook()} folderKey="k" save={async () => {}}>
+          <Probe />
+          <Workspace assets={assets} items={big} videos={[]} features={scores} phase="done" autoPick={false} onChangeFolder={vi.fn()} status={null} />
+        </BookProvider>,
+      )
+      big.forEach((it, i) => scores.set(it.id, { sharpness: 3000, meanLuma: 128, clipped: 0, isScreenshot: false, dhash: BigInt.asUintN(64, BigInt(i + 1) * 0x9e3779b97f4a7c15n).toString(16).padStart(16, '0') }))
+      return () => api
+    }
+
+    it('Build uses the scores that arrived after the first render and makes a hero page', async () => {
+      const api = mount()
+      fireEvent.click(screen.getByRole('button', { name: 'Build book' }))
+      await screen.findByTestId('editor')
+      expect(heroPages(api().book)).toHaveLength(1)
+    })
+
+    it('re-laying out at a new page size keeps the hero page', async () => {
+      const api = mount()
+      fireEvent.click(screen.getByRole('button', { name: 'Build book' }))
+      await screen.findByTestId('editor')
+      fireEvent.click(tab('Pick'))
+      fireEvent.change(screen.getByRole('combobox', { name: 'Page size' }), { target: { value: 'A4' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Change size and replace my layout' }))
+      expect(api().book.trim.preset).toBe('A4')
+      expect(heroPages(api().book)).toHaveLength(1)
+    })
+  })
 })
 

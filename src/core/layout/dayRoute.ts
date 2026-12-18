@@ -42,29 +42,43 @@ export function distanceLabel(km: number | null): string | null {
   return km < 10 ? `${Math.round(km * 10) / 10} km` : `${Math.round(km)} km`
 }
 
-/**
- * A small map of the trip in box: a faint frame, the whole route faint, the day's leg in its colour and a dot at
- * its first point. Null when the route is unusable or the day has no points in it. A caller drawing many days can
- * work out `usable` (routeUsable) once and pass it in.
- */
-export function dayMap(points: RoutePoint[], day: number, box: Box, usable = routeUsable(points)): DoodleEl | null {
+/** The map's shared drawing: frame, whole route faint, each day's leg in its colour, a dot at the first leg's first point. */
+function routeMap(points: RoutePoint[], days: number[], box: Box, usable: boolean, role: 'day-map' | 'chapter-map'): DoodleEl | null {
   if (!usable) return null
-  const first = points.findIndex((p) => p.day === day)
-  if (first < 0) return null
+  const drawn = days.filter((d) => points.some((p) => p.day === d))
+  if (!drawn.length) return null
   const xy = projectRoute(points, box, MARGIN_MM)
   const flat = (ps: { x: number; y: number }[]) => ps.flatMap((p) => [p.x, p.y])
-  const legAt = [...(first > 0 ? [first - 1] : []), ...points.flatMap((p, i) => (p.day === day ? [i] : []))]
-  const colour = ROUTE_COLOURS[(day - 1) % ROUTE_COLOURS.length]
+  const colourOf = (day: number) => ROUTE_COLOURS[(day - 1) % ROUTE_COLOURS.length]
+  const legAt = (day: number) => {
+    const first = points.findIndex((p) => p.day === day)
+    return [...(first > 0 ? [first - 1] : []), ...points.flatMap((p, i) => (p.day === day ? [i] : []))]
+  }
+  const first = points.findIndex((p) => p.day === drawn[0])
 
-  // Only the whole route is simplified; the day's leg keeps every point.
+  // Only the whole route is simplified; the legs keep every point.
   // The frame's corners are doubled so the curve-through-midpoints path stays a sharp square.
   const i = FRAME_MM / 2
   const [x0, y0, x1, y1] = [box.x + i, box.y + i, box.x + box.w - i, box.y + box.h - i]
   const strokes: StrokeMm[] = [
     { color: FAINT, widthMm: FRAME_MM, pts: [x0, y0, x1, y0, x1, y0, x1, y1, x1, y1, x0, y1, x0, y1, x0, y0] },
     { color: FAINT, widthMm: WHOLE_MM, pts: simplify(flat(xy), WHOLE_SIMPLIFY_MM) },
-    { color: colour, widthMm: PART_MM, pts: flat(legAt.map((k) => xy[k])) },
-    { color: colour, widthMm: DOT_MM, pts: [xy[first].x, xy[first].y] },
+    ...drawn.map((d) => ({ color: colourOf(d), widthMm: PART_MM, pts: flat(legAt(d).map((k) => xy[k])) })),
+    { color: colourOf(drawn[0]), widthMm: DOT_MM, pts: [xy[first].x, xy[first].y] },
   ]
-  return { ...doodleFromStrokes(uid(), strokes, { simplify: false, box }), role: 'day-map' }
+  return { ...doodleFromStrokes(uid(), strokes, { simplify: false, box }), role }
+}
+
+/**
+ * A small map of the trip in box: a faint frame, the whole route faint, the day's leg in its colour and a dot at
+ * its first point. Null when the route is unusable or the day has no points in it. A caller drawing many days can
+ * work out `usable` (routeUsable) once and pass it in.
+ */
+export function dayMap(points: RoutePoint[], day: number, box: Box, usable = routeUsable(points)): DoodleEl | null {
+  return routeMap(points, [day], box, usable, 'day-map')
+}
+
+/** The same map for a chapter: one leg per chapter day (each in its day's colour) and a dot at the chapter's first point. */
+export function chapterMap(points: RoutePoint[], days: number[], box: Box, usable = routeUsable(points)): DoodleEl | null {
+  return routeMap(points, days, box, usable, 'chapter-map')
 }

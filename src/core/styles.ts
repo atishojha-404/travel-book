@@ -106,7 +106,7 @@ export const pickTapeColor = (style: StyleId, elId: string): string => {
 export type PagePlace = 'cover' | 'back' | 'inside'
 export const placeOf = (kind: PageKind): PagePlace => (kind === 'cover' || kind === 'back' ? kind : 'inside')
 
-const usesBodyFont = (role: TextRole | null): boolean => role === 'dedication-note' || role === 'body' || role === 'back-blurb' || role === 'day-line'
+const usesBodyFont = (role: TextRole | null): boolean => role === 'dedication-note' || role === 'body' || role === 'back-blurb' || role === 'day-line' || role === 'chapter-dates'
 
 /** The font and colour a style gives a text role; `role === null` is text added from the toolbar. */
 export function roleDefault(style: StyleId, cover: CoverDesign, role: TextRole | null, place: PagePlace): { font: FontId; color: string } {

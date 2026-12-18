@@ -72,8 +72,8 @@ const STYLES = ['diary', 'minimal', 'vintage', 'scrapbook']
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/
 const FONTS = ['caveat', 'kalam', 'special-elite', 'patrick-hand', 'shadows', 'amatic', 'playfair', 'nunito']
 const ALIGNS = ['left', 'center', 'right']
-const TEXT_ROLES = ['title', 'dates', 'day-heading', 'crew-name', 'crew-nickname', 'dedication-name', 'dedication-note', 'dedication-signature', 'body', 'back-blurb', 'back-line', 'day-line']
-const DOODLE_ROLES = ['back-barcode', 'day-map']
+const TEXT_ROLES = ['title', 'dates', 'day-heading', 'crew-name', 'crew-nickname', 'dedication-name', 'dedication-note', 'dedication-signature', 'body', 'back-blurb', 'back-line', 'day-line', 'chapter-title', 'chapter-dates']
+const DOODLE_ROLES = ['back-barcode', 'day-map', 'chapter-map']
 const PHOTO_ROLES = ['crew-face', 'cover-hero', 'back-photo']
 const inList = (list: readonly string[], v: unknown): boolean => isStr(v) && list.includes(v)
 const optIn = (list: readonly string[], v: unknown): boolean => v === undefined || inList(list, v)

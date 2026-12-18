@@ -14,13 +14,13 @@ export type FontId = 'caveat' | 'kalam' | 'special-elite' | 'patrick-hand' | 'sh
 export type TextRole =
   | 'title' | 'dates' | 'day-heading' | 'crew-name' | 'crew-nickname'
   | 'dedication-name' | 'dedication-note' | 'dedication-signature' | 'body' | 'copy-name'
-  | 'back-blurb' | 'back-line' | 'day-line'
+  | 'back-blurb' | 'back-line' | 'day-line' | 'chapter-title' | 'chapter-dates'
 export type FrameId = 'none' | 'polaroid' | 'border' | 'rounded' | 'round' | 'film'
 export const FRAMES: readonly FrameId[] = ['none', 'polaroid', 'border', 'rounded', 'round', 'film']
 export type FilterId = 'bw' | 'sepia' | 'faded' | 'warm' | 'cool' | 'vivid'
 export const FILTER_IDS: readonly FilterId[] = ['bw', 'sepia', 'faded', 'warm', 'cool', 'vivid']
-/** A doodle's role only marks what made it; 'day-map' is a plain doodle in the editor. */
-export type DoodleRole = 'back-barcode' | 'day-map'
+/** A doodle's role only marks what made it; 'day-map' and 'chapter-map' are plain doodles in the editor. */
+export type DoodleRole = 'back-barcode' | 'day-map' | 'chapter-map'
 export type PhotoRole = 'crew-face' | 'cover-hero' | 'back-photo'
 export type PieceKind = 'ticket' | 'boarding' | 'postcard' | 'tag' | 'day'
 export const PIECE_KINDS: readonly PieceKind[] = ['ticket', 'boarding', 'postcard', 'tag', 'day']

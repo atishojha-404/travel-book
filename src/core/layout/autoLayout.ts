@@ -16,6 +16,7 @@ import { heroPage, HERO_MIN_PHOTOS, pickHero } from './hero'
 import type { Features } from '../score'
 import { dayMap } from './dayRoute'
 import { fitWidth } from './specialCommon'
+import { chapterOpener, findChapters } from './chapters'
 import { routePoints, routeUsable } from './routeMap'
 import { padToMultipleOf4, pageSide } from './spreads'
 
@@ -83,8 +84,13 @@ export function autoLayout(book: Book, items: MediaItem[], features?: Map<string
   const placeOf = new Map(book.photos.map((p) => [p.id, p.place]))
   const route = routePoints(next, items)
   const usable = routeUsable(route)
+  const placeOfDay = (g: (typeof days)[number]) => mostCommonPlace(g.items.map((i) => placeOf.get(i.id)))
+  const chapters = findChapters(days.map((g) => ({ day: g.day, date: g.date, place: placeOfDay(g) })))
   for (const g of days) {
-    const place = mostCommonPlace(g.items.map((i) => placeOf.get(i.id)))
+    const place = placeOfDay(g)
+    // A stay of two or more days opens with its own page, before the day's first page and any hero.
+    const chapter = chapters.find((c) => c.days[0] === g.day)
+    if (chapter) pages.push(chapterOpener(next, chapter, safeBox(next, pageSide(pages.length)), route, usable))
     // The hero follows the day's first page, so its safe box is for the side of the page after that one.
     const hero = features && g.items.length >= HERO_MIN_PHOTOS ? pickHero(g.items, features, coverPhoto?.id, safeBox(next, pageSide(pages.length + 1))) : null
     const grid = hero ? g.items.filter((i) => i.id !== hero.id) : g.items

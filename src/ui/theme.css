@@ -787,6 +787,12 @@ input[type='radio'] {
   margin-block: var(--tb-space-2);
 }
 
+.tb-start__readonly {
+  align-self: center;
+  color: var(--tb-muted);
+  text-decoration: underline;
+}
+
 .tb-start__steps {
   display: grid;
   grid-template-columns: repeat(3, 1fr);

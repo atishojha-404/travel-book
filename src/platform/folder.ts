@@ -158,7 +158,8 @@ export function folderFromFiles(files: ArrayLike<File>): TripFolder {
   }
 }
 
-function pickViaInput(): Promise<TripFolder> {
+/** The plain folder chooser (read-only; Save downloads). For a folder showDirectoryPicker refuses, such as one on an external drive. Rejects with an AbortError on cancel. */
+export function pickFolderReadOnly(): Promise<TripFolder> {
   return new Promise((resolve, reject) => {
     const input = document.createElement('input')
     input.type = 'file'
@@ -191,7 +192,7 @@ export async function pickFolder(): Promise<TripFolder> {
     const handle = await w.showDirectoryPicker({ id: 'trip', mode: 'readwrite' })
     return folderFromHandle(handle, true)
   }
-  return pickViaInput()
+  return pickFolderReadOnly()
 }
 
 /**

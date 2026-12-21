@@ -8,7 +8,7 @@ import { newBook, type Book } from '../core/model'
 import { doneSummary, throttled, type OpenProgress } from '../core/progress'
 import type { Features } from '../core/score'
 import { relink, sharesPhotos, startChoice, withPhotos, type Candidate } from '../core/serialize'
-import { hasFolderWriteAccess, pickFolder, type TripFolder } from '../platform/folder'
+import { hasFolderWriteAccess, pickFolder, pickFolderReadOnly, type TripFolder } from '../platform/folder'
 import { readFolderProject, readProjectText, restoreStickers, saveProject, SaveCancelled, type FolderProject } from '../platform/project'
 import { errorText, scanFolder, type ScanFailure, type ScanResult } from '../platform/scan'
 import { cacheThumb, clearAutosave, clearFolderAutosaves, dropLegacyThumbs, findAutosave, getThumb, thumbKey } from '../platform/store'
@@ -121,10 +121,10 @@ export function App() {
     thumbSink.current?.push(counted.current)
   }
 
-  async function open() {
+  async function open(readOnly = false) {
     setError(null)
     let f: TripFolder
-    try { f = await pickFolder() } catch (e) {
+    try { f = await (readOnly ? pickFolderReadOnly() : pickFolder()) } catch (e) {
       if (!(e instanceof DOMException && e.name === 'AbortError')) setError(String(e))
       return
     }
@@ -295,7 +295,7 @@ export function App() {
       <>
       <BookProvider key={key} initial={initial.book} folderKey={key} persist={persist} savedProject={initial.savedProject}>
         <Workspace assets={assets} items={items} videos={videos} features={features.current} phase={phase === 'idle' ? 'scanning' : phase}
-          autoPick={initial.auto} onChangeFolder={open} status={status} folder={folder} folderKey={key} relink={relinkInfo} />
+          autoPick={initial.auto} onChangeFolder={() => open()} status={status} folder={folder} folderKey={key} relink={relinkInfo} />
       </BookProvider>
       {ask && (
         <ConfirmDialog title="Replace travelbook.json?" confirmLabel="Replace travelbook.json"
@@ -311,7 +311,10 @@ export function App() {
         <Card className="tb-start__card">
           <h1 className="tb-wordmark tb-start__wordmark">Travel Book</h1>
           <p className="tb-start__tagline">Turn a trip folder into a printable diary book</p>
-          <Button variant="primary" size="lg" icon={<FolderOpen />} onClick={open} className="tb-start__open">Open trip folder</Button>
+          <Button variant="primary" size="lg" icon={<FolderOpen />} onClick={() => open()} className="tb-start__open">Open trip folder</Button>
+          {hasFolderWriteAccess() && (
+            <Button variant="ghost" size="sm" className="tb-start__readonly" onClick={() => open(true)}>Can't choose your folder? Open it read-only</Button>
+          )}
           <ol className="tb-start__steps">
             <li><span className="tb-start__step-icon" aria-hidden="true"><Images /></span>Pick the best photos</li>
             <li><span className="tb-start__step-icon" aria-hidden="true"><Users /></span>Add your crew</li>

@@ -48,7 +48,10 @@ Today every word the app writes into a book is English: "Tue 5 Nov 2024", "Day 3
 
 Hindi already prints correctly: the handwriting fonts fall back to Kalam for Devanagari on screen
 (`src/ui/render/fonts.ts`) and in the PDF (`src/core/pdf/text.ts` shapes it with HarfBuzz). The bundled fonts
-cover the accented Latin letters French, Spanish and German need. No new font is added.
+have the Western European letters French, Spanish and German need (checked with HarfBuzz: É é À à È è Ê ê
+Ç ç Ô ô Û û Î î Ï ï Ë ë Œ œ Ü ü Ö ö Ä ä ß Ñ ñ Á á Í í Ó ó Ú ú ¡ ¿ and the no-break space), and Kalam has the
+Hindi full stop `।`. `placeText.ts` folds place names for Kalam and Shadows Into Light because those two lack Latin
+Extended-A letters (ł, ő, ž, …), which no word list uses; app words are never folded. No new font is added.
 
 ## The setting
 
@@ -71,8 +74,8 @@ Month and weekday names:
 
 | | en | hi | fr | es | de |
 |---|---|---|---|---|---|
-| short months | Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec | (the full names) | janv. févr. mars avr. mai juin juil. août sept. oct. nov. déc. | ene feb mar abr may jun jul ago sept oct nov dic | Jan. Feb. März Apr. Mai Juni Juli Aug. Sept. Okt. Nov. Dez. |
-| full months | January … December | जनवरी फ़रवरी मार्च अप्रैल मई जून जुलाई अगस्त सितंबर अक्तूबर नवंबर दिसंबर | janvier février mars avril mai juin juillet août septembre octobre novembre décembre | enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre | Januar Februar März April Mai Juni Juli August September Oktober November Dezember |
+| short months | Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec | (the full names) | janv. févr. mars avr. mai juin juil. août sept. oct. nov. déc. | ene feb mar abr may jun jul ago sep oct nov dic | Jan. Feb. März Apr. Mai Juni Juli Aug. Sept. Okt. Nov. Dez. |
+| full months | January … December | जनवरी फ़रवरी मार्च अप्रैल मई जून जुलाई अगस्त सितंबर अक्टूबर नवंबर दिसंबर | janvier février mars avril mai juin juillet août septembre octobre novembre décembre | enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre | Januar Februar März April Mai Juni Juli August September Oktober November Dezember |
 | weekdays (Sun first) | Sun Mon Tue Wed Thu Fri Sat | रवि सोम मंगल बुध गुरु शुक्र शनि | dim. lun. mar. mer. jeu. ven. sam. | dom lun mar mié jue vie sáb | So. Mo. Di. Mi. Do. Fr. Sa. |
 
 The day number `{d}` is plain digits, except: French writes the 1st as `1er`; German follows every day number with
@@ -86,8 +89,8 @@ Formats (examples for 5 or 14 October/November 2024):
 | short date | `5 Nov 2024` | `5 नवंबर 2024` | `5 nov. 2024` | `5 nov 2024` | `5. Nov. 2024` |
 | day line | `Thu 14 Nov 2024` | `गुरु 14 नवंबर 2024` | `jeu. 14 nov. 2024` | `jue 14 nov 2024` | `Do. 14. Nov. 2024` |
 | full date | `5 November 2024` | `5 नवंबर 2024` | `5 novembre 2024` | `5 de noviembre de 2024` | `5. November 2024` |
-| range, same month | `5 – 9 November 2024` | `5 – 9 नवंबर 2024` | `5 – 9 novembre 2024` | `5 – 9 de noviembre de 2024` | `5. – 9. November 2024` |
-| range, same year | `5 Oct – 9 Nov 2024` | `5 अक्तूबर – 9 नवंबर 2024` | `5 oct. – 9 nov. 2024` | `5 oct – 9 nov 2024` | `5. Okt. – 9. Nov. 2024` |
+| range, same month | `5 – 9 November 2024` | `5 – 9 नवंबर 2024` | `5 – 9 novembre 2024` | `5 – 9 de noviembre de 2024` | `5.–9. November 2024` |
+| range, same year | `5 Oct – 9 Nov 2024` | `5 अक्टूबर – 9 नवंबर 2024` | `5 oct. – 9 nov. 2024` | `5 oct – 9 nov 2024` | `5. Okt. – 9. Nov. 2024` |
 | range, two years | `30 Dec 2026 – 2 Jan 2027` (short date – short date, every language) |
 | chapter, same month | `3–5 Nov` | `3–5 नवंबर` | `3–5 nov.` | `3–5 nov` | `3.–5. Nov.` |
 | chapter, two months | `30 Oct – 2 Nov` (day and month – day and month, every language) |
@@ -115,26 +118,26 @@ today.
 | sunrise | `sunrise` | `सूर्योदय` | `lever du soleil` | `amanecer` | `Sonnenaufgang` |
 | sunset | `sunset` | `सूर्यास्त` | `coucher du soleil` | `atardecer` | `Sonnenuntergang` |
 | height | ` · up to {h} m` | ` · {h} m तक` | ` · jusqu'à {h} m` | ` · hasta {h} m` | ` · bis {h} m` |
-| crew page title | `Who was on this trip` | `इस सफ़र में कौन-कौन था` | `Qui était du voyage` | `Quién vino a este viaje` | `Wer dabei war` |
-| crew stamp | `CREW` | `टोली` | `ÉQUIPAGE` | `TRIPULACIÓN` | `CREW` |
-| dedication label | `This copy belongs to` | `यह प्रति इनके लिए` | `Cet exemplaire appartient à` | `Este ejemplar pertenece a` | `Dieses Exemplar gehört` |
-| dedication, whole crew | `This book belongs to the crew` | `यह किताब पूरी टोली की है` | `Ce livre appartient à tout l'équipage` | `Este libro pertenece a toda la tripulación` | `Dieses Buch gehört der ganzen Crew` |
-| stats title | `Our trip in numbers` | `हमारा सफ़र, गिनती में` | `Notre voyage en chiffres` | `Nuestro viaje en cifras` | `Unsere Reise in Zahlen` |
+| crew page title | `Who was on this trip` | `इस सफ़र में कौन-कौन था` | `Qui était du voyage` | `Quiénes vinieron al viaje` | `Wer dabei war` |
+| crew stamp | `CREW` | `टोली` | `ÉQUIPAGE` | `EL GRUPO` | `CREW` |
+| dedication label | `This copy belongs to` | `यह प्रति इनकी है` | `Cet exemplaire appartient à` | `Este ejemplar pertenece a` | `Dieses Exemplar gehört` |
+| dedication, whole crew | `This book belongs to the crew` | `यह किताब पूरी टोली की है` | `Ce livre appartient à tout l'équipage` | `Este libro pertenece a todo el grupo` | `Dieses Buch gehört der ganzen Crew` |
+| stats title | `Our trip in numbers` | `आँकड़ों में हमारा सफ़र` | `Notre voyage en chiffres` | `Nuestro viaje en cifras` | `Unsere Reise in Zahlen` |
 | packing title | `What we packed` | `हमने क्या-क्या पैक किया` | `Dans nos sacs` | `Lo que llevamos` | `Was wir eingepackt haben` |
-| moments title | `Best moments` | `सबसे अच्छे पल` | `Nos plus beaux moments` | `Los mejores momentos` | `Die schönsten Momente` |
-| awards title | `Crew awards` | `टोली के पुरस्कार` | `Les prix de l'équipage` | `Premios de la tripulación` | `Crew-Preise` |
+| moments title | `Best moments` | `सबसे यादगार पल` | `Nos plus beaux moments` | `Los mejores momentos` | `Die schönsten Momente` |
+| awards title | `Crew awards` | `टोली के पुरस्कार` | `Les trophées de l'équipage` | `Premios del grupo` | `Crew-Auszeichnungen` |
 | map title | `Our route` | `हमारा रास्ता` | `Notre itinéraire` | `Nuestra ruta` | `Unsere Route` |
-| stats labels | `Days` `Photos` `Places` `Kilometres` `Crew` | `दिन` `फ़ोटो` `जगहें` `किलोमीटर` `टोली` | `Jours` `Photos` `Lieux` `Kilomètres` `Équipage` | `Días` `Fotos` `Lugares` `Kilómetros` `Tripulación` | `Tage` `Fotos` `Orte` `Kilometer` `Crew` |
+| stats labels | `Days` `Photos` `Places` `Kilometres` `Crew` | `दिन` `फ़ोटो` `जगहें` `किलोमीटर` `टोली` | `Jours` `Photos` `Lieux` `Kilomètres` `Équipage` | `Días` `Fotos` `Lugares` `Kilómetros` `Grupo` | `Tage` `Fotos` `Orte` `Kilometer` `Crew` |
 | stats stamp | `THE END?` | `समाप्त?` | `FIN ?` (no-break space) | `¿FIN?` | `ENDE?` |
 | route line | `About {n} km between photo spots` | `फ़ोटो की जगहों के बीच लगभग {n} km` | `Environ {n} km entre les lieux des photos` | `Unos {n} km entre los lugares de las fotos` | `Etwa {n} km zwischen den Fotoorten` |
 | north | `N` | `उ` | `N` | `N` | `N` |
-| friends heading | `Notes from friends` | `दोस्तों की बातें` | `Mots des amis` | `Notas de los amigos` | `Notizen von Freunden` |
+| friends heading | `Notes from friends` | `दोस्तों के संदेश` | `Les mots des amis` | `Mensajes de los amigos` | `Grüße von Freunden` |
 | copy line | `{name}'s copy` | `{name} की प्रति` | `Exemplaire de {name}` | `Ejemplar de {name}` | `Exemplar von {name}` |
 | volume | `Volume {n}` | `खंड {n}` | `Tome {n}` | `Volumen {n}` | `Band {n}` |
 | photo missing | `Photo missing` | `फ़ोटो नहीं मिली` | `Photo manquante` | `Falta la foto` | `Foto fehlt` |
 | new text | `Dear diary…` | `प्रिय डायरी…` | `Cher journal…` | `Querido diario…` | `Liebes Tagebuch…` |
 | new stamp | `VISITED` | `घूम आए` | `VISITÉ` | `VISITADO` | `BESUCHT` |
-| QR caption | `Scan to watch` | `देखने के लिए स्कैन करें` | `Scannez pour regarder` | `Escanea para ver` | `Zum Ansehen scannen` |
+| QR caption | `Scan to watch` | `देखने के लिए स्कैन करें` | `Scannez pour voir` | `Escanea para ver` | `Zum Ansehen scannen` |
 
 Composite lines keep today's shapes with these words: a draft caption is `{day} · {day and month}` or
 `{day} · {sunrise|sunset}`; a day heading `{day} · {place}`; a chapter line `{chapter range} · {n} {days}`; a
@@ -147,44 +150,44 @@ a Best moments caption `{day} · {short date}`; a stats date card's label is the
   the road · Something to read
 - hi: पासपोर्ट और टिकट · फ़ोन और चार्जर · कैमरा · आरामदायक जूते · रेनकोट · सनस्क्रीन · रास्ते के लिए नाश्ता · पढ़ने
   के लिए कुछ
-- fr: Passeport et billets · Téléphone et chargeur · Appareil photo · Chaussures confortables · Veste de pluie ·
+- fr: Passeport et billets · Téléphone et chargeur · Appareil photo · Chaussures confortables · Imperméable ·
   Crème solaire · Encas pour la route · Quelque chose à lire
 - es: Pasaporte y billetes · Teléfono y cargador · Cámara · Zapatos cómodos · Chubasquero · Protector solar · Algo
   de picar para el camino · Algo para leer
-- de: Pass und Tickets · Handy und Ladegerät · Kamera · Bequeme Schuhe · Regenjacke · Sonnencreme · Snacks für
+- de: Reisepass und Tickets · Handy und Ladegerät · Kamera · Bequeme Schuhe · Regenjacke · Sonnencreme · Snacks für
   unterwegs · Etwas zum Lesen
 
 ### Crew awards (10, in order)
 
 - en: Chief navigator · Snack keeper · Early riser · Photographer in chief · Best travel playlist · Always lost,
   always happy · Bargain hunter · Last one to bed · Map reader · Keeper of the plan
-- hi: मुख्य रास्ता-दिखाऊ · नाश्ते का रखवाला · सबसे जल्दी उठने वाला · मुख्य फ़ोटोग्राफ़र · सफ़र की सबसे अच्छी
-  प्लेलिस्ट · हमेशा भटके, हमेशा खुश · मोलभाव का उस्ताद · सबसे देर से सोने वाला · नक्शा पढ़ने वाला · योजना का रखवाला
+- hi: रास्तों का उस्ताद · नाश्ते का रखवाला · सबसे जल्दी उठने वाला · मुख्य फ़ोटोग्राफ़र · सफ़र की सबसे अच्छी
+  प्लेलिस्ट · हमेशा भटके, हमेशा ख़ुश · मोलभाव का उस्ताद · सबसे देर से सोने वाला · नक़्शा पढ़ने वाला · योजना का रखवाला
 - fr: Navigateur en chef · Gardien des encas · Lève-tôt · Photographe en chef · Meilleure playlist de voyage ·
-  Toujours perdu, toujours heureux · Chasseur de bonnes affaires · Dernier couché · Lecteur de cartes · Gardien
+  Toujours perdu, toujours heureux · Chasseur de bonnes affaires · Dernier couché · As de la carte · Gardien
   du programme
 - es: Navegante jefe · Guardián de los snacks · Madrugador · Fotógrafo oficial · Mejor playlist del viaje ·
   Siempre perdido, siempre feliz · Cazador de gangas · Último en acostarse · Lector de mapas · Guardián del plan
-- de: Chefnavigator · Snack-Hüter · Frühaufsteher · Chef-Fotograf · Beste Reise-Playlist · Immer verirrt, immer
-  glücklich · Schnäppchenjäger · Letzter im Bett · Kartenleser · Hüter des Plans
+- de: Chefnavigator · Snack-Hüter · Frühaufsteher · Cheffotograf · Beste Reise-Playlist · Immer verirrt, immer
+  glücklich · Schnäppchenjäger · Nachteule · Kartenprofi · Hüter des Plans
 
-French, Spanish and German use the masculine form, as everyday speech does for a mixed group; every award is
-editable.
+French, Spanish and German use the masculine form, as everyday speech does for a mixed group, and so do the Hindi
+awards and moods (`वाला`, `थका हुआ`); every award and mood is editable.
 
 ### Day piece: weather and mood
 
 | | en | hi | fr | es | de |
 |---|---|---|---|---|---|
-| weather | Sunny · Partly cloudy · Cloudy · Rain · Snow · Windy | धूप · कुछ बादल · बादल · बारिश · बर्फ़ · तेज़ हवा | Ensoleillé · Éclaircies · Nuageux · Pluie · Neige · Venteux | Soleado · Parcialmente nublado · Nublado · Lluvia · Nieve · Ventoso | Sonnig · Teils bewölkt · Bewölkt · Regen · Schnee · Windig |
-| mood | Happy · Loved it · Celebrating · Tired · Worn out · Thoughtful | खुश · बहुत पसंद आया · जश्न · थका हुआ · बिल्कुल थका · सोच में | Heureux · Adoré · Fête · Fatigué · Épuisé · Pensif | Feliz · Me encantó · De fiesta · Cansado · Agotado · Pensativo | Glücklich · Begeistert · Am Feiern · Müde · Erschöpft · Nachdenklich |
+| weather | Sunny · Partly cloudy · Cloudy · Rain · Snow · Windy | धूप · कुछ बादल · बादल · बारिश · बर्फ़ · तेज़ हवा | Ensoleillé · Éclaircies · Nuageux · Pluie · Neige · Du vent | Soleado · Algo nublado · Nublado · Lluvia · Nieve · Viento | Sonnig · Teils bewölkt · Bewölkt · Regen · Schnee · Windig |
+| mood | Happy · Loved it · Celebrating · Tired · Worn out · Thoughtful | ख़ुश · बहुत पसंद आया · जश्न का मूड · थका हुआ · थककर चूर · सोच में | Heureux · J'ai adoré · En fête · Fatigué · Épuisé · Pensif | Feliz · Me encantó · De fiesta · Cansado · Agotado · Pensativo | Glücklich · Begeistert · In Feierlaune · Müde · Erschöpft · Nachdenklich |
 
 ### Piece sample text
 
 The example text a new piece starts with (before the day's place and date fill it) follows the language:
 `Train` (hi `ट्रेन`, fr `Train`, es `Tren`, de `Zug`), `Wish you were here!` (hi `काश तुम यहाँ होते!`,
-fr `Si seulement tu étais là !` with a no-break space, es `¡Ojalá estuvieras aquí!`,
-de `Schade, dass du nicht hier bist!`), `Everyone at home` (hi `घर पर सबको`, fr `À tous à la maison`,
-es `A todos en casa`, de `Alle zu Hause`), `Home` (hi `घर`, fr `Maison`, es `Casa`, de `Zuhause`). Codes and
+fr `Dommage que tu ne sois pas là !` with a no-break space, es `¡Ojalá estuvieras aquí!`,
+de `Schade, dass du nicht hier bist!`), `Everyone at home` (hi `घर पर सबको`, fr `Toute la famille`,
+es `Toda la familia`, de `Alle zu Hause`; the postcard prints it with no label), `Home` (hi `घर`, fr `Maison`, es `Casa`, de `Zuhause`). Codes and
 numbers (`KTM`, `YT 671`, `12A`, `042`) stay as they are.
 
 ### Back cover
@@ -204,7 +207,7 @@ Number words for 1–12 (then digits):
 | one person | `{name}'s trip.` | `{name} का सफ़र।` | `Le voyage de {name}.` | `El viaje de {name}.` | `{name}s Reise.` (`{name}' Reise.` when the name ends in s, ß, x or z) |
 | closing | `Every page is a day we don't want to forget.` | `हर पन्ना एक ऐसा दिन है जिसे हम भूलना नहीं चाहते।` | `Chaque page est un jour que nous ne voulons pas oublier.` | `Cada página es un día que no queremos olvidar.` | `Jede Seite ist ein Tag, den wir nicht vergessen wollen.` |
 | until | `Until the next trip` | `अगले सफ़र तक` | `Jusqu'au prochain voyage` | `Hasta el próximo viaje` | `Bis zur nächsten Reise` |
-| made with | `Made with Travel Book` | `Travel Book से बनी` | `Fait avec Travel Book` | `Hecho con Travel Book` | `Gemacht mit Travel Book` |
+| made with | `Made with Travel Book` | `Travel Book से बनाई गई` | `Créé avec Travel Book` | `Hecho con Travel Book` | `Erstellt mit Travel Book` |
 | facts | `3 days · 248 photos · 12 places · 86 km` with each language's one/many words |
 
 `{N}` is the number word when 1–12, else digits; "day(s)" picks the one/many word. Apostrophes are the plain
@@ -242,8 +245,8 @@ said, not by matching English text (today they match `Day N` and `CREW`).
 
 ### Books made before this version
 
-Their app-written text records nothing, so changing the language leaves it. When the book has pages and none of
-its text records anything, the panel shows under the select:
+Their app-written text records nothing, so changing the language leaves it. A build (and Rebuild layout) marks the
+book `book.langReady: true`. When the book has pages and is not marked, the panel shows under the select:
 `Pages built before this version keep their headings. Rebuild layout to write them in {language}.`
 with `{language}` the option's own name (for example `हिन्दी`).
 
@@ -271,6 +274,26 @@ file look with an unknown language drops it (English).
 - An older book (no recorded keys) shows the rebuild note and is not changed.
 - A look carries the language; a file with `lang: 'xx'` loads as English.
 - e2e: pick Hindi in Book style on a built book; the day heading reads `दिन 1`; undo returns `Day 1`.
+
+## Calls after the builder check
+
+1. Fonts: app words are never folded (see Fonts); a unit test checks every word list's characters are in every
+   bundled font (Devanagari against Kalam).
+2. The rebuild note keys off a book mark (`langReady`) set by building, not off whether any text records
+   something, so an older book that later gets one new recorded piece still shows the note.
+3. A day heading with a place records the day and the place as written (already folded for the font, as today).
+   "Put place names in day headings" finds headings by their record (a plain day heading or one with a place,
+   still unchanged) and records the new heading. A language change re-renders with the stored place.
+4. The back-cover blurb is one element with one record. If the person edits any of it, all of it stays as they
+   left it. Switching cover design and refilling the back cover write in the book's language and record.
+5. Weather and mood are drawn in the book's language: the piece drawing (`pieceParts`) takes the language, in the
+   editor, the PDF and the flipbook pictures. Words were chosen to fit the one-line rows (`Algo nublado`).
+6. The QR form's caption is pre-filled in the book's language and recorded only when inserted unchanged.
+7. Spanish is Spain's (`billetes`, `Chubasquero`), matching the other European languages.
+8. German writes a same-month range without spaces (`5.–9. November 2024`), as German usually does; the other
+   languages keep today's spaced dash.
+9. The word lists were read once by a second reviewer and adjusted; a native speaker should still read them
+   before a real book is printed.
 
 ## Left to the builder
 

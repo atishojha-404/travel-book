@@ -11,7 +11,8 @@ Today every word the app writes into a book is English: "Tue 5 Nov 2024", "Day 3
 
 ## Goals
 
-- One **Book language** setting per book: English (the default), Hindi, French, Spanish, German.
+- One **Book language** setting per book: English (the default), Hindi, Nepali, French, Spanish,
+  German.
 - Everything the app itself writes onto a printed page follows it (the full list is under "What follows the
   language").
 - Changing the language of a built book rewrites the app's words the person has not changed, in one undo step,
@@ -55,10 +56,11 @@ Extended-A letters (ł, ő, ž, …), which no word list uses; app words are nev
 
 ## The setting
 
-- `Book.lang?: 'hi' | 'fr' | 'es' | 'de'`; absent means English. `LangId = 'en' | 'hi' | 'fr' | 'es' | 'de'`.
+- `Book.lang?: 'hi' | 'ne' | 'fr' | 'es' | 'de'`; absent means English.
+  `LangId = 'en' | 'hi' | 'ne' | 'fr' | 'es' | 'de'`.
 - A file whose `lang` is anything else loads as English (the key is dropped), like other unknown values.
 - The Book style panel gets a **Book language** select, under the style choice, with the options
-  `English`, `हिन्दी (Hindi)`, `Français (French)`, `Español (Spanish)`, `Deutsch (German)`, and the hint
+  `English`, `हिन्दी (Hindi)`, `नेपाली (Nepali)`, `Français (French)`, `Español (Spanish)`, `Deutsch (German)`, and the hint
   `Dates and headings the app writes. Words you changed stay as they are.`
 - The panel is the only place it is set. A book with no pages yet stores the choice and the first build writes in
   it; a book with pages is rewritten as under "Changing the language".
@@ -213,6 +215,59 @@ Number words for 1–12 (then digits):
 `{N}` is the number word when 1–12, else digits; "day(s)" picks the one/many word. Apostrophes are the plain
 `'` in every language, as English uses today. The spine fallback `Travel Book` is the app's name and stays.
 
+### Nepali (`ne`)
+
+Nepali is written like Hindi (Devanagari, Kalam as the fallback font, full month names, `।` ending sentences,
+digits 0–9, `,` thousands and `.` decimal) with its own words. The formats are Hindi's with these names:
+
+- months: जनवरी फेब्रुअरी मार्च अप्रिल मे जुन जुलाई अगस्ट सेप्टेम्बर अक्टोबर नोभेम्बर डिसेम्बर
+- weekdays (Sun first): आइत सोम मङ्गल बुध बिही शुक्र शनि
+- examples: short date `5 नोभेम्बर 2024`, day line `बिही 14 नोभेम्बर 2024`, chapter `3–5 नोभेम्बर`
+
+| key | ne |
+|---|---|
+| day / days | `दिन {n}` / `दिन {a}–{b}` |
+| one day / many days | `दिन` / `दिन` |
+| photo | `फोटो` / `फोटो` |
+| place | `ठाउँ` / `ठाउँहरू` |
+| sunrise / sunset | `सूर्योदय` / `सूर्यास्त` |
+| height | ` · {h} m सम्म` |
+| crew page title | `यो यात्रामा को-को थिए` |
+| crew stamp | `टोली` |
+| dedication label | `यो प्रति यिनको हो` |
+| dedication, whole crew | `यो किताब पूरै टोलीको हो` |
+| stats title | `तथ्याङ्कमा हाम्रो यात्रा` |
+| packing title | `हामीले के-के बोक्यौँ` |
+| moments title | `सबैभन्दा यादगार क्षणहरू` |
+| awards title | `टोलीका पुरस्कारहरू` |
+| map title | `हाम्रो बाटो` |
+| stats labels | `दिन` `फोटो` `ठाउँहरू` `किलोमिटर` `टोली` |
+| stats stamp | `समाप्त?` |
+| route line | `फोटो खिचेका ठाउँहरूबीच करिब {n} km` |
+| north | `उ` |
+| friends heading | `साथीहरूका सन्देश` |
+| copy line | `{name}को प्रति` |
+| volume | `खण्ड {n}` |
+| photo missing | `फोटो भेटिएन` |
+| new text | `प्रिय डायरी…` |
+| new stamp | `घुमियो` |
+| QR caption | `हेर्न स्क्यान गर्नुहोस्` |
+
+- packing list: राहदानी र टिकट · फोन र चार्जर · क्यामेरा · आरामदायी जुत्ता · बर्सादी · सनस्क्रिन · बाटोका लागि
+  खाजा · पढ्नका लागि केही
+- crew awards: बाटोको उस्ताद · खाजाको जिम्मेवार · सबैभन्दा चाँडो उठ्ने · मुख्य फोटोग्राफर · यात्राको उत्कृष्ट
+  प्लेलिस्ट · सधैँ हराउने, सधैँ खुसी · मोलमोलाइको उस्ताद · सबैभन्दा ढिलो सुत्ने · नक्सा पढ्ने · योजनाको जिम्मेवार
+- weather: घाम · आंशिक बादल · बादल · पानी · हिउँ · हावा चलेको
+- mood: खुसी · धेरै मन पर्यो · रमाइलो मुड · थाकेको · लखतरान · सोचमग्न
+- piece samples: `रेल`, `तिमी यहाँ भएको भए!`, `घरमा सबैलाई`, `घर`
+- number words 1–12: एक दुई तीन चार पाँच छ सात आठ नौ दस एघार बाह्र
+- back cover: `{N} दिन, {range}।` · `{N} साथी, एउटा यात्रा।` · one person `{name}को यात्रा।` · closing
+  `हरेक पाना हामीले बिर्सन नचाहने एउटा दिन हो।` · until `अर्को यात्रासम्म` · made with `Travel Book बाट बनाइएको` ·
+  facts with the one/many words above
+
+The Nepali possessive `को` joins the name with no space (`रामको प्रति`, `Atishको यात्रा`). No word uses a joiner
+character (U+200D), so the text shapes the same everywhere.
+
 ## What follows the language
 
 Written at build: cover dates, day headings, day lines (and height), draft captions (date and sunrise/sunset),
@@ -273,6 +328,8 @@ file look with an unknown language drops it (English).
   undo step; French → German → English returns the original English text.
 - An older book (no recorded keys) shows the rebuild note and is not changed.
 - A look carries the language; a file with `lang: 'xx'` loads as English.
+- A Nepali book: day line `बिही 14 नोभेम्बर 2024`, back cover for one person `Atishको यात्रा।`, every key
+  present.
 - e2e: pick Hindi in Book style on a built book; the day heading reads `दिन 1`; undo returns `Day 1`.
 
 ## Calls after the builder check
@@ -294,6 +351,15 @@ file look with an unknown language drops it (English).
    languages keep today's spaced dash.
 9. The word lists were read once by a second reviewer and adjusted; a native speaker should still read them
    before a real book is printed.
+
+## Calls when Nepali was added
+
+1. Nepali dates use the Gregorian calendar the photos carry. Bikram Sambat dates, which many Nepali readers use
+   day to day, are out of scope: they need a conversion table, and the trip's photos and other pages count in
+   Gregorian days.
+2. Digits stay 0–9 in Nepali as in Hindi, even though Nepali print uses Devanagari digits more often.
+3. Nepali words were written for this spec and have not had the second read the other languages had; a native
+   speaker should read them before a real book is printed.
 
 ## Left to the builder
 

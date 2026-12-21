@@ -72,22 +72,30 @@ export function lookOf(book: Book): Look {
   const clothColor = design === 'cloth' ? coverPage?.paperColor ?? book.cover?.clothColor : undefined
   const illustration = book.cover?.illustration
   const papers: Look['papers'] = {}
+  // A book with no pages yet has its look only in its pageLook.
+  const unbuilt = book.pages.length === 0
   for (const kind of LOOK_KINDS) {
-    const paper = commonPaper(book.pages.filter((p) => p.kind === kind))
+    const kept = book.pageLook?.papers?.[kind]
+    const paper = unbuilt ? (kept ? lookPaper(kept) : undefined) : commonPaper(book.pages.filter((p) => p.kind === kind))
     // The style's own paper is left out, so a later style change still brings that style's paper.
     if (paper && !samePaper(paper, stylePaper(book.theme, kind))) papers[kind] = paper
   }
   const photos = lookPhotos(book)
+  const frame = unbuilt ? book.pageLook?.frame : photos.length ? mostCommon(photos.map((e) => e.frame), FRAMES) : undefined
+  const filter = unbuilt
+    ? book.pageLook?.filter
+    : photos.length ? mostCommon<FilterId | null>(photos.map((e) => e.filter ?? null), [null, ...FILTER_IDS]) : undefined
+  // The spine width is measured for one book's page count, so a look leaves it out.
+  const { spineMm: _spine, ...printShop } = book.printShop ?? { binding: 'softcover' as const }
+  void _spine
   return {
     theme: book.theme,
     cover: { design, ...(illustration ? { illustration } : {}), ...(clothColor ? { clothColor } : {}) },
     trim: { ...book.trim }, bleed: book.bleed, safe: book.safe, gutterSafe: book.gutterSafe,
     papers,
-    ...(photos.length ? {
-      frame: mostCommon(photos.map((e) => e.frame), FRAMES),
-      filter: mostCommon<FilterId | null>(photos.map((e) => e.filter ?? null), [null, ...FILTER_IDS]),
-    } : {}),
-    ...(book.printShop ? { printShop: { ...book.printShop } } : {}),
+    ...(frame !== undefined ? { frame } : {}),
+    ...(filter !== undefined ? { filter } : {}),
+    ...(book.printShop ? { printShop } : {}),
     ...(book.copyNameOnCover !== undefined ? { copyNameOnCover: book.copyNameOnCover } : {}),
   }
 }
@@ -153,23 +161,49 @@ export const applyLook = (look: Look, opts: { pageSize: boolean }): Op => b => {
 
   const { printShop: _ps, copyNameOnCover: _cn, ...rest } = out
   void _ps; void _cn
+  // Binding, wrap and page limit come from the look; the spine width stays this book's own (it is measured for it).
+  let printShop: PrintShop | undefined
+  if (look.printShop) {
+    const { spineMm: _spine, ...fromLook } = look.printShop
+    void _spine
+    const spineMm = b.printShop?.spineMm
+    printShop = { ...fromLook, ...(spineMm !== undefined ? { spineMm } : {}) }
+  }
   out = {
     ...rest,
-    ...(look.printShop ? { printShop: { ...look.printShop } } : {}),
+    ...(printShop ? { printShop } : {}),
     ...(look.copyNameOnCover !== undefined ? { copyNameOnCover: look.copyNameOnCover } : {}),
   }
 
   const papers: NonNullable<PageLook['papers']> = {}
   for (const kind of LOOK_KINDS) { const p = look.papers[kind]; if (p) papers[kind] = lookPaper(p) }
+  // A kind the look has no paper for uses the style's own paper (left out of looks); it is not recorded in the
+  // pageLook, so a rebuild gives that paper too and a later style change still brings its own.
   out = {
+    ...out,
+    pages: out.pages.map((p) => {
+      if (!isLookKind(p.kind) || papers[p.kind] || p.bgPhotoId) return p
+      const paper = stylePaper(look.theme, p.kind)
+      return samePaper(p, paper) ? p : withPaper(p, paper)
+    }),
+  }
+  // Only the look's own frame and filter are applied to the photos now; a look without them keeps what the book
+  // remembers (see the reuse-look design, "Calls after the final review").
+  const applied = applyPageLook({
     ...out,
     pageLook: {
       papers,
       ...(look.frame !== undefined ? { frame: look.frame } : {}),
       ...(look.filter !== undefined ? { filter: look.filter } : {}),
     },
+  })
+  const kept = b.pageLook
+  const frame = look.frame !== undefined ? look.frame : kept?.frame
+  const filter = look.filter !== undefined ? look.filter : kept?.filter
+  return {
+    ...applied,
+    pageLook: { papers, ...(frame !== undefined ? { frame } : {}), ...(filter !== undefined ? { filter } : {}) },
   }
-  return applyPageLook(out)
 }
 
 const withPageLook = (b: Book, patch: PageLook): Book => ({ ...b, pageLook: { ...b.pageLook, ...patch } })

@@ -49,7 +49,6 @@ export interface Page {
   paperColor?: string /* #rrggbb */; bgPhotoId?: string; bgFade?: number /* 0..1 */; illustration?: IllustrationId
 }
 export interface CrewMember { id: string; name: string; nickname?: string; facePhotoId?: string; faceCrop?: Box; note?: string; coverPhotoId?: string }
-/** Print-shop cover settings; a missing spine/wrap/page limit means "work it out / use the default". */
 /** The page kinds whose paper a look carries. */
 export type LookKind = 'content' | 'notes' | 'crew' | 'dedication'
 export const LOOK_KINDS: readonly LookKind[] = ['content', 'notes', 'crew', 'dedication']
@@ -58,6 +57,7 @@ export const LOOK_KINDS: readonly LookKind[] = ['content', 'notes', 'crew', 'ded
  * for the day photos. A missing frame or filter leaves photos as built; `filter: null` means no filter.
  */
 export interface PageLook { papers?: Partial<Record<LookKind, PaperPatch>>; frame?: FrameId; filter?: FilterId | null }
+/** Print-shop cover settings; a missing spine/wrap/page limit means "work it out / use the default". */
 export interface PrintShop { binding: 'softcover' | 'hardcover'; spineMm?: Mm; wrapMm?: Mm; maxPages?: number }
 export interface Book {
   version: 1; title: string; author: string; dateRange: [string, string] | null

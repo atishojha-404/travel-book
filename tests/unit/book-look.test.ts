@@ -61,7 +61,8 @@ describe('lookOf', () => {
     expect(l.cover).toEqual({ design: 'cloth', clothColor: '#123456' })
     expect(l.trim).toEqual({ w: 200, h: 250, preset: 'custom' })
     expect([l.bleed, l.safe, l.gutterSafe]).toEqual([2, 7, 20])
-    expect(l.printShop).toEqual({ binding: 'hardcover', spineMm: 12 })
+    // The spine width is measured for this book's page count, so a look never carries it.
+    expect(l.printShop).toEqual({ binding: 'hardcover' })
     expect(l.copyNameOnCover).toBe(false)
 
     const ill = lookOf(book([], { cover: { design: 'illustrated', illustration: 'beach' } }))
@@ -224,6 +225,55 @@ describe('applyLook', () => {
     // No frame or filter in pageLook: photos stay as they are.
     const kept = { ...b, pageLook: { papers: {} } }
     expect(applyPageLook(kept)).toBe(kept)
+  })
+})
+
+describe('final review calls', () => {
+  test('applyLook with style-default papers resets hand-set papers to the style, unrecorded, and a rebuild agrees', () => {
+    const a = laidOut()
+    expect(lookOf(a).papers).toEqual({})
+    const b0 = laidOut()
+    const b = { ...b0, pages: b0.pages.map((p) => (p.kind === 'content' && !p.bgPhotoId ? { ...p, background: 'grid' as const, paperColor: '#aabbcc' } : p)) }
+    const out = applyLook(lookOf(a), { pageSize: false })(b)
+    const papers = (x: Book) => x.pages.filter((p) => !p.bgPhotoId && p.kind !== 'cover' && p.kind !== 'back').map((p) => [p.kind, p.background, p.paperColor])
+    for (const p of out.pages) if (p.kind === 'content' && !p.bgPhotoId) expect([p.background, p.paperColor]).toEqual(['lined', undefined])
+    expect(out.pageLook?.papers).toEqual({})
+    const rebuilt = autoLayout(out, items(8))
+    expect(papers(rebuilt)).toEqual(papers(out))
+  })
+
+  test('a look never carries the spine width; applying one keeps the book\'s own spine width', () => {
+    const src = book([], { printShop: { binding: 'hardcover', spineMm: 12, wrapMm: 15, maxPages: 80 } })
+    expect(lookOf(src).printShop).toEqual({ binding: 'hardcover', wrapMm: 15, maxPages: 80 })
+    const target = book([], { printShop: { binding: 'softcover', spineMm: 9 } })
+    const out = applyLook(baseLook({ printShop: { binding: 'hardcover', spineMm: 30, wrapMm: 15 } }), { pageSize: false })(target)
+    expect(out.printShop).toEqual({ binding: 'hardcover', wrapMm: 15, spineMm: 9 })
+    expect(applyLook(baseLook({ printShop: { binding: 'hardcover' } }), { pageSize: false })(book([])).printShop).toEqual({ binding: 'hardcover' })
+  })
+
+  test('a look with no frame or filter keeps the book\'s remembered frame and filter', () => {
+    const b = book([], { pageLook: { papers: { notes: { background: 'grid' } }, frame: 'round', filter: 'sepia' } })
+    const out = applyLook(baseLook({ frame: undefined, filter: undefined }), { pageSize: false })(b)
+    expect(out.pageLook).toEqual({ papers: { content: { background: 'dotted', paperColor: '#eeeeee' } }, frame: 'round', filter: 'sepia' })
+    // A look's own frame and filter still win.
+    expect(applyLook(baseLook({ frame: 'film', filter: null }), { pageSize: false })(b).pageLook).toMatchObject({ frame: 'film', filter: null })
+  })
+
+  test('lookOf a book with no pages takes papers, frame and filter from its pageLook', () => {
+    const b = book([], { pageLook: { papers: { content: { background: 'lined' }, crew: { background: 'grid', paperColor: '#abcdef' } }, frame: 'round', filter: null } })
+    const l = lookOf(b)
+    // The style's own paper is still left out.
+    expect(l.papers).toEqual({ crew: { background: 'grid', paperColor: '#abcdef' } })
+    expect(l.frame).toBe('round')
+    expect(l.filter).toBeNull()
+    expect('frame' in lookOf(book([]))).toBe(false)
+  })
+
+  test('a paper with a photo background is never read into a look or pageLook', () => {
+    const b = book([page('1', 'content', {})], { pageLook: { papers: { content: { background: 'dotted' } } } })
+    const raw = JSON.parse(toJson(b))
+    raw.pageLook.papers.notes = { background: 'photo', bgFade: 0.3 }
+    expect(fromJson(JSON.stringify(raw)).pageLook).toEqual({ papers: { content: { background: 'dotted' } } })
   })
 })
 

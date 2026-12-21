@@ -280,7 +280,7 @@ function cleanPrintShop(v: unknown): Book['printShop'] {
  * paper without its colour would be another paper). Never a background photo: that belongs to its trip.
  */
 function cleanLookPaper(v: unknown): PaperPatch | undefined {
-  if (!isObj(v) || !inList(BACKGROUNDS, v.background)) return undefined
+  if (!isObj(v) || !inList(BACKGROUNDS, v.background) || v.background === 'photo') return undefined
   if (!(v.paperColor === undefined || (isStr(v.paperColor) && HEX_COLOR.test(v.paperColor)))) return undefined
   if (!(v.bgFade === undefined || (isNum(v.bgFade) && v.bgFade >= 0 && v.bgFade <= 1))) return undefined
   const out: PaperPatch = { background: v.background as PaperPatch['background'] }
@@ -301,6 +301,8 @@ export function cleanLook(v: unknown): Look | null {
   const papers: Look['papers'] = {}
   for (const k of LOOK_KINDS) { const p = cleanLookPaper(v.papers[k]); if (p) papers[k] = p }
   const printShop = v.printShop === undefined ? undefined : cleanPrintShop(v.printShop)
+  // A look never carries the spine width: it is measured for one book's page count.
+  if (printShop) delete printShop.spineMm
   const cover: Look['cover'] = { design: v.cover.design as Look['cover']['design'] }
   if (v.cover.illustration !== undefined) cover.illustration = v.cover.illustration as Look['cover']['illustration']
   if (v.cover.clothColor !== undefined) cover.clothColor = v.cover.clothColor as string

@@ -70,10 +70,15 @@ describe('saved looks', () => {
       theme: 'vintage', cover: { design: 'cloth', illustration: 'beach', clothColor: '#aabbcc' },
       trim: { w: 148, h: 210, preset: 'A5' }, bleed: 3, safe: 5, gutterSafe: 15,
       papers: { content: { background: 'grid', paperColor: '#ffeecc', bgFade: 0.5 }, notes: { background: 'plain' } },
-      frame: 'polaroid', filter: null, printShop: { binding: 'hardcover', spineMm: 4, wrapMm: 15, maxPages: 80 }, copyNameOnCover: true,
+      frame: 'polaroid', filter: null, printShop: { binding: 'hardcover', wrapMm: 15, maxPages: 80 }, copyNameOnCover: true,
     }
     expect(cleanLook(full)).toEqual(full)
     expect(cleanLook({ ...full, trim: { ...full.trim, preset: 'y'.repeat(41) } })?.trim.preset).toBe('custom')
+  })
+  it('cleanLook drops a stored spine width and a photo paper', () => {
+    const l = cleanLook({ ...look(), printShop: { binding: 'hardcover', spineMm: 4, wrapMm: 15 }, papers: { content: { background: 'photo' }, notes: { background: 'grid' } } })
+    expect(l?.printShop).toEqual({ binding: 'hardcover', wrapMm: 15 })
+    expect(l?.papers).toEqual({ notes: { background: 'grid' } })
   })
   it('clamps a stored look the way a book is', async () => {
     db.set('x', { id: 'x', name: 'Big', savedAt: 1, look: { ...look(), trim: { w: 1e9, h: 1e9, preset: 'p' }, bleed: 1e6 } })

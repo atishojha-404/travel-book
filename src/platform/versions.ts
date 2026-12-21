@@ -63,10 +63,11 @@ const REASONS: Record<Exclude<VersionReason, 'named'>, string> = {
 }
 export const reasonText = (v: Pick<Version, 'reason' | 'label'>): string => (v.reason === 'named' ? (v.label ?? '') : REASONS[v.reason])
 
-const timeFormat = new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false })
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 export function versionTime(iso: string): string {
-  const p = Object.fromEntries(timeFormat.formatToParts(new Date(iso)).map((x) => [x.type, x.value]))
-  return `${p.day} ${p.month}, ${p.hour}:${p.minute}`
+  const d = new Date(iso)
+  const two = (n: number) => String(n).padStart(2, '0')
+  return `${d.getDate()} ${MONTHS[d.getMonth()]}, ${two(d.getHours())}:${two(d.getMinutes())}`
 }
 export const pagesText = (n: number): string => `${n} ${n === 1 ? 'page' : 'pages'}`
 
@@ -84,7 +85,6 @@ export async function addVersion(v: NewVersion): Promise<{ stored: boolean; refu
     const plan = planAdd(all, v, new Date(), crypto.randomUUID())
     if (plan.refused) return { stored: false, refused: plan.refused }
     if (!plan.add) return { stored: false }
-    if (plan.drop.length) await delMany(plan.drop, versionStore())
     try {
       await set(plan.add.id, plan.add, versionStore())
     } catch (e) {
@@ -93,10 +93,10 @@ export async function addVersion(v: NewVersion): Promise<{ stored: boolean; refu
       const oldest = all
         .filter((x) => x.folderName === plan.add!.folderName && x.reason !== 'named' && !dropped.has(x.id))
         .sort((a, b) => time(a.savedAt) - time(b.savedAt))[0]
-      if (!oldest) return { stored: false }
-      await del(oldest.id, versionStore())
+      await delMany([...plan.drop, ...(oldest ? [oldest.id] : [])], versionStore())
       await set(plan.add.id, plan.add, versionStore())
     }
+    if (plan.drop.length) await delMany(plan.drop, versionStore())
     return { stored: true }
   } catch {
     return { stored: false }

@@ -19,6 +19,8 @@ describe('folderNameOf', () => {
   it('takes everything before the last two bars', () => {
     expect(folderNameOf('Ladakh|12|3400')).toBe('Ladakh')
     expect(folderNameOf('A|B|3|9')).toBe('A|B')
+    expect(folderNameOf('Ladakh')).toBe('Ladakh')
+    expect(folderNameOf('Ladakh|12')).toBe('Ladakh|12')
   })
 })
 
@@ -46,7 +48,7 @@ describe('planAdd', () => {
   it('stores when identical only to an older version', () => {
     const older = ver({ savedAt: '2026-12-19T08:00:00.000Z' })
     const newest = ver({ savedAt: '2026-12-21T08:00:00.000Z', book: bookOf('Other', 5) })
-    expect(planAdd([older, newest], nv(), NOW, 'a').add).not.toBeNull()
+    expect(planAdd([newest, older], nv(), NOW, 'a').add).not.toBeNull()
   })
   it('stores when identical but in another folder name', () => {
     expect(planAdd([ver({ folderName: 'Spiti' })], nv(), NOW, 'a').add).not.toBeNull()
@@ -81,6 +83,13 @@ describe('versionsFor', () => {
   })
 })
 
+describe('versionsFor ties', () => {
+  it('keeps equal savedAt versions without throwing', () => {
+    const a = ver({ id: 'a' }), b = ver({ id: 'b' })
+    expect(versionsFor([a, b], 'Ladakh', () => true).map((v) => v.id).sort()).toEqual(['a', 'b'])
+  })
+})
+
 describe('texts', () => {
   it('reasonText', () => {
     const t = (reason: VersionReason) => reasonText({ reason })
@@ -95,6 +104,8 @@ describe('texts', () => {
   })
   it('versionTime and pagesText', () => {
     expect(versionTime('2026-12-21T09:41:00')).toBe('21 Dec, 09:41')
+    expect(versionTime('2026-09-05T07:05:00')).toBe('5 Sep, 07:05')
+    expect(versionTime('2026-01-02T00:00:00')).toBe('2 Jan, 00:00')
     expect(pagesText(1)).toBe('1 page')
     expect(pagesText(48)).toBe('48 pages')
   })

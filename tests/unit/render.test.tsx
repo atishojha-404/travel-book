@@ -306,6 +306,15 @@ describe('illustration', () => {
   })
 })
 
+describe('missing photo words', () => {
+  it("a German book's missing photo shows the PDF's words in the editor", async () => {
+    const b: Book = { ...bookWith([{ id: 'g', type: 'photo', box: { x: 10, y: 10, w: 60, h: 72 }, rotation: 0, photoId: 'gone.jpg', crop: { x: 0, y: 0, w: 1, h: 1 }, frame: 'polaroid' }]), lang: 'de' }
+    const { container } = render(<AssetContext.Provider value={assets({})}><PageView page={b.pages[0]} book={b} scale={2} /></AssetContext.Provider>)
+    await waitFor(() => expect(container.querySelector('[data-testid="photo-missing"]')).toBeTruthy())
+    expect(container.querySelector('[data-testid="photo-missing"]')!.textContent).toBe('Foto fehlt')
+  })
+})
+
 describe('photo frames (diary DOM unchanged)', () => {
   const photo = (frame: 'none' | 'polaroid', photoId: string): Element =>
     ({ id: 'f', type: 'photo', box: { x: 10, y: 10, w: 60, h: 72 }, rotation: 0, photoId, crop: { x: 0, y: 0, w: 1, h: 1 }, frame, caption: 'Hi' })

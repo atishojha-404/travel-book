@@ -9,6 +9,7 @@ import {
 import { illustrationBox } from '../illustrations'
 import { strokePath, strokeWidthMm } from '../doodle'
 import type { Book, Box, DoodleEl, Element, FilterId, FontId, IllustrationId, Page, QrEl } from '../model'
+import { langOf, photoMissing } from '../lang'
 import { icon, pieceParts } from '../pieces'
 import { fitSlot } from '../pieceText'
 import { BAND_FRACTION, BAND_OPACITY, DOT_DIAMETER_MM, WEAVE_PITCH_MM, WEAVE_WIDTH_MM, paperSpec, type PaperSpec } from '../paper'
@@ -316,7 +317,7 @@ function embedImage(ctx: DrawContext, photoId: string, crop: Box, winMm: { w: nu
 function drawMissing(ctx: DrawContext, x: number, y: number, w: number, h: number) {
   ctx.page.drawRectangle({ x, y, width: w, height: h, color: color(PHOTO_MISSING_BG) })
   const sizePt = Math.max(7, Math.min(14, w / 10))
-  drawCentredLine(ctx, 'Photo missing', 'kalam', sizePt, x + 2, y, Math.max(1, w - 4), h, color(PHOTO_MISSING_INK), 1.15)
+  drawCentredLine(ctx, photoMissing(langOf(ctx.book)), 'kalam', sizePt, x + 2, y, Math.max(1, w - 4), h, color(PHOTO_MISSING_INK), 1.15)
 }
 
 /** Quarter-circle Bézier control distance, as a fraction of the radius. */
@@ -574,7 +575,7 @@ async function drawPiece(ctx: DrawContext, el: Extract<Element, { type: 'piece' 
       ...(p.stroke && p.dash ? { borderDashArray: p.dash } : {}),
     })
   }
-  for (const p of pieceParts(el, ctx.book.theme)) {
+  for (const p of pieceParts(el, ctx.book.theme, langOf(ctx.book))) {
     switch (p.shape) {
       case 'rect': shape(rectPath(p.box, p.radius), p); break
       case 'path': shape(p.d, p); break

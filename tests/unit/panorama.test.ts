@@ -5,6 +5,8 @@ import { applyLayout, edgeArea, layoutArea, layoutPhotos } from '../../src/core/
 import { fillForPanoramas, isPanoramaHalf, makePanorama, panoramaBoxes, panoramaFacing, panoramaPartner, repairPanoramas, unmakePanorama } from '../../src/core/layout/panorama'
 import { FULL_CROP, canDeletePage, deletePage, keepSides, insertPageAfter, insertPagesAfter, removeElement, setPrintMargins, setTrim, setAllPhotoFrames, setCrop, setPhoto, setPhotoFilter } from '../../src/core/ops'
 import { fromJson, toJson } from '../../src/core/serialize'
+import { setLanguage } from '../../src/core/language'
+import { say } from '../../src/core/lang'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
 const photo = (id: string, extra: Partial<PhotoEl> = {}): PhotoEl =>
@@ -345,5 +347,20 @@ describe('a page whose only content is its background photo', () => {
     expect(out.pages.some(p => p.id === 'p2')).toBe(true)
     expect(out.pages[i - 1]).toMatchObject({ kind: 'content', elements: [] })
     expect(out.pages[i - 1].id).not.toBe('p2')
+  })
+})
+
+describe('panorama caption record', () => {
+  it('both halves keep what the app wrote as the caption, so a language change still rewrites it', () => {
+    const said = { key: 'caption' as const, args: [2, '2024-11-14'] }
+    const pages = pages5()
+    pages[1] = { ...pages[1], elements: [photo('e1', { caption: say('en', said), captionSaid: said }), ...pages[1].elements.slice(1)] }
+    const out = makePanorama('p1')(book(pages))
+    const l = el(out, 1), r = el(out, 2)
+    expect(l.captionSaid).toEqual(said); expect(r.captionSaid).toEqual(said)
+    const fr = setLanguage('fr')(out)
+    expect(el(fr, 1).caption).toBe(say('fr', said))
+    const back = unmakePanorama('p1', el(fr, 1).id)(fr)
+    expect(el(back, 1).captionSaid).toEqual(said)
   })
 })

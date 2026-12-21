@@ -6,6 +6,7 @@ import { ILLUSTRATIONS } from './illustrations'
 import type { MediaItem } from './media'
 import type { PaperPatch } from './ops'
 import type { Look } from './bookLook'
+import { LANGS, SAY_KEYS, type LangId, type Said, type SayArg, type SayKey } from './lang'
 import { DOODLE_MAX_NUMBERS, DOODLE_MAX_STROKES, DOODLE_PT_MARGIN } from './doodle'
 import { FILTER_IDS, FRAMES, LOOK_KINDS, PIECE_KINDS, PLACE_MAX_CHARS, type Book, type Box, type CrewMember, type PageLook, type PhotoRef, type PieceKind, type Stroke } from './model'
 import { QR_CAPTION_MM, QR_MIN_W, cleanQrCaption, cleanQrLink, qrBoxHeight } from './qrCode'
@@ -30,7 +31,7 @@ export interface ToJsonOptions { savedAt?: string; userStickerData?: Record<stri
 // ---- writing ---------------------------------------------------------------------------------------
 
 const TOP_ORDER = [
-  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'cover', 'trim', 'bleed', 'safe', 'gutterSafe', 'copyNameOnCover', 'printShop', 'pageLook',
+  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'cover', 'trim', 'bleed', 'safe', 'gutterSafe', 'copyNameOnCover', 'printShop', 'pageLook', 'lang', 'langReady',
   'photos', 'picks', 'crew', 'pages', 'cameraOffsetsMin', 'userStickers', 'userStickerData',
 ]
 const FIRST = ['id', 'type', 'kind']
@@ -138,6 +139,60 @@ function readPieceFields(kind: string, fields: Record<string, unknown>): Record<
   return out
 }
 
+/**
+ * What each key's arguments are, position by position: 'n' a number, 's' a string, a list one of those strings;
+ * a trailing '?' allows null (and leaving it off the end). A record that does not fit its key is dropped.
+ */
+type ArgKind = 'n' | 'n?' | 's' | 's?' | 'y?' | 'y' | readonly string[]
+const SPECIALS = ['stats', 'packing', 'moments', 'awards', 'map'], STATS = ['days', 'photos', 'places', 'km', 'crew']
+const SAY_ARGS: Record<SayKey, readonly ArgKind[]> = {
+  day: ['n'], dayPlace: ['n', 's'], dayLine: ['s', 'n?'], caption: ['n', 's'], captionSun: ['n', ['sunrise', 'sunset']],
+  range: ['s', 's'], chapterDates: ['s', 's', 'n'], crewTitle: [], crewStamp: ['y?'], dedicationLabel: [], dedicationCrew: [],
+  specialTitle: [SPECIALS], statLabel: [STATS], statsStamp: [], packing: [], award: ['n'], momentCaption: ['n', 's'],
+  routeLine: ['n'], north: [], friendsHeading: ['n?'], friendNoteUndated: ['s', 's', 's'], blurb: ['n', 's?', 's?', 'n', 's?'],
+  facts: ['n', 'n', 'n', 'n'], until: [], madeWith: [], newText: [], newStamp: ['y'], qrCaption: [],
+  pieceSample: [['train', 'wish', 'everyone', 'home']], pieceDate: ['s'], distance: ['n'],
+}
+const optional = (k: ArgKind): boolean => typeof k === 'string' && k.endsWith('?')
+function fits(k: ArgKind, v: unknown): boolean {
+  if (typeof k !== 'string') return inList(k, v)
+  if (v === null) return k.endsWith('?')
+  if (k[0] === 'n') return isNum(v)
+  if (k[0] === 's') return isStr(v)
+  return isNum(v) || isStr(v) // a year: as the app has it, digits or a number
+}
+
+/** A recorded `Said` that fits its key (known key, arguments of the right count and kinds), or undefined. */
+export function cleanSaid(v: unknown): Said | undefined {
+  if (!isObj(v) || !inList(SAY_KEYS, v.key)) return undefined
+  const kinds = SAY_ARGS[v.key as SayKey]
+  if (v.args !== undefined && !Array.isArray(v.args)) return undefined
+  const args = (v.args ?? []) as unknown[]
+  let need = kinds.length // optional positions at the end may be left off
+  while (need > 0 && optional(kinds[need - 1])) need--
+  if (args.length < need || args.length > kinds.length) return undefined
+  if (!args.every((a, i) => fits(kinds[i], a) && (!isStr(a) || a.length <= LIMITS.stringChars))) return undefined
+  return v.args === undefined ? { key: v.key as SayKey } : { key: v.key as SayKey, args: [...args] as SayArg[] }
+}
+
+/** A piece's records, for its own known fields only; undefined when none is usable. */
+function cleanFieldsSaid(kind: string, v: unknown): Record<string, Said> | undefined {
+  if (!isObj(v)) return undefined
+  const out: Record<string, Said> = {}
+  for (const { key } of PIECE_FIELDS[kind as PieceKind]) {
+    // Weather and mood are kept as keys and named in the book's language when drawn: they record nothing.
+    if (key === 'weather' || key === 'mood') continue
+    const s = cleanSaid(v[key]); if (s) out[key] = s
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
+/** `key` set to `value`, or removed when there is none. */
+function setOrDrop(o: Record<string, unknown>, key: string, value: unknown): void {
+  if (value === undefined) delete o[key]
+  else o[key] = value
+}
+
 /** A doodle's usable strokes (bad ones dropped, at most DOODLE_MAX_STROKES), each with at most DOODLE_MAX_NUMBERS clamped numbers. */
 function readStrokes(v: unknown): Stroke[] {
   if (!Array.isArray(v)) return []
@@ -193,6 +248,10 @@ function readElement(e: unknown): Record<string, unknown> | null {
     out.box = { ...b, w, h: qrBoxHeight(w, caption) }
   }
   if (e.type === 'piece') out.fields = readPieceFields(e.kind as string, e.fields as Record<string, unknown>)
+  // A damaged record is dropped; the value it was about stays as written.
+  if (e.type === 'text' || e.type === 'stamp') setOrDrop(out, 'said', cleanSaid(e.said))
+  if (e.type === 'photo' || e.type === 'qr') setOrDrop(out, 'captionSaid', cleanSaid(e.captionSaid))
+  if (e.type === 'piece') setOrDrop(out, 'fieldsSaid', cleanFieldsSaid(e.kind as string, e.fieldsSaid))
   const { text: _t, caption: _c, ...rest } = out
   void _t; void _c
   try { checkStrings(rest) } catch { return null } // an over-long id, colour or stamp line: not something the app writes
@@ -289,6 +348,10 @@ function cleanLookPaper(v: unknown): PaperPatch | undefined {
   return out
 }
 
+/** A book language as stored: one of the languages other than English, or undefined (English). */
+const bookLang = (v: unknown): Exclude<LangId, 'en'> | undefined =>
+  inList(LANGS, v) && v !== 'en' ? (v as Exclude<LangId, 'en'>) : undefined
+
 /** A saved look read back from the browser's store: the same checks and limits as a book, or null when it is damaged. */
 export function cleanLook(v: unknown): Look | null {
   if (!isObj(v) || !inList(STYLES, v.theme) || !isObj(v.cover) || !inList(COVER_DESIGNS, v.cover.design) || !optIn(ILLUSTRATIONS, v.cover.illustration)) return null
@@ -317,6 +380,8 @@ export function cleanLook(v: unknown): Look | null {
     ...(v.filter !== undefined ? { filter: v.filter as Look['filter'] } : {}),
     ...(printShop ? { printShop } : {}),
     ...(v.copyNameOnCover !== undefined ? { copyNameOnCover: v.copyNameOnCover as boolean } : {}),
+    // A look keeps its language, English included; an unknown one is dropped, so applying keeps the book's.
+    ...(inList(LANGS, v.lang) ? { lang: v.lang as LangId } : {}),
   }
 }
 
@@ -357,6 +422,11 @@ export function parseProject(text: string): Project {
   const pageLook = cleanPageLook(raw.pageLook)
   if (pageLook) book.pageLook = pageLook
   else delete book.pageLook
+  // An unknown language loads as English; langReady is only ever true.
+  const lang = bookLang(raw.lang)
+  if (lang) book.lang = lang
+  else delete book.lang
+  if (raw.langReady !== true) delete book.langReady
   // A cloth colour that is not #rrggbb is dropped; the cover keeps its design.
   if (book.cover) {
     const { clothColor, ...cover } = book.cover

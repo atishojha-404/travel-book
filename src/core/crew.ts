@@ -3,14 +3,22 @@
 // edits on every other page survive.
 import { refreshBackBlurb } from './layout/backCover'
 import { layoutCrewPage, layoutDedicationPage } from './layout/diary'
+import { rendered } from './language'
 import type { Op } from './ops'
 import type { Book, Box, CrewMember, Element, Page } from './model'
 
-/** Elements autoLayout generates on the crew page; anything else on it is the user's. */
-const isCrewGenerated = (e: Element): boolean =>
+/**
+ * The crew stamp autoLayout made: by its record, its first line still the app's in the book's language; unrecorded
+ * (built before records), its first line is `CREW` as it was then.
+ */
+const isCrewStamp = (b: Book, e: Extract<Element, { type: 'stamp' }>): boolean =>
+  e.said?.key === 'crewStamp' ? e.lines[0] === rendered(b, e.said).split('\n')[0] : e.lines[0] === 'CREW'
+
+/** Elements autoLayout generates on the crew page of `b`; anything else on it is the user's. */
+const isCrewGenerated = (b: Book) => (e: Element): boolean =>
   (e.type === 'text' && (e.role === 'title' || e.role === 'crew-name' || e.role === 'crew-nickname'))
   || (e.type === 'photo' && e.role === 'crew-face')
-  || (e.type === 'stamp' && e.lines[0] === 'CREW')
+  || (e.type === 'stamp' && isCrewStamp(b, e))
 
 const isDedicationGenerated = (e: Element): boolean =>
   e.type === 'text' && (e.role === 'dedication-name' || e.role === 'dedication-note' || e.role === 'dedication-signature')
@@ -31,7 +39,7 @@ const visible = (c: CrewMember[]) => JSON.stringify(c.map((m) => [m.name, m.nick
 export const applyCrew = (crew: CrewMember[]): Op => (b) => {
   const next = { ...b, crew }
   if (visible(b.crew) === visible(crew)) return next
-  return refreshBackBlurb(b, refresh(next, 'crew', layoutCrewPage(next), isCrewGenerated))
+  return refreshBackBlurb(b, refresh(next, 'crew', layoutCrewPage(next), isCrewGenerated(b)))
 }
 
 export const setBookInfo = (info: { title?: string; author?: string }): Op => (b) => {

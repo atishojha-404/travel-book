@@ -3,7 +3,9 @@
 import { MONTHS } from './dates'
 import { dayPlace } from './dayPlace'
 import type { MediaItem } from './media'
-import { estimateTextHeightMm, text } from './layout/diary'
+import type { Said } from './lang'
+import { rendered } from './language'
+import { estimateTextHeightMm, saidText, text } from './layout/diary'
 import { pageSide } from './layout/spreads'
 import type { Book, Element, Page } from './model'
 import { deletePage, insertIndex, insertPagesAfter, type Op } from './ops'
@@ -178,6 +180,9 @@ const START_PT = 14
 const MIN_PT = 10
 const HEADING_PT = 16
 
+/** A note as placed on a page: its text, whose it is, and what the app wrote when the whole line is the app's. */
+interface Note { text: string; by: string; said?: Said }
+
 type TextEl = Extract<Element, { type: 'text' }>
 const isFriendNote = (e: Element): e is TextEl => e.type === 'text' && e.role === 'friend-note'
 const isHeading = (e: Element) => e.type === 'text' && e.role === 'friends-heading'
@@ -226,14 +231,14 @@ const lowest = (p: Page) => p.elements.reduce((y, e) => Math.max(y, e.box.y + e.
  * an existing page takes none, so the caller makes a new page.
  * Returns the page and how many notes it took.
  */
-function fillPage(b: Book, page: Page, side: 'left' | 'right', notes: { text: string; by: string }[], title: string | null, justMade: boolean): { page: Page; taken: number } {
+function fillPage(b: Book, page: Page, side: 'left' | 'right', notes: Note[], heading: Said | null, justMade: boolean): { page: Page; taken: number } {
   const area = safeBox(b, side)
   const bottom = area.y + area.h
   const elements = page.elements.slice()
   let y = elements.length ? lowest(page) + GAP_MM : area.y
-  if (title !== null) {
-    const h = estimateTextHeightMm(title, HEADING_PT, area.w)
-    elements.push(text(b, { x: area.x, y: area.y, w: area.w, h }, title, 'friends-heading', HEADING_PT, { sizePt: HEADING_PT }))
+  if (heading !== null) {
+    const h = estimateTextHeightMm(rendered(b, heading), HEADING_PT, area.w)
+    elements.push(saidText(b, { x: area.x, y: area.y, w: area.w, h }, heading, 'friends-heading', HEADING_PT, { sizePt: HEADING_PT }))
     y = area.y + h + GAP_MM
   }
   const gem = glyphEmFor(b)
@@ -248,7 +253,8 @@ function fillPage(b: Book, page: Page, side: 'left' | 'right', notes: { text: st
   let top = y
   for (let i = 0; i < taken; i++) {
     const h = Math.min(hs[i], Math.max(bottom - top, 1))
-    elements.push(text(b, { x: area.x, y: top, w: area.w, h }, notes[i].text, 'friend-note', pt, { sizePt: pt, noteBy: notes[i].by, align: 'left' }))
+    const said = notes[i].said
+    elements.push(text(b, { x: area.x, y: top, w: area.w, h }, notes[i].text, 'friend-note', pt, { sizePt: pt, noteBy: notes[i].by, align: 'left', ...(said ? { said } : {}) }))
     top += h + GAP_MM
   }
   return { page: { ...page, elements }, taken }
@@ -285,13 +291,15 @@ export function splitNote(body: string, sig: string, cap: number, w: number, gly
  * Puts `notes` on the friends' notes pages for `day` (the "Anything else" pages when `day` is undefined): the existing
  * ones first, then new ones straight after `anchorId`'s page (or after the last existing one).
  */
-function place(b: Book, day: number | undefined, title: string, notes: { text: string; by: string }[], anchorOf: (b: Book) => number): Book {
+function place(b: Book, day: number | undefined, heading: Said, notes: Note[], anchorOf: (b: Book) => number): Book {
   const area = safeBox(b, 'right')
-  const cap = area.y + area.h - (area.y + estimateTextHeightMm(title, HEADING_PT, area.w) + GAP_MM)
-  let rest = notes.flatMap((n) => {
+  const cap = area.y + area.h - (area.y + estimateTextHeightMm(rendered(b, heading), HEADING_PT, area.w) + GAP_MM)
+  let rest = notes.flatMap((n): Note[] => {
     const at = n.text.lastIndexOf('\n— ')
     const body = n.text.slice(0, at), sig = n.text.slice(at)
-    return splitNote(body, sig, cap, area.w, glyphEmFor(b)).map((text) => ({ text, by: n.by }))
+    const parts = splitNote(body, sig, cap, area.w, glyphEmFor(b))
+    // A note split over pages is no longer the app's whole line, so its parts record nothing.
+    return parts.length === 1 && n.said ? [{ text: parts[0], by: n.by, said: n.said }] : parts.map((text) => ({ text, by: n.by }))
   })
   const existing = () => b.pages.filter((p) => p.kind === 'content' && p.day === day && hasHeading(p))
   for (const old of existing()) {
@@ -306,7 +314,7 @@ function place(b: Book, day: number | undefined, title: string, notes: { text: s
     const after = group.length ? b.pages.findIndex((p) => p.id === group[group.length - 1].id) : anchorOf(b)
     const side = pageSide(insertIndex(b, after))
     const blank: Page = { id: crypto.randomUUID(), kind: 'content', ...stylePaper(b.theme, 'notes'), elements: [], ...(day !== undefined ? { day } : {}) }
-    const { page, taken } = fillPage(b, blank, side, rest, title, true)
+    const { page, taken } = fillPage(b, blank, side, rest, heading, true)
     rest = rest.slice(taken)
     b = insertPagesAfter(after, [page], true)(b)
   }
@@ -323,16 +331,20 @@ export function addFriendNotes(file: NotesFile, items: MediaItem[]): Op {
     const dayOf = new Map<string, number>()
     const days = [...new Set(b.pages.flatMap((p) => (p.day === undefined ? [] : [p.day])))].sort((x, y) => x - y)
     for (const day of days) { const d = realDayDate(b, day, items); if (d && !dayOf.has(d)) dayOf.set(d, day) }
-    const strays: { text: string; by: string }[] = []
+    const strays: Note[] = []
     for (const date of Object.keys(file.notes).sort()) {
       const note = file.notes[date]
       const day = dayOf.get(date)
-      if (day === undefined) { strays.push({ text: `${+date.slice(8)} ${MONTHS[+date.slice(5, 7) - 1]}: ${note}\n— ${member.name}`, by: member.id }); continue }
+      if (day === undefined) {
+        const said: Said = { key: 'friendNoteUndated', args: [date, note, member.name] }
+        strays.push({ text: rendered(b, said), by: member.id, said })
+        continue
+      }
       byDate.set(day, note)
     }
     for (const [day, note] of [...byDate].sort((x, y) => x[0] - y[0])) {
       const lastOfDay = (bk: Book) => bk.pages.reduce((at, p, i) => (p.day === day ? i : at), -1)
-      b = place(b, day, `Notes from friends · Day ${day}`, [{ text: `${note}\n— ${member.name}`, by: member.id }], lastOfDay)
+      b = place(b, day, { key: 'friendsHeading', args: [day] }, [{ text: `${note}\n— ${member.name}`, by: member.id }], lastOfDay)
     }
     if (file.other) strays.push({ text: `${file.other}\n— ${member.name}`, by: member.id })
     if (strays.length) {
@@ -342,7 +354,7 @@ export function addFriendNotes(file: NotesFile, items: MediaItem[]): Op {
         while (cut > 0 && bk.pages[cut - 1].kind === 'notes' && !bk.pages[cut - 1].elements.length) cut--
         return cut - 1
       }
-      b = place(b, undefined, 'Notes from friends', strays, beforePadding)
+      b = place(b, undefined, { key: 'friendsHeading', args: [null] }, strays, beforePadding)
     }
     return b
   }

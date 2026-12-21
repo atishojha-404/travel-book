@@ -8,6 +8,8 @@ import { applyLook, lookOf } from '../../core/bookLook'
 import { headingsToChange, putPlacesInHeadings } from '../../core/dayPlace'
 import { ILLUSTRATIONS, ILLUSTRATION_LABEL } from '../../core/illustrations'
 import { fillBackCover, isBackElement } from '../../core/layout/backCover'
+import { LANGS, LANG_LABEL, LANG_NAME, langOf, type LangId } from '../../core/lang'
+import { setLanguage } from '../../core/language'
 import { applyStyle, coverHeroId, setCoverDesign, setCoverPhoto } from '../../core/look'
 import type { MediaItem } from '../../core/media'
 import type { Book, CoverDesign, IllustrationId, Page, StyleId } from '../../core/model'
@@ -122,6 +124,11 @@ export function BookStylePanel({ onClose, returnFocusTo, items }: Props) {
   // An undo (or any edit) that changes what is left to change makes the old count wrong, so drop it.
   if (renamed && renamed.left !== headings) setRenamed(null)
   const headingHintId = useId()
+  const langHintId = useId()
+  const langNoteId = useId()
+  const lang = langOf(book)
+  // An older English book has nothing to rewrite, and Rebuild layout would replace its edited pages for nothing.
+  const showLangNote = book.pages.length > 0 && !book.langReady && lang !== 'en'
 
   const scale = PREVIEW_W / book.trim.w
 
@@ -152,6 +159,18 @@ export function BookStylePanel({ onClose, returnFocusTo, items }: Props) {
             )
           })}
         </div>
+
+        {/* A language change rewrites only words, so it is one undo step and keeps no version. */}
+        <label className="tb-pick__field">Book language
+          <select className="tb-select" value={lang} aria-describedby={showLangNote ? `${langHintId} ${langNoteId}` : langHintId}
+            onChange={(e) => apply(setLanguage(e.target.value as LangId))}>
+            {LANGS.map((id) => <option key={id} value={id}>{LANG_LABEL[id]}</option>)}
+          </select>
+        </label>
+        <p id={langHintId} className="tb-hint">Dates and headings the app writes. Words you changed stay as they are.</p>
+        {showLangNote && (
+          <p id={langNoteId} className="tb-hint">Pages built before this version keep their headings. Rebuild layout to write them in {LANG_NAME[lang]}.</p>
+        )}
 
         <h3 className="tb-editor__section">Cover</h3>
         <SwatchGroup label="Design" options={designOptions} value={design} className="tb-bookstyle__designs"

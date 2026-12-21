@@ -308,7 +308,7 @@ with `{language}` the option's own name (for example `हिन्दी`).
 ## Looks
 
 The language is part of a look: `lookOf` reads it, applying a look sets it and rewrites as above, a stored or
-file look with an unknown language drops it (English).
+file look with an unknown language drops it (see "Calls after the final review" 2).
 
 ## Constraints
 
@@ -360,6 +360,14 @@ file look with an unknown language drops it (English).
 2. Digits stay 0–9 in Nepali as in Hindi, even though Nepali print uses Devanagari digits more often.
 3. Nepali words were written for this spec and have not had the second read the other languages had; a native
    speaker should read them before a real book is printed.
+
+## Calls after the final review
+
+1. The rebuild note shows only when the chosen language is not English: an older English book has nothing to
+   rewrite, and Rebuild layout would replace its edited pages for nothing.
+2. A look always records its language, English included. A look saved before this version has none, and applying
+   it keeps the book's language instead of switching it to English.
+3. The editor's missing-photo box shows the same words as the PDF.
 
 ## Left to the builder
 

@@ -2,6 +2,8 @@
 // a decorative barcode with the year under it, "Made with Travel Book"), built from the trip as ordinary elements.
 // Each carries a back role (the photos' tapes an id convention), so a refill replaces exactly what it made.
 import { isBackText } from '../backRoles'
+import { WORDS, say, type Said } from '../lang'
+import { rendered } from '../language'
 import { coverHeroId } from '../look'
 import type { MediaItem } from '../media'
 import { uid, type Book, type Box, type DoodleEl, type Element, type TextRole } from '../model'
@@ -9,7 +11,7 @@ import type { Op } from '../ops'
 import { PT_TO_MM } from '../style'
 import { STYLES, currentCover, hash, pickTapeColor, roleDefault, sizeFactor } from '../styles'
 import { safeBox } from '../units'
-import { POLAROID_ASPECT, TAPE_H, estimateTextHeightMm, formatRange, polaroid, text } from './diary'
+import { POLAROID_ASPECT, TAPE_H, estimateTextHeightMm, polaroid, saidText, text } from './diary'
 import { fitWidth } from './specialCommon'
 import { bestMoments, tripCounts } from './specialPages'
 import { pageSide } from './spreads'
@@ -17,37 +19,29 @@ import { pageSide } from './spreads'
 type Side = 'left' | 'right'
 type TextEl = Extract<Element, { type: 'text' }>
 
-export const CLOSING = "Every page is a day we don't want to forget."
-export const UNTIL = 'Until the next trip'
-export const MADE_WITH = 'Made with Travel Book'
+export const CLOSING = WORDS.en.closing
+export const UNTIL = WORDS.en.until
+export const MADE_WITH = WORDS.en.madeWith
 
-const WORDS = ['One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve']
-/** A count as a capitalised word for 1–12, digits otherwise. */
-const spell = (n: number): string => (n >= 1 && n <= 12 ? WORDS[n - 1] : String(n))
-const counted = (n: number, one: string): string => `${n} ${one}${n === 1 ? '' : 's'}`
-
-/** The blurb: the days and dates, the crew, then the closing sentence; a sentence whose fact is missing is left out. */
-export function backBlurb(book: Book): string {
-  const out: string[] = []
+/** What the blurb says: the days and dates, the crew (one person by name), then the closing sentence. */
+export function blurbSaid(book: Book): Said {
   const { days } = tripCounts(book)
-  if (book.dateRange && days >= 1) out.push(`${spell(days)} ${days === 1 ? 'day' : 'days'}, ${formatRange(book.dateRange)}.`)
-  if (book.crew.length >= 2) out.push(`${spell(book.crew.length)} friends, one trip.`)
-  else if (book.crew.length === 1 && book.crew[0].name.trim()) out.push(`${book.crew[0].name.trim()}'s trip.`)
-  out.push(CLOSING)
-  return out.join(' ')
+  const crew = book.crew.length
+  const single = crew === 1 ? book.crew[0].name.trim() || null : null
+  return { key: 'blurb', args: [days, book.dateRange?.[0] ?? null, book.dateRange?.[1] ?? null, crew, single] }
 }
 
-/** "3 days · 248 photos · 12 places · 86 km", each count only when above 0; '' when none is. */
-export function backFacts(book: Book): string {
+/** What the facts line says: the trip's days, photos, places and km. */
+export function factsSaid(book: Book): Said {
   const c = tripCounts(book)
-  const parts = [
-    c.days > 0 ? counted(c.days, 'day') : '',
-    c.photos > 0 ? counted(c.photos, 'photo') : '',
-    c.places > 0 ? counted(c.places, 'place') : '',
-    c.km > 0 ? `${c.km} km` : '',
-  ]
-  return parts.filter(Boolean).join(' · ')
+  return { key: 'facts', args: [c.days, c.photos, c.places, c.km] }
 }
+
+/** The blurb in English: a sentence whose fact is missing is left out. The back writes it in the book's language. */
+export const backBlurb = (book: Book): string => say('en', blurbSaid(book))
+
+/** "3 days · 248 photos · 12 places · 86 km" in English, each count only when above 0; '' when none is. */
+export const backFacts = (book: Book): string => say('en', factsSaid(book))
 
 // ---------------------------------------------------------------------------------------------------------------
 // Geometry (mm). Sizes are given for a 150 mm wide safe box and scale with the page (see scaleOf).
@@ -86,10 +80,11 @@ const scaleOf = (s: Box): number => Math.min(1.5, Math.max(1, s.w / 150))
 /** Width (mm) one line of `t` takes at diary `pt`: the inverse of fitWidth. */
 const widthAt = (t: string, pt: number): number => (Math.max(1, t.length) * EM * pt * PT_TO_MM) / 0.92
 
-/** Back text: the role's font from the style, and the colour the back gives it (cream on dark backs, else ink). */
-function backText(book: Book, box: Box, t: string, role: Extract<TextRole, 'back-blurb' | 'back-line'>, pt: number, extra: Partial<TextEl> = {}): TextEl {
+/** Back text saying `said` in the book's language: the role's font from the style, and the colour the back gives it
+ * (cream on dark backs, else ink). */
+function backText(book: Book, box: Box, said: Said, role: Extract<TextRole, 'back-blurb' | 'back-line'>, pt: number, extra: Partial<TextEl> = {}): TextEl {
   const { color } = roleDefault(book.theme, currentCover(book), role, 'back')
-  return text(book, box, t, role, pt, { color, ...extra })
+  return saidText(book, box, said, role, pt, { color, ...extra })
 }
 
 /**
@@ -137,15 +132,18 @@ export function backElements(book: Book, items: MediaItem[], side: Side): Elemen
   const bar = { w: BAR.w * k, h: BAR.h * k }
   const barX = s.x + s.w - bar.w
   const leftAvail = Math.max(1, barX - ROW_GAP - s.x)
-  const untilPt = Math.min(PT.until * k, fitWidth(UNTIL, leftAvail, EM))
-  const until = { x: s.x, y: rowTop, w: Math.min(leftAvail, widthAt(UNTIL, untilPt)), h: bar.h }
+  const untilSaid: Said = { key: 'until' }, madeSaid: Said = { key: 'madeWith' }
+  const untilText = rendered(book, untilSaid), madeText = rendered(book, madeSaid)
+  const untilPt = Math.min(PT.until * k, fitWidth(untilText, leftAvail, EM))
+  const until = { x: s.x, y: rowTop, w: Math.min(leftAvail, widthAt(untilText, untilPt)), h: bar.h }
   const madePt = PT.made * k
-  const madeW = widthAt(MADE_WITH, madePt)
+  const madeW = widthAt(madeText, madePt)
   const made = { x: s.x + (s.w - madeW) / 2, y: rowTop, w: madeW, h: bar.h }
   const madeFits = made.x >= until.x + until.w + ROW_GAP && made.x + made.w <= barX - ROW_GAP
 
   // The blurb, at 14k pt unless the page is too short for it.
-  const blurb = backBlurb(book)
+  const blurbRec = blurbSaid(book)
+  const blurb = rendered(book, blurbRec)
   const blurbTop = s.y + 0.12 * s.h
   const blurbW = 0.8 * s.w
   const { pt: blurbPt, h: bh } = fitBlurb(blurb, sizeFactor('back-blurb', STYLES[book.theme].bodyFont), blurbW, blurbTop, rowTop, k)
@@ -155,7 +153,8 @@ export function backElements(book: Book, items: MediaItem[], side: Side): Elemen
   // left above it.
   const factsH = FACTS_H * k
   const space = rowTop - blurbBottom
-  const factsText = backFacts(book)
+  const factsRec = factsSaid(book)
+  const factsText = rendered(book, factsRec)
   const factsOn = !!factsText && space >= factsH + 2 * GAP
   const factsTop = rowTop - GAP - factsH
   const forStrip = space - (factsOn ? factsH + GAP : 0) - 2 * GAP
@@ -165,7 +164,7 @@ export function backElements(book: Book, items: MediaItem[], side: Side): Elemen
   const pw = Math.min(cap, (s.w - 2 * STRIP_GAP) / 3, (forStrip - TAPE_ROOM) / ROT_H)
   const stripOn = picks.length > 0 && pw * POLAROID_ASPECT >= MIN_ROW
 
-  const els: Element[] = [backText(book, { x: s.x + 0.1 * s.w, y: blurbTop, w: blurbW, h: bh }, blurb, 'back-blurb', blurbPt)]
+  const els: Element[] = [backText(book, { x: s.x + 0.1 * s.w, y: blurbTop, w: blurbW, h: bh }, blurbRec, 'back-blurb', blurbPt)]
   if (stripOn) {
     const stripH = TAPE_ROOM + pw * ROT_H
     const y = blurbBottom + ((factsOn ? factsTop : rowTop) - blurbBottom - stripH) / 2
@@ -179,31 +178,39 @@ export function backElements(book: Book, items: MediaItem[], side: Side): Elemen
   }
   if (factsOn) {
     const pt = Math.min(PT.facts * k, fitWidth(factsText, s.w, EM))
-    els.push(backText(book, { x: s.x, y: factsTop, w: s.w, h: factsH }, factsText, 'back-line', pt))
+    els.push(backText(book, { x: s.x, y: factsTop, w: s.w, h: factsH }, factsRec, 'back-line', pt))
   }
-  els.push(backText(book, until, UNTIL, 'back-line', untilPt, { align: 'left' }))
+  els.push(backText(book, until, untilSaid, 'back-line', untilPt, { align: 'left' }))
   els.push(barcode(book, barX, rowTop, bar.w, bar.h))
-  if (year) els.push(backText(book, { x: barX, y: rowTop + bar.h, w: bar.w, h: YEAR_H * k }, year, 'back-line', PT.year * k))
-  if (madeFits) els.push(backText(book, made, MADE_WITH, 'back-line', madePt))
+  if (year) {
+    const { color } = roleDefault(book.theme, currentCover(book), 'back-line', 'back')
+    els.push(text(book, { x: barX, y: rowTop + bar.h, w: bar.w, h: YEAR_H * k }, year, 'back-line', PT.year * k, { color }))
+  }
+  if (madeFits) els.push(backText(book, made, madeSaid, 'back-line', madePt))
   return els
 }
 
 /**
- * After a crew edit (`before` to `after`): each blurb on the back still reading as `before`'s generated blurb takes
- * `after`'s, refitted in its own box as a fill would. A blurb the owner re-worded stays as it is.
+ * After a crew edit (`before` to `after`): each blurb on the back still as the app wrote it for `before` (its record
+ * renders to its text; unrecorded, it reads as `before`'s English blurb) takes `after`'s in the book's language,
+ * recorded and refitted in its own box as a fill would. A blurb the owner re-worded stays as it is.
  */
 export function refreshBackBlurb(before: Book, after: Book): Book {
   const i = after.pages.findIndex((p) => p.kind === 'back')
-  const was = backBlurb(before), now = backBlurb(after)
-  if (i < 0 || was === now) return after
+  if (i < 0) return after
+  const said = blurbSaid(after), now = rendered(after, said)
+  const english = backBlurb(before)
+  // An app-written blurb that does not already read as the new one.
+  const stale = (e: Element): e is TextEl =>
+    isBackText(e) && e.role === 'back-blurb' && e.text !== now && (e.said ? e.text === rendered(before, e.said) : e.text === english)
   const page = after.pages[i]
-  if (!page.elements.some((e) => isBackText(e) && e.role === 'back-blurb' && e.text === was)) return after
+  if (!page.elements.some(stale)) return after
   const { k, rowTop } = frame(after, pageSide(i))
   const elements = page.elements.map((e): Element => {
-    if (!isBackText(e) || e.role !== 'back-blurb' || e.text !== was) return e
+    if (!stale(e)) return e
     const factor = sizeFactor('back-blurb', e.font)
     const { pt, h } = fitBlurb(now, factor, e.box.w, e.box.y, rowTop, k)
-    return { ...e, text: now, sizePt: pt * factor, box: { ...e.box, h } }
+    return { ...e, text: now, said, sizePt: pt * factor, box: { ...e.box, h } }
   })
   const pages = after.pages.slice()
   pages[i] = { ...page, elements }

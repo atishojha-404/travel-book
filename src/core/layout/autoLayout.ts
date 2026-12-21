@@ -3,16 +3,17 @@
 // be filled here without an import cycle.
 import { groupByDay, correctedTime, type MediaItem } from '../media'
 import { type Book, type Element, type Page, uid } from '../model'
-import { MONTHS } from '../dates'
-import { dayHeading, mostCommonPlace } from '../dayPlace'
-import { dayLine, highestAlt } from '../dayLine'
+import type { Said } from '../lang'
+import { rendered } from '../language'
+import { dayHeadingSaid, mostCommonPlace } from '../dayPlace'
+import { highestAlt } from '../dayLine'
 import { sunLabel } from '../sun'
 import { safeBox } from '../units'
 import { backFor, currentCover, stylePaper } from '../styles'
 import { paperOf } from '../ops'
 import { applyPageLook } from '../bookLook'
 import { fillBackCover } from './backCover'
-import { cellsFor, generatedPage, layoutCover, layoutCrewPage, layoutDedicationPage, polaroid, text, type CoverOptions } from './diary'
+import { cellsFor, generatedPage, layoutCover, layoutCrewPage, layoutDedicationPage, polaroid, saidText, type CoverOptions } from './diary'
 import { heroPage, HERO_MIN_PHOTOS, pickHero } from './hero'
 import type { Features } from '../score'
 import { dayMap } from './dayRoute'
@@ -24,16 +25,14 @@ import { padToMultipleOf4, pageSide } from './spreads'
 const pad2 = (n: number) => String(n).padStart(2, '0')
 const isoDate = (d: Date) => `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`
 
-/** Draft caption of a day's photos ("Day 2 · 6 Nov"); the user rewrites it. */
-const dayCaption = (day: number, iso: string): string => { const [, m, d] = iso.split('-').map(Number); return `Day ${day} · ${d} ${MONTHS[m - 1]}` }
-
 /**
- * A photo's draft caption: `Day N · sunrise` (or `sunset`) when its place and world time put it in the low light,
- * else `Day N · d Mon`. The labelled form drops the date: the day line carries it, and it would not fit a caption.
+ * What a photo's draft caption says: `Day N · sunrise` (or `sunset`) when its place and world time put it in the low
+ * light, else `Day N · d Mon`; the user rewrites it. The labelled form drops the date: the day line carries it, and
+ * it would not fit a caption.
  */
-function captionFor(day: number, iso: string, it: MediaItem): string {
+function captionFor(day: number, iso: string, it: MediaItem): Said {
   const label = it.gps && Number.isFinite(it.utc) && it.gps.every(Number.isFinite) ? sunLabel(it.utc!, it.gps[0], it.gps[1]) : null
-  return label ? `Day ${day} · ${label}` : dayCaption(day, iso)
+  return label ? { key: 'captionSun', args: [day, label] } : { key: 'caption', args: [day, iso] }
 }
 
 // The band on a day's first page: a 12 mm heading, a 6 mm day line, a 2 mm gap; a 20 mm map at the top-right
@@ -103,21 +102,27 @@ export function autoLayout(book: Book, items: MediaItem[], features?: Map<string
       if (pi === 0) {
         const map = dayMap(route, g.day, { x: s.x + s.w - MAP_MM, y: s.y, w: MAP_MM, h: MAP_MM }, usable)
         const w = s.w - (map ? MAP_MM + GAP_MM : 0)
-        const heading = dayHeading(next, g.day, place)
+        const heading = dayHeadingSaid(next, g.day, place)
         // A long place shrinks the heading so it stays on one line, never spilling over the day line.
-        els.push(text(next, { x: s.x, y: s.y, w, h: HEADING_MM }, heading, 'day-heading', Math.min(26, fitWidth(heading, w, HEADING_EM)), { align: 'left' }))
-        els.push(text(next, { x: s.x, y: s.y + HEADING_MM, w, h: LINE_MM }, dayLine(g.date, highestAlt(g.items)), 'day-line', 11, { align: 'left' }))
+        els.push(saidText(next, { x: s.x, y: s.y, w, h: HEADING_MM }, heading, 'day-heading', Math.min(26, fitWidth(rendered(next, heading), w, HEADING_EM)), { align: 'left' }))
+        els.push(saidText(next, { x: s.x, y: s.y + HEADING_MM, w, h: LINE_MM }, { key: 'dayLine', args: [g.date, highestAlt(g.items)] }, 'day-line', 11, { align: 'left' }))
         if (map) els.push(map)
         const top = map ? MAP_MM + GAP_MM : HEADING_MM + LINE_MM + GAP_MM
         area = { x: s.x, y: s.y + top, w: s.w, h: s.h - top }
       }
       const cells = cellsFor(group.length as 1 | 2 | 3, area)
-      group.forEach((it, i) => { const m = byId.get(it.id)!; els.push(...polaroid(next, cells[i], m, 90, captionFor(g.day, g.date, m))) })
+      group.forEach((it, i) => {
+        const m = byId.get(it.id)!
+        const said = captionFor(g.day, g.date, m)
+        const [photo, tape] = polaroid(next, cells[i], m, 90, rendered(next, said))
+        els.push({ ...photo, captionSaid: said }, tape)
+      })
       pages.push(generatedPage(next, 'content', els, g.day))
       if (pi === 0 && hero) pages.push(heroPage(next, hero, safeBox(next, pageSide(pages.length)), g.day))
     })
   }
   pages.push({ id: uid(), kind: 'back', ...paperOf(backFor({ design, clothColor: cover.paperColor })), elements: [] })
   // The back is filled once the pages are padded, so it is laid out for the side it ends up on.
-  return applyPageLook(fillBackCover(items)({ ...next, pages: padToMultipleOf4(pages, stylePaper(next.theme, 'notes')) }))
+  // Every word written here records what it said, so the built book is marked ready for a language change.
+  return applyPageLook(fillBackCover(items)({ ...next, langReady: true, pages: padToMultipleOf4(pages, stylePaper(next.theme, 'notes')) }))
 }

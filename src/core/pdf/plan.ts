@@ -1,6 +1,7 @@
 // What an export makes: which copies, their file names and pages. Kept free of the PDF and font
 // code so the Export screen can show the plan without loading HarfBuzz.
 import { COVER_STICKER_MARGIN_MM, COVER_STICKER_MM, coverSpots, estimateTextHeightMm, layoutDedicationPage, text } from '../layout/diary'
+import { copyLine, langOf, type LangId } from '../lang'
 import { padToMultipleOf4 } from '../layout/spreads'
 import { coverHeroId, setCoverPhoto } from '../look'
 import { BAND_FRACTION } from '../paper'
@@ -28,14 +29,13 @@ export function pagesForCopy(book: Book, member: CrewMember | null): Page[] {
 // ---- A friend's cover ----------------------------------------------------------------------------
 
 const COPY_NAME_MAX = 30
-const copyLine = (name: string) => `${name}'s copy`
-/** The copy line with the name cut to its first `n` code points, trailing spaces dropped, plus "…". */
-const cutCopyLine = (cps: string[], n: number) => copyLine(`${cps.slice(0, n).join('').trimEnd()}…`)
+/** The copy line in `lang` with the name cut to its first `n` code points, trailing spaces dropped, plus "…". */
+const cutCopyLine = (lang: LangId, cps: string[], n: number) => copyLine(lang, `${cps.slice(0, n).join('').trimEnd()}…`)
 
-/** "Asha's copy": the name trimmed, always 's; over 30 code points it is cut to 29 plus "…". */
-export function copyNameText(name: string): string {
+/** "Asha's copy" (in `lang`): the name trimmed, always 's in English; over 30 code points it is cut to 29 plus "…". */
+export function copyNameText(name: string, lang: LangId = 'en'): string {
   const cps = Array.from(name.trim())
-  return cps.length > COPY_NAME_MAX ? cutCopyLine(cps, COPY_NAME_MAX - 1) : copyLine(cps.join(''))
+  return cps.length > COPY_NAME_MAX ? cutCopyLine(lang, cps, COPY_NAME_MAX - 1) : copyLine(lang, cps.join(''))
 }
 
 /** One line's drawn height at `sizePt` (both renderers centre a LINE_HEIGHT-em line in the box). */
@@ -80,14 +80,15 @@ export function coverForCopy(book: Book, member: CrewMember | null): Page | unde
   if (book.copyNameOnCover === false) return cover
 
   const box = copyNameBox(book, cover)
-  const el = text(book, box, copyNameText(member.name), 'copy-name', 22, {}, currentCover(book))
+  const lang = langOf(book)
+  const el = text(book, box, copyNameText(member.name, lang), 'copy-name', 22, {}, currentCover(book))
   // Step down 1 pt to 10 pt, then on to 7 pt; then cut the name a code point at a time. Never a second line.
   let size = el.sizePt
   while (size > 7 && !fits(el.text, size, box)) size = Math.max(7, size - 1)
   let t = el.text
   const cps = Array.from(member.name.trim())
   // `n`: the code points `t` shows now (copyNameText has already cut a long name to 29).
-  for (let n = cps.length > COPY_NAME_MAX ? COPY_NAME_MAX - 1 : cps.length; n > 0 && !fits(t, size, box);) t = cutCopyLine(cps, --n)
+  for (let n = cps.length > COPY_NAME_MAX ? COPY_NAME_MAX - 1 : cps.length; n > 0 && !fits(t, size, box);) t = cutCopyLine(lang, cps, --n)
   return { ...cover, elements: [...cover.elements, { ...el, text: t, sizePt: size }] }
 }
 

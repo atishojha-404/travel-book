@@ -35,6 +35,13 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
         "font": "caveat",
         "role": "dates",
         "rotation": 0,
+        "said": {
+          "args": [
+            "2024-11-05",
+            "2024-11-08",
+          ],
+          "key": "range",
+        },
         "sizePt": 24,
         "text": "5 – 8 November 2024",
         "type": "text",
@@ -114,6 +121,9 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
         "font": "caveat",
         "role": "title",
         "rotation": 0,
+        "said": {
+          "key": "crewTitle",
+        },
         "sizePt": 26,
         "text": "Who was on this trip",
         "type": "text",
@@ -131,6 +141,12 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
           "2024",
         ],
         "rotation": 4,
+        "said": {
+          "args": [
+            "2024",
+          ],
+          "key": "crewStamp",
+        },
         "type": "stamp",
       },
       {
@@ -257,6 +273,9 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
         "font": "caveat",
         "role": "dedication-name",
         "rotation": 0,
+        "said": {
+          "key": "dedicationCrew",
+        },
         "sizePt": 34,
         "text": "This book belongs to the crew",
         "type": "text",
@@ -299,6 +318,12 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
         "font": "caveat",
         "role": "day-heading",
         "rotation": 0,
+        "said": {
+          "args": [
+            1,
+          ],
+          "key": "day",
+        },
         "sizePt": 26,
         "text": "Day 1",
         "type": "text",
@@ -315,6 +340,13 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
         "font": "kalam",
         "role": "day-line",
         "rotation": 0,
+        "said": {
+          "args": [
+            "2024-11-05",
+            null,
+          ],
+          "key": "dayLine",
+        },
         "sizePt": 11,
         "text": "Tue 5 Nov 2024",
         "type": "text",
@@ -327,6 +359,13 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
           101.341,
         ],
         "caption": "Day 1 · 5 Nov",
+        "captionSaid": {
+          "args": [
+            1,
+            "2024-11-05",
+          ],
+          "key": "caption",
+        },
         "crop": {
           "h": 0.75,
           "w": 1,
@@ -357,6 +396,13 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
           103.391,
         ],
         "caption": "Day 1 · 5 Nov",
+        "captionSaid": {
+          "args": [
+            1,
+            "2024-11-05",
+          ],
+          "key": "caption",
+        },
         "crop": {
           "h": 1,
           "w": 0.75,
@@ -397,6 +443,13 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
           87.134,
         ],
         "caption": "Day 1 · 5 Nov",
+        "captionSaid": {
+          "args": [
+            1,
+            "2024-11-05",
+          ],
+          "key": "caption",
+        },
         "crop": {
           "h": 0.75,
           "w": 1,
@@ -427,6 +480,13 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
           88.99,
         ],
         "caption": "Day 1 · 5 Nov",
+        "captionSaid": {
+          "args": [
+            1,
+            "2024-11-05",
+          ],
+          "key": "caption",
+        },
         "crop": {
           "h": 1,
           "w": 0.75,
@@ -471,6 +531,12 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
         "font": "caveat",
         "role": "day-heading",
         "rotation": 0,
+        "said": {
+          "args": [
+            2,
+          ],
+          "key": "day",
+        },
         "sizePt": 26,
         "text": "Day 2",
         "type": "text",
@@ -487,6 +553,13 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
         "font": "kalam",
         "role": "day-line",
         "rotation": 0,
+        "said": {
+          "args": [
+            "2024-11-06",
+            null,
+          ],
+          "key": "dayLine",
+        },
         "sizePt": 11,
         "text": "Wed 6 Nov 2024",
         "type": "text",
@@ -499,6 +572,13 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
           98.874,
         ],
         "caption": "Day 2 · 6 Nov",
+        "captionSaid": {
+          "args": [
+            2,
+            "2024-11-06",
+          ],
+          "key": "caption",
+        },
         "crop": {
           "h": 1,
           "w": 0.75,
@@ -529,6 +609,13 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
           105.066,
         ],
         "caption": "Day 2 · 6 Nov",
+        "captionSaid": {
+          "args": [
+            2,
+            "2024-11-06",
+          ],
+          "key": "caption",
+        },
         "crop": {
           "h": 1,
           "w": 0.75,
@@ -569,6 +656,13 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
           87.713,
         ],
         "caption": "Day 2 · 6 Nov",
+        "captionSaid": {
+          "args": [
+            2,
+            "2024-11-06",
+          ],
+          "key": "caption",
+        },
         "crop": {
           "h": 0.75,
           "w": 1,
@@ -599,6 +693,13 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
           88.823,
         ],
         "caption": "Day 2 · 6 Nov",
+        "captionSaid": {
+          "args": [
+            2,
+            "2024-11-06",
+          ],
+          "key": "caption",
+        },
         "crop": {
           "h": 1,
           "w": 0.75,
@@ -643,6 +744,12 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
         "font": "caveat",
         "role": "day-heading",
         "rotation": 0,
+        "said": {
+          "args": [
+            3,
+          ],
+          "key": "day",
+        },
         "sizePt": 26,
         "text": "Day 3",
         "type": "text",
@@ -659,6 +766,13 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
         "font": "kalam",
         "role": "day-line",
         "rotation": 0,
+        "said": {
+          "args": [
+            "2024-11-07",
+            null,
+          ],
+          "key": "dayLine",
+        },
         "sizePt": 11,
         "text": "Thu 7 Nov 2024",
         "type": "text",
@@ -671,6 +785,13 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
           102.417,
         ],
         "caption": "Day 3 · 7 Nov",
+        "captionSaid": {
+          "args": [
+            3,
+            "2024-11-07",
+          ],
+          "key": "caption",
+        },
         "crop": {
           "h": 0.75,
           "w": 1,
@@ -701,6 +822,13 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
           104.16,
         ],
         "caption": "Day 3 · 7 Nov",
+        "captionSaid": {
+          "args": [
+            3,
+            "2024-11-07",
+          ],
+          "key": "caption",
+        },
         "crop": {
           "h": 0.75,
           "w": 1,
@@ -741,6 +869,13 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
           87.184,
         ],
         "caption": "Day 3 · 7 Nov",
+        "captionSaid": {
+          "args": [
+            3,
+            "2024-11-07",
+          ],
+          "key": "caption",
+        },
         "crop": {
           "h": 0.75,
           "w": 1,
@@ -771,6 +906,13 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
           85.927,
         ],
         "caption": "Day 3 · 7 Nov",
+        "captionSaid": {
+          "args": [
+            3,
+            "2024-11-07",
+          ],
+          "key": "caption",
+        },
         "crop": {
           "h": 1,
           "w": 0.75,
@@ -815,6 +957,12 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
         "font": "caveat",
         "role": "day-heading",
         "rotation": 0,
+        "said": {
+          "args": [
+            4,
+          ],
+          "key": "day",
+        },
         "sizePt": 26,
         "text": "Day 4",
         "type": "text",
@@ -831,6 +979,13 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
         "font": "kalam",
         "role": "day-line",
         "rotation": 0,
+        "said": {
+          "args": [
+            "2024-11-08",
+            null,
+          ],
+          "key": "dayLine",
+        },
         "sizePt": 11,
         "text": "Fri 8 Nov 2024",
         "type": "text",
@@ -843,6 +998,13 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
           101.866,
         ],
         "caption": "Day 4 · 8 Nov",
+        "captionSaid": {
+          "args": [
+            4,
+            "2024-11-08",
+          ],
+          "key": "caption",
+        },
         "crop": {
           "h": 0.75,
           "w": 1,
@@ -873,6 +1035,13 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
           99.837,
         ],
         "caption": "Day 4 · 8 Nov",
+        "captionSaid": {
+          "args": [
+            4,
+            "2024-11-08",
+          ],
+          "key": "caption",
+        },
         "crop": {
           "h": 1,
           "w": 0.75,
@@ -926,6 +1095,16 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
         "font": "kalam",
         "role": "back-blurb",
         "rotation": 0,
+        "said": {
+          "args": [
+            4,
+            "2024-11-05",
+            "2024-11-08",
+            2,
+            null,
+          ],
+          "key": "blurb",
+        },
         "sizePt": 17.099,
         "text": "Four days, 5 – 8 November 2024. Two friends, one trip. Every page is a day we don't want to forget.",
         "type": "text",
@@ -1035,6 +1214,15 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
         "font": "caveat",
         "role": "back-line",
         "rotation": 0,
+        "said": {
+          "args": [
+            4,
+            14,
+            0,
+            0,
+          ],
+          "key": "facts",
+        },
         "sizePt": 14.656,
         "text": "4 days · 14 photos",
         "type": "text",
@@ -1051,6 +1239,9 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
         "font": "caveat",
         "role": "back-line",
         "rotation": 0,
+        "said": {
+          "key": "until",
+        },
         "sizePt": 14.656,
         "text": "Until the next trip",
         "type": "text",
@@ -1376,6 +1567,9 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
         "font": "caveat",
         "role": "back-line",
         "rotation": 0,
+        "said": {
+          "key": "madeWith",
+        },
         "sizePt": 9.771,
         "text": "Made with Travel Book",
         "type": "text",

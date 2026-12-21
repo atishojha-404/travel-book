@@ -4,27 +4,24 @@
 // Stats and the map are snapshots.
 import { groupByDay, type MediaItem } from '../media'
 import { uid, type Book, type Box, type Element, type Page, type PieceKind } from '../model'
-import { shortDate } from '../dates'
+import type { Said, SpecialKind, StatKind } from '../lang'
+import { rendered } from '../language'
 import { insertIndex, insertPagesAfter, type Op } from '../ops'
 import { sampleFields } from '../pieces'
 import { LINE_HEIGHT, PT_TO_MM } from '../style'
 import { STYLES } from '../styles'
 import { safeBox } from '../units'
-import { MAX_CREW, crewCell, crewFace, formatRange, polaroid, text } from './diary'
+import { MAX_CREW, crewCell, crewFace, polaroid, saidText, text } from './diary'
 import { STRAIGHT, layoutCells, layoutsFor, type LayoutId } from './pageLayouts'
-import { MAP_TITLE, routeMapPage, routePoints, routeUsable } from './routeMap'
+import { routeMapPage, routePoints, routeUsable } from './routeMap'
 import { HEAD_GAP, HEAD_H, belowTitle, fitWidth, specialPage, title as titleText } from './specialCommon'
 import { pageSide } from './spreads'
 
-export type SpecialKind = 'stats' | 'packing' | 'moments' | 'awards' | 'map'
+export type { SpecialKind } from '../lang'
 type Side = 'left' | 'right'
 
 export const SPECIAL_LABEL: Record<SpecialKind, string> = {
   stats: 'Trip stats', packing: 'Packing list', moments: 'Best moments', awards: 'Crew awards', map: 'Route map',
-}
-
-const TITLE: Record<SpecialKind, string> = {
-  stats: 'Our trip in numbers', packing: 'What we packed', moments: 'Best moments', awards: 'Crew awards', map: MAP_TITLE,
 }
 
 export const PACKING_LINES = [
@@ -65,8 +62,8 @@ const FILL = 2.3
 
 const other = (s: Side): Side => (s === 'left' ? 'right' : 'left')
 
-/** The page title, top-left of the safe box, `w` wide (all of it by default). */
-const title = (book: Book, s: Box, kind: SpecialKind, w = s.w): Element => titleText(book, s, TITLE[kind], w)
+/** The page title in the book's language, top-left of the safe box, `w` wide (all of it by default). */
+const title = (book: Book, s: Box, kind: SpecialKind, w = s.w): Element => titleText(book, s, { key: 'specialTitle', args: [kind] }, w)
 
 const page = specialPage
 
@@ -110,20 +107,26 @@ export function tripCounts(book: Book): { days: number; photos: number; places: 
   }
 }
 
-/**
- * The Trip stats cards in order: Days, Photos, Places, Kilometres, Crew and the dates (the year range as the
- * number, the formatted range as the label). Cards with 0 or no data are left out.
- */
-export function tripStats(book: Book): { label: string; value: string }[] {
+/** The stats cards with what each label says, in the book's language. */
+function statCards(book: Book): { label: string; value: string; said: Said }[] {
   const c = tripCounts(book)
   const range = book.dateRange
   const [y0, y1] = range ? [range[0].slice(0, 4), range[1].slice(0, 4)] : ['', '']
-  const counts: [string, number][] = [
-    ['Days', c.days], ['Photos', c.photos], ['Places', c.places], ['Kilometres', c.km], ['Crew', c.crew],
+  const counts: [StatKind, number][] = [
+    ['days', c.days], ['photos', c.photos], ['places', c.places], ['km', c.km], ['crew', c.crew],
   ]
-  const out = counts.filter(([, n]) => n > 0).map(([label, n]) => ({ label, value: String(n) }))
-  if (range) out.push({ label: formatRange(range), value: y0 === y1 ? y0 : `${y0}–${y1}` })
+  const card = (said: Said, value: string) => ({ label: rendered(book, said), value, said })
+  const out = counts.filter(([, n]) => n > 0).map(([which, n]) => card({ key: 'statLabel', args: [which] }, String(n)))
+  if (range) out.push(card({ key: 'range', args: [range[0], range[1]] }, y0 === y1 ? y0 : `${y0}–${y1}`))
   return out
+}
+
+/**
+ * The Trip stats cards in order: Days, Photos, Places, Kilometres, Crew and the dates (the year range as the
+ * number, the formatted range as the label), labelled in the book's language. Cards with 0 or no data are left out.
+ */
+export function tripStats(book: Book): { label: string; value: string }[] {
+  return statCards(book).map(({ label, value }) => ({ label, value }))
 }
 
 const STAMP = { w: 30, h: 12, rot: -6, margin: 3 }
@@ -131,7 +134,7 @@ const STAMP = { w: 30, h: 12, rot: -6, margin: 3 }
 function statsPage(book: Book, side: Side): Page {
   const s = safeBox(book, side)
   const els: Element[] = [title(book, s, 'stats')]
-  const cards = tripStats(book)
+  const cards = statCards(book)
   // The grid sits between the title and a band at the bottom kept for the stamp; 2 columns, up to 3 rows.
   const stampBand = STAMP.h + 2 * STAMP.margin
   const a = belowTitle(s)
@@ -147,13 +150,14 @@ function statsPage(book: Book, side: Side): Page {
     const numH = ch * 0.64, labelH = ch * 0.22
     // The number fills its box: as tall as one line allows, narrowed only when a long value (a year range) needs it.
     els.push(text(book, { x, y: y + ch * 0.04, w: cw, h: numH }, c.value, 'title', Math.min(120, numH * FILL, fitWidth(c.value, cw, 0.55))))
-    els.push(text(book, { x, y: y + ch * 0.04 + numH, w: cw, h: labelH }, c.label, 'body', Math.min(20, labelH * FILL, fitWidth(c.label, cw, 0.5))))
+    els.push(saidText(book, { x, y: y + ch * 0.04 + numH, w: cw, h: labelH }, c.said, 'body', Math.min(20, labelH * FILL, fitWidth(c.label, cw, 0.5))))
   })
   // A wink in the bottom outer corner, kept clear of the binding: rotated bounds stay inside the safe box.
   const sx = side === 'right' ? s.x + s.w - STAMP.w - STAMP.margin : s.x + STAMP.margin
+  const stamp: Said = { key: 'statsStamp' }
   els.push({
     id: uid(), type: 'stamp', box: { x: sx, y: s.y + s.h - STAMP.h - STAMP.margin, w: STAMP.w, h: STAMP.h },
-    rotation: STAMP.rot, lines: ['THE END?'], color: STYLES[book.theme].stamp[0],
+    rotation: STAMP.rot, lines: rendered(book, stamp).split('\n'), color: STYLES[book.theme].stamp[0], said: stamp,
   })
   return page(book, els)
 }
@@ -175,15 +179,15 @@ function packingPage(book: Book, side: Side): Page {
   // for a restyle to the body font that runs largest (FONT_SCALE over Kalam's).
   const h = Math.min(110, s.y + s.h - top)
   const pt = Math.min(22, h / (PACKING_LINES.length * LINE_HEIGHT * PT_TO_MM * 1.5))
-  els.push(text(book, { x: s.x + 6, y: top, w: s.w - 12, h },
-    PACKING_LINES.map(l => `– ${l}`).join('\n'), 'body', pt, { align: 'left' }))
+  els.push(saidText(book, { x: s.x + 6, y: top, w: s.w - 12, h }, { key: 'packing' }, 'body', pt, { align: 'left' }))
   return page(book, els)
 }
 
 // ---------------------------------------------------------------------------------------------------------------
 // Best moments
 
-interface Moment { item: MediaItem; caption: string }
+/** A pick and its caption; `said` is what a dated caption says. */
+interface Moment { item: MediaItem; caption: string; said?: Said }
 
 /** `k` indices spread evenly over 0..n-1 (k <= n). */
 const spread = (k: number, n: number): number[] => Array.from({ length: k }, (_, i) => (k === 1 ? 0 : Math.round((i * (n - 1)) / (k - 1))))
@@ -197,12 +201,15 @@ export function bestMoments(book: Book, items: MediaItem[]): Moment[] {
   const groups = groupByDay(items.filter(i => picked.has(i.id)), book.cameraOffsetsMin)
   const days = groups.filter(g => g.date !== 'undated')
   const undated = groups.find(g => g.date === 'undated')?.items ?? []
-  const caption = (g: (typeof days)[number]) => `Day ${g.day} · ${shortDate(g.date)}`
+  const moment = (item: MediaItem, g: (typeof days)[number]): Moment => {
+    const said: Said = { key: 'momentCaption', args: [g.day, g.date] }
+    return { item, caption: rendered(book, said), said }
+  }
   let dated: Moment[]
   if (days.length >= 4) {
-    dated = spread(4, days.length).map(d => ({ item: days[d].items[0], caption: caption(days[d]) }))
+    dated = spread(4, days.length).map(d => moment(days[d].items[0], days[d]))
   } else {
-    const all = days.flatMap(g => g.items.map(item => ({ item, caption: caption(g) })))
+    const all = days.flatMap(g => g.items.map(item => moment(item, g)))
     dated = spread(Math.min(4, all.length), all.length).map(i => all[i])
   }
   return [...dated, ...undated.slice(0, 4 - dated.length).map(item => ({ item, caption: '' }))]
@@ -219,7 +226,8 @@ function momentsPage(book: Book, items: MediaItem[], side: Side): Page {
     const maxW = id === 'full' ? Infinity : 90
     picks.forEach((p, i) => {
       const rot = STRAIGHT.has(id) ? 0 : undefined
-      els.push(...polaroid(book, cells[i].box, p.item, maxW, p.caption, rot))
+      const [photo, tape] = polaroid(book, cells[i].box, p.item, maxW, p.caption, rot)
+      els.push(p.said ? { ...photo, captionSaid: p.said } : photo, tape)
     })
   }
   return page(book, els)
@@ -249,7 +257,8 @@ function awardsPages(book: Book, side: Side): Page[] {
     const members = crew.slice(k * MEMBERS_PER_PAGE, (k + 1) * MEMBERS_PER_PAGE)
     const area = awardsArea(s, members.length)
     const els: Element[] = [title(book, s, 'awards')]
-    const awardOf = (i: number) => AWARDS[(k * MEMBERS_PER_PAGE + i) % AWARDS.length]
+    const awardSaid = (i: number): Said => ({ key: 'award', args: [k * MEMBERS_PER_PAGE + i] })
+    const awardOf = (i: number) => rendered(book, awardSaid(i))
     const cells = members.map((_, i) => crewCell(area, members.length, i, true))
     // An award gets the room left in its cell below the name (up to 8 mm), so it reads at diary scale. All awards
     // on a page share one size: the largest at which the longest still fits on one line.
@@ -262,7 +271,7 @@ function awardsPages(book: Book, side: Side): Page[] {
       const at = cells[i]
       if (m.facePhotoId) els.push(crewFace({ ...m, facePhotoId: m.facePhotoId }, at.face))
       els.push(text(book, at.name, m.name, 'crew-name', Math.max(6, at.name.h * 2.2)))
-      els.push(text(book, boxes[i], awardOf(i), 'body', awardPt))
+      els.push(saidText(book, boxes[i], awardSaid(i), 'body', awardPt))
     })
     out.push(page(book, els))
   }

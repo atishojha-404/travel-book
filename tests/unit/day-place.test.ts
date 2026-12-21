@@ -9,6 +9,8 @@ import type { MediaItem } from '../../src/core/media'
 import { newBook, type Book, type Element, type Page } from '../../src/core/model'
 import { foldAccents, placeFor } from '../../src/core/placeText'
 import { newPiece } from '../../src/core/pieces'
+import { STYLES } from '../../src/core/styles'
+import { setLanguage } from '../../src/core/language'
 
 const photo = (id: string, photoId: string): Element =>
   ({ id, type: 'photo', photoId, box: { x: 0, y: 0, w: 10, h: 10 }, rotation: 0, crop: { x: 0, y: 0, w: 1, h: 1 } }) as Element
@@ -112,6 +114,47 @@ describe('Put place names in day headings', () => {
     const out = putPlacesInHeadings(z)
     expect((out.pages[0].elements[0] as { text: string }).text).toBe('Day 1 · Zurich')
     expect((out.pages[1].elements[0] as { text: string }).text).toBe('Day 1 · Zürich')
+  })
+})
+
+describe('the recorded place under a heading font that folds accents', () => {
+  // No built-in style sets headings in Kalam or Shadows Into Light today, so the Diary style borrows Kalam here.
+  const items: MediaItem[] = [0, 1].map((i) => ({
+    id: 'z' + i, relPath: `z${i}.jpg`, size: 1, kind: 'jpg' as const, takenAt: `2025-03-13T09:0${i}:00`,
+    camera: 'c', orientation: 1, width: 4000, height: 3000,
+  }))
+  const zurich = (): Book => ({
+    ...newBook('T', 'A'), picks: items.map((i) => i.id),
+    photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt, place: 'Zürich' })),
+  })
+  const dayHeadings = (b: Book) => b.pages.flatMap((p) => p.elements.filter((e): e is Extract<Element, { type: 'text' }> => e.type === 'text' && e.role === 'day-heading'))
+  const withKalamHeadings = <T>(fn: () => T): T => {
+    const was = STYLES.diary.headingFont
+    STYLES.diary.headingFont = 'kalam'
+    try { return fn() } finally { STYLES.diary.headingFont = was }
+  }
+  test('a build records the folded place, and a language change keeps it folded', () => {
+    withKalamHeadings(() => {
+      const out = autoLayout(zurich(), items)
+      const [h] = dayHeadings(out)
+      expect(h.text).toBe('Day 1 · Zurich')
+      expect(h.said).toEqual({ key: 'dayPlace', args: [1, 'Zurich'] })
+      expect(dayHeadings(setLanguage('fr')(out))[0].text).toBe('Jour 1 · Zurich')
+    })
+  })
+  test('Put place names in day headings records the folded place', () => {
+    withKalamHeadings(() => {
+      const built = autoLayout(zurich(), items)
+      const plain: Book = {
+        ...built, pages: built.pages.map((p) => ({
+          ...p, elements: p.elements.map((e): Element => (e.type === 'text' && e.role === 'day-heading' ? { ...e, text: 'Day 1', said: { key: 'day', args: [1] } } : e)),
+        })),
+      }
+      const [h] = dayHeadings(putPlacesInHeadings(plain))
+      expect(h.font).toBe('kalam')
+      expect(h.text).toBe('Day 1 · Zurich')
+      expect(h.said).toEqual({ key: 'dayPlace', args: [1, 'Zurich'] })
+    })
   })
 })
 

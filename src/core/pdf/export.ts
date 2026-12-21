@@ -117,7 +117,7 @@ export async function exportAll(
 }
 
 /** Stored (not deflated) zip: the PDFs are mostly JPEG data already. Files are added one at a time. */
-function zipWriter() {
+export function zipWriter() {
   const parts: Blob[] = []
   let failed: unknown = null
   const zip = new Zip((err, chunk) => { if (err) failed = err; else parts.push(new Blob([chunk as BlobPart])) })

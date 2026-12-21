@@ -133,3 +133,20 @@ is written.
 - **QR link box** is the axis-aligned bounds of the whole rotated card (code and caption), within the trim.
 - Small calls left to the builder: exporting the zip helper from `export.ts` for reuse, freeing pdf.js pages and
   canvases after each page, and the worker wiring.
+
+## Calls after the final review (2026-12-21)
+
+- **One drawing pass, honest progress.** Each spread is drawn by pdf.js once. For the flipbook it is encoded at all
+  three settings in that pass (1000 px pages at 0.82, 1000 px at 0.7, 800 px at 0.7 from a downscaled copy); after the
+  pass the first set whose flipbook is at most 20 MB is used and the others are dropped. The progress bar counts the
+  single pass; there are no later passes.
+- **Older browsers.** The app uses pdf.js's legacy build (`pdfjs-dist/legacy/…`) and its legacy worker, so making a
+  flipbook works in the Firefox and Safari versions the README supports, not only the newest Chrome.
+- **Messages in the card.** A share's errors and its cancel notice show inside the Share card: `Making the flipbook
+  failed: <reason>` / `Making the spread images failed: <reason>`, and `Cancelled. Nothing was made.`
+- **Over-size note** becomes: `It's over 20 MB, so some chat apps won't send it; send the spread images a few at a
+  time instead.`
+- **Flipbook CSP hardened:** `default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src
+  'sha256-<hash of the inline script>'; base-uri 'none'; form-action 'none'` (the hash is computed from the fixed
+  script text and checked by a test).
+- pdf.js's loading task is destroyed when opening the PDF fails.

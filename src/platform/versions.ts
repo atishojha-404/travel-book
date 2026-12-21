@@ -48,9 +48,12 @@ export function planAdd(existing: Version[], v: NewVersion, now: Date, newId: st
   return { add, drop }
 }
 
+/** Whether a stored version is about the open book; gets the version too (a book with no photos matches by folder key). */
+export type Belongs = (b: Book, v: Version) => boolean
+
 /** Newest first: same folder name, and the book `belongs` (its photos still match this folder). */
-export const versionsFor = (all: Version[], folderName: string, belongs: (b: Book) => boolean): Version[] =>
-  all.filter((v) => v.folderName === folderName && belongs(v.book)).sort((a, b) => time(b.savedAt) - time(a.savedAt))
+export const versionsFor = (all: Version[], folderName: string, belongs: Belongs): Version[] =>
+  all.filter((v) => v.folderName === folderName && belongs(v.book, v)).sort((a, b) => time(b.savedAt) - time(a.savedAt))
 
 const REASONS: Record<Exclude<VersionReason, 'named'>, string> = {
   auto: 'Every 10 minutes',
@@ -103,7 +106,7 @@ export async function addVersion(v: NewVersion): Promise<{ stored: boolean; refu
   }
 }
 
-export async function listVersions(folderName: string, belongs: (b: Book) => boolean): Promise<Version[]> {
+export async function listVersions(folderName: string, belongs: Belongs): Promise<Version[]> {
   return versionsFor(await readAll(), folderName, belongs)
 }
 
@@ -111,6 +114,6 @@ export function deleteVersion(id: string): Promise<void> {
   return del(id, versionStore())
 }
 
-export async function deleteAllVersions(folderName: string, belongs: (b: Book) => boolean): Promise<void> {
+export async function deleteAllVersions(folderName: string, belongs: Belongs): Promise<void> {
   await delMany((await listVersions(folderName, belongs)).map((v) => v.id), versionStore())
 }

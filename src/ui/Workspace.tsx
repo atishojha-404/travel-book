@@ -1,7 +1,7 @@
 // The screens of an open trip: Pick -> Crew <-> Edit -> Export, as a step bar once there is a book. Lives inside a
 // BookProvider and owns what spans screens: the per-day pick target, auto-picking when the
 // thumbnails finish, and (re)building the layout.
-import { FolderOpen } from 'lucide-react'
+import { FolderOpen, History } from 'lucide-react'
 import { CreditsLink } from './CreditsLink'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { autoLayout } from '../core/layout/autoLayout'
@@ -25,6 +25,7 @@ import { Button, Stepper } from './kit'
 import { RelinkSummary, type RelinkInfo } from './RelinkSummary'
 import { SaveControls } from './SaveControls'
 import { UndoRedo } from './UndoRedo'
+import { VersionsDialog } from './VersionsDialog'
 import { useBook } from './useBook'
 
 type Tab = 'pick' | 'crew' | 'edit' | 'export'
@@ -76,6 +77,11 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
   const [exportOpened, setExportOpened] = useState(false)
   if (tab === 'export' && !exportOpened) setExportOpened(true)
   const busy = phase !== 'done'
+  const [versionsOpen, setVersionsOpen] = useState(false)
+  const versionsButton = useRef<HTMLButtonElement>(null)
+  // A restore's relink notice replaces the one from opening; the counter remounts it so a dismissed notice shows again.
+  const [restored, setRestored] = useState<{ info: RelinkInfo | null; n: number } | null>(null)
+  const relinkShown = restored ? restored.info : relink
 
   // The slider gets its own merge key so dragging it is one undo step, separate from the auto-pick.
   const rePick = (n: number, mergeKey?: string) =>
@@ -182,13 +188,18 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
             {status}
             <UndoRedo />
             <SaveControls canWrite={!!folder?.canWrite} />
+            {folderKey && (
+              <Button variant="ghost" size="sm" ref={versionsButton} className="tb-header__collapse" icon={<History size={16} />} title="Versions" onClick={() => setVersionsOpen(true)}>
+                <span className="tb-header__label">Versions</span>
+              </Button>
+            )}
             <Button variant="ghost" size="sm" className="tb-header__collapse" icon={<FolderOpen size={16} />} title="Change folder" onClick={onChangeFolder}>
               <span className="tb-header__label">Change folder</span>
             </Button>
             <CreditsLink />
           </div>
         </header>
-        {relink && <RelinkSummary info={relink} />}
+        {relinkShown && <RelinkSummary key={restored?.n ?? 0} info={relinkShown} />}
         {findingPlaces && <p role="status" className="tb-hint" style={{ margin: '8px 16px' }}>Finding place names…</p>}
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
           {tab === 'pick' && (
@@ -205,6 +216,10 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
             </div>
           )}
         </div>
+        {versionsOpen && (
+          <VersionsDialog folder={folder} folderKey={folderKey} items={items} onClose={() => { setVersionsOpen(false); versionsButton.current?.focus() }}
+            onRestored={(info) => setRestored((r) => ({ info, n: (r?.n ?? 0) + 1 }))} />
+        )}
         {confirmRebuild && (
           <ConfirmDialog title="Rebuild the layout?" confirmLabel="Replace my layout" onCancel={() => setConfirmRebuild(false)} onConfirm={build}
             message={`This replaces your page layout: the pages are laid out again from the picked photos and your edits on them are lost. The crew, title and picks stay. You can undo it from the editor.${friendsNotesWarning}`} />

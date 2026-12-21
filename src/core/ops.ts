@@ -162,7 +162,9 @@ function placePages(b: Book, at: number, pages: Page[]): Book {
   return rebuildPages(b, dropFillers([...b.pages.slice(0, at), ...pages, ...b.pages.slice(at)], added))
 }
 
-const isEmptyContent = (p: Page | undefined) => !!p && p.kind === 'content' && !p.elements.length
+/** A content page with nothing on it; a photo as its paper counts as something (the print check agrees). */
+const isEmptyContent = (p: Page | undefined) =>
+  !!p && p.kind === 'content' && !p.elements.length && !(p.background === 'photo' && p.bgPhotoId)
 
 /**
  * A pair pushed onto a right page would get a filler before it; an empty content page already there (not one of

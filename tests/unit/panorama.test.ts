@@ -333,3 +333,17 @@ describe('an empty page before a pair pushed onto a right page', () => {
     expect(out.pages.slice(0, i).filter(p => p.kind === 'content' && !p.elements.length).map(p => p.id)).toHaveLength(1) // the new page only
   })
 })
+
+describe('a page whose only content is its background photo', () => {
+  it('is not used up as a filler before a pair', () => {
+    const e0 = eight()
+    const b = makePanorama('p3')({ ...e0, pages: e0.pages.map(p => (p.id === 'p3' ? { ...p, elements: [photo('e3')] }
+      : p.id === 'p2' ? { ...p, background: 'photo' as Page['background'], bgPhotoId: 'ph' } : p)) }) // pair on 3/4
+    const out = insertPageAfter(0)(b)
+    const i = panoIndex(out)
+    expect(pairAt(out, i)).toBe(true)
+    expect(out.pages.some(p => p.id === 'p2')).toBe(true)
+    expect(out.pages[i - 1]).toMatchObject({ kind: 'content', elements: [] })
+    expect(out.pages[i - 1].id).not.toBe('p2')
+  })
+})

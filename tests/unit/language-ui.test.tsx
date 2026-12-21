@@ -85,13 +85,28 @@ describe('language-ui', () => {
     expect(t.api().canUndo).toBe(false)
   })
 
-  it('a built book not marked ready shows the note in the chosen language', () => {
+  it('an older English book shows no note: it has nothing to rewrite', () => {
+    const panel = setup().open()
+    const select = within(panel).getByRole('combobox', { name: 'Book language' })
+    expect(within(panel).queryByText(/Pages built before this version/)).toBeNull()
+    expect(select.getAttribute('aria-describedby')!.split(' ')).toHaveLength(1)
+  })
+
+  it('an older book shows the note once a language other than English is chosen, described by the select', () => {
     const t = setup()
     const panel = t.open()
-    expect(within(panel).getByText(note('English'))).toBeTruthy()
-    fireEvent.change(within(panel).getByRole('combobox', { name: 'Book language' }), { target: { value: 'hi' } })
+    const select = within(panel).getByRole('combobox', { name: 'Book language' })
+    fireEvent.change(select, { target: { value: 'hi' } })
+    const shown = within(panel).getByText(note('हिन्दी'))
+    expect(shown.id).toBeTruthy()
+    expect(select.getAttribute('aria-describedby')!.split(' ')).toContain(shown.id)
+    fireEvent.change(select, { target: { value: 'en' } })
+    expect(within(panel).queryByText(/Pages built before this version/)).toBeNull()
+  })
+
+  it('an older Hindi book shows the note in Hindi', () => {
+    const panel = setup({ lang: 'hi' }).open()
     expect(within(panel).getByText(note('हिन्दी'))).toBeTruthy()
-    expect(within(panel).queryByText(note('English'))).toBeNull()
   })
 
   it('a book marked ready shows no note', () => {

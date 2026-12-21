@@ -21,6 +21,8 @@ export const GENERAL_PROMPTS: readonly string[] = [
 ]
 /** How many prompts the Write menu lists before "More prompts…". */
 export const MENU_PROMPTS = 6
+/** Added to the rebuild and page-size confirmations when an answer holds text. */
+export const WRITING_WARNING = ' Your writing on the days is removed too; Earlier versions keeps a copy of the book from before.'
 /** From this height (m) a day is "a climb". */
 const CLIMB_M = 2500
 

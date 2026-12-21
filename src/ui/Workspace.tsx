@@ -16,6 +16,7 @@ import type { TripFolder } from '../platform/folder'
 import { loadPlaces } from '../platform/places'
 import { AssetContext, type AssetSource } from './assets'
 import { FRIENDS_NOTES_WARNING, hasFriendNotes } from '../core/friendNotes'
+import { WRITING_WARNING, hasWriting } from '../core/prompts'
 import { ConfirmDialog } from './ConfirmDialog'
 import { CrewScreen } from './CrewScreen'
 import { Editor } from './Editor/Editor'
@@ -61,7 +62,7 @@ function savedPerDay(items: MediaItem[], picks: string[], offsets: Record<string
 
 export function Workspace({ assets, items, videos, features, phase, autoPick, onChangeFolder, status, folder = null, folderKey = '', relink = null }: Props) {
   const { book, apply, rewriteQuiet, keepVersion } = useBook()
-  const friendsNotesWarning = hasFriendNotes(book) ? FRIENDS_NOTES_WARNING : ''
+  const friendsNotesWarning = (hasFriendNotes(book) ? FRIENDS_NOTES_WARNING : '') + (hasWriting(book) ? WRITING_WARNING : '')
   const hasPages = book.pages.length > 0
   const [chosen, setTab] = useState<Tab>(hasPages ? 'edit' : 'pick')
   // Undoing the build leaves no pages: fall back to Pick rather than render nothing.

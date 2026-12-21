@@ -20,11 +20,13 @@ interface Props<K extends string> {
   icon: ReactNode
   items: readonly MenuItem<K>[]
   title?: string
+  /** The whole menu cannot be opened (the button is disabled; `title` can say why). */
+  disabled?: boolean
   onOpen?(): void
   onChoose(key: K): void
 }
 
-export function MenuButton<K extends string>({ label, icon, items, title, onOpen, onChoose }: Props<K>) {
+export function MenuButton<K extends string>({ label, icon, items, title, disabled, onOpen, onChoose }: Props<K>) {
   const [open, setOpen] = useState<number | null>(null) // the item to focus on opening
   const button = useRef<HTMLButtonElement>(null)
   const refs = useRef<(HTMLDivElement | null)[]>([])
@@ -61,7 +63,7 @@ export function MenuButton<K extends string>({ label, icon, items, title, onOpen
 
   return (
     <div className="tb-menu">
-      <Button ref={button} id={buttonId} size="sm" variant="ghost" icon={icon} title={title}
+      <Button ref={button} id={buttonId} size="sm" variant="ghost" icon={icon} title={title} disabled={disabled}
         aria-haspopup="menu" aria-expanded={open !== null} aria-controls={open !== null ? menuId : undefined}
         onClick={() => (open === null ? show(0) : setOpen(null))}
         onKeyDown={(e) => {

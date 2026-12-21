@@ -4,7 +4,7 @@
 // Keyboard (ignored while typing in a field; undo/redo live in the Workspace nav): Escape ends draw mode or else deselects, Delete/Backspace removes the selection, arrows nudge it 1 mm
 // (Shift 5 mm; a burst of nudges is one undo step). Handled here against the selection, not
 // element focus, so they work right after adding from the tray or toolbar.
-import { Bandage, Check, ChevronLeft, ChevronRight, FileMinus2, FilePlus2, ImagePlus, Palette, PenLine, Printer, QrCode, Ruler, Sparkles, Stamp, Ticket, TriangleAlert, Type } from 'lucide-react'
+import { Bandage, Check, ChevronLeft, ChevronRight, FileMinus2, FilePlus2, ImagePlus, NotebookPen, Palette, PenLine, Printer, QrCode, Ruler, Sparkles, Stamp, Ticket, TriangleAlert, Type } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { PIECE_KINDS, uid, type Element, type Page } from '../../core/model'
 import type { MediaItem } from '../../core/media'
@@ -13,6 +13,7 @@ import { addElement, addUserSticker, canDeletePage, deletePage, insertPageAfter,
 import { photoForPage } from '../../core/layout/diary'
 import { SPECIAL_LABEL, insertSpecial, specialDisabled, specialHint, type SpecialKind } from '../../core/layout/specialPages'
 import { PIECE_LABEL, newPiece } from '../../core/pieces'
+import { addPrompt, dayPrompts, findElement } from '../../core/prompts'
 import { newQrEl } from '../../core/qrCode'
 import { pageSide, spreadOf } from '../../core/layout/spreads'
 import { safeBox } from '../../core/units'
@@ -32,6 +33,7 @@ import { Inspector } from './Inspector'
 import { MenuButton } from './MenuButton'
 import { photoPatch } from './PagePaper'
 import { PhotoPicker } from './PhotoPicker'
+import { PromptDialog } from './PromptDialog'
 import { QrForm } from './QrForm'
 import { SpreadView, spreadCount, spreadPages, type Selection } from './SpreadView'
 import { StickerTray } from './StickerTray'
@@ -79,6 +81,9 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const openBookStyle = (opener: HTMLElement) => { bookStyleOpener.current = opener; setBookStyle(true) }
   const [qrForm, setQrForm] = useState(false)
   const qrButton = useRef<HTMLButtonElement>(null)
+  const [promptsOpen, setPromptsOpen] = useState(false)
+  // The answer whose inline editor should open (set when a prompt is chosen; cleared by its ElementBox).
+  const [autoEdit, setAutoEdit] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; number: number } | null>(null)
   // Draw mode, and the pen (kept while the editor is open). `doodleFor`: the doodle each page's strokes go into
   // this draw session.
@@ -219,6 +224,23 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
     key: kind, label: SPECIAL_LABEL[kind], disabled: specialDisabled(kind, book, items), hint: specialHint(kind),
   })), [book.picks, book.cameraOffsetsMin, book.crew, items]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Adds the prompt to the target page's day, shows the page holding its answer and opens the answer for typing. */
+  function writePrompt(day: number, prompt: string) {
+    stopDrawing()
+    const ids = { block: uid(), prompt: uid(), answer: uid() }
+    const op = addPrompt(day, prompt, ids)
+    const next = op(book)
+    if (next === book) return
+    apply(op)
+    const found = findElement(next, ids.answer)
+    if (!found) return
+    const at = next.pages.findIndex((p) => p.id === found.pageId)
+    setActivePage(found.pageId)
+    go(spreadOf(at), next.pages.length)
+    setSelection({ pageId: found.pageId, elId: ids.answer })
+    setAutoEdit(ids.answer)
+  }
+
   function picked(photoId: string) {
     const mode = picker
     setPicker(null)
@@ -238,6 +260,9 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const target = targetPage()
   const targetNo = target ? book.pages.indexOf(target) + 1 : 0
   const fixed = !target || !canDeletePage(book, target.id)
+  const day = target?.day
+  const prompts = useMemo(() => (day === undefined ? { shown: [], all: [] } : dayPrompts(book, day, items)), [book, day, items])
+  const writeItems = useMemo(() => [...prompts.shown.map((p) => ({ key: p, label: p })), { key: 'more', label: 'More prompts…' }], [prompts])
   const selectedPhoto = selected && book.pages.find((p) => p.id === selected.pageId)?.elements.find((e) => e.id === selected.elId)
 
   return (
@@ -259,6 +284,9 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
               ({ id: uid(), type: 'stamp', box: { x: cx - 18, y: cy - 8, w: 36, h: 16 }, rotation: -4, lines: ['VISITED', new Date().getFullYear().toString()], color: STYLES[book.theme].stamp[0] }))}>Add stamp</Button>
             <Button ref={qrButton} size="sm" variant="ghost" icon={<QrCode />} onClick={() => { stopDrawing(); setQrForm(true) }}
               title="Add a code that opens a link, such as a video or an album">Add QR code</Button>
+            <MenuButton label="Write" icon={<NotebookPen />} disabled={day === undefined}
+              title={day === undefined ? "Go to a day's pages to write about it" : undefined} onOpen={stopDrawing}
+              items={writeItems} onChoose={(key) => { if (key === 'more') setPromptsOpen(true); else if (day !== undefined) writePrompt(day, key) }} />
             <MenuButton label="Add piece" icon={<Ticket />} onOpen={() => { stopDrawing(); ensurePieceFonts(book.theme) }}
               items={PIECE_KINDS.map((kind) => ({ key: kind, label: PIECE_LABEL[kind] }))}
               onChoose={(kind) => addCentred((x, y, _w, page) => newPiece(kind, book, page, { x, y }, items))} />
@@ -305,7 +333,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
         <div className="tb-editor__body">
           <StickerTray stickers={stickers} userStickers={book.userStickers} onAdd={(id) => addSticker(id)} onUpload={upload} />
           <div ref={stage} className="tb-editor__stage">
-            <SpreadView book={book} spread={cur} scale={scale} showGuides={showGuides} selection={selected} active={target?.id ?? null} printPreview={printPreview}
+            <SpreadView book={book} spread={cur} scale={scale} showGuides={showGuides} selection={selected} active={target?.id ?? null} printPreview={printPreview} autoEdit={autoEdit} onAutoEdit={() => setAutoEdit(null)}
               onSelect={(s) => { if (drawing) return; setSelection(s); if (s) setActivePage(s.pageId) }} onPageDown={setActivePage}
               onDropSticker={(pageId, id, x, y) => add(pageId, stickerAt(id, x, y))}
               drawing={drawing ? { color: penHex(book.theme, penColor), widthMm: PEN_WIDTHS.find((w) => w.id === penWidth)!.mm, onStroke } : null} />
@@ -325,6 +353,8 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
         )}
         {qrForm && <QrForm returnFocusTo={qrButton} onCancel={() => setQrForm(false)}
           onAdd={(url, caption) => { setQrForm(false); addCentred((cx, cy) => newQrEl(url, caption, { x: cx, y: cy })) }} />}
+        {promptsOpen && day !== undefined && <PromptDialog prompts={prompts.all} onCancel={() => setPromptsOpen(false)}
+          onChoose={(p) => { setPromptsOpen(false); writePrompt(day, p) }} />}
         {bookStyle && <BookStylePanel items={items} onClose={() => setBookStyle(false)} returnFocusTo={bookStyleOpener} />}
         {confirmDelete && (
           <ConfirmDialog title={`Delete page ${confirmDelete.number}?`} confirmLabel="Delete page"

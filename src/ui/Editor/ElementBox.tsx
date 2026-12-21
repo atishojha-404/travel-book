@@ -3,10 +3,11 @@
 // Editor against the selection, so they work without this element having focus.)
 // Drags preview locally and commit a single op on release, so each gesture is one undo step;
 // pointer travel under DRAG_THRESHOLD_PX is a click, not a gesture.
-import { useRef, useState, type PointerEvent, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import type { Box, Element, StyleId } from '../../core/model'
 import { CORNER_SIGN, pinCorner, type Corner } from '../../core/corner'
 import { moveElement, updateElement } from '../../core/ops'
+import { finishAnswer } from '../../core/prompts'
 import { isPanoramaHalf } from '../../core/layout/panorama'
 import { PIECE_LABEL } from '../../core/pieces'
 import { qrResizeBox } from '../../core/qrCode'
@@ -63,16 +64,20 @@ interface Props {
   drawing?: boolean
   /** A CSS filter for the element's content only (the print preview); the outline and handles stay unfiltered. */
   dim?: string
+  /** Open the inline editor now (a new writing answer); `onAutoEdit` clears the request once editing starts. */
+  autoEdit?: boolean
+  onAutoEdit?(): void
   onSelect(): void
   children: ReactNode
 }
 
-export function ElementBox({ el, pageId, scale, selected, drawing = false, dim, onSelect, children }: Props) {
+export function ElementBox({ el, pageId, scale, selected, drawing = false, dim, autoEdit = false, onAutoEdit, onSelect, children }: Props) {
   const { apply, book } = useBook()
   const root = useRef<HTMLDivElement>(null)
   const gesture = useRef<Gesture | null>(null)
   const [preview, setPreview] = useState<{ box: Box; rotation: number } | null>(null)
   const [editing, setEditing] = useState(false)
+  useEffect(() => { if (autoEdit) { setEditing(true); onAutoEdit?.() } }, [autoEdit]) // eslint-disable-line react-hooks/exhaustive-deps
   const box = preview?.box ?? el.box
   const rotation = preview?.rotation ?? el.rotation
 
@@ -178,6 +183,7 @@ export function ElementBox({ el, pageId, scale, selected, drawing = false, dim, 
       <TrimClip box={box} rotation={rotation} trim={book.trim} scale={scale} dim={dim}>{children}</TrimClip>
       {editing && <InlineEditor el={el} scale={scale} theme={book.theme} onDone={(v) => {
         setEditing(false)
+        if (el.type === 'text' && el.role === 'prompt-answer') { apply(finishAnswer(pageId, el.id, v)); return }
         if (v === null) return
         if (el.type === 'text' && v !== el.text) apply(updateElement(pageId, el.id, { text: v }))
         if (el.type === 'photo' && v !== (el.caption ?? '')) apply(updateElement(pageId, el.id, { caption: v }))
@@ -228,7 +234,7 @@ function InlineEditor({ el, scale, theme, onDone }: { el: Element; scale: number
     : { ...captionEditCss(theme, scale),
       lineHeight: 1, left: POLAROID_INSET.side * scale, right: POLAROID_INSET.side * scale, bottom: 0, height: POLAROID_INSET.bottom * scale } // as the caption
   return (
-    <textarea autoFocus value={v} aria-label={isCaption ? 'Caption' : 'Text'} maxLength={LIMITS.stringChars}
+    <textarea autoFocus value={v} aria-label={isCaption ? 'Caption' : 'Text'} placeholder={el.type === 'text' && el.role === 'prompt-answer' ? 'Start writing…' : undefined} maxLength={LIMITS.stringChars}
       onChange={(e) => setV(e.target.value)}
       onBlur={() => finish(v)}
       onPointerDown={(e) => e.stopPropagation()}

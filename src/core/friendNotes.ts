@@ -215,7 +215,7 @@ function removeOld(b: Book, memberId: string): Book {
 }
 
 /** Wider glyph estimate (em) for monospace body fonts, so Vintage notes do not spill past their boxes. */
-const glyphEmFor = (b: Book): number => (STYLES[b.theme].bodyFont === 'special-elite' ? 0.6 : 0.5)
+export const glyphEmFor = (b: Book): number => (STYLES[b.theme].bodyFont === 'special-elite' ? 0.6 : 0.5)
 
 /** The bottom of everything on a page, in mm (0 when empty). */
 const lowest = (p: Page) => p.elements.reduce((y, e) => Math.max(y, e.box.y + e.box.h), 0)
@@ -259,7 +259,7 @@ function fillPage(b: Book, page: Page, side: 'left' | 'right', notes: { text: st
  * whitespace (or inside a word longer than a line). Only the last part carries the signature; joined, the parts are
  * `body + sig`. A note that fits whole is returned as it is.
  */
-function splitNote(body: string, sig: string, cap: number, w: number, glyphEm: number): string[] {
+export function splitNote(body: string, sig: string, cap: number, w: number, glyphEm: number): string[] {
   const fits = (t: string) => estimateTextHeightMm(t, MIN_PT, w, glyphEm) <= cap
   if (fits(body + sig)) return [body + sig]
   const parts: string[] = []

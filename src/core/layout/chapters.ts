@@ -1,10 +1,10 @@
 // Chapters: runs of two or more book days on consecutive calendar dates in the same place, and the opener page that
 // introduces one. Pure and offline; only page mm reach the elements.
-import { MONTHS } from '../dates'
+import { say } from '../lang'
 import type { Book, Box, Page } from '../model'
 import { placeFor } from '../placeText'
 import { currentCover, roleDefault } from '../styles'
-import { text, generatedPage } from './diary'
+import { generatedPage, saidText, text } from './diary'
 import { chapterMap } from './dayRoute'
 import type { RoutePoint } from './routeMap'
 import { fitWidth } from './specialCommon'
@@ -40,18 +40,10 @@ export function findChapters(days: { day: number; date: string; place: string | 
   return chapters.length === 1 && chapters[0].days.length === days.length ? [] : chapters
 }
 
-const parts = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return { y, m: m - 1, d } }
-
-/** '3–5 Nov · 3 days', '30 Oct – 2 Nov · 4 days' or '30 Dec 2026 – 2 Jan 2027 · 4 days'. */
-export function chapterDates(first: string, last: string, count: number): string {
-  const a = parts(first), b = parts(last)
-  const range = a.y !== b.y
-    ? `${a.d} ${MONTHS[a.m]} ${a.y} – ${b.d} ${MONTHS[b.m]} ${b.y}`
-    : a.m !== b.m
-      ? `${a.d} ${MONTHS[a.m]} – ${b.d} ${MONTHS[b.m]}`
-      : `${a.d}–${b.d} ${MONTHS[a.m]}`
-  return `${range} · ${count} days`
-}
+/** '3–5 Nov · 3 days', '30 Oct – 2 Nov · 4 days' or '30 Dec 2026 – 2 Jan 2027 · 4 days', in English (a chapter
+ * has two or more days). The opener writes it in the book's language through its `chapterDates` record. */
+export const chapterDates = (first: string, last: string, count: number): string =>
+  say('en', { key: 'chapterDates', args: [first, last, count] })
 
 const TITLE_MAX_PT = 36
 const TITLE_EM = 0.55
@@ -78,7 +70,7 @@ export function chapterOpener(book: Book, chapter: Chapter, safe: Box, route: Ro
   const top = mapEl ? mapTop - textsH - GAP_MM : safe.y + (safe.h - textsH) / 2
   const els: Page['elements'] = [
     text(book, { x: safe.x, y: top, w: safe.w, h: TITLE_H }, place, 'chapter-title', Math.min(TITLE_MAX_PT, fitWidth(place, safe.w, TITLE_EM))),
-    text(book, { x: safe.x, y: top + TITLE_H + GAP_MM, w: safe.w, h: DATES_H }, chapterDates(chapter.first, chapter.last, chapter.days.length), 'chapter-dates', DATES_PT),
+    saidText(book, { x: safe.x, y: top + TITLE_H + GAP_MM, w: safe.w, h: DATES_H }, { key: 'chapterDates', args: [chapter.first, chapter.last, chapter.days.length] }, 'chapter-dates', DATES_PT),
   ]
   if (mapEl) els.push(mapEl)
   return generatedPage(book, 'content', els, chapter.days[0])

@@ -1,6 +1,7 @@
 import type { MediaItem } from '../media'
 import { uid, type Book, type Box, type CoverDesign, type CrewMember, type Element, type IllustrationId, type Page, type TextRole } from '../model'
-import { FULL_MONTHS, MONTHS } from '../dates'
+import { dateRange, type Said } from '../lang'
+import { rendered } from '../language'
 import { CLOTH_COLOURS, LINE_HEIGHT, PT_TO_MM } from '../style'
 import { safeBox } from '../units'
 import { STYLES, coverPaper, currentCover, hash, pickTapeColor, roleDefault, sizeFactor, stylePaper } from '../styles'
@@ -36,15 +37,8 @@ export const tiltFor = (id: string): number => {
   return (h & 1 ? 1 : -1) * (2 + ((h >>> 1) % 4000) / 1000)
 }
 
-const parts = (iso: string) => { const [y, m, d] = iso.split('-').map(Number); return { y, m: m - 1, d } }
-
-export function formatRange([a, b]: [string, string]): string {
-  const s = parts(a), e = parts(b)
-  if (a === b) return `${s.d} ${FULL_MONTHS[s.m]} ${s.y}`
-  if (s.y === e.y && s.m === e.m) return `${s.d} – ${e.d} ${FULL_MONTHS[s.m]} ${s.y}`
-  if (s.y === e.y) return `${s.d} ${MONTHS[s.m]} – ${e.d} ${MONTHS[e.m]} ${s.y}`
-  return `${s.d} ${MONTHS[s.m]} ${s.y} – ${e.d} ${MONTHS[e.m]} ${e.y}`
-}
+/** A trip's date range in English ('5 – 9 November 2024'); `dateRange` in ../lang takes a book language. */
+export const formatRange = (range: [string, string]): string => dateRange('en', range)
 
 /**
  * Generated text in the book's style: the font and colour its style (and cover design) give the role, and
@@ -56,6 +50,11 @@ export function text(book: Book, box: Box, t: string, role: TextRole | null, dia
     id: uid(), type: 'text', box, rotation: 0, text: t, font, sizePt: diarySizePt * sizeFactor(role, font), color, align: 'center',
     ...(role ? { role } : {}), ...extra,
   }
+}
+
+/** Generated text that says `said` in the book's language, and records it so a language change can rewrite it. */
+export function saidText(book: Book, box: Box, said: Said, role: TextRole | null, diarySizePt: number, extra: Partial<TextEl> = {}, coverDesign?: CoverDesign): TextEl {
+  return text(book, box, rendered(book, said), role, diarySizePt, { ...extra, said }, coverDesign)
 }
 
 /** A generated page with the style's paper for its kind. */
@@ -161,7 +160,7 @@ export function layoutCover(book: Book, hero: MediaItem | undefined, design: Cov
   const spots = coverSpots(book, design, !!book.dateRange)
   els.push(text(book, spots.title, book.title, 'title', Math.min(48, spots.title.h * 2.2), {}, design))
   if (book.dateRange) {
-    els.push(text(book, spots.dates, formatRange(book.dateRange), 'dates', Math.min(24, spots.dates.h * 2), {}, design))
+    els.push(saidText(book, spots.dates, { key: 'range', args: [...book.dateRange] }, 'dates', Math.min(24, spots.dates.h * 2), {}, design))
   }
   if (hero) {
     const h = coverHero(book, design, hero, !!book.dateRange)
@@ -208,9 +207,10 @@ export function layoutCrewPage(book: Book): Page {
   const s = safeBox(book, 'left')
   const els: Element[] = []
   const headH = 12
-  els.push(text(book, { x: s.x, y: s.y, w: s.w - 30, h: headH }, 'Who was on this trip', 'title', 26, { align: 'left' }))
+  els.push(saidText(book, { x: s.x, y: s.y, w: s.w - 30, h: headH }, { key: 'crewTitle' }, 'title', 26, { align: 'left' }))
   const year = book.dateRange ? book.dateRange[0].slice(0, 4) : null
-  els.push({ id: uid(), type: 'stamp', box: { x: s.x + s.w - 24, y: s.y + 1, w: 22, h: 10 }, rotation: 4, lines: year ? ['CREW', year] : ['CREW'], color: STYLES[book.theme].stamp.at(-1)! })
+  const stamp: Said = { key: 'crewStamp', args: [year] }
+  els.push({ id: uid(), type: 'stamp', box: { x: s.x + s.w - 24, y: s.y + 1, w: 22, h: 10 }, rotation: 4, lines: rendered(book, stamp).split('\n'), color: STYLES[book.theme].stamp.at(-1)!, said: stamp })
 
   const crew = book.crew.slice(0, MAX_CREW)
   if (crew.length) {
@@ -277,11 +277,11 @@ export function layoutDedicationPage(book: Book, member: CrewMember | null): Pag
   let y = s.y + Math.max(0, (s.h - total) / 2)
   const row = (h: number): Box => ({ x: s.x, y, w: s.w, h })
   if (member) {
-    els.push(text(book, row(labelH), 'This copy belongs to', null, 22)); y += labelH
+    els.push(saidText(book, row(labelH), { key: 'dedicationLabel' }, null, 22)); y += labelH
     els.push(text(book, row(nameH), member.name, 'dedication-name', 40)); y += nameH + gap
     if (note) { els.push(text(book, row(noteH), note, 'dedication-note', 16, { sizePt: noteSize })); y += noteH + gap }
   } else {
-    els.push(text(book, row(nameH), 'This book belongs to the crew', 'dedication-name', 34)); y += nameH + gap
+    els.push(saidText(book, row(nameH), { key: 'dedicationCrew' }, 'dedication-name', 34)); y += nameH + gap
   }
   if (author) els.push(text(book, row(sigH), `— ${author}`, 'dedication-signature', 22, { align: 'right' }))
   return generatedPage(book, 'dedication', els)

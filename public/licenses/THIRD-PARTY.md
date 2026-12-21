@@ -7,6 +7,7 @@ your computer; none of these components send anything anywhere.
 | --- | --- | --- |
 | libheif-js, with libheif and libde265 | LGPL-3.0 | Decodes HEIC photos. Loaded as separate files; licence text and source links in `LGPL-3.0.txt` and `SOURCES.txt` (this folder). |
 | pdf-lib | MIT | Writes the PDFs. |
+| PDF.js (pdfjs-dist) | Apache-2.0 | Draws the book's pages into the flipbook and spread images. Loaded only when you make one. |
 | harfbuzzjs (HarfBuzz) | MIT (HarfBuzz: "Old MIT") | Shapes text, including Devanagari. |
 | exifr | MIT | Reads photo dates and orientation. |
 | fflate | MIT | Builds the .zip download. |

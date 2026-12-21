@@ -9,7 +9,7 @@ export const AUTOSAVE_DELAY_MS = 1000
 
 export type SaveState = 'saved' | 'pending' | 'saving' | 'error'
 /** What saving travelbook.json reports: where it went, and optionally the sticker paths it used. */
-export type PersistResult = 'folder' | 'download' | { target: 'folder' | 'download'; userStickers?: Book['userStickers'] }
+export type PersistResult = 'folder' | 'download' | { target: 'folder' | 'download'; userStickers?: Book['userStickers']; versionWarning?: string }
 /** State of travelbook.json (as opposed to the IndexedDB autosave). */
 export type ProjectState = 'saved' | 'unsaved' | 'saving' | 'error'
 
@@ -29,6 +29,8 @@ export interface BookApi {
   /** Whether the book on screen is what travelbook.json holds (written to the folder or downloaded). */
   projectState: ProjectState
   projectError: string | null
+  /** Set when the save went through but the previous copy could not be kept; cleared by the next save. */
+  projectWarning: string | null
   /** Where the last save went; null before the first save in this session. */
   projectTarget: 'folder' | 'download' | null
   /** False when the provider was given no way to save the project. */
@@ -105,6 +107,7 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
   const [projectBook, setProjectBook] = useState<Book | null>(savedProject)
   const [projectBusy, setProjectBusy] = useState(false)
   const [projectTarget, setProjectTarget] = useState<'folder' | 'download' | null>(null)
+  const [projectWarning, setProjectWarning] = useState<string | null>(null)
   const busy = useRef(false)
   const persistRef = useRef(persist)
   persistRef.current = persist
@@ -130,6 +133,7 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
         setTick((t) => t + 1)
       }
       setProjectBook(saved); setProjectError(null); setProjectTarget(target)
+      setProjectWarning(typeof r === 'string' ? null : r.versionWarning ?? null)
     } catch (e) {
       if (!(e instanceof Error && e.name === 'SaveCancelled')) setProjectError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -153,9 +157,9 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
   const api = useMemo<BookApi>(
     () => ({
       book, apply, rewriteQuiet, undo, redo, canUndo: h.canUndo, canRedo: h.canRedo, saveState,
-      projectState, projectError, projectTarget, canSaveProject: !!persist, saveProject,
+      projectState, projectError, projectWarning, projectTarget, canSaveProject: !!persist, saveProject,
     }),
-    [book, apply, rewriteQuiet, undo, redo, h.canUndo, h.canRedo, saveState, projectState, projectError, projectTarget, persist, saveProject],
+    [book, apply, rewriteQuiet, undo, redo, h.canUndo, h.canRedo, saveState, projectState, projectError, projectWarning, projectTarget, persist, saveProject],
   )
   return createElement(BookContext.Provider, { value: api }, children)
 }

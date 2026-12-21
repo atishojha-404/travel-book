@@ -16,6 +16,17 @@ export interface TripFolder {
   getFile(rel: string): Promise<File | null>
   /** Throws if !canWrite. Creates intermediate folders. */
   writeFile(rel: string, data: Blob | string): Promise<void>
+  /** Names of the saved copies directly in versions/, newest name first; [] when there is no versions/ folder. */
+  listVersionFiles(): Promise<string[]>
+  /** Removes one saved copy from versions/. Throws on a name that is not a saved copy, or on a read-only folder. */
+  removeVersionFile(name: string): Promise<void>
+}
+
+/** A saved copy of travelbook.json in versions/: the name holds the local time it was made. */
+export const VERSION_FILE = /^travelbook \d{4}-\d{2}-\d{2} \d{6}\.json$/
+const pad = (n: number) => String(n).padStart(2, '0')
+export function versionFileName(d: Date): string {
+  return `travelbook ${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} ${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}.json`
 }
 
 export class ReadOnlyFolder extends Error {
@@ -29,13 +40,14 @@ type DirHandle = FileSystemDirectoryHandle & {
   values(): AsyncIterable<FileSystemDirectoryHandle | FileSystemFileHandle>
 }
 
-/** The app writes exactly these: travelbook.json (and its .tmp), exports/<file>, stickers/<file>. Nothing else, ever. */
+/** The app writes exactly these: travelbook.json (and its .tmp), exports/<file>, stickers/<file>, versions/travelbook YYYY-MM-DD HHmmss.json. Nothing else, ever. */
 export function assertAppWritePath(rel: string): void {
   const segs = rel.split('/')
   const ok = (segs.length === 1 && (segs[0] === 'travelbook.json' || segs[0] === 'travelbook.json.tmp'))
     || (segs.length === 2 && (segs[0] === 'exports' || segs[0] === 'stickers'))
+    || (segs.length === 2 && segs[0] === 'versions' && VERSION_FILE.test(segs[1]))
   if (!ok || segs.some((s) => !s || s === '.' || s === '..' || s.includes('\\'))) {
-    throw new Error(`The app may only write travelbook.json, exports/<file> and stickers/<file>, not "${rel}".`)
+    throw new Error(`The app may only write travelbook.json, exports/<file>, stickers/<file> and versions/travelbook <date> <time>.json, not "${rel}".`)
   }
 }
 
@@ -89,6 +101,22 @@ export function folderFromHandle(root: FileSystemDirectoryHandle, canWrite: bool
       const w = await (await dir.getFileHandle(segs[segs.length - 1], { create: true })).createWritable()
       try { await w.write(data) } finally { await w.close() }
     },
+    async listVersionFiles() {
+      let dir: FileSystemDirectoryHandle
+      try { dir = await root.getDirectoryHandle('versions') } catch (e) {
+        if (e instanceof DOMException && (e.name === 'NotFoundError' || e.name === 'TypeMismatchError')) return []
+        throw e
+      }
+      const names: string[] = []
+      for await (const h of (dir as DirHandle).values()) if (h.kind === 'file' && VERSION_FILE.test(h.name)) names.push(h.name)
+      return names.sort().reverse()
+    },
+    async removeVersionFile(name) {
+      if (!VERSION_FILE.test(name)) throw new Error(`Not a saved copy: "${name}".`)
+      if (!canWrite) throw new ReadOnlyFolder()
+      const dir = await root.getDirectoryHandle('versions')
+      await dir.removeEntry(name)
+    },
   }
 }
 
@@ -118,6 +146,13 @@ export function folderFromFiles(files: ArrayLike<File>): TripFolder {
       return byPath.get(parts(rel).join('/')) ?? null
     },
     async writeFile() {
+      throw new ReadOnlyFolder()
+    },
+    async listVersionFiles() {
+      return [...byPath.keys()].filter((k) => k.startsWith('versions/') && VERSION_FILE.test(k.slice(9))).map((k) => k.slice(9)).sort().reverse()
+    },
+    async removeVersionFile(name) {
+      if (!VERSION_FILE.test(name)) throw new Error(`Not a saved copy: "${name}".`)
       throw new ReadOnlyFolder()
     },
   }

@@ -16,7 +16,7 @@ const fonts = {} as Record<FontId, ArrayBuffer>
 const item: MediaItem = { id: 'a.heic', relPath: 'a.heic', size: 3, kind: 'heic', takenAt: null, camera: null, orientation: 1, width: 4000, height: 3000 }
 const file = new File(['abc'], 'a.heic')
 const folder: TripFolder = {
-  name: 'T', canWrite: false, async *list() {}, readText: async () => null, writeFile: async () => {},
+  name: 'T', canWrite: false, listVersionFiles: async () => [], removeVersionFile: async () => {},  async *list() {}, readText: async () => null, writeFile: async () => {},
   getFile: async (rel) => (rel === 'a.heic' ? file : null),
 }
 

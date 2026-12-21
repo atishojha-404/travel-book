@@ -221,4 +221,15 @@ describe('Save controls', () => {
     expect(persist).toHaveBeenCalledTimes(1)
     await act(async () => release())
   })
+
+  it('shows a warning when the previous copy could not be kept, and clears it on the next save', async () => {
+    let n = 0
+    const { api } = setup({ persist: async () => (n++ === 0 ? { target: 'folder', versionWarning: 'disk full' } : { target: 'folder' }) })
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(status()).toBe('Saved, but the previous copy could not be kept: disk full'))
+    expect(api().projectWarning).toBe('disk full')
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(status()).toBe('Saved to folder'))
+    expect(api().projectWarning).toBeNull()
+  })
 })

@@ -439,7 +439,7 @@ describe('useBook', () => {
 
 describe('createAssetSource.saveUserSticker', () => {
   const folder = (canWrite: boolean) => ({
-    name: 'trip', canWrite,
+    name: 'trip', canWrite, listVersionFiles: async () => [], removeVersionFile: async () => {},
     list: async function* () {},
     readText: async () => null,
     writeFile: vi.fn(async () => {}),

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest'
-import { folderFromFiles, folderFromHandle, folderKey, ReadOnlyFolder } from '../../src/platform/folder'
+import { assertAppWritePath, folderFromFiles, folderFromHandle, folderKey, ReadOnlyFolder, versionFileName } from '../../src/platform/folder'
 import { scanFolder } from '../../src/platform/scan'
 
 function dirFile(path: string, body = 'x'): File {
@@ -152,3 +152,50 @@ describe('scanFolder key', () => {
   })
 })
 
+
+describe('versions/ in the trip folder', () => {
+  const V = 'versions/travelbook 2026-12-21 094100.json'
+  test('the write rule allows exactly one matching file under versions/', () => {
+    expect(() => assertAppWritePath(V)).not.toThrow()
+    for (const bad of ['versions/notes.txt', 'versions/a/travelbook 2026-12-21 094100.json', 'versions/../travelbook.json', 'versions/..', 'versions\\travelbook 2026-12-21 094100.json']) {
+      expect(() => assertAppWritePath(bad)).toThrow(/versions\//)
+    }
+  })
+  test('versionFileName uses local time', () => {
+    expect(versionFileName(new Date(2026, 11, 21, 9, 41, 0))).toBe('travelbook 2026-12-21 094100.json')
+  })
+  test('a read-only folder lists matching files newest first and refuses to remove', async () => {
+    const f = folderFromFiles([
+      dirFile('T/IMG.jpg'), dirFile('T/versions/travelbook 2026-12-20 080000.json'), dirFile('T/versions/travelbook 2026-12-21 094100.json'),
+      dirFile('T/versions/notes.txt'), dirFile('T/versions/a/travelbook 2026-12-22 080000.json'),
+    ])
+    expect(await f.listVersionFiles()).toEqual(['travelbook 2026-12-21 094100.json', 'travelbook 2026-12-20 080000.json'])
+    await expect(f.removeVersionFile('travelbook 2026-12-21 094100.json')).rejects.toBeInstanceOf(ReadOnlyFolder)
+    await expect(f.removeVersionFile('notes.txt')).rejects.toThrow()
+  })
+  test('the File System Access folder lists without creating versions/, and removes only matching names', async () => {
+    const created: unknown[] = []
+    const removed: string[] = []
+    const vdir: any = { ...fdir('versions', [ffile('travelbook 2026-12-20 080000.json', 'a'), ffile('notes.txt', 'n'), ffile('travelbook 2026-12-21 094100.json', 'b'), fdir('sub', [])]), async removeEntry(n: string) { removed.push(n) } }
+    const withDir: any = { ...fdir('Trip', []), async getDirectoryHandle(n: string, o?: unknown) { created.push(o); if (n !== 'versions') throw new DOMException('x', 'NotFoundError'); return vdir } }
+    const without: any = { ...fdir('Trip', []), async getDirectoryHandle(_n: string, o?: unknown) { created.push(o); throw new DOMException('x', 'NotFoundError') } }
+    const f = folderFromHandle(withDir, true)
+    expect(await f.listVersionFiles()).toEqual(['travelbook 2026-12-21 094100.json', 'travelbook 2026-12-20 080000.json'])
+    await f.removeVersionFile('travelbook 2026-12-20 080000.json')
+    expect(removed).toEqual(['travelbook 2026-12-20 080000.json'])
+    await expect(f.removeVersionFile('../travelbook.json')).rejects.toThrow()
+    await expect(f.removeVersionFile('notes.txt')).rejects.toThrow()
+    expect(removed).toHaveLength(1)
+    expect(await folderFromHandle(without, true).listVersionFiles()).toEqual([])
+    expect(created.every((o) => o === undefined || !(o as { create?: boolean }).create)).toBe(true)
+    await expect(folderFromHandle(withDir, false).removeVersionFile('travelbook 2026-12-20 080000.json')).rejects.toBeInstanceOf(ReadOnlyFolder)
+  })
+  test('files in versions/ are not photos and do not change the folder key', async () => {
+    const photo = dirFile('Trip/IMG_1.JPG', 'abc')
+    const noExif = async () => ({ takenAt: null, camera: null, orientation: 1, width: 1, height: 1 })
+    const before = await scanFolder(folderFromFiles([photo]), noExif)
+    const after = await scanFolder(folderFromFiles([photo, dirFile('Trip/versions/travelbook 2026-12-21 094100.json', '{}')]), noExif)
+    expect(after.key).toBe(before.key)
+    expect(after.items.map((i) => i.relPath)).toEqual(['IMG_1.JPG'])
+  })
+})

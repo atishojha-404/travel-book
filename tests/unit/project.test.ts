@@ -1,13 +1,17 @@
 import { describe, expect, it } from 'vitest'
 import { newBook, type Book } from '../../src/core/model'
 import { parseProject } from '../../src/core/serialize'
-import { folderFromHandle, type TripFolder } from '../../src/platform/folder'
+import { folderFromHandle, VERSION_FILE, versionFileName, type TripFolder } from '../../src/platform/folder'
 import { PROJECT_FILE, readFolderProject, restoreStickers, saveProject } from '../../src/platform/project'
 
-function fakeFolder(canWrite: boolean, files: Record<string, string | Blob> = {}): TripFolder & { written: Map<string, Blob | string> } {
+function fakeFolder(canWrite: boolean, files: Record<string, string | Blob> = {}): TripFolder & { written: Map<string, Blob | string>; removed: string[]; listed: { n: number } } {
   const written = new Map<string, Blob | string>()
+  const removed: string[] = []
+  const listed = { n: 0 }
   return {
-    name: 'Trip', canWrite, written,
+    name: 'Trip', canWrite, written, removed, listed,
+    async listVersionFiles() { listed.n++; return Object.keys(files).filter((k) => k.startsWith('versions/')).map((k) => k.slice(9)).filter((n) => VERSION_FILE.test(n)).sort().reverse() },
+    async removeVersionFile(name) { if (!canWrite) throw new Error('ro'); removed.push(name) },
     async *list() { for (const [relPath, d] of Object.entries(files)) yield { relPath, size: typeof d === 'string' ? d.length : (d as Blob).size, file: async () => (typeof d === 'string' ? new File([d], relPath) : (d as File)) } },
     async readText(rel) { const d = files[rel]; return typeof d === 'string' ? d : null },
     async getFile(rel) { const d = files[rel]; return d === undefined ? null : typeof d === 'string' ? new File([d], rel) : (d as File) },
@@ -162,5 +166,71 @@ describe('write guard on the folder layer', () => {
     const { root, files } = handleRoot()
     await folderFromHandle(root, true).writeFile(rel, 'x')
     expect(files.size).toBe(1)
+  })
+})
+
+describe('saveProject keeps the previous copy', () => {
+  const OLD_AT = '2026-12-20T08:00:00Z'
+  const oldBook = (): Book => ({ ...newBook('Goa', 'A'), title: 'Old title' })
+  const oldText = (b: Book = oldBook()) => JSON.stringify({ ...b, savedAt: OLD_AT })
+  const oldName = 'versions/' + versionFileName(new Date(OLD_AT))
+  const nowBook = (): Book => ({ ...newBook('Goa', 'A'), title: 'New title' })
+
+  it('writes the old text to versions/ before travelbook.json and before stickers', async () => {
+    const order: string[] = []
+    const f = { ...fakeFolder(true, { [PROJECT_FILE]: oldText() }), writeFile: async (rel: string) => { order.push(rel) } }
+    const b: Book = { ...nowBook(), userStickers: [{ id: 'u1', relPath: 'stickers/u1.png' }] }
+    const out = await saveProject(b, f, 'k', { getSticker: async () => png })
+    expect(order[0]).toBe(oldName)
+    expect(order.indexOf(oldName)).toBeLessThan(order.indexOf('stickers/u1.png'))
+    expect(order[order.length - 1]).toBe(PROJECT_FILE)
+    expect(out.versionWarning).toBeUndefined()
+  })
+  it('the copy holds the old text exactly', async () => {
+    const f = fakeFolder(true, { [PROJECT_FILE]: oldText() })
+    await saveProject(nowBook(), f, 'k')
+    expect(f.written.get(oldName)).toBe(oldText())
+  })
+  it('keeps no copy when only savedAt differs', async () => {
+    const f = fakeFolder(true, { [PROJECT_FILE]: oldText(nowBook()) })
+    await saveProject(nowBook(), f, 'k')
+    expect([...f.written.keys()]).toEqual([PROJECT_FILE])
+  })
+  it('keeps no copy when there is no travelbook.json yet', async () => {
+    const f = fakeFolder(true)
+    await saveProject(nowBook(), f, 'k')
+    expect([...f.written.keys()]).toEqual([PROJECT_FILE])
+  })
+  it('copies a file that does not parse, named by now', async () => {
+    const f = fakeFolder(true, { [PROJECT_FILE]: '{ not json' })
+    await saveProject(nowBook(), f, 'k')
+    const copies = [...f.written.keys()].filter((k) => k.startsWith('versions/'))
+    expect(copies).toHaveLength(1)
+    expect(VERSION_FILE.test(copies[0].slice(9))).toBe(true)
+    expect(f.written.get(copies[0])).toBe('{ not json')
+  })
+  it('keeps the newest 10 and removes only the oldest matching names', async () => {
+    const files: Record<string, string> = { [PROJECT_FILE]: oldText(), 'versions/notes.txt': 'n' }
+    for (let d = 1; d <= 11; d++) files[`versions/travelbook 2026-12-${String(d).padStart(2, '0')} 080000.json`] = '{}'
+    const f = fakeFolder(true, files)
+    await saveProject(nowBook(), f, 'k')
+    // the fake does not add the written copy to its list; 11 listed -> the oldest one goes
+    expect(f.removed).toEqual(['travelbook 2026-12-01 080000.json'])
+  })
+  it('a failing copy still writes travelbook.json and reports a warning', async () => {
+    const f = fakeFolder(true, { [PROJECT_FILE]: oldText() })
+    const inner = f.writeFile
+    f.writeFile = async (rel, data) => { if (rel.startsWith('versions/')) throw new Error('disk full'); return inner(rel, data) }
+    const out = await saveProject(nowBook(), f, 'k')
+    expect(out.versionWarning).toContain('disk full')
+    expect(f.written.has(PROJECT_FILE)).toBe(true)
+    expect(f.removed).toEqual([])
+  })
+  it('a read-only folder never lists, copies or removes', async () => {
+    const f = fakeFolder(false, { [PROJECT_FILE]: oldText() })
+    const out = await saveProject(nowBook(), f, 'k', { download: () => {} })
+    expect(f.listed.n).toBe(0)
+    expect(f.removed).toEqual([])
+    expect(out.versionWarning).toBeUndefined()
   })
 })

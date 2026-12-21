@@ -44,7 +44,7 @@ function fakeRenderer(pageCount = 4) {
 function memFolder(canWrite: boolean) {
   const written = new Map<string, Blob | string>()
   const folder: TripFolder = {
-    name: 'trip', canWrite,
+    name: 'trip', canWrite, listVersionFiles: async () => [], removeVersionFile: async () => {},
     async *list() { /* nothing */ },
     readText: async () => null,
     getFile: async () => null,

@@ -4,9 +4,9 @@ import { repairPanoramas } from './layout/panorama'
 import { applyStyle, coverHeroId, setCoverDesign } from './look'
 import {
   FILTER_IDS, FRAMES, LOOK_KINDS,
-  type Book, type CoverDesign, type Element, type FilterId, type FrameId, type IllustrationId, type LookKind, type Mm, type Page, type PageLook, type PrintShop, type StyleId,
+  type Book, type PageKind, type CoverDesign, type Element, type FilterId, type FrameId, type IllustrationId, type LookKind, type Mm, type Page, type PageLook, type PrintShop, type StyleId,
 } from './model'
-import { withPaper, type Op, type PaperPatch } from './ops'
+import { setAllPhotoFilters, setAllPhotoFrames, setPaperForKind, withPaper, type Op, type PaperPatch } from './ops'
 import { currentCover, samePaper, stylePaper } from './styles'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
@@ -170,4 +170,19 @@ export const applyLook = (look: Look, opts: { pageSize: boolean }): Op => b => {
     },
   }
   return applyPageLook(out)
+}
+
+const withPageLook = (b: Book, patch: PageLook): Book => ({ ...b, pageLook: { ...b.pageLook, ...patch } })
+
+/** "Use on all photos" for a frame, remembered in the book's pageLook so a rebuild keeps it. One Op. */
+export const framesForAll = (frame: FrameId): Op => b => withPageLook(setAllPhotoFrames(frame)(b), { frame })
+
+/** "Use on all photos" for a filter (null: none), remembered in the book's pageLook. One Op. */
+export const filtersForAll = (filter: FilterId | null): Op => b => withPageLook(setAllPhotoFilters(filter)(b), { filter })
+
+/** "Use on all <kind> pages", remembered in the pageLook for the kinds a look carries; a photo paper is not remembered. */
+export const paperForAll = (kind: PageKind, patch: PaperPatch): Op => b => {
+  const out = setPaperForKind(kind, patch)(b)
+  if (!isLookKind(kind) || patch.bgPhotoId) return out
+  return withPageLook(out, { papers: { ...out.pageLook?.papers, [kind]: lookPaper(patch) } })
 }

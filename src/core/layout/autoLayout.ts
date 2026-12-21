@@ -10,6 +10,7 @@ import { sunLabel } from '../sun'
 import { safeBox } from '../units'
 import { backFor, currentCover, stylePaper } from '../styles'
 import { paperOf } from '../ops'
+import { applyPageLook } from '../bookLook'
 import { fillBackCover } from './backCover'
 import { cellsFor, generatedPage, layoutCover, layoutCrewPage, layoutDedicationPage, polaroid, text, type CoverOptions } from './diary'
 import { heroPage, HERO_MIN_PHOTOS, pickHero } from './hero'
@@ -70,13 +71,13 @@ export function autoLayout(book: Book, items: MediaItem[], features?: Map<string
   const days = groupByDay(items.filter((i) => picked.has(i.id)), offsets).filter((g) => g.date !== 'undated' && g.items.length)
   const coverPhoto = days[0]?.items[0]
 
-  // The cover design and its options are book-level and survive a re-layout; the cloth colour lives on the cover page.
+  // The cover design and its options are book-level and survive a re-layout; the cloth colour is on the book's cover, or else (older books) on the cover page.
   let design = currentCover(book)
   // A photo cover needs a photo: with no cover photo, fall back to kraft so there is never a photo background without one.
   if (design === 'photo' && !coverPhoto) { design = 'kraft'; next = { ...next, cover: { design: 'kraft' } } }
   const oldCover = book.pages.find((p) => p.kind === 'cover')
   const opts: CoverOptions = {
-    clothColor: oldCover?.background === 'cloth' ? oldCover.paperColor : undefined,
+    clothColor: book.cover?.clothColor ?? (oldCover?.background === 'cloth' ? oldCover.paperColor : undefined),
     illustration: book.cover?.illustration,
   }
   const cover = layoutCover(next, coverPhoto, design, opts)
@@ -118,5 +119,5 @@ export function autoLayout(book: Book, items: MediaItem[], features?: Map<string
   }
   pages.push({ id: uid(), kind: 'back', ...paperOf(backFor({ design, clothColor: cover.paperColor })), elements: [] })
   // The back is filled once the pages are padded, so it is laid out for the side it ends up on.
-  return fillBackCover(items)({ ...next, pages: padToMultipleOf4(pages, stylePaper(next.theme, 'notes')) })
+  return applyPageLook(fillBackCover(items)({ ...next, pages: padToMultipleOf4(pages, stylePaper(next.theme, 'notes')) }))
 }

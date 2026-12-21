@@ -167,13 +167,13 @@ const isEmptyContent = (p: Page | undefined) =>
   !!p && p.kind === 'content' && !p.elements.length && !(p.background === 'photo' && p.bgPhotoId)
 
 /**
- * A pair pushed onto a right page would get a filler before it; an empty content page already there (not one of
+ * A pair pushed onto a right page would get a filler before it; an empty filler page (one the app made, `filler`) already there (not one of
  * `keep`, the pages just added) goes instead, so pages added before a pair never pile up blank fillers.
  */
 function dropFillers(pages: Page[], keep: Set<string> = new Set()): Page[] {
   const out = pages.slice()
   for (let i = 1; i < out.length; i++) {
-    if (pageSide(i) === 'right' && startsPair(out, i) && isEmptyContent(out[i - 1]) && !keep.has(out[i - 1].id)) { out.splice(i - 1, 1); i-- }
+    if (pageSide(i) === 'right' && startsPair(out, i) && out[i - 1].filler && isEmptyContent(out[i - 1]) && !keep.has(out[i - 1].id)) { out.splice(i - 1, 1); i-- }
   }
   return out
 }

@@ -195,6 +195,36 @@ describe('keeping panoramas whole', () => {
     expect(out.pages[i - 1]).toMatchObject({ kind: 'content', elements: [] })
     expect(out.pages.length % 4).toBe(0)
   })
+  it('fillForPanoramas marks the pages it makes as filler', () => {
+    const b = makePanorama('p1')(eight()) // pair on 1/2: a left page
+    const out = fillForPanoramas([b.pages[0], page('x'), ...b.pages.slice(1)], { background: 'lined' }) // one page earlier pushes it onto a right page
+    expect(out.filter(p => p.filler)).toHaveLength(1)
+    expect(out.filter(p => p.filler)[0]).toMatchObject({ kind: 'content', elements: [] })
+  })
+  it('an empty filler before a pair goes, but an empty page from insertPageAfter stays', () => {
+    const s = insertPageAfter(0)(makePanorama('p1')(eight()))
+    const fillId = s.pages[panoIndex(s) - 1].id
+    expect(s.pages.find(p => p.id === fillId)!.filler).toBe(true)
+    expect(insertPageAfter(0)(s).pages.some(p => p.id === fillId)).toBe(false)
+    const asMine: Book = { ...s, pages: s.pages.map(p => (p.id === fillId ? { ...p, filler: undefined } : p)) }
+    expect(insertPageAfter(0)(asMine).pages.some(p => p.id === fillId)).toBe(true)
+  })
+  it('a filler with an element on it is kept', () => {
+    const s = insertPageAfter(0)(makePanorama('p1')(eight()))
+    const fillId = s.pages[panoIndex(s) - 1].id
+    const used: Book = { ...s, pages: s.pages.map(p => (p.id === fillId ? { ...p, elements: [tape('tf')] } : p)) }
+    expect(insertPageAfter(0)(used).pages.some(p => p.id === fillId)).toBe(true)
+  })
+  it('fromJson keeps filler: true, drops other values, and old files load unchanged', () => {
+    const b = book([page('cover', [], 'cover'), { ...page('a'), filler: true }, page('b'), page('back', [], 'back')])
+    const read = fromJson(toJson(b))
+    expect(read.pages[1].filler).toBe(true)
+    expect('filler' in read.pages[2]).toBe(false)
+    const bad = JSON.parse(toJson(b)); bad.pages[2].filler = 'x'; bad.pages[1].filler = false
+    const r2 = fromJson(JSON.stringify(bad))
+    expect('filler' in r2.pages[1]).toBe(false)
+    expect('filler' in r2.pages[2]).toBe(false)
+  })
   it('two panoramas later in the book, one page inserted early: both valid, multiple of 4', () => {
     const b0 = eight()
     const pages = [...b0.pages.slice(0, 3), page('q1', [photo('f1')]), page('q2'), ...b0.pages.slice(3)]
@@ -327,7 +357,7 @@ describe('Edge to edge beside a panorama half', () => {
 describe('an empty page before a pair pushed onto a right page', () => {
   it('is used up as the filler instead of a second blank page going in', () => {
     const e0 = eight()
-    const b = makePanorama('p3')({ ...e0, pages: e0.pages.map(p => (p.id === 'p3' ? { ...p, elements: [photo('e3')] } : p)) }) // p2 empty, pair on 3/4
+    const b = makePanorama('p3')({ ...e0, pages: e0.pages.map(p => (p.id === 'p3' ? { ...p, elements: [photo('e3')] } : p.id === 'p2' ? { ...p, filler: true } : p)) }) // p2 an empty filler, pair on 3/4
     const out = insertPageAfter(0)(b)
     const i = panoIndex(out)
     expect(pairAt(out, i)).toBe(true)

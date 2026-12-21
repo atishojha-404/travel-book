@@ -2,7 +2,6 @@
 // add a prompt block to a day's writing page and restack it when an answer is finished.
 import { mostCommonPlace } from './dayPlace'
 import { highestAlt } from './dayLine'
-import { findChapters } from './layout/chapters'
 import { groupByDay, type MediaItem } from './media'
 import { estimateTextHeightMm, text } from './layout/diary'
 import { pageSide } from './layout/spreads'
@@ -45,7 +44,7 @@ export const hasWriting = (book: Book): boolean =>
   book.pages.some((p) => p.elements.some((e) => e.type === 'text' && e.role === 'prompt-answer' && e.text.trim() !== ''))
 
 /**
- * The prompts for a day: those that apply to it (first/last day, chapter start, light, altitude), then the 15 general ones
+ * The prompts for a day: those that apply to it (first/last day, new place, light, altitude), then the 15 general ones
  * starting at ((day - 1) * 3) mod 15 so each day opens differently; prompts already on the day's pages are dropped.
  * `shown` is the first MENU_PROMPTS of `all`.
  */
@@ -54,7 +53,9 @@ export function dayPrompts(book: Book, day: number, items: MediaItem[]): { shown
   const days = groupByDay(items.filter((i) => picked.has(i.id)), book.cameraOffsetsMin).filter((g) => g.date !== 'undated' && g.items.length)
   const placeOf = new Map(book.photos.map((p) => [p.id, p.place]))
   const placeOfDay = (g: (typeof days)[number]) => mostCommonPlace(g.items.map((i) => placeOf.get(i.id)))
-  const chapter = findChapters(days.map((g) => ({ day: g.day, date: g.date, place: placeOfDay(g) }))).find((c) => c.days[0] === day)
+  const at = days.findIndex((g) => g.day === day)
+  const place = at >= 0 ? placeOfDay(days[at]) : undefined
+  const arriving = !!place && (at === 0 || placeOfDay(days[at - 1]) !== place)
   const mine = days.find((g) => g.day === day)?.items ?? []
 
   const pageDays = book.pages.flatMap((p) => (p.day !== undefined ? [p.day] : []))
@@ -66,7 +67,7 @@ export function dayPrompts(book: Book, day: number, items: MediaItem[]): { shown
   const specific: string[] = []
   if (day === first) specific.push('Getting there')
   if (day === last && day !== first) specific.push('Heading home')
-  if (chapter) specific.push(`Arriving in ${chapter.place}`)
+  if (arriving) specific.push(`Arriving in ${place}`)
   if (light.has('sunrise')) specific.push('Up before the sun')
   if (light.has('sunset')) specific.push('Watching the sunset')
   if (alt !== null && alt >= CLIMB_M) specific.push('The climb')

@@ -47,6 +47,8 @@ export type CoverDesign = 'kraft' | 'cloth' | 'photo' | 'illustrated'
 export type StyleId = 'diary' | 'minimal' | 'vintage' | 'scrapbook'
 export interface Page {
   id: string; kind: PageKind; background: PaperKind; elements: Element[]; day?: number
+  /** Set on a blank page the app added to keep a panorama pair on one spread; only these are dropped when empty. */
+  filler?: true
   paperColor?: string /* #rrggbb */; bgPhotoId?: string; bgFade?: number /* 0..1 */; illustration?: IllustrationId
 }
 export interface CrewMember { id: string; name: string; nickname?: string; facePhotoId?: string; faceCrop?: Box; note?: string; coverPhotoId?: string }

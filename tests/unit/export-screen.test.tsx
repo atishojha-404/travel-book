@@ -7,9 +7,10 @@ import type { ExportProgress, ExportResult } from '../../src/core/pdf/export'
 import { pagesForCopy } from '../../src/core/pdf/plan'
 import { spineWidthMm } from '../../src/core/pdf/printShop'
 import { volumeLabel, volumePages } from '../../src/core/pdf/volumes'
-import { ExportScreen, type RunExport } from '../../src/ui/ExportScreen'
+import { ExportScreen, type RunExport, type RunShare } from '../../src/ui/ExportScreen'
 import { BookProvider, useBook } from '../../src/ui/useBook'
 import type { TripFolder } from '../../src/platform/folder'
+import type { ShareResult } from '../../src/platform/share'
 
 afterEach(() => cleanup())
 
@@ -20,13 +21,13 @@ function book(): Book {
   return b
 }
 
-function setup(run: RunExport, b = book(), persist?: (b: Book) => Promise<'folder' | 'download'>, folder: TripFolder | null = null) {
+function setup(run: RunExport, b = book(), persist?: (b: Book) => Promise<'folder' | 'download'>, folder: TripFolder | null = null, share?: RunShare) {
   let api!: ReturnType<typeof useBook>
   function Probe() { api = useBook(); return null }
   render(
     <BookProvider initial={b} folderKey="k" save={async () => {}} persist={persist}>
       <Probe />
-      <ExportScreen items={[]} folder={folder} folderKey="k" run={run} />
+      <ExportScreen items={[]} folder={folder} folderKey="k" run={run} share={share} />
     </BookProvider>,
   )
   return { api: () => api }
@@ -337,5 +338,73 @@ describe('Print shop group', () => {
     expect(vols().value).toBe('1')
     fireEvent.blur(vols())
     expect(vols().value).toBe('2')
+  })
+})
+
+const shared: ShareResult = { name: 'Langtang - flipbook.html', size: 8_400_000, target: 'download', overSize: false, missing: [], missingStickers: [] }
+
+describe('ExportScreen: Share without printing', () => {
+  it('shows the card with its words and both buttons', () => {
+    setup(vi.fn())
+    const card = screen.getByRole('region', { name: 'Share without printing' })
+    expect(card.textContent).toContain("For friends who won't print: a book to flip through in any browser, or pictures of each spread to send in a chat.")
+    expect(card.textContent).toContain('Send the flipbook as a file; your friends open it in a browser.')
+    expect(screen.getByRole('button', { name: 'Make flipbook' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Make spread images' })).toBeTruthy()
+  })
+
+  it('Make flipbook shows progress and Cancel, locks the PDF button, then the result', async () => {
+    let finish!: (r: ShareResult) => void
+    let report!: (p: { done: number; total: number }) => void
+    const share: RunShare = vi.fn((_k, _b, onProgress) => { report = onProgress; return new Promise<ShareResult>((res) => { finish = res }) })
+    setup(vi.fn(), book(), undefined, null, share)
+    fireEvent.click(screen.getByRole('button', { name: 'Make flipbook' }))
+    expect(vi.mocked(share).mock.calls[0][0]).toBe('flipbook')
+    act(() => report({ done: 4, total: 16 }))
+    expect(screen.getByRole('progressbar', { name: 'Share progress' }).getAttribute('aria-valuenow')).toBe('25')
+    expect(screen.getByRole('button', { name: 'Cancel' })).toBeTruthy()
+    expect(screen.getByRole('button', { name: 'Export PDFs' }).hasAttribute('disabled')).toBe(true)
+    expect(screen.getByRole('button', { name: 'Make spread images' }).hasAttribute('disabled')).toBe(true)
+    act(() => report({ done: 16, total: 16 }))
+    expect(screen.getByRole('progressbar', { name: 'Share progress' }).hasAttribute('aria-valuenow')).toBe(false) // busy while it finishes
+    await act(async () => finish(shared))
+    expect(screen.getByTestId('share-result').textContent).toContain('Flipbook made: Langtang - flipbook.html (8.4 MB)')
+    expect(screen.getByTestId('share-result').textContent).not.toContain("over 20 MB")
+    expect(screen.getByRole('button', { name: 'Export PDFs' }).hasAttribute('disabled')).toBe(false)
+  })
+
+  it('Make spread images asks for spreads and says so when done', async () => {
+    const share: RunShare = vi.fn(async () => ({ ...shared, name: 'Langtang - spreads.zip', size: 12_000_000 }))
+    setup(vi.fn(), book(), undefined, null, share)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Make spread images' })) })
+    expect(vi.mocked(share).mock.calls[0][0]).toBe('spreads')
+    expect(screen.getByTestId('share-result').textContent).toContain('Spread images made: Langtang - spreads.zip (12.0 MB)')
+  })
+
+  it('an over-size flipbook adds the note', async () => {
+    setup(vi.fn(), book(), undefined, null, vi.fn(async () => ({ ...shared, overSize: true, size: 24_000_000 })))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Make flipbook' })) })
+    expect(screen.getByTestId('share-result').textContent).toContain("It's over 20 MB, so some chat apps won't send it; the spread images are smaller to share.")
+  })
+
+  it('both share buttons are disabled while a PDF export runs', () => {
+    setup(vi.fn(() => new Promise<ExportResult>(() => {})))
+    fireEvent.click(screen.getByRole('button', { name: 'Export PDFs' }))
+    expect(screen.getByRole('button', { name: 'Make flipbook' }).hasAttribute('disabled')).toBe(true)
+    expect(screen.getByRole('button', { name: 'Make spread images' }).hasAttribute('disabled')).toBe(true)
+  })
+
+  it('Cancel aborts the signal and shows nothing made', async () => {
+    let signal!: AbortSignal
+    const share: RunShare = vi.fn((_k, _b, _p, sig) => {
+      signal = sig
+      return new Promise<ShareResult>((_res, rej) => sig.addEventListener('abort', () => rej(new DOMException('cancelled', 'AbortError'))))
+    })
+    setup(vi.fn(), book(), undefined, null, share)
+    fireEvent.click(screen.getByRole('button', { name: 'Make flipbook' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
+    expect(signal.aborted).toBe(true)
+    await waitFor(() => expect(screen.getByTestId('export-status').textContent).toBe('Cancelled. Nothing was made.'))
+    expect(screen.queryByTestId('share-result')).toBeNull()
   })
 })

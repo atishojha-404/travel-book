@@ -12,12 +12,15 @@ import { pagesForCopy, plannedFiles, type ExportProgress, type ExportResult } fr
 import type { PrintIssue } from '../core/printCheck'
 import { PAGE_PRESETS, PRINT_SHOP_LIMITS } from '../core/units'
 import type { TripFolder } from '../platform/folder'
-import { CircleCheck, FileDown, FileText } from 'lucide-react'
+import type { ShareKind, ShareResult } from '../platform/share'
+import { BookOpen, CircleCheck, FileDown, FileText, Images } from 'lucide-react'
 import { PrintCheck } from './PrintCheck'
 import { useBook } from './useBook'
 import { Button, Callout, Card, ProgressBar } from './kit'
 
 export type RunExport = (book: Book, s: ExportSettings, onProgress: (p: ExportProgress) => void, signal: AbortSignal) => Promise<ExportResult>
+
+export type RunShare = (kind: ShareKind, book: Book, onProgress: (p: { done: number; total: number }) => void, signal: AbortSignal) => Promise<ShareResult>
 
 interface Props {
   items: MediaItem[]
@@ -25,6 +28,8 @@ interface Props {
   folderKey: string
   /** Injected in tests; by default loads the PDF code and runs it in the page. */
   run?: RunExport
+  /** Injected in tests; by default loads the sharing code (and pdf.js) and runs it in the page. */
+  share?: RunShare
   /** The print check's "Show me": opens Edit at the issue. */
   onShow?(issue: PrintIssue): void
   /** Export is the open tab (it stays mounted when hidden): the print check runs only then. */
@@ -35,6 +40,12 @@ const browserRun = (items: MediaItem[], folder: TripFolder | null, folderKey: st
   const [{ exportAll }, { createExportDeps }] = await Promise.all([import('../core/pdf/export'), import('../platform/exportDeps')])
   const deps = await createExportDeps({ book, items, folder, folderKey })
   return exportAll(book, s, deps, folder, onProgress, { signal })
+}
+
+const browserShare = (items: MediaItem[], folder: TripFolder | null, folderKey: string): RunShare => async (kind, book, onProgress, signal) => {
+  const [{ makeShare }, { createExportDeps }] = await Promise.all([import('../platform/share'), import('../platform/exportDeps')])
+  const deps = await createExportDeps({ book, items, folder, folderKey })
+  return makeShare(kind, book, deps, folder, onProgress, { signal })
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -53,11 +64,13 @@ interface Made { separate: boolean; volumes: boolean; copies: number }
 type Status =
   | { state: 'idle' }
   | { state: 'running'; progress: ExportProgress | null }
+  | { state: 'sharing'; kind: ShareKind; progress: { done: number; total: number } | null }
+  | { state: 'shared'; kind: ShareKind; result: ShareResult }
   | { state: 'done'; result: ExportResult; made: Made }
-  | { state: 'cancelled' }
+  | { state: 'cancelled'; what?: string }
   | { state: 'error'; message: string }
 
-export function ExportScreen({ items, folder, folderKey, run, onShow, active = true }: Props) {
+export function ExportScreen({ items, folder, folderKey, run, share, onShow, active = true }: Props) {
   const { book, apply, saveProject, canSaveProject } = useBook()
   const [quality, setQuality] = useState<ExportSettings['quality']>('print')
   const [perPerson, setPerPerson] = useState(true)
@@ -86,7 +99,9 @@ export function ExportScreen({ items, folder, folderKey, run, onShow, active = t
   const spinePages = volumes ? volumes[0].length : pages
   const spine = spineWidthMm(spinePages, book.printShop)
   const spineNote = spineText(book.title, volumes ? 1 : null, spine.mm, book.trim.h, spinePages)
-  const running = status.state === 'running'
+  const exporting = status.state === 'running'
+  const sharing = status.state === 'sharing'
+  const running = exporting || sharing
   const toFolder = !!folder?.canWrite
 
   async function start() {
@@ -108,6 +123,21 @@ export function ExportScreen({ items, folder, folderKey, run, onShow, active = t
     }
   }
 
+  async function startShare(kind: ShareKind) {
+    const ac = new AbortController()
+    abort.current = ac
+    setStatus({ state: 'sharing', kind, progress: null })
+    try {
+      const result = await (share ?? browserShare(items, folder, folderKey))(kind, book, (p) => { if (!ac.signal.aborted) setStatus({ state: 'sharing', kind, progress: p }) }, ac.signal)
+      setStatus({ state: 'shared', kind, result })
+    } catch (e) {
+      if (ac.signal.aborted || (e instanceof DOMException && e.name === 'AbortError')) setStatus({ state: 'cancelled', what: 'Nothing was made.' })
+      else setStatus({ state: 'error', message: e instanceof Error ? e.message : String(e) })
+    } finally {
+      if (abort.current === ac) abort.current = null
+    }
+  }
+
   const margin = (key: keyof typeof PRINT_MARGIN_LIMITS, label: string) => (
     <label className="tb-export__margin">
       <span>{label}</span>
@@ -121,6 +151,7 @@ export function ExportScreen({ items, folder, folderKey, run, onShow, active = t
   )
 
   const progress = status.state === 'running' ? status.progress : null
+  const shareProgress = status.state === 'sharing' ? status.progress : null
   return (
     <div data-testid="export-screen" className="tb-page tb-export">
       <h2 className="tb-export__title">Export PDFs</h2>
@@ -235,10 +266,10 @@ export function ExportScreen({ items, folder, folderKey, run, onShow, active = t
 
       <div className="tb-row">
         <Button variant="primary" size="lg" icon={<FileDown />} onClick={start} disabled={running || book.pages.length === 0}>Export PDFs</Button>
-        {running && <Button variant="secondary" size="lg" onClick={() => abort.current?.abort()}>Cancel</Button>}
+        {exporting && <Button variant="secondary" size="lg" onClick={() => abort.current?.abort()}>Cancel</Button>}
       </div>
 
-      {running && (
+      {exporting && (
         <div className="tb-export__progress">
           <ProgressBar
             label="Export progress"
@@ -250,9 +281,40 @@ export function ExportScreen({ items, folder, folderKey, run, onShow, active = t
           </p>
         </div>
       )}
-      {status.state === 'cancelled' && <div className="tb-export__notice"><Callout tone="info"><p data-testid="export-status" className="tb-export__flat">Export cancelled.</p></Callout></div>}
+      {status.state === 'cancelled' && <div className="tb-export__notice"><Callout tone="info"><p data-testid="export-status" className="tb-export__flat">{status.what ? `Cancelled. ${status.what}` : 'Export cancelled.'}</p></Callout></div>}
       {status.state === 'error' && <div className="tb-export__notice"><Callout tone="error"><p data-testid="export-status" className="tb-export__flat">Export failed: {status.message}</p></Callout></div>}
       {status.state === 'done' && <ResultSummary result={status.result} made={status.made} folder={folder} />}
+
+      <Card title="Share without printing">
+        <p className="tb-export__note">For friends who won't print: a book to flip through in any browser, or pictures of each spread to send in a chat.</p>
+        <p className="tb-hint">Send the flipbook as a file; your friends open it in a browser.</p>
+        <div className="tb-row">
+          <Button variant="secondary" icon={<BookOpen />} onClick={() => void startShare('flipbook')} disabled={running || book.pages.length === 0}>Make flipbook</Button>
+          <Button variant="secondary" icon={<Images />} onClick={() => void startShare('spreads')} disabled={running || book.pages.length === 0}>Make spread images</Button>
+          {sharing && <Button variant="secondary" onClick={() => abort.current?.abort()}>Cancel</Button>}
+        </div>
+        {sharing && (
+          <div className="tb-export__progress">
+            <ProgressBar
+              label="Share progress"
+              value={shareProgress && shareProgress.done < shareProgress.total ? (shareProgress.done / Math.max(1, shareProgress.total)) * 100 : null}
+              valueText={shareProgress && shareProgress.done < shareProgress.total ? `${shareProgress.done} of ${shareProgress.total} steps` : shareProgress ? 'Finishing' : 'Loading'}
+            />
+            <p data-testid="share-status" className="tb-hint">{shareProgress && shareProgress.done < shareProgress.total ? `Making the ${status.kind === 'flipbook' ? 'flipbook' : 'spread images'}: step ${shareProgress.done + 1} of ${shareProgress.total}` : shareProgress ? 'Finishing…' : 'Loading the PDF writer…'}</p>
+          </div>
+        )}
+        {status.state === 'shared' && (
+          <div data-testid="share-result" className="tb-export__result">
+            <p className="tb-export__result-head"><CircleCheck className="tb-export__ok" aria-hidden="true" /><span>
+              <strong>{status.kind === 'flipbook' ? 'Flipbook made' : 'Spread images made'}: {status.result.name} ({mb(status.result.size)})</strong>
+              {' '}{status.result.target === 'folder' ? `saved to ${folder?.name ?? 'the trip folder'}/exports/` : 'downloaded'}.
+            </span></p>
+            {status.result.overSize && <p className="tb-hint">It's over 20 MB, so some chat apps won't send it; the spread images are smaller to share.</p>}
+            {status.result.missing.length > 0 && <p className="tb-hint">{plural(status.result.missing.length, 'photo')} missing, shown as a grey “Photo missing” box: {status.result.missing.join(', ')}</p>}
+            {status.result.missingStickers.length > 0 && <p className="tb-hint">{plural(status.result.missingStickers.length, 'sticker')} missing, left out: {status.result.missingStickers.join(', ')}</p>}
+          </div>
+        )}
+      </Card>
     </div>
   )
 }

@@ -48,6 +48,16 @@ describe('planAdd', () => {
     expect(JSON.stringify(reordered)).not.toBe(JSON.stringify(b))
     expect(planAdd([ver({ book: reordered, savedAt: '2026-12-21T08:00:00.000Z' })], nv({ book: b }), NOW, 'a').add).toBeNull()
   })
+  it('relabels the newest auto version when a before-* of the identical book is skipped', () => {
+    const newest = ver({ id: 'n', savedAt: '2026-12-21T08:00:00.000Z' })
+    expect(planAdd([newest], nv({ reason: 'before-build' }), NOW, 'a')).toEqual({ add: null, drop: [], relabel: { id: 'n', reason: 'before-build' } })
+  })
+  it('does not relabel a newest that is not auto, nor for an auto that is skipped', () => {
+    const before = ver({ id: 'n', reason: 'before-style', savedAt: '2026-12-21T08:00:00.000Z' })
+    expect(planAdd([before], nv({ reason: 'before-build' }), NOW, 'a')).toEqual({ add: null, drop: [] })
+    const auto = ver({ id: 'n', savedAt: '2026-12-21T08:00:00.000Z' })
+    expect(planAdd([auto], nv({ reason: 'auto' }), NOW, 'a')).toEqual({ add: null, drop: [] })
+  })
   it('always stores a named one, even when identical', () => {
     expect(planAdd([ver()], nv({ reason: 'named' }), NOW, 'a').add).not.toBeNull()
   })

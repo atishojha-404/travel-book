@@ -49,6 +49,11 @@ describe('the store reads only the open folder name', () => {
     expect(read).toEqual([versionKey('Ladakh', 'a')])
     expect([...db.keys()].filter((k) => isVersionKeyOf(k, 'Ladakh'))).toHaveLength(2)
   })
+  it('addVersion relabels the newest auto version instead of storing an identical before-* one', async () => {
+    expect(await addVersion({ folderKey: 'Ladakh|1|1', reason: 'before-build', book: bookOf('a') })).toEqual({ stored: false })
+    expect(db.size).toBe(3)
+    expect((db.get(versionKey('Ladakh', 'a')) as { reason: string }).reason).toBe('before-build')
+  })
   it('deleteVersion deletes by folder name and id', async () => {
     await deleteVersion({ folderName: 'Ladakh 2', id: 'b' })
     expect([...db.keys()]).toEqual([versionKey('Ladakh', 'a'), versionKey('Spiti', 'c')])

@@ -24,9 +24,6 @@ test('a rebuild keeps the book before it as a version; Versions restores it, and
   await expect(page.getByTestId('status')).toHaveAttribute('data-phase', 'done', { timeout: 20_000 })
   await page.getByRole('button', { name: 'Build book' }).click()
   await expect(page.getByTestId('editor')).toBeVisible()
-  // The first autosave keeps the built book as the first automatic version; the edit below comes after it, so the
-  // book kept before the rebuild differs from it (an identical one would not be kept twice).
-  await autosaved(page)
 
   // An edit on the pages, which a rebuild lays out again without it.
   const hero = () => page.getByTestId('spread').getByTestId('page').first().locator('[data-testid="el"][data-type="photo"]')
@@ -35,6 +32,8 @@ test('a rebuild keeps the book before it as a version; Versions restores it, and
   await caption.fill('Before')
   await caption.press('Enter')
   await expect(hero().getByTestId('caption')).toHaveText('Before')
+  // This autosave keeps the edited book as an automatic version; the rebuild's identical "before" version is not
+  // stored again but relabels that one, so the list still says why it was kept.
   await autosaved(page)
 
   await page.getByRole('button', { name: 'Pick', exact: true }).click()

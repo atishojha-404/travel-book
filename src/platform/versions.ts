@@ -28,7 +28,13 @@ export const folderNameOf = (folderKey: string): string => {
 
 const time = (iso: string): number => { const t = Date.parse(iso); return Number.isNaN(t) ? -Infinity : t }
 
-export function planAdd(existing: Version[], v: NewVersion, now: Date, newId: string): { add: Version | null; drop: string[]; refused?: string } {
+/**
+ * What adding a version does: the record to store (or none), the ids to drop, a refusal, or — when a before-*
+ * version is skipped because the newest is an auto version of the identical book — that record's new reason.
+ */
+export interface AddPlan { add: Version | null; drop: string[]; refused?: string; relabel?: { id: string; reason: VersionReason } }
+
+export function planAdd(existing: Version[], v: NewVersion, now: Date, newId: string): AddPlan {
   const folderName = folderNameOf(v.folderKey)
   const mine = existing.filter((e) => e.folderName === folderName)
   const label = v.label?.trim().slice(0, VERSION_LIMITS.nameMax)
@@ -36,7 +42,10 @@ export function planAdd(existing: Version[], v: NewVersion, now: Date, newId: st
   if (named && mine.filter((e) => e.reason === 'named').length >= VERSION_LIMITS.named) return { add: null, drop: [], refused: NAMED_FULL }
   if (!named && mine.length) {
     const newest = mine.reduce((a, b) => (time(b.savedAt) > time(a.savedAt) ? b : a))
-    if (sameBook(newest.book, v.book)) return { add: null, drop: [] }
+    if (sameBook(newest.book, v.book)) {
+      const relabel = v.reason.startsWith('before-') && newest.reason === 'auto'
+      return { add: null, drop: [], ...(relabel ? { relabel: { id: newest.id, reason: v.reason } } : {}) }
+    }
   }
   const add: Version = {
     id: newId, folderName, folderKey: v.folderKey, savedAt: now.toISOString(), reason: v.reason,
@@ -102,6 +111,11 @@ export async function addVersion(v: NewVersion): Promise<{ stored: boolean; refu
     const plan = planAdd(all, v, new Date(), crypto.randomUUID())
     const key = (id: string) => versionKey(folderName, id)
     if (plan.refused) return { stored: false, refused: plan.refused }
+    if (plan.relabel) {
+      const { id, reason } = plan.relabel
+      const old = all.find((x) => x.id === id)
+      if (old) await set(key(id), { ...old, reason }, versionStore())
+    }
     if (!plan.add) return { stored: false }
     try {
       await set(key(plan.add.id), plan.add, versionStore())

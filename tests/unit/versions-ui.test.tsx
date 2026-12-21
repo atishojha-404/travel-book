@@ -164,6 +164,23 @@ describe('Versions dialog', () => {
     expect(store.all()).toEqual([])
   })
 
+  it('shows why a delete failed, for one version and for all', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const store = fakeStore([version({ book: withPhotos('a', HERE) })])
+    store.deps.deleteVersion = vi.fn(async () => { throw new Error('disk gone') })
+    store.deps.deleteAllVersions = vi.fn(async () => { throw new DOMException('store closed', 'InvalidStateError') })
+    setup(store)
+    await waitFor(() => expect(rows()).toHaveLength(1))
+    fireEvent.click(within(rows()[0]).getByRole('button', { name: 'Delete' }))
+    const dialog = screen.getByRole('dialog', { name: 'Earlier versions' })
+    await waitFor(() => expect(within(dialog).getByRole('alert').textContent).toBe("Couldn't delete the version: disk gone"))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete all versions' }))
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete all' }))
+    await waitFor(() => expect(within(dialog).getByRole('alert').textContent).toBe("Couldn't delete the version: store closed"))
+    expect(rows()).toHaveLength(1)
+    warn.mockRestore()
+  })
+
   it('saves a named version with the trimmed name, and shows a refusal', async () => {
     const store = fakeStore([])
     const { api } = setup(store)
@@ -203,6 +220,8 @@ describe('Versions dialog', () => {
     expect(bad.textContent).toContain("Can't be read")
     expect(within(bad).queryByRole('button', { name: 'Restore' })).toBeNull()
     expect(ok.textContent).toContain('19 Dec, 07:30')
+    expect(ok.textContent).toContain('Saved copy')
+    expect(ok.textContent).not.toContain('From folder')
     fireEvent.click(within(ok).getByRole('button', { name: 'Restore' }))
     expect(screen.getByText('Restore the version from 19 Dec, 07:30? Your current book is kept as a version first.')).toBeTruthy()
     fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Restore' }))

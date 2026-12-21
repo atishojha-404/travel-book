@@ -60,6 +60,10 @@ async function readFolderCopies(folder: TripFolder): Promise<FolderCopy[]> {
   }))
 }
 
+/** A failure's own words (an Error's or DOMException's message), else the value as text. */
+const reasonOf = (e: unknown): string =>
+  e && typeof e === 'object' && 'message' in e && typeof e.message === 'string' && e.message ? e.message : String(e)
+
 export function VersionsDialog({ folder, folderKey, items, onClose, onRestored, deps = DEFAULT_DEPS }: Props) {
   const { apply, keepVersion } = useBook()
   const folderName = folderNameOf(folderKey)
@@ -111,14 +115,21 @@ export function VersionsDialog({ folder, folderKey, items, onClose, onRestored, 
     onClose()
   }
 
+  function deleteFailed(e: unknown) {
+    console.warn('Could not delete the version', e)
+    if (live.current) setMessage(`Couldn't delete the version: ${reasonOf(e)}`)
+  }
+
   async function remove(v: Version) {
-    try { await depsRef.current.deleteVersion(v) } catch (e) { console.warn('Could not delete the version', e) }
+    setMessage(null)
+    try { await depsRef.current.deleteVersion(v) } catch (e) { deleteFailed(e) }
     await reload()
   }
 
   async function removeAll() {
     setAskDeleteAll(false)
-    try { await depsRef.current.deleteAllVersions(folderName, belongs) } catch (e) { console.warn('Could not delete the versions', e) }
+    setMessage(null)
+    try { await depsRef.current.deleteAllVersions(folderName, belongs) } catch (e) { deleteFailed(e) }
     await reload()
   }
 
@@ -176,7 +187,7 @@ export function VersionsDialog({ folder, folderKey, items, onClose, onRestored, 
                   <span className="tb-versions__when">{c.when}</span>
                   {c.ok ? (
                     <>
-                      <span className="tb-versions__what">{c.book.title}</span>
+                      <span className="tb-versions__what">Saved copy</span>
                       <span className="tb-versions__pages">{pagesText(c.book.pages.length)}</span>
                       <span className="tb-versions__buttons">
                         <Button size="sm" onClick={() => setRestoring({ when: c.when, book: c.book, skipped: c.skipped })}>Restore</Button>

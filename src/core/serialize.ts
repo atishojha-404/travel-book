@@ -380,7 +380,8 @@ export function cleanLook(v: unknown): Look | null {
     ...(v.filter !== undefined ? { filter: v.filter as Look['filter'] } : {}),
     ...(printShop ? { printShop } : {}),
     ...(v.copyNameOnCover !== undefined ? { copyNameOnCover: v.copyNameOnCover as boolean } : {}),
-    ...(bookLang(v.lang) ? { lang: bookLang(v.lang) } : {}),
+    // A look keeps its language, English included; an unknown one is dropped, so applying keeps the book's.
+    ...(inList(LANGS, v.lang) ? { lang: v.lang as LangId } : {}),
   }
 }
 

@@ -315,18 +315,26 @@ describe('book language in a look', () => {
     id: 'h', type: 'text', box, rotation: 0, text: say(lang, { key: 'day', args: [1] }), font: 'caveat', sizePt: 18, color: '#222222', align: 'left',
     role: 'day-heading', said: { key: 'day', args: [1] },
   })
-  test('lookOf carries lang, and leaves it out for English', () => {
+  test('lookOf always carries lang, English included', () => {
     expect(lookOf(book([], { lang: 'de' })).lang).toBe('de')
-    expect('lang' in lookOf(book([]))).toBe(false)
+    expect(lookOf(book([])).lang).toBe('en')
   })
   test('applyLook with lang sets it and rewrites the recorded words', () => {
     const out = applyLook(baseLook({ lang: 'hi' }), { pageSize: false })(book([page('1', 'content', {}, [heading('en')])]))
     expect(out.lang).toBe('hi')
     expect(out.pages[0].elements[0]).toMatchObject({ text: say('hi', { key: 'day', args: [1] }) })
   })
-  test('a look without lang sets English', () => {
-    const out = applyLook(baseLook(), { pageSize: false })(book([page('1', 'content', {}, [heading('hi')])], { lang: 'hi' }))
+  test('a look read from an English book switches a Hindi book to English', () => {
+    const english = lookOf(book([]))
+    const out = applyLook(english, { pageSize: false })(book([page('1', 'content', {}, [heading('hi')])], { lang: 'hi' }))
     expect('lang' in out).toBe(false)
     expect(out.pages[0].elements[0]).toMatchObject({ text: 'Day 1' })
+  })
+  test('a look saved before this version (no lang) keeps the book\'s language', () => {
+    const old = baseLook()
+    delete old.lang
+    const out = applyLook(old, { pageSize: false })(book([page('1', 'content', {}, [heading('hi')])], { lang: 'hi' }))
+    expect(out.lang).toBe('hi')
+    expect(out.pages[0].elements[0]).toMatchObject({ text: say('hi', { key: 'day', args: [1] }) })
   })
 })

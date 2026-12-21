@@ -24,8 +24,8 @@ export interface Look {
   filter?: FilterId | null
   printShop?: PrintShop
   copyNameOnCover?: boolean
-  /** The book language; missing means English. */
-  lang?: Exclude<LangId, 'en'>
+  /** The book language, English included; a look saved before languages has none and keeps the book's. */
+  lang?: LangId
 }
 
 const isLookKind = (k: Page['kind']): k is LookKind => (LOOK_KINDS as readonly string[]).includes(k)
@@ -101,7 +101,7 @@ export function lookOf(book: Book): Look {
     ...(filter !== undefined ? { filter } : {}),
     ...(book.printShop ? { printShop } : {}),
     ...(book.copyNameOnCover !== undefined ? { copyNameOnCover: book.copyNameOnCover } : {}),
-    ...(book.lang ? { lang: book.lang } : {}),
+    lang: book.lang ?? 'en',
   }
 }
 
@@ -146,7 +146,7 @@ export function applyPageLook(book: Book): Book {
 /**
  * Apply a look in one step: the style, the cover, the page size and margins (only with `pageSize`), the print-shop
  * settings and name-on-cover, then the papers, frame and filter, which the book also keeps as its pageLook so a
- * build or rebuild comes out the same, and last the language (English when the look has none), rewriting the words
+ * build or rebuild comes out the same, and last the language (kept as it is when the look has none), rewriting the words
  * the app wrote as a language change does. The trip itself (title, crew, photos, writing) is never touched.
  */
 export const applyLook = (look: Look, opts: { pageSize: boolean }): Op => b => {
@@ -206,10 +206,11 @@ export const applyLook = (look: Look, opts: { pageSize: boolean }): Op => b => {
   const kept = b.pageLook
   const frame = look.frame !== undefined ? look.frame : kept?.frame
   const filter = look.filter !== undefined ? look.filter : kept?.filter
-  return setLanguage(look.lang ?? 'en')({
+  const looked: Book = {
     ...applied,
     pageLook: { papers, ...(frame !== undefined ? { frame } : {}), ...(filter !== undefined ? { filter } : {}) },
-  })
+  }
+  return look.lang ? setLanguage(look.lang)(looked) : looked
 }
 
 const withPageLook = (b: Book, patch: PageLook): Book => ({ ...b, pageLook: { ...b.pageLook, ...patch } })

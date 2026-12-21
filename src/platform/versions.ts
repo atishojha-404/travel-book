@@ -2,6 +2,7 @@
 // The pure parts (planAdd, versionsFor, texts) are tested directly; the wrapper only reads, writes and deletes.
 import { createStore, del, delMany, entries, set, type UseStore } from 'idb-keyval'
 import type { Book } from '../core/model'
+import { sameBook } from '../core/serialize'
 
 export type VersionReason =
   | 'auto' | 'before-build' | 'before-page-size' | 'before-style' | 'before-notes' | 'before-fresh' | 'before-restore' | 'named'
@@ -33,7 +34,7 @@ export function planAdd(existing: Version[], v: NewVersion, now: Date, newId: st
   if (named && mine.filter((e) => e.reason === 'named').length >= VERSION_LIMITS.named) return { add: null, drop: [], refused: NAMED_FULL }
   if (!named && mine.length) {
     const newest = mine.reduce((a, b) => (time(b.savedAt) > time(a.savedAt) ? b : a))
-    if (JSON.stringify(newest.book) === JSON.stringify(v.book)) return { add: null, drop: [] }
+    if (sameBook(newest.book, v.book)) return { add: null, drop: [] }
   }
   const add: Version = {
     id: newId, folderName, folderKey: v.folderKey, savedAt: now.toISOString(), reason: v.reason,

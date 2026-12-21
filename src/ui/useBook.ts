@@ -3,6 +3,7 @@
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Book } from '../core/model'
 import { History, type ApplyOptions, type Op } from '../core/ops'
+import { bookKey } from '../core/serialize'
 import { autosave } from '../platform/store'
 import { addVersion, folderNameOf, listVersions, type NewVersion, type VersionReason } from '../platform/versions'
 
@@ -15,7 +16,7 @@ type Newest = { at: number; json: string } | null
 
 const newestStored = async (folderKey: string): Promise<Newest> => {
   const v = (await listVersions(folderNameOf(folderKey), () => true))[0]
-  return v ? { at: Date.parse(v.savedAt), json: JSON.stringify(v.book) } : null
+  return v ? { at: Date.parse(v.savedAt), json: bookKey(v.book) } : null
 }
 
 export type SaveState = 'saved' | 'pending' | 'saving' | 'error'
@@ -73,7 +74,7 @@ interface Props {
   savedProject?: Book | null
   /** Stores an earlier version. */
   keep?: (v: NewVersion) => Promise<KeepResult>
-  /** When the newest stored version of this folder was kept, and its book as JSON; null when there is none. */
+  /** When the newest stored version of this folder was kept, and its book's canonical text (bookKey); null when there is none. */
   newestVersionAt?: () => Promise<Newest>
   children?: ReactNode
 }
@@ -112,7 +113,7 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
       if (reason === 'auto') {
         const n = newest.current
         if (n === undefined || (n && Date.now() - n.at < AUTO_VERSION_MS)) return { stored: false }
-        if (n && n.json === JSON.stringify(b)) return { stored: false }
+        if (n && n.json === bookKey(b)) return { stored: false }
         if (Date.now() < autoPausedUntil.current) return { stored: false }
       }
       let r: KeepResult = { stored: false }
@@ -121,7 +122,7 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
       } catch (e) {
         console.warn('Could not keep an earlier version', e)
       }
-      if (r.stored) newest.current = { at: Date.now(), json: JSON.stringify(b) }
+      if (r.stored) newest.current = { at: Date.now(), json: bookKey(b) }
       else if (reason === 'auto') autoPausedUntil.current = Date.now() + AUTO_VERSION_MS
       return r
     })

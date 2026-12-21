@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { newBook, type Book } from '../../src/core/model'
 import { setPicks } from '../../src/core/ops'
+import { bookKey } from '../../src/core/serialize'
 import { SaveControls } from '../../src/ui/SaveControls'
 import { AUTOSAVE_DELAY_MS, BookProvider, useBook, type PersistResult } from '../../src/ui/useBook'
 import { ConfirmDialog } from '../../src/ui/ConfirmDialog'
@@ -289,6 +290,14 @@ describe('earlier versions kept by the provider', () => {
     await wait(7 * MIN)
     await edit(api, ['b'])
     expect(reasons(keep)).toEqual(['auto'])
+  })
+
+  it('no automatic version when the newest stored version holds the same book (compared in canonical form)', async () => {
+    const same = { ...newBook('Goa', 'A'), picks: ['a'] }
+    const { keep, api } = mount({ newest: async () => ({ at: Date.now() - 20 * MIN, json: bookKey(same) }) })
+    await wait(0)
+    await edit(api, ['a'])
+    expect(keep).not.toHaveBeenCalled()
   })
 
   it('no automatic version while the newest is still being read', async () => {

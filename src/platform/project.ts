@@ -3,7 +3,7 @@
 // swap file and only replaces the real file when it is closed, so an interrupted save leaves the old
 // travelbook.json intact; no separate .tmp + rename step is needed.
 // Read-only folder (<input webkitdirectory>): the file is downloaded instead.
-import { InvalidProject, parseProject, SAFE_ID, STICKER_DATA_URL, toJson, type Project } from '../core/serialize'
+import { InvalidProject, parseProject, SAFE_ID, sameBook, STICKER_DATA_URL, toJson, type Project } from '../core/serialize'
 import type { Book } from '../core/model'
 import { downloadBlob } from './download'
 import { VERSION_FILE, versionFileName, type TripFolder } from './folder'
@@ -130,7 +130,7 @@ async function keepPreviousCopy(folder: TripFolder, book: Book): Promise<string 
     const old = await folder.readText(PROJECT_FILE)
     if (old === null) return undefined
     const parsed = readProjectText(old)
-    if (parsed.kind === 'ok' && JSON.stringify(parsed.project.book) === JSON.stringify(book)) return undefined
+    if (parsed.kind === 'ok' && sameBook(parsed.project.book, book)) return undefined
     const at = parsed.kind === 'ok' && parsed.project.savedAt ? new Date(parsed.project.savedAt) : null
     const name = versionFileName(at && !Number.isNaN(at.getTime()) ? at : new Date())
     await folder.writeFile(`versions/${name}`, old)

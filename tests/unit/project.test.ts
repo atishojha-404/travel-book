@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { newBook, type Book } from '../../src/core/model'
-import { parseProject } from '../../src/core/serialize'
+import { parseProject, sameBook } from '../../src/core/serialize'
+import { autoLayout } from '../../src/core/layout/autoLayout'
+import { applyStyle } from '../../src/core/look'
+import type { MediaItem } from '../../src/core/media'
 import { folderFromHandle, VERSION_FILE, versionFileName, type TripFolder } from '../../src/platform/folder'
 import { PROJECT_FILE, readFolderProject, restoreStickers, saveProject } from '../../src/platform/project'
 
@@ -195,6 +198,21 @@ describe('saveProject keeps the previous copy', () => {
     const f = fakeFolder(true, { [PROJECT_FILE]: oldText(nowBook()) })
     await saveProject(nowBook(), f, 'k')
     expect([...f.written.keys()]).toEqual([PROJECT_FILE])
+  })
+  it('keeps no copy when a book built in this session (layout, style) is saved twice unchanged', async () => {
+    const items: MediaItem[] = Array.from({ length: 12 }, (_, i) => ({
+      id: `p${i}`, relPath: `p${i}.jpg`, size: 1, kind: 'jpg' as const, takenAt: `2024-11-0${5 + Math.floor(i / 4)}T1${i % 4}:00:00`,
+      camera: 'cam', orientation: 1, width: i % 2 ? 4000 : 3000, height: i % 2 ? 3000 : 4000,
+    }))
+    const base = { ...newBook('Goa', 'A'), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: items.map((i) => i.id) }
+    const built = applyStyle('vintage')(autoLayout(base, items))
+    const first = fakeFolder(true)
+    await saveProject(built, first, 'k')
+    const text = first.written.get(PROJECT_FILE) as string
+    const second = fakeFolder(true, { [PROJECT_FILE]: text })
+    await saveProject(built, second, 'k')
+    expect([...second.written.keys()]).toEqual([PROJECT_FILE])
+    expect(sameBook(parseProject(text).book, built)).toBe(true)
   })
   it('keeps no copy when there is no travelbook.json yet', async () => {
     const f = fakeFolder(true)

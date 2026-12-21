@@ -42,6 +42,12 @@ describe('planAdd', () => {
       expect(planAdd([newest], nv({ reason }), NOW, 'a').add).toBeNull()
     }
   })
+  it('compares books in canonical form, so key order does not make a copy', () => {
+    const b = bookOf()
+    const reordered = Object.fromEntries(Object.entries(b).reverse()) as unknown as Book
+    expect(JSON.stringify(reordered)).not.toBe(JSON.stringify(b))
+    expect(planAdd([ver({ book: reordered, savedAt: '2026-12-21T08:00:00.000Z' })], nv({ book: b }), NOW, 'a').add).toBeNull()
+  })
   it('always stores a named one, even when identical', () => {
     expect(planAdd([ver()], nv({ reason: 'named' }), NOW, 'a').add).not.toBeNull()
   })

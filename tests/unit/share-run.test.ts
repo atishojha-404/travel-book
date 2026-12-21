@@ -98,33 +98,46 @@ describe('makeShare', () => {
     expect(res).toMatchObject({ name, size: blob.size, target: 'download', overSize: false })
   })
 
-  test('flipbook over 20 MB: re-encoded at 0.7, then with 800 px pages, and still written when over', async () => {
-    const { openRenderer } = fakeRenderer()
+  test('flipbook: one drawing pass, each spread encoded at all three settings, the 800 px set from the same canvas', async () => {
+    const { openRenderer, renderer } = fakeRenderer()
     const { encode, asked } = encoder(() => 9_000_000)
     const download = vi.fn()
     const res = await makeShare('flipbook', book(), deps(), null, () => {}, { download, openRenderer, encode })
     expect(asked).toEqual([
-      [1000, 0.82], [2000, 0.82], [1000, 0.82],
-      [1000, 0.7], [2000, 0.7], [1000, 0.7],
-      [800, 0.7], [1600, 0.7], [800, 0.7],
+      [1000, 0.82], [1000, 0.7], [800, 0.7],
+      [2000, 0.82], [2000, 0.7], [1600, 0.7],
+      [1000, 0.82], [1000, 0.7], [800, 0.7],
     ])
+    expect(renderer.render.mock.calls.map(([i, px]) => [i, px])).toEqual([[0, 1000], [1, 1000], [2, 1000], [3, 1000]])
     expect(download).toHaveBeenCalledTimes(1)
     expect(res.overSize).toBe(true)
     expect(res.size).toBeGreaterThan(20_000_000)
   }, 20_000)
 
-  test('flipbook that fits after the first re-encode stops there', async () => {
-    const { openRenderer } = fakeRenderer()
-    const { encode } = encoder((q) => (q > 0.8 ? 9_000_000 : 1_000_000))
+  // Per-spread JPEG sizes for the three sets (1000 px at 0.82, 1000 px at 0.7, 800 px at 0.7); the flipbook holds
+  // three spreads as base64, so a set of n-byte spreads makes a file of about 4n bytes.
+  test.each([
+    ['the first set fits', [1_000_000, 500_000, 400_000], 0, false],
+    ['the 0.7 set fits', [9_000_000, 2_000_000, 400_000], 1, false],
+    ['only the 800 px set fits', [9_000_000, 8_000_000, 3_000_000], 2, false],
+    ['nothing fits: the last set, flagged', [9_000_000, 8_000_000, 7_000_000], 2, true],
+  ] as const)('flipbook picks the first set within 20 MB: %s', async (_name, sizes, chosen, overSize) => {
+    const { openRenderer, renderer } = fakeRenderer()
+    const set = (c: { width: number }, q: number) => (c.width === 800 || c.width === 1600 ? 2 : q > 0.8 ? 0 : 1)
+    const encode = vi.fn<Encode>(async (c, q) => new Uint8Array(sizes[set(c, q)]).fill(set(c, q) + 1))
     const res = await makeShare('flipbook', book(), deps(), null, () => {}, { download: vi.fn(), openRenderer, encode })
-    expect(encode).toHaveBeenCalledTimes(6)
-    expect(res.overSize).toBe(false)
-  })
+    expect(renderer.render).toHaveBeenCalledTimes(4)
+    expect(encode).toHaveBeenCalledTimes(9)
+    expect(res.overSize).toBe(overSize)
+    const bytes = 3 * sizes[chosen] * 4 / 3
+    expect(res.size).toBeGreaterThan(bytes)
+    expect(res.size).toBeLessThan(bytes + 50_000)
+  }, 20_000)
 
-  test('progress counts PDF pages drawn, then pages rendered, up to twice the page count', async () => {
+  test.each(['spreads', 'flipbook'] as const)('%s: progress counts PDF pages drawn, then pages rendered, up to twice the page count', async (kind) => {
     const { openRenderer } = fakeRenderer()
     const progress = vi.fn()
-    await makeShare('spreads', book(), deps(), null, progress, { download: vi.fn(), openRenderer, encode: smallJpeg() })
+    await makeShare(kind, book(), deps(), null, progress, { download: vi.fn(), openRenderer, encode: smallJpeg() })
     const seen = progress.mock.calls.map(([p]) => p)
     expect(seen.every((p) => p.total === 8)).toBe(true)
     expect(seen[0].done).toBe(0)

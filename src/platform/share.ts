@@ -15,7 +15,7 @@ export interface ShareResult {
   name: string
   size: number
   target: 'folder' | 'download'
-  /** A flipbook still over FLIPBOOK_LIMIT after both smaller encodings. */
+  /** A flipbook still over FLIPBOOK_LIMIT at the smallest encoding. */
   overSize: boolean
   missing: string[]
   missingStickers: string[]
@@ -35,20 +35,37 @@ export const PAGE_PX = 1000
 export const SHARE_JPEG_QUALITY = 0.82
 /** 20 MB: what most chat apps still send. */
 export const FLIPBOOK_LIMIT = 20 * 1000 * 1000
-/** Smaller encodings tried, in order, for a flipbook over the limit. Spread images always use the first settings. */
-const FLIPBOOK_FALLBACKS = [{ pagePx: PAGE_PX, quality: 0.7 }, { pagePx: 800, quality: 0.7 }]
+/**
+ * The flipbook's encodings, best first: every spread is encoded at all of them in the one drawing pass, and the first
+ * whose flipbook fits FLIPBOOK_LIMIT is kept. Spread images use only the first.
+ */
+const FLIPBOOK_SETTINGS = [
+  { pagePx: PAGE_PX, quality: SHARE_JPEG_QUALITY },
+  { pagePx: PAGE_PX, quality: 0.7 },
+  { pagePx: 800, quality: 0.7 },
+]
 
 const abortError = () => new DOMException('Export cancelled', 'AbortError')
 
 /** Opens the PDF with pdf.js, loaded on first use. Text is drawn as paths, so no fonts, CMaps or WASM are fetched. */
 export async function openPdfRenderer(bytes: Uint8Array, book: Book): Promise<PageRenderer> {
-  const [pdfjs, worker] = await Promise.all([import('pdfjs-dist'), import('pdfjs-dist/build/pdf.worker.min.mjs?url')])
+  // The legacy build (and its worker) runs in the older Firefox and Safari the app supports; the modern one needs
+  // the newest JavaScript built-ins.
+  const [pdfjs, worker] = await Promise.all([
+    import('pdfjs-dist/legacy/build/pdf.mjs'), import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'),
+  ])
   pdfjs.GlobalWorkerOptions.workerSrc = worker.default
   const task = pdfjs.getDocument({
-    data: bytes, useSystemFonts: false, useWorkerFetch: false, useWasm: false, disableWorkerRendering: true,
+    data: bytes, useSystemFonts: false, useWorkerFetch: false, useWasm: false,
     stopAtErrors: true, verbosity: pdfjs.VerbosityLevel.ERRORS,
   })
-  const doc = await task.promise
+  let doc: Awaited<typeof task.promise>
+  try {
+    doc = await task.promise
+  } catch (e) {
+    void task.destroy() // frees the worker
+    throw e
+  }
   const trimPt = mmToPt(book.trim.w), bleedPt = mmToPt(book.bleed)
   return {
     pageCount: doc.numPages,
@@ -89,7 +106,8 @@ async function encodeJpeg(c: Canvas, quality: number): Promise<Uint8Array> {
 /**
  * Makes a flipbook or spread images from the plain copy of the whole book (screen quality; the export screen's copy
  * and volume settings don't apply), writing it to `exports/` when the folder is writable, else downloading it.
- * Progress counts PDF pages drawn, then pages rendered (total 2 × page count). Cancel writes nothing.
+ * Each page is drawn by pdf.js once. Progress counts PDF pages drawn, then pages rendered (total 2 × page count);
+ * after the last page only the last spread's encoding and the write remain. Cancel writes nothing.
  */
 export async function makeShare(
   kind: ShareKind, book: Book, deps: ExportDeps, folder: TripFolder | null,
@@ -124,36 +142,37 @@ export async function makeShare(
     if (signal?.aborted) throw abortError()
     const renderer = await (opts.openRenderer ?? openPdfRenderer)(pdf, book)
     try {
-      // Each spread rendered, joined, encoded and freed in turn: only one spread's pixels are held at a time.
-      const encodeAll = async (pagePx: number, quality: number, counted: boolean): Promise<Uint8Array[]> => {
-        const jpegs: Uint8Array[] = []
-        for (const s of spreads) {
-          const pics: Canvas[] = []
-          for (const i of s.pages) {
-            if (signal?.aborted) throw abortError()
-            pics.push(await renderer.render(i, pagePx))
-            if (signal?.aborted) throw abortError()
-            if (counted) tick()
-          }
-          const joined = join(pics, pagePx)
-          jpegs.push(await encode(joined, quality))
-          if (joined !== pics[0]) free(joined)
-          pics.forEach(free)
+      // Each spread rendered, joined, encoded at every setting and freed in turn: only one spread's pixels are held
+      // at a time (the JPEGs of every setting are kept until the pass ends).
+      const settings = kind === 'spreads' ? FLIPBOOK_SETTINGS.slice(0, 1) : FLIPBOOK_SETTINGS
+      const sets: Uint8Array[][] = settings.map(() => [])
+      for (const s of spreads) {
+        const pics: Canvas[] = []
+        for (const i of s.pages) {
+          if (signal?.aborted) throw abortError()
+          pics.push(await renderer.render(i, PAGE_PX))
+          if (signal?.aborted) throw abortError()
+          tick()
         }
-        return jpegs
+        const joined = join(pics, PAGE_PX)
+        for (const [k, { pagePx, quality }] of settings.entries()) {
+          const c = pagePx === PAGE_PX ? joined : scaled(joined, pagePx / PAGE_PX)
+          sets[k].push(await encode(c, quality))
+          if (c !== joined) free(c)
+        }
+        if (joined !== pics[0]) free(joined)
+        pics.forEach(free)
       }
+      if (signal?.aborted) throw abortError()
       if (kind === 'spreads') {
-        const jpegs = await encodeAll(PAGE_PX, SHARE_JPEG_QUALITY, true)
         const zip = zipWriter()
-        spreadFileNames(spreads).forEach((n, i) => zip.add(n, jpegs[i]))
+        spreadFileNames(spreads).forEach((n, i) => zip.add(n, sets[0][i]))
         out = { name: fileNameFor(book.title, null, 'zip', ' - spreads'), blob: zip.finish(), overSize: false }
       } else {
         const html = (jpegs: Uint8Array[]) => new Blob(flipbookParts(book.title, flipbookSpreads(book, pages, spreads, jpegs), pages.length, book.trim.w / book.trim.h), { type: 'text/html' })
-        let blob = html(await encodeAll(PAGE_PX, SHARE_JPEG_QUALITY, true))
-        for (const f of FLIPBOOK_FALLBACKS) {
-          if (blob.size <= FLIPBOOK_LIMIT) break
-          blob = html(await encodeAll(f.pagePx, f.quality, false))
-        }
+        let blob = html(sets[0])
+        for (let k = 1; k < sets.length && blob.size > FLIPBOOK_LIMIT; k++) blob = html(sets[k])
+        sets.length = 0 // the unused sets are dropped
         out = { name: fileNameFor(book.title, null, 'html', ' - flipbook'), blob, overSize: blob.size > FLIPBOOK_LIMIT }
       }
     } finally {
@@ -184,6 +203,17 @@ function join(pics: Canvas[], pagePx: number): Canvas {
   if (!ctx) throw new Error('Could not draw a spread')
   pics.forEach((p, i) => ctx.drawImage(p, i * pagePx, 0))
   return c
+}
+
+/** A smaller copy of a canvas, for the flipbook's smallest setting (no second pdf.js drawing). */
+function scaled(c: Canvas, f: number): Canvas {
+  const w = Math.round(c.width * f), h = Math.round(c.height * f)
+  const out = newCanvas(w, h)
+  const ctx = out.getContext('2d') as OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D | null
+  if (!ctx) throw new Error('Could not draw a spread')
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(c, 0, 0, w, h)
+  return out
 }
 
 function flipbookSpreads(book: Book, pages: Book['pages'], spreads: Spread[], jpegs: Uint8Array[]): FlipbookSpread[] {

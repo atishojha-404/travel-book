@@ -185,6 +185,24 @@ describe('empty', () => {
   })
 })
 
+describe('unanswered writing prompts', () => {
+  const MSG = 'A writing prompt has no answer yet: write something or delete it.'
+  const run = (els: Element[]) => printCheck(book([page('c', 'cover'), page('w', 'content', els, { day: 1 })]), [], { copies: false })
+  const prompt = (id: string, block: string) => text(id, 'Best thing we ate', { role: 'prompt', block, box: { x: 20, y: 20, w: 60, h: 5 } })
+  const answer = (id: string, block: string, t: string) => text(id, t, { role: 'prompt-answer', block, box: { x: 20, y: 26, w: 60, h: 10 } })
+  test('a prompt whose answer is blank or gone is a note on its page, pointing at the prompt', () => {
+    expect(run([prompt('p1', 'k1'), answer('a1', 'k1', '  ')])).toEqual([
+      { check: 'empty', severity: 'note', pageId: 'w', elId: 'p1', label: 'Page 2', message: MSG, key: 'empty:w:p1' },
+    ])
+    expect(run([prompt('p1', 'k1')]).map((i) => [i.check, i.elId, i.message])).toEqual([['empty', 'p1', MSG]])
+  })
+  test('an answered prompt is not, and each unanswered block gets its own note', () => {
+    expect(run([prompt('p1', 'k1'), answer('a1', 'k1', 'Momos')])).toEqual([])
+    const r = run([prompt('p1', 'k1'), answer('a1', 'k1', 'Momos'), prompt('p2', 'k2'), answer('a2', 'k2', ''), prompt('p3', 'k3')])
+    expect(r.map((i) => i.elId)).toEqual(['p2', 'p3'])
+  })
+})
+
 describe('labels', () => {
   test('Cover, Page n, Back cover', () => {
     const b = book([page('c', 'cover'), page('a', 'content'), page('b', 'content'), page('k', 'back')])

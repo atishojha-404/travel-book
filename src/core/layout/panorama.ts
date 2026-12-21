@@ -117,7 +117,7 @@ export function fillForPanoramas(pages: Page[], paper: PaperPatch | ((before: Pa
   let out = pages
   for (let i = 0; i < out.length; i++) {
     if (pageSide(i) === 'right' && startsPair(out, i)) {
-      out = [...out.slice(0, i), { id: uid(), kind: 'content', ...(typeof paper === 'function' ? paper(out.slice(0, i)) : paper), elements: [] }, ...out.slice(i)]
+      out = [...out.slice(0, i), { id: uid(), kind: 'content', ...(typeof paper === 'function' ? paper(out.slice(0, i)) : paper), elements: [], filler: true }, ...out.slice(i)]
       i++ // the pair now starts one on, on a left page
     }
   }

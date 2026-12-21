@@ -290,7 +290,7 @@ function validate(o: Record<string, unknown>): void {
 /** Pages with their damaged elements left out (listed in `skipped`) and the rest clamped. */
 function readPages(pages: Record<string, unknown>[], skipped: string[], photoIds: Set<string>): unknown[] {
   return pages.map((p, i) => ({
-    ...Object.fromEntries(Object.entries(p).filter(([k, v]) => k !== 'bgPhotoId' || (isStr(v) && photoIds.has(v)))), // an unknown background photo is dropped
+    ...Object.fromEntries(Object.entries(p).filter(([k, v]) => (k !== 'bgPhotoId' || (isStr(v) && photoIds.has(v))) && (k !== 'filler' || v === true))), // an unknown background photo and any filler but true are dropped
     elements: (p.elements as unknown[]).flatMap((e, j) => {
       const el = readElement(e)
       if (!el) skipped.push(`page ${i + 1}, element ${j + 1}`)

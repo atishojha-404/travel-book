@@ -73,7 +73,7 @@ describe('say: back cover blurb and facts', () => {
   const facts: Record<LangId, [string, string]> = {
     en: ['1 day · 1 photo · 1 place', '3 days · 248 photos · 12 places · 86 km'],
     hi: ['1 दिन · 1 फ़ोटो · 1 जगह', '3 दिन · 248 फ़ोटो · 12 जगहें · 86 km'],
-    ne: ['1 दिन · 1 फोटो · 1 ठाउँ', '3 दिन · 248 फोटो · 12 ठाउँहरू · 86 km'],
+    ne: ['1 दिन · 1 फोटो · 1 ठाउँ', '3 दिन · 248 फोटो · 12 ठाउँ · 86 km'],
     fr: ['1 jour · 1 photo · 1 lieu', '3 jours · 248 photos · 12 lieux · 86 km'],
     es: ['1 día · 1 foto · 1 lugar', '3 días · 248 fotos · 12 lugares · 86 km'],
     de: ['1 Tag · 1 Foto · 1 Ort', '3 Tage · 248 Fotos · 12 Orte · 86 km'],
@@ -193,6 +193,8 @@ describe('say: other languages', () => {
     expect(say('ne', { key: 'dayLine', args: ['2024-11-14', null] })).toBe('बिही 14 नोभेम्बर 2024')
     expect(say('ne', { key: 'newStamp', args: [2026] })).toBe('घुमियो\n2026')
     expect(say('hi', { key: 'north' })).toBe('उ')
+    expect(say('ne', { key: 'madeWith' })).toBe('Travel Bookबाट बनाइएको')
+    expect(say('ne', { key: 'pieceSample', args: ['wish'] })).toBe('तिमी पनि यहाँ भए हुन्थ्यो!')
     expect(say('es', { key: 'momentCaption', args: [2, '2024-11-05'] })).toBe('Día 2 · 5 nov 2024')
     expect(say('es', { key: 'pieceSample', args: ['wish'] })).toBe('¡Ojalá estuvieras aquí!')
     expect(say('fr', { key: 'distance', args: [3.44] })).toBe('3,4 km')

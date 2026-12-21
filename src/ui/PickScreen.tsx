@@ -103,8 +103,10 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
           <output>{perDay}</output>
         </label>
         <span className="tb-hint tb-pick__note">Moving the slider re-picks the best photos of each day and replaces manual changes.</span>
-        {!hasPages && <StartFromLook />}
-        <Button variant="primary" icon={<BookOpen className="tb-icon" />} className="tb-pick__build" onClick={onBuild} disabled={busy || pickedCount === 0}>{hasPages ? 'Rebuild layout' : 'Build book'}</Button>
+        <div className="tb-pick__end">
+          {!hasPages && <StartFromLook />}
+          <Button variant="primary" icon={<BookOpen className="tb-icon" />} className="tb-pick__build" onClick={onBuild} disabled={busy || pickedCount === 0}>{hasPages ? 'Rebuild layout' : 'Build book'}</Button>
+        </div>
       </div>
       {hasPages && <p className="tb-hint tb-pick__rebuild">Pick changes reach the book when you rebuild the layout, which replaces your page edits and regenerates the crew page&apos;s names and faces from the crew list.</p>}
       <div className="tb-pick__panels">

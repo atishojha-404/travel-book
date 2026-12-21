@@ -40,11 +40,45 @@ describe('dayPrompts', () => {
     expect(one).toContain('Getting there')
     expect(one).not.toContain('Heading home')
   })
-  test('first day of a chapter with a place gets Arriving in <place>', () => {
+  test('a new place gets Arriving in <place>', () => {
     const b = book({ photos: DATES.map((d, i) => ({ id: `p${i + 1}`, relPath: `p${i + 1}.jpg`, size: 1, takenAt: `${d}T10:00:00`, place: i === 2 ? 'Pokhara' : 'Ghorepani' })) })
     expect(dayPrompts(b, 1, items()).all).toContain('Arriving in Ghorepani')
     expect(dayPrompts(b, 2, items()).all.some((p) => p.startsWith('Arriving in'))).toBe(false)
-    expect(dayPrompts(b, 3, items()).all.some((p) => p.startsWith('Arriving in'))).toBe(false)
+    expect(dayPrompts(b, 3, items()).all).toContain('Arriving in Pokhara')
+  })
+  describe('Arriving in <place> for every new place', () => {
+    const placed = (places: string[]) => book({ photos: DATES.map((d, i) => ({ id: `p${i + 1}`, relPath: `p${i + 1}.jpg`, size: 1, takenAt: `${d}T10:00:00`, place: places[i] })) })
+    const arriving = (b: Book, day: number) => dayPrompts(b, day, items()).all.filter((p) => p.startsWith('Arriving in'))
+    test('three days all in Pokhara: day 1 only', () => {
+      const b = placed(['Pokhara', 'Pokhara', 'Pokhara'])
+      expect(arriving(b, 1)).toEqual(['Arriving in Pokhara'])
+      expect(arriving(b, 2)).toEqual([])
+      expect(arriving(b, 3)).toEqual([])
+    })
+    test('Kathmandu, Kathmandu, Pokhara: days 1 and 3', () => {
+      const b = placed(['Kathmandu', 'Kathmandu', 'Pokhara'])
+      expect(arriving(b, 1)).toEqual(['Arriving in Kathmandu'])
+      expect(arriving(b, 2)).toEqual([])
+      expect(arriving(b, 3)).toEqual(['Arriving in Pokhara'])
+    })
+    test('a day with no known place between two in the same place gives it on day 1 only', () => {
+      const b = placed(['Paris', undefined, 'Paris'] as unknown as string[])
+      expect(arriving(b, 1)).toEqual(['Arriving in Paris'])
+      expect(arriving(b, 2)).toEqual([])
+      expect(arriving(b, 3)).toEqual([])
+    })
+    test('a day with no known place between two different places still gives the second', () => {
+      const b = placed(['Kathmandu', undefined, 'Pokhara'] as unknown as string[])
+      expect(arriving(b, 3)).toEqual(['Arriving in Pokhara'])
+    })
+    test('not offered again once used', () => {
+      const b = placed(['Kathmandu', 'Kathmandu', 'Pokhara'])
+      const used = { ...b, pages: [...b.pages, pg('w3', 3, [txt('pr', 'Arriving in Pokhara', 'prompt', 'k')])] }
+      expect(arriving(used, 3)).toEqual([])
+    })
+    test('a day with no known place gets none', () => {
+      expect(arriving(placed([undefined, undefined, undefined] as unknown as string[]), 1)).toEqual([])
+    })
   })
   test('sunrise and sunset photos add Up before the sun and Watching the sunset', () => {
     const rise = item('p2', '2024-11-04T06:00:00', { gps: [0, 0], utc: Date.UTC(2024, 2, 20, 6, 0) })

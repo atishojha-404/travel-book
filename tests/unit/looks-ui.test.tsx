@@ -348,6 +348,19 @@ describe('looks on the Pick screen', () => {
     expect(t.queryByRole('button', { name: 'Use the look of another book…' })).toBeNull()
   })
 
+  it('the look line sits on its own row directly above Build book', async () => {
+    fake.looks = [saved('new', 'Kerala', 2)]
+    const t = setupPick()
+    const select = await waitFor(() => t.getByRole('combobox', { name: 'Start from a look:' }))
+    const row = select.closest('.tb-pick__look') as HTMLElement
+    const build = t.getByRole('button', { name: 'Build book' })
+    expect(row).toBeTruthy()
+    expect(row.contains(build)).toBe(false)
+    expect(build.previousElementSibling).toBe(row)
+    expect(row.parentElement).toBe(build.parentElement)
+    expect(build.parentElement?.classList.contains('tb-pick__end')).toBe(true)
+  })
+
   it('Pick screen hides the line once the book has pages', async () => {
     fake.looks = [saved('new', 'Kerala', 2)]
     const t = setupPick({ pages: true })

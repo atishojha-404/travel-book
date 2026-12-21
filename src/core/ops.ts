@@ -167,13 +167,13 @@ const isEmptyContent = (p: Page | undefined) =>
   !!p && p.kind === 'content' && !p.elements.length && !(p.background === 'photo' && p.bgPhotoId)
 
 /**
- * A pair pushed onto a right page would get a filler before it; an empty content page already there (not one of
+ * A pair pushed onto a right page would get a filler before it; an empty filler page (one the app made, `filler`) already there (not one of
  * `keep`, the pages just added) goes instead, so pages added before a pair never pile up blank fillers.
  */
 function dropFillers(pages: Page[], keep: Set<string> = new Set()): Page[] {
   const out = pages.slice()
   for (let i = 1; i < out.length; i++) {
-    if (pageSide(i) === 'right' && startsPair(out, i) && isEmptyContent(out[i - 1]) && !keep.has(out[i - 1].id)) { out.splice(i - 1, 1); i-- }
+    if (pageSide(i) === 'right' && startsPair(out, i) && out[i - 1].filler && isEmptyContent(out[i - 1]) && !keep.has(out[i - 1].id)) { out.splice(i - 1, 1); i-- }
   }
   return out
 }
@@ -200,13 +200,14 @@ export const insertPagesAfter = (afterIndex: number, pages: Page[], keepPaper = 
 const isBlankNotes = (p: Page) => p.kind === 'notes' && !p.elements.length
 
 /**
- * Whether deleting the page changes the book: never the cover, crew, dedication or back page, and not a blank notes
+ * Whether deleting the page changes the book: never the cover, crew, dedication or back page, not an empty page before a
+ * pair unless an empty filler before it would be dropped instead (see dropFillers), and not a blank notes
  * page with only blank notes pages after it (before the back), as re-padding would just put a blank one back.
  */
 export function canDeletePage(b: Book, pageId: string): boolean {
   const i = b.pages.findIndex(x => x.id === pageId)
   if (i < 0 || FIXED_PAGE_KINDS.includes(b.pages[i].kind)) return false
-  if (isEmptyContent(b.pages[i]) && startsPair(b.pages, i + 1) && !isEmptyContent(b.pages[i - 1])) return false
+  if (isEmptyContent(b.pages[i]) && startsPair(b.pages, i + 1) && !(b.pages[i - 1].filler && isEmptyContent(b.pages[i - 1]))) return false
   if (!isBlankNotes(b.pages[i])) return true
   const rest = b.pages.slice(i + 1).filter(x => x.kind !== 'back')
   return !(rest.every(isBlankNotes) && (b.pages.length - 1) % 4 !== 0)

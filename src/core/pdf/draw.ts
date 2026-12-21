@@ -503,7 +503,7 @@ function drawStamp(ctx: DrawContext, el: Extract<Element, { type: 'stamp' }>, w:
 const QR_CARD_RADIUS_MM = 1.5
 const QR_CAPTION_PT = 9
 
-/** A white rounded card, one filled rectangle per run of dark modules and the caption on the strip, from qrLayout. */
+/** A white rounded card, the dark modules as one filled path (a rectangle per run) and the caption on the strip, from qrLayout. */
 function drawQr(ctx: DrawContext, el: QrEl, w: number, h: number) {
   const { page } = ctx
   const { module, origin, caption } = qrLayout(el)
@@ -511,9 +511,10 @@ function drawQr(ctx: DrawContext, el: QrEl, w: number, h: number) {
   const m = qrMatrix(el.url)
   const ink = color(QR_INK)
   if (m) {
-    for (const r of qrRuns(m)) {
-      page.drawRectangle({ x: mmToPt(origin.x + r.x * module), y: h - mmToPt(origin.y + (r.y + 1) * module), width: mmToPt(r.w * module), height: mmToPt(module), color: ink })
-    }
+    // One path of every run, in module units from the code's top-left: filled at once, so no hairline seams
+    // appear where runs meet as they do between separately filled rectangles.
+    const d = qrRuns(m).map((r) => `M${r.x} ${r.y}h${r.w}v1h${-r.w}Z`).join('')
+    page.drawSvgPath(d, { x: mmToPt(origin.x), y: h - mmToPt(origin.y), scale: mmToPt(module), color: ink })
   } else {
     // Cannot happen for a saved code (serialize drops it); a grey cross rather than a silent gap.
     const grey = color('#999999')

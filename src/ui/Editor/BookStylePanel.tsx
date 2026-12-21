@@ -27,6 +27,9 @@ const PREVIEW_W = 64
 const SWATCH_SCALE = 1.5
 
 const STYLE_IDS = Object.keys(STYLES) as StyleId[]
+/** At most one "before the style" version this often, so trying styles one after another keeps one. */
+const STYLE_VERSION_MS = 2 * 60 * 1000
+
 const DESIGNS: [CoverDesign, string][] = [['kraft', 'Kraft'], ['cloth', 'Cloth'], ['photo', 'Photo'], ['illustrated', 'Illustrated']]
 
 /** The cover and the first content page (else the first page after the cover) of a book. */
@@ -58,8 +61,18 @@ interface Props {
 }
 
 export function BookStylePanel({ onClose, returnFocusTo, items }: Props) {
-  const { book, apply } = useBook()
+  const { book, apply, keepVersion } = useBook()
   const titleId = useId()
+  // A style or cover design change keeps the book as a version first, throttled.
+  const lastStyleVersion = useRef(-Infinity)
+  const restyle: typeof apply = (op, opts) => {
+    const now = Date.now()
+    if (now - lastStyleVersion.current >= STYLE_VERSION_MS) {
+      lastStyleVersion.current = now
+      void keepVersion('before-style')
+    }
+    apply(op, opts)
+  }
   const backHintId = useId()
   const [picking, setPicking] = useState(false)
   /** The last "Put place names" click: how many headings it changed and how many were left to change after it. */
@@ -123,7 +136,7 @@ export function BookStylePanel({ onClose, returnFocusTo, items }: Props) {
             const b = styled.get(id)!
             return (
               <button key={id} type="button" aria-pressed={book.theme === id} className="tb-bookstyle__style"
-                onClick={() => apply(applyStyle(id))}>
+                onClick={() => restyle(applyStyle(id))}>
                 <span className="tb-bookstyle__preview" aria-hidden="true">
                   {previewPages(b).map((p) => (
                     <PageView key={p.id} page={p} book={b} scale={scale} data-testid="style-preview" className="tb-bookstyle__page" />
@@ -137,14 +150,14 @@ export function BookStylePanel({ onClose, returnFocusTo, items }: Props) {
 
         <h3 className="tb-editor__section">Cover</h3>
         <SwatchGroup label="Design" options={designOptions} value={design} className="tb-bookstyle__designs"
-          onSelect={(d) => apply(setCoverDesign(d))} />
+          onSelect={(d) => restyle(setCoverDesign(d))} />
         {design === 'cloth' && (
           <SwatchGroup label="Cloth colour" options={clothOptions} value={clothName} className="tb-paper__options--colours"
-            onSelect={(name) => apply(setCoverDesign('cloth', { clothColor: CLOTH_COLOURS[name] }))} />
+            onSelect={(name) => restyle(setCoverDesign('cloth', { clothColor: CLOTH_COLOURS[name] }))} />
         )}
         {design === 'illustrated' && (
           <SwatchGroup label="Illustration" options={artOptions} value={illustration} className="tb-bookstyle__arts"
-            onSelect={(id) => apply(setCoverDesign('illustrated', { illustration: id }))} />
+            onSelect={(id) => restyle(setCoverDesign('illustrated', { illustration: id }))} />
         )}
         <Button ref={photoButton} size="sm" icon={<ImageIcon />} disabled={book.photos.length === 0}
           title={book.photos.length === 0 ? 'Add a photo to the book first' : undefined}

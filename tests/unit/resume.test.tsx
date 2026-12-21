@@ -1,6 +1,9 @@
 // @vitest-environment happy-dom
 import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { newBook } from '../../src/core/model'
+import type { Candidate } from '../../src/core/serialize'
+import { keepThenDiscard } from '../../src/ui/App'
 import { ResumePrompt } from '../../src/ui/ResumePrompt'
 
 afterEach(() => cleanup())
@@ -67,5 +70,42 @@ describe('ResumePrompt', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Start a new book' }))
     expect(screen.queryByRole('alertdialog')).toBeNull() // nothing is discarded
     expect(onStartFresh).toHaveBeenCalled()
+  })
+})
+
+describe('Start fresh keeps the discarded autosave as a version', () => {
+  const file: Candidate = { source: 'file', book: newBook('File', 'A'), savedAt: '2026-12-20T10:00:00Z' }
+  const auto: Candidate = { source: 'autosave', book: newBook('Auto', 'A'), savedAt: '2026-12-21T10:00:00Z' }
+
+  it.each([
+    ['primary', { primary: auto, alternate: file }],
+    ['alternate', { primary: file, alternate: auto }],
+  ])('stores the autosave (%s) before clearing', async (_where, choice) => {
+    const order: string[] = []
+    const add = vi.fn(async () => { order.push('add'); return { stored: true } })
+    const discard = vi.fn(async () => { order.push('discard') })
+    await keepThenDiscard(choice, 'Goa|3|10', discard, add)
+    expect(add).toHaveBeenCalledWith({ folderKey: 'Goa|3|10', reason: 'before-fresh', book: auto.book })
+    expect(order).toEqual(['add', 'discard'])
+  })
+
+  it('still clears when keeping the version fails', async () => {
+    const add = vi.fn(async () => { throw new Error('quota') })
+    const discard = vi.fn(async () => {})
+    await keepThenDiscard({ primary: auto, alternate: null }, 'k', discard, add)
+    expect(discard).toHaveBeenCalled()
+  })
+
+  it('with only the file, nothing is stored', async () => {
+    const add = vi.fn(async () => ({ stored: true }))
+    const discard = vi.fn(async () => {})
+    await keepThenDiscard({ primary: file, alternate: null }, 'k', discard, add)
+    await keepThenDiscard(null, 'k', discard, add)
+    expect(add).not.toHaveBeenCalled()
+    expect(discard).toHaveBeenCalledTimes(2)
+  })
+
+  it('a failed clear is still reported', async () => {
+    await expect(keepThenDiscard(null, 'k', async () => { throw new Error('boom') })).rejects.toThrow('boom')
   })
 })

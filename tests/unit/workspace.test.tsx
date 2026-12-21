@@ -6,6 +6,7 @@ import type { MediaItem } from '../../src/core/media'
 import { newBook, type Book } from '../../src/core/model'
 import type { Features } from '../../src/core/score'
 import type { AssetSource } from '../../src/ui/assets'
+import type { NewVersion } from '../../src/platform/versions'
 import { BookProvider, useBook } from '../../src/ui/useBook'
 import { Workspace } from '../../src/ui/Workspace'
 
@@ -30,15 +31,16 @@ function setup(opts: { book?: Book; phase?: 'thumbnails' | 'done'; autoPick?: bo
   let api!: ReturnType<typeof useBook>
   function Probe() { api = useBook(); return null }
   const onChangeFolder = vi.fn()
+  const keep = vi.fn(async (_v: NewVersion) => ({ stored: true }))
   const view = (phase: 'thumbnails' | 'done') => (
-    <BookProvider initial={book} folderKey="k" save={async () => {}}>
+    <BookProvider initial={book} folderKey="k" save={async () => {}} keep={keep} newestVersionAt={async () => null}>
       <Probe />
       <Workspace assets={assets} items={items} videos={[]} features={features} phase={phase} autoPick={opts.autoPick ?? false} onChangeFolder={onChangeFolder}
         status={opts.status ?? null} folder={opts.folder as never} />
     </BookProvider>
   )
   const r = render(view(opts.phase ?? 'done'))
-  return { r, api: () => api, rerender: (phase: 'thumbnails' | 'done') => r.rerender(view(phase)), onChangeFolder }
+  return { r, api: () => api, rerender: (phase: 'thumbnails' | 'done') => r.rerender(view(phase)), onChangeFolder, keep }
 }
 const tab = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement
 
@@ -134,6 +136,36 @@ describe('Workspace', () => {
     expect(w.api().book).not.toBe(built)
     expect(w.api().book.pages[0].id).not.toBe(built.pages[0].id)
     expect(screen.getByTestId('editor')).toBeTruthy()
+  })
+
+  describe('earlier versions', () => {
+    const kept = (keep: ReturnType<typeof vi.fn>, reason: string) => keep.mock.calls.map((c) => c[0] as NewVersion).filter((v) => v.reason === reason)
+
+    it('the first build keeps no version; confirming Rebuild keeps the book from before it', async () => {
+      const w = setup({ autoPick: true })
+      await waitFor(() => expect(w.api().book.picks.length).toBe(8))
+      fireEvent.click(screen.getByRole('button', { name: 'Build book' }))
+      expect(kept(w.keep, 'before-build')).toHaveLength(0)
+      const built = w.api().book
+      fireEvent.click(tab('Pick'))
+      fireEvent.click(screen.getByRole('button', { name: 'Rebuild layout' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Replace my layout' }))
+      await waitFor(() => expect(kept(w.keep, 'before-build')).toHaveLength(1))
+      expect(kept(w.keep, 'before-build')[0].book).toBe(built)
+      expect(w.api().book).not.toBe(built)
+    })
+
+    it('changing the page size of a built book keeps a version first', async () => {
+      const w = setup({ autoPick: true })
+      await waitFor(() => expect(w.api().book.picks.length).toBe(8))
+      fireEvent.click(screen.getByRole('button', { name: 'Build book' }))
+      const built = w.api().book
+      fireEvent.click(tab('Pick'))
+      fireEvent.change(screen.getByRole('combobox', { name: /page size/i }), { target: { value: 'A4' } })
+      fireEvent.click(screen.getByRole('button', { name: 'Change size and replace my layout' }))
+      await waitFor(() => expect(kept(w.keep, 'before-page-size')).toHaveLength(1))
+      expect(kept(w.keep, 'before-page-size')[0].book).toBe(built)
+    })
   })
 
   describe("friends' notes warning in the rebuild dialogs", () => {

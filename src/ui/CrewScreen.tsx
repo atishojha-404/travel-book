@@ -26,7 +26,7 @@ const clean = (m: CrewMember): CrewMember =>
   Object.fromEntries(Object.entries(m).filter(([, v]) => v !== undefined)) as unknown as CrewMember
 
 export function CrewScreen({ items }: { items: MediaItem[] }) {
-  const { book, apply } = useBook()
+  const { book, apply, keepVersion } = useBook()
   const [newName, setNewName] = useState('')
   const [activeId, setActiveId] = useState<string | null>(null)
   const [choosing, setChoosing] = useState<{ id: string; photoId: string | null } | null>(null)
@@ -74,6 +74,7 @@ export function CrewScreen({ items }: { items: MediaItem[] }) {
     const problem = parsed ? friendNotesProblem(parsed, book) : NOT_A_NOTES_FILE
     if (!parsed || problem) { setNotesMsg({ ok: false, text: problem ?? NOT_A_NOTES_FILE }); return }
     if (friendNotesEmpty(parsed)) { setNotesMsg({ ok: false, text: EMPTY_NOTES_FILE }); return }
+    void keepVersion('before-notes')
     apply(addFriendNotes(parsed, items))
     setNotesMsg({ ok: true, text: friendNotesSummary(parsed, book) })
   }

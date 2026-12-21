@@ -59,7 +59,7 @@ function savedPerDay(items: MediaItem[], picks: string[], offsets: Record<string
 }
 
 export function Workspace({ assets, items, videos, features, phase, autoPick, onChangeFolder, status, folder = null, folderKey = '', relink = null }: Props) {
-  const { book, apply, rewriteQuiet } = useBook()
+  const { book, apply, rewriteQuiet, keepVersion } = useBook()
   const friendsNotesWarning = hasFriendNotes(book) ? FRIENDS_NOTES_WARNING : ''
   const hasPages = book.pages.length > 0
   const [chosen, setTab] = useState<Tab>(hasPages ? 'edit' : 'pick')
@@ -120,7 +120,10 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
 
   function build() {
     setConfirmRebuild(false)
+    // A rebuild replaces pages the user may have edited: keep them as a version first. A first build has none.
+    const rebuild = hasPages
     void layOutAfterPlaces(() => {
+      if (rebuild) void keepVersion('before-build')
       apply((b) => autoLayout(b, items, features))
       setSpread(0)
       setTab('edit')
@@ -138,6 +141,7 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
     setPendingTrim(null)
     if (!t) return
     void layOutAfterPlaces(() => {
+      void keepVersion('before-page-size')
       apply((b) => autoLayout(setTrim(t)(b), items, features))
       setSpread(0)
       setTab('edit')

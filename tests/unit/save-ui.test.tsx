@@ -7,6 +7,7 @@ import { SaveControls } from '../../src/ui/SaveControls'
 import { AUTOSAVE_DELAY_MS, BookProvider, useBook, type PersistResult } from '../../src/ui/useBook'
 import { ConfirmDialog } from '../../src/ui/ConfirmDialog'
 import { UndoRedo } from '../../src/ui/UndoRedo'
+import type { NewVersion } from '../../src/platform/versions'
 
 afterEach(() => cleanup())
 
@@ -231,5 +232,111 @@ describe('Save controls', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
     await waitFor(() => expect(status()).toBe('Saved to folder'))
     expect(api().projectWarning).toBeNull()
+  })
+})
+
+describe('earlier versions kept by the provider', () => {
+  afterEach(() => vi.useRealTimers())
+  const MIN = 60_000
+  type Newest = { at: number; json: string } | null
+  function mount(opts: { newest?: () => Promise<Newest>; keep?: (v: NewVersion) => Promise<{ stored: boolean }>; folderKey?: string } = {}) {
+    vi.useFakeTimers()
+    const keep = vi.fn(opts.keep ?? (async () => ({ stored: true })))
+    let api!: ReturnType<typeof useBook>
+    function Probe() { api = useBook(); return null }
+    render(
+      <BookProvider initial={newBook('Goa', 'A')} folderKey={opts.folderKey ?? 'Goa|3|10'} save={async () => {}} keep={keep}
+        newestVersionAt={opts.newest ?? (async () => null)}>
+        <Probe />
+      </BookProvider>,
+    )
+    return { keep, api: () => api }
+  }
+  const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+  const edit = async (api: () => ReturnType<typeof useBook>, picks: string[]) => {
+    act(() => api().apply(setPicks(picks)))
+    await wait(AUTOSAVE_DELAY_MS * 2)
+  }
+  const reasons = (keep: ReturnType<typeof vi.fn>) => keep.mock.calls.map((c) => (c[0] as NewVersion).reason)
+
+  it('keeps an automatic version at the first autosave, then again only 10 minutes later', async () => {
+    const { keep, api } = mount()
+    await wait(0)
+    await edit(api, ['a'])
+    expect(reasons(keep)).toEqual(['auto'])
+    expect((keep.mock.calls[0][0] as NewVersion).book.picks).toEqual(['a'])
+    expect((keep.mock.calls[0][0] as NewVersion).folderKey).toBe('Goa|3|10')
+    await wait(5 * MIN)
+    await edit(api, ['b'])
+    expect(reasons(keep)).toEqual(['auto'])
+    await wait(5 * MIN)
+    await edit(api, ['c'])
+    expect(reasons(keep)).toEqual(['auto', 'auto'])
+    expect((keep.mock.calls[1][0] as NewVersion).book.picks).toEqual(['c'])
+  })
+
+  it('opening alone keeps nothing', async () => {
+    const { keep } = mount()
+    await wait(20 * MIN)
+    expect(keep).not.toHaveBeenCalled()
+  })
+
+  it('waits 10 minutes after the newest stored version', async () => {
+    const { keep, api } = mount({ newest: async () => ({ at: Date.now() - 3 * MIN, json: '{}' }) })
+    await wait(0)
+    await edit(api, ['a'])
+    expect(keep).not.toHaveBeenCalled()
+    await wait(7 * MIN)
+    await edit(api, ['b'])
+    expect(reasons(keep)).toEqual(['auto'])
+  })
+
+  it('no automatic version while the newest is still being read', async () => {
+    const { keep, api } = mount({ newest: () => new Promise(() => {}) })
+    await edit(api, ['a'])
+    expect(keep).not.toHaveBeenCalled()
+  })
+
+  it('keepVersion keeps the book as it was at the call, even when an edit follows at once', async () => {
+    const { keep, api } = mount()
+    act(() => { void api().keepVersion('before-build'); api().apply(setPicks(['x'])) })
+    await wait(0)
+    expect(keep).toHaveBeenCalledTimes(1)
+    expect((keep.mock.calls[0][0] as NewVersion).reason).toBe('before-build')
+    expect((keep.mock.calls[0][0] as NewVersion).book.picks).toEqual([])
+    expect(api().book.picks).toEqual(['x'])
+  })
+
+  it('two quick calls are both kept, one after the other, in order', async () => {
+    const releases: (() => void)[] = []
+    const { keep, api } = mount({ keep: () => new Promise((r) => { releases.push(() => r({ stored: true })) }) })
+    act(() => { void api().keepVersion('before-build'); api().apply(setPicks(['x'])) })
+    act(() => { void api().keepVersion('before-page-size'); api().apply(setPicks(['y'])) })
+    await wait(0)
+    expect(keep).toHaveBeenCalledTimes(1) // the second waits for the first
+    await act(async () => releases[0]())
+    await wait(0)
+    expect(reasons(keep)).toEqual(['before-build', 'before-page-size'])
+    expect((keep.mock.calls[1][0] as NewVersion).book.picks).toEqual(['x'])
+    await act(async () => releases[1]())
+  })
+
+  it('a failed version resolves not stored, and the edit still applies', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const { api } = mount({ keep: async () => { throw new Error('quota') } })
+    let r: unknown
+    await act(async () => { const p = api().keepVersion('before-style'); api().apply(setPicks(['x'])); r = await p })
+    expect(r).toEqual({ stored: false })
+    expect(api().book.picks).toEqual(['x'])
+    warn.mockRestore()
+  })
+
+  it('with no folder, nothing is kept', async () => {
+    const { keep, api } = mount({ folderKey: '' })
+    let r: unknown
+    await act(async () => { r = await api().keepVersion('before-build') })
+    await edit(api, ['a'])
+    expect(r).toEqual({ stored: false })
+    expect(keep).not.toHaveBeenCalled()
   })
 })

@@ -1,3 +1,4 @@
+import type { LangId, Said } from './lang'
 import type { PaperPatch } from './ops'
 import { PAGE_PRESETS } from './units'
 
@@ -29,13 +30,13 @@ export const PIECE_KINDS: readonly PieceKind[] = ['ticket', 'boarding', 'postcar
 /** One line of a doodle: colour, width as a fraction of max(box.w, box.h), points x0,y0,x1,y1… as fractions of the box. */
 export interface Stroke { color: string /* #rrggbb */; width: number; pts: number[] }
 export type Element =
-  | { id: string; type: 'photo'; box: Box; rotation: number; photoId: string; crop: Box /* 0..1 fractions */; frame: FrameId; filter?: FilterId; brighten?: true; caption?: string; role?: PhotoRole; panorama?: { id: string; half: 'left' | 'right' } }
-  | { id: string; type: 'text'; box: Box; rotation: number; text: string; font: FontId; sizePt: number; color: string; align: 'left' | 'center' | 'right'; role?: TextRole; /** Id of the crew member whose note this is; removed when the owner edits the text. */ noteBy?: string; /** Joins a writing prompt to its answer, so they move and are removed together. */ block?: string }
+  | { id: string; type: 'photo'; box: Box; rotation: number; photoId: string; crop: Box /* 0..1 fractions */; frame: FrameId; filter?: FilterId; brighten?: true; caption?: string; /** What the app wrote as the caption, so a language change can rewrite it. */ captionSaid?: Said; role?: PhotoRole; panorama?: { id: string; half: 'left' | 'right' } }
+  | { id: string; type: 'text'; box: Box; rotation: number; text: string; font: FontId; sizePt: number; color: string; align: 'left' | 'center' | 'right'; role?: TextRole; /** Id of the crew member whose note this is; removed when the owner edits the text. */ noteBy?: string; /** Joins a writing prompt to its answer, so they move and are removed together. */ block?: string; /** What the app wrote, so a language change can rewrite it. */ said?: Said }
   | { id: string; type: 'sticker'; box: Box; rotation: number; stickerId: string /* 'tw:1f3d4' or 'user:<id>' */ }
   | { id: string; type: 'tape'; box: Box; rotation: number; color: string }
-  | { id: string; type: 'stamp'; box: Box; rotation: number; lines: string[]; color: string }
-  | { id: string; type: 'piece'; box: Box; rotation: number; kind: PieceKind; fields: Record<string, string>; color: string }
-  | { id: string; type: 'qr'; box: Box; rotation: number; url: string; caption?: string }
+  | { id: string; type: 'stamp'; box: Box; rotation: number; lines: string[]; color: string; /** What the app wrote (the lines joined by '\n'). */ said?: Said }
+  | { id: string; type: 'piece'; box: Box; rotation: number; kind: PieceKind; fields: Record<string, string>; color: string; /** What the app wrote in a field, by field key. */ fieldsSaid?: Record<string, Said> }
+  | { id: string; type: 'qr'; box: Box; rotation: number; url: string; caption?: string; /** What the app wrote as the caption. */ captionSaid?: Said }
   | { id: string; type: 'doodle'; box: Box; rotation: number; strokes: Stroke[]; role?: DoodleRole }
 export type PieceEl = Extract<Element, { type: 'piece' }>
 export type QrEl = Extract<Element, { type: 'qr' }>
@@ -65,6 +66,10 @@ export interface Book {
   copyNameOnCover?: boolean
   printShop?: PrintShop
   pageLook?: PageLook
+  /** The book language; absent means English. */
+  lang?: Exclude<LangId, 'en'>
+  /** Set by a build: the book's app-written words record what they said (see the book-language design). */
+  langReady?: true
   photos: PhotoRef[]; picks: string[]; crew: CrewMember[]; pages: Page[]
   cameraOffsetsMin: Record<string, number>; userStickers: { id: string; relPath: string }[]
 }

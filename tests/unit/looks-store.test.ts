@@ -80,6 +80,11 @@ describe('saved looks', () => {
     expect(l?.printShop).toEqual({ binding: 'hardcover', wrapMm: 15 })
     expect(l?.papers).toEqual({ notes: { background: 'grid' } })
   })
+  it('cleanLook keeps a known lang and drops an unknown one', () => {
+    expect(cleanLook({ ...look(), lang: 'ne' })?.lang).toBe('ne')
+    expect(cleanLook({ ...look(), lang: 'xx' })).toEqual(look())
+    expect(cleanLook({ ...look(), lang: 'en' })).toEqual(look())
+  })
   it('clamps a stored look the way a book is', async () => {
     db.set('x', { id: 'x', name: 'Big', savedAt: 1, look: { ...look(), trim: { w: 1e9, h: 1e9, preset: 'p' }, bleed: 1e6 } })
     const [l] = await listLooks()

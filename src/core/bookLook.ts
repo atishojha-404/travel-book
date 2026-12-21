@@ -1,5 +1,7 @@
 // A book's look (style, cover, page size and margins, papers, photo frame and filter, print-shop settings), read
 // from one book and applied to another, so the next trip's book can come out like the last one.
+import type { LangId } from './lang'
+import { setLanguage } from './language'
 import { repairPanoramas } from './layout/panorama'
 import { applyStyle, coverHeroId, setCoverDesign } from './look'
 import {
@@ -22,6 +24,8 @@ export interface Look {
   filter?: FilterId | null
   printShop?: PrintShop
   copyNameOnCover?: boolean
+  /** The book language; missing means English. */
+  lang?: Exclude<LangId, 'en'>
 }
 
 const isLookKind = (k: Page['kind']): k is LookKind => (LOOK_KINDS as readonly string[]).includes(k)
@@ -97,6 +101,7 @@ export function lookOf(book: Book): Look {
     ...(filter !== undefined ? { filter } : {}),
     ...(book.printShop ? { printShop } : {}),
     ...(book.copyNameOnCover !== undefined ? { copyNameOnCover: book.copyNameOnCover } : {}),
+    ...(book.lang ? { lang: book.lang } : {}),
   }
 }
 
@@ -141,7 +146,8 @@ export function applyPageLook(book: Book): Book {
 /**
  * Apply a look in one step: the style, the cover, the page size and margins (only with `pageSize`), the print-shop
  * settings and name-on-cover, then the papers, frame and filter, which the book also keeps as its pageLook so a
- * build or rebuild comes out the same. The trip itself (title, crew, photos, writing) is never touched.
+ * build or rebuild comes out the same, and last the language (English when the look has none), rewriting the words
+ * the app wrote as a language change does. The trip itself (title, crew, photos, writing) is never touched.
  */
 export const applyLook = (look: Look, opts: { pageSize: boolean }): Op => b => {
   let out = applyStyle(look.theme)(b)
@@ -200,10 +206,10 @@ export const applyLook = (look: Look, opts: { pageSize: boolean }): Op => b => {
   const kept = b.pageLook
   const frame = look.frame !== undefined ? look.frame : kept?.frame
   const filter = look.filter !== undefined ? look.filter : kept?.filter
-  return {
+  return setLanguage(look.lang ?? 'en')({
     ...applied,
     pageLook: { papers, ...(frame !== undefined ? { frame } : {}), ...(filter !== undefined ? { filter } : {}) },
-  }
+  })
 }
 
 const withPageLook = (b: Book, patch: PageLook): Book => ({ ...b, pageLook: { ...b.pageLook, ...patch } })

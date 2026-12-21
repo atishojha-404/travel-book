@@ -27,7 +27,7 @@ below, with items that share code kept next to each other.
 - [x] 14. **Keep earlier versions of a book.** (#18)
 - [x] 15. **Writing prompts for each day.** (#4)
 - [x] 16. **Reuse a book's look for the next trip.** (#10)
-- [ ] 17. **Dates and headings in other languages.** (#9)
+- [x] 17. **Dates and headings in other languages.** (#9)
 
 The numbers in brackets point to the idea's full description in the sections below.
 

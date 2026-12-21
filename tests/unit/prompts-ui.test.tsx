@@ -208,3 +208,48 @@ describe('More prompts…', () => {
     expect(document.activeElement).toBe(s.write())
   })
 })
+
+describe('pressing elsewhere after editing an answer', () => {
+  const hello: Element = { id: 't', type: 'text', box: { x: 10, y: 150, w: 50, h: 10 }, rotation: 0, text: 'Hello', font: 'kalam', sizePt: 14, color: '#000', align: 'left' }
+  // cover, day 2, and day 2's writing page (with Hello on it) on the second spread, back.
+  const pages = () => twoBlocks().filter((p) => p.id !== 'a').map((p) => (p.id === 'w' ? { ...p, elements: [...p.elements, hello] } : p))
+  const elById = (id: string) => screen.getAllByTestId('el').find((e) => e.dataset.id === id)!
+  const press = (el: HTMLElement) => fireEvent.pointerDown(el, { button: 0, pointerId: 1 })
+
+  it('in place: the element pressed stays selected, and Delete removes it, not the answer', () => {
+    const s = setup(pages())
+    s.next()
+    press(elById('x1'))
+    fireEvent.doubleClick(elById('x1'))
+    const area = within(elById('x1')).getByRole('textbox', { name: 'Text' })
+    fireEvent.change(area, { target: { value: 'Dal bhat twice a day' } })
+    press(elById('t')) // selects Hello, then focusing it blurs the answer's textarea
+    expect(inspectorText().value).toBe('Hello')
+    fireEvent.keyDown(elById('t'), { key: 'Delete' })
+    const ids = s.api().book.pages.flatMap((p) => p.elements.map((e) => e.id))
+    expect(ids).not.toContain('t')
+    expect(ids).toContain('x1')
+    expect(textOf(s.api().book.pages.flatMap((p) => p.elements).find((e) => e.id === 'x1')!)).toBe('Dal bhat twice a day')
+  })
+  it('in the Inspector: the element pressed stays selected', () => {
+    const s = setup(pages())
+    s.next()
+    press(elById('x1'))
+    inspectorText().focus()
+    fireEvent.change(inspectorText(), { target: { value: 'Dal bhat twice a day' } })
+    press(elById('t'))
+    expect(inspectorText().value).toBe('Hello')
+    expect(textOf(s.api().book.pages.flatMap((p) => p.elements).find((e) => e.id === 'x1')!)).toBe('Dal bhat twice a day')
+  })
+  it('pressing the page clears the selection, and finishing the answer does not bring it back', () => {
+    const s = setup(pages())
+    s.next()
+    press(elById('x1'))
+    fireEvent.doubleClick(elById('x1'))
+    const area = within(elById('x1')).getByRole('textbox', { name: 'Text' })
+    fireEvent.change(area, { target: { value: 'Dal bhat' } })
+    press(screen.getAllByTestId('page').find((p) => p.dataset.pageId === 'w')!)
+    fireEvent.blur(area) // a press on the page takes focus off the textarea after the page has handled it
+    expect(inspectorTitle()).toBe('Nothing selected')
+  })
+})

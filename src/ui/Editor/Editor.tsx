@@ -62,8 +62,12 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const { book, apply, saveState } = useBook()
   const stickers = useStickerManifest(given)
   const [spread, setSpread] = useState(initialSpread)
-  const [selection, setSelection] = useState<Selection | null>(
+  const [selection, setSelectionState] = useState<Selection | null>(
     initialSelection?.elId ? { pageId: initialSelection.pageId, elId: initialSelection.elId } : null)
+  // The selection as last set, before React renders it: an answer's blur commit runs in the same event as the press
+  // elsewhere that changed it (see finishWriting).
+  const selectionRef = useRef(selection)
+  const setSelection = useCallback((s: Selection | null) => { selectionRef.current = s; setSelectionState(s) }, [])
   const [showGuides, setShowGuides] = useState(true)
   const [printPreview, setPrintPreview] = useState(false) // screen only: not saved, not an op
   const [fitScale, setFitScale] = useState(3)
@@ -242,8 +246,9 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
     setAutoEdit(ids.answer)
   }
 
-  /** Ends typing in an answer (inline or in the Inspector); the selection follows the answer to the page it is on now,
-   * or goes when the answer does. */
+  /** Ends typing in an answer (inline or in the Inspector). While the answer is still the selection, the selection
+   * follows it to the page it is on now, or goes when the answer does. The commit comes on blur, after a press
+   * elsewhere may already have selected something else (or nothing), and that choice is kept. */
   function finishWriting(pageId: string, elId: string, value: string | null) {
     let at: string | null = null
     apply((b) => {
@@ -251,10 +256,10 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
       at = findElement(out, elId)?.pageId ?? null
       return out
     })
-    if (at === null) { setSelection((s) => (s?.elId === elId ? null : s)); return }
-    const where: string = at
-    setSelection({ pageId: where, elId })
-    setActivePage(where)
+    const where: string | null = at
+    if (selectionRef.current?.elId !== elId) return
+    setSelection(where === null ? null : { pageId: where, elId })
+    if (where !== null) setActivePage(where)
   }
 
   function picked(photoId: string) {

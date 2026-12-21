@@ -95,6 +95,13 @@ describe('say: back cover blurb and facts', () => {
     for (const n of ['Max', 'Fritz', 'Strauß']) expect(lone(n).startsWith(`${n}' Reise.`)).toBe(true)
   })
 
+  test('German possessive keeps a $ pattern in the name as written', () => {
+    const lone = (name: string) => say('de', { key: 'blurb', args: [0, null, null, 1, name] })
+    expect(lone('A$&b')).toBe('A$&bs Reise. Jede Seite ist ein Tag, den wir nicht vergessen wollen.')
+    expect(lone('A$&s')).toBe("A$&s' Reise. Jede Seite ist ein Tag, den wir nicht vergessen wollen.")
+    expect(lone("A$'s")).toBe("A$'s' Reise. Jede Seite ist ein Tag, den wir nicht vergessen wollen.")
+  })
+
   test('Nepali one person joins the name', () => {
     expect(say('ne', { key: 'blurb', args: [0, null, null, 1, 'Atish'] }).startsWith('Atishको यात्रा।')).toBe(true)
   })

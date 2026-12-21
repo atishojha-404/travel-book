@@ -24,7 +24,7 @@ const dayOf = (w: Words, n: SayArg | undefined): string => fill(w.day, { n: str(
 
 /** One person's trip. German writes `Hans' Reise.` for a name ending in s, ß, x or z, else `Annas Reise.`. */
 function onePerson(lang: LangId, w: Words, name: string): string {
-  if (lang === 'de' && /[sßxz]$/i.test(name)) return w.backOne.replace('{name}s', `${name}'`)
+  if (lang === 'de' && /[sßxz]$/i.test(name)) return w.backOne.replace('{name}s', () => `${name}'`) // a function, so `$&` in a name stays as written
   return fill(w.backOne, { name })
 }
 

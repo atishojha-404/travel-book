@@ -66,8 +66,10 @@ type Status =
   | { state: 'running'; progress: ExportProgress | null }
   | { state: 'sharing'; kind: ShareKind; progress: { done: number; total: number } | null }
   | { state: 'shared'; kind: ShareKind; result: ShareResult }
+  | { state: 'share-cancelled' }
+  | { state: 'share-error'; kind: ShareKind; message: string }
   | { state: 'done'; result: ExportResult; made: Made }
-  | { state: 'cancelled'; what?: string }
+  | { state: 'cancelled' }
   | { state: 'error'; message: string }
 
 export function ExportScreen({ items, folder, folderKey, run, share, onShow, active = true }: Props) {
@@ -131,8 +133,8 @@ export function ExportScreen({ items, folder, folderKey, run, share, onShow, act
       const result = await (share ?? browserShare(items, folder, folderKey))(kind, book, (p) => { if (!ac.signal.aborted) setStatus({ state: 'sharing', kind, progress: p }) }, ac.signal)
       setStatus({ state: 'shared', kind, result })
     } catch (e) {
-      if (ac.signal.aborted || (e instanceof DOMException && e.name === 'AbortError')) setStatus({ state: 'cancelled', what: 'Nothing was made.' })
-      else setStatus({ state: 'error', message: e instanceof Error ? e.message : String(e) })
+      if (ac.signal.aborted || (e instanceof DOMException && e.name === 'AbortError')) setStatus({ state: 'share-cancelled' })
+      else setStatus({ state: 'share-error', kind, message: e instanceof Error ? e.message : String(e) })
     } finally {
       if (abort.current === ac) abort.current = null
     }
@@ -281,7 +283,7 @@ export function ExportScreen({ items, folder, folderKey, run, share, onShow, act
           </p>
         </div>
       )}
-      {status.state === 'cancelled' && <div className="tb-export__notice"><Callout tone="info"><p data-testid="export-status" className="tb-export__flat">{status.what ? `Cancelled. ${status.what}` : 'Export cancelled.'}</p></Callout></div>}
+      {status.state === 'cancelled' && <div className="tb-export__notice"><Callout tone="info"><p data-testid="export-status" className="tb-export__flat">Export cancelled.</p></Callout></div>}
       {status.state === 'error' && <div className="tb-export__notice"><Callout tone="error"><p data-testid="export-status" className="tb-export__flat">Export failed: {status.message}</p></Callout></div>}
       {status.state === 'done' && <ResultSummary result={status.result} made={status.made} folder={folder} />}
 
@@ -303,13 +305,15 @@ export function ExportScreen({ items, folder, folderKey, run, share, onShow, act
             <p data-testid="share-status" className="tb-hint">{shareProgress && shareProgress.done < shareProgress.total ? `Making the ${status.kind === 'flipbook' ? 'flipbook' : 'spread images'}: step ${shareProgress.done + 1} of ${shareProgress.total}` : shareProgress ? 'Finishing…' : 'Loading the PDF writer…'}</p>
           </div>
         )}
+        {status.state === 'share-cancelled' && <div className="tb-export__notice"><Callout tone="info"><p data-testid="share-notice" className="tb-export__flat">Cancelled. Nothing was made.</p></Callout></div>}
+        {status.state === 'share-error' && <div className="tb-export__notice"><Callout tone="error"><p data-testid="share-notice" className="tb-export__flat">Making the {status.kind === 'flipbook' ? 'flipbook' : 'spread images'} failed: {status.message}</p></Callout></div>}
         {status.state === 'shared' && (
           <div data-testid="share-result" className="tb-export__result">
             <p className="tb-export__result-head"><CircleCheck className="tb-export__ok" aria-hidden="true" /><span>
               <strong>{status.kind === 'flipbook' ? 'Flipbook made' : 'Spread images made'}: {status.result.name} ({mb(status.result.size)})</strong>
               {' '}{status.result.target === 'folder' ? `saved to ${folder?.name ?? 'the trip folder'}/exports/` : 'downloaded'}.
             </span></p>
-            {status.result.overSize && <p className="tb-hint">It's over 20 MB, so some chat apps won't send it; the spread images are smaller to share.</p>}
+            {status.result.overSize && <p className="tb-hint">It's over 20 MB, so some chat apps won't send it; send the spread images a few at a time instead.</p>}
             {status.result.missing.length > 0 && <p className="tb-hint">{plural(status.result.missing.length, 'photo')} missing, shown as a grey “Photo missing” box: {status.result.missing.join(', ')}</p>}
             {status.result.missingStickers.length > 0 && <p className="tb-hint">{plural(status.result.missingStickers.length, 'sticker')} missing, left out: {status.result.missingStickers.join(', ')}</p>}
           </div>

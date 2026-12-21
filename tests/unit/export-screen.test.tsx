@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { newBook, type Book, type ExportSettings } from '../../src/core/model'
 import { setPrintMargins, setPrintShop } from '../../src/core/ops'
@@ -384,7 +384,7 @@ describe('ExportScreen: Share without printing', () => {
   it('an over-size flipbook adds the note', async () => {
     setup(vi.fn(), book(), undefined, null, vi.fn(async () => ({ ...shared, overSize: true, size: 24_000_000 })))
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Make flipbook' })) })
-    expect(screen.getByTestId('share-result').textContent).toContain("It's over 20 MB, so some chat apps won't send it; the spread images are smaller to share.")
+    expect(screen.getByTestId('share-result').textContent).toContain("It's over 20 MB, so some chat apps won't send it; send the spread images a few at a time instead.")
   })
 
   it('both share buttons are disabled while a PDF export runs', () => {
@@ -404,7 +404,29 @@ describe('ExportScreen: Share without printing', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Make flipbook' }))
     fireEvent.click(screen.getByRole('button', { name: 'Cancel' }))
     expect(signal.aborted).toBe(true)
-    await waitFor(() => expect(screen.getByTestId('export-status').textContent).toBe('Cancelled. Nothing was made.'))
+    const card = screen.getByRole('region', { name: 'Share without printing' })
+    await waitFor(() => expect(within(card).getByTestId('share-notice').textContent).toBe('Cancelled. Nothing was made.'))
+    expect(screen.queryByTestId('export-status')).toBeNull()
     expect(screen.queryByTestId('share-result')).toBeNull()
+  })
+
+  it.each([['flipbook', 'Make flipbook', 'Making the flipbook failed: out of memory'], ['spreads', 'Make spread images', 'Making the spread images failed: out of memory']])(
+    'a failed %s says so inside the Share card', async (_kind, button, text) => {
+      setup(vi.fn(), book(), undefined, null, vi.fn(async () => { throw new Error('out of memory') }))
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: button })) })
+      const card = screen.getByRole('region', { name: 'Share without printing' })
+      expect(within(card).getByTestId('share-notice').textContent).toBe(text)
+      expect(within(card).getByRole('alert')).toBeTruthy()
+      expect(screen.queryByTestId('export-status')).toBeNull()
+    })
+
+  it('a new share clears the last notice', async () => {
+    const share: RunShare = vi.fn(async () => { throw new Error('out of memory') })
+    setup(vi.fn(), book(), undefined, null, share)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Make flipbook' })) })
+    vi.mocked(share).mockImplementation(async () => shared)
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Make flipbook' })) })
+    expect(screen.queryByTestId('share-notice')).toBeNull()
+    expect(screen.getByTestId('share-result')).toBeTruthy()
   })
 })

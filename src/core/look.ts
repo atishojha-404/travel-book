@@ -92,7 +92,7 @@ export const setCoverDesign = (design: CoverDesign, opts: { clothColor?: string;
   const nextPage: Page = { ...rest, elements, ...(illustration ? { illustration } : {}) }
   let out: Book = {
     ...b,
-    cover: { design, ...(illustration ? { illustration } : {}) },
+    cover: { design, ...(illustration ? { illustration } : {}), ...(clothColor ? { clothColor } : {}) },
     pages: b.pages.map((p) => (p === page ? nextPage : p)),
   }
   out = setPagePaper(page.id, coverPaper({ design, clothColor }, heroId ?? undefined))(out)

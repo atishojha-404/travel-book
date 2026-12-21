@@ -4,8 +4,9 @@
 // (sticker id -> data URL, embedded when the book is downloaded from a read-only folder).
 import { ILLUSTRATIONS } from './illustrations'
 import type { MediaItem } from './media'
+import type { PaperPatch } from './ops'
 import { DOODLE_MAX_NUMBERS, DOODLE_MAX_STROKES, DOODLE_PT_MARGIN } from './doodle'
-import { FILTER_IDS, FRAMES, PIECE_KINDS, PLACE_MAX_CHARS, type Book, type Box, type CrewMember, type PhotoRef, type PieceKind, type Stroke } from './model'
+import { FILTER_IDS, FRAMES, LOOK_KINDS, PIECE_KINDS, PLACE_MAX_CHARS, type Book, type Box, type CrewMember, type PageLook, type PhotoRef, type PieceKind, type Stroke } from './model'
 import { QR_CAPTION_MM, QR_MIN_W, cleanQrCaption, cleanQrLink, qrBoxHeight } from './qrCode'
 import { MOOD, PIECE_FIELDS, WEATHER } from './pieces'
 import { MAX_TRIM_MM, MIN_TRIM_MM, PRINT_MARGIN_LIMITS, PRINT_SHOP_LIMITS, SIZE_PT_LIMITS } from './units'
@@ -28,7 +29,7 @@ export interface ToJsonOptions { savedAt?: string; userStickerData?: Record<stri
 // ---- writing ---------------------------------------------------------------------------------------
 
 const TOP_ORDER = [
-  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'cover', 'trim', 'bleed', 'safe', 'gutterSafe', 'copyNameOnCover', 'printShop',
+  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'cover', 'trim', 'bleed', 'safe', 'gutterSafe', 'copyNameOnCover', 'printShop', 'pageLook',
   'photos', 'picks', 'crew', 'pages', 'cameraOffsetsMin', 'userStickers', 'userStickerData',
 ]
 const FIRST = ['id', 'type', 'kind']
@@ -273,6 +274,34 @@ function cleanPrintShop(v: unknown): Book['printShop'] {
   return out
 }
 
+/**
+ * A paper a look carries: a known background, a #rrggbb colour and a 0..1 fade, or nothing when any is wrong (a
+ * paper without its colour would be another paper). Never a background photo: that belongs to its trip.
+ */
+function cleanLookPaper(v: unknown): PaperPatch | undefined {
+  if (!isObj(v) || !inList(BACKGROUNDS, v.background)) return undefined
+  if (!(v.paperColor === undefined || (isStr(v.paperColor) && HEX_COLOR.test(v.paperColor)))) return undefined
+  if (!(v.bgFade === undefined || (isNum(v.bgFade) && v.bgFade >= 0 && v.bgFade <= 1))) return undefined
+  const out: PaperPatch = { background: v.background as PaperPatch['background'] }
+  if (v.paperColor !== undefined) out.paperColor = v.paperColor as string
+  if (v.bgFade !== undefined) out.bgFade = v.bgFade as number
+  return out
+}
+
+/** A damaged pageLook is dropped (never rejects the file); unknown kinds, papers, frames and filters are left out. */
+function cleanPageLook(v: unknown): PageLook | undefined {
+  if (!isObj(v)) return undefined
+  const out: PageLook = {}
+  if (isObj(v.papers)) {
+    const papers: NonNullable<PageLook['papers']> = {}
+    for (const k of LOOK_KINDS) { const p = cleanLookPaper(v.papers[k]); if (p) papers[k] = p }
+    out.papers = papers
+  }
+  if (inList(FRAMES, v.frame)) out.frame = v.frame as PageLook['frame']
+  if (v.filter === null || inList(FILTER_IDS, v.filter)) out.filter = v.filter as PageLook['filter']
+  return out
+}
+
 export function parseProject(text: string): Project {
   let raw: unknown
   try { raw = JSON.parse(text) } catch { throw new InvalidProject('This file is not valid JSON, so it cannot be opened as a Travel Book project.') }
@@ -293,6 +322,14 @@ export function parseProject(text: string): Project {
   const book = Object.fromEntries(TOP_ORDER.filter((k) => k !== 'savedAt' && k !== 'userStickerData' && k in raw).map((k) => [k, raw[k]])) as unknown as Book
   if (printShop) book.printShop = printShop
   else delete book.printShop
+  const pageLook = cleanPageLook(raw.pageLook)
+  if (pageLook) book.pageLook = pageLook
+  else delete book.pageLook
+  // A cloth colour that is not #rrggbb is dropped; the cover keeps its design.
+  if (book.cover) {
+    const { clothColor, ...cover } = book.cover
+    book.cover = isStr(clothColor) && HEX_COLOR.test(clothColor) ? { ...cover, clothColor } : cover
+  }
   for (const p of raw.pages as Record<string, unknown>[]) {
     if (isStr(p.id) && p.id.length > LIMITS.stringChars) fail('it contains a text that is far too long')
   }

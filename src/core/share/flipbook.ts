@@ -1,7 +1,5 @@
 import type { QrLink } from './spreads'
 
-export const FLIPBOOK_CSP = "default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'"
-
 export interface FlipbookSpread { label: string; jpeg: Uint8Array; single: boolean; links: QrLink[] }
 
 const esc = (s: string): string =>
@@ -29,7 +27,8 @@ h1{font-size:1.1rem;font-weight:600;text-align:center;margin:12px 8px}
 .js .spread.single{width:min(100vw,calc((100vh - 110px) * var(--pr)));width:min(100vw,calc((100dvh - 110px) * var(--pr)))}
 `
 
-const SCRIPT = `
+/** The flipbook's only script, written inline exactly as is (its hash in the CSP must match it byte for byte). */
+export const FLIPBOOK_SCRIPT = `
 (function () {
   var root = document.documentElement;
   var spreads = Array.prototype.slice.call(document.querySelectorAll('.spread'));
@@ -75,6 +74,12 @@ const SCRIPT = `
 })();
 `
 
+/** sha256 of FLIPBOOK_SCRIPT, checked by a test: change the script and this must be recomputed. */
+export const FLIPBOOK_SCRIPT_HASH = 'sha256-tMXBVSuU5R9EsfnLSI4WdMbfXntmh8Rb4EgkGJsg9q4='
+
+/** Only the inline script above may run; nothing may be loaded, framed, posted or used as a base URL. */
+export const FLIPBOOK_CSP = `default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src '${FLIPBOOK_SCRIPT_HASH}'; base-uri 'none'; form-action 'none'`
+
 function b64(bytes: Uint8Array): string {
   const CHUNK = 0x6000 // multiple of 3, so the pieces join into valid base64
   let out = ''
@@ -113,7 +118,7 @@ export function flipbookParts(title: string, spreads: FlipbookSpread[], pageCoun
     parts.push(`${links}</div>\n`)
   }
   parts.push(`</div>
-<script>${SCRIPT}</script>
+<script>${FLIPBOOK_SCRIPT}</script>
 </body>
 </html>
 `)

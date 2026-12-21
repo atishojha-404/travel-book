@@ -1,5 +1,6 @@
+import { createHash } from 'node:crypto'
 import { describe, expect, it } from 'vitest'
-import { FLIPBOOK_CSP, flipbookParts } from '../../src/core/share/flipbook'
+import { FLIPBOOK_CSP, FLIPBOOK_SCRIPT, FLIPBOOK_SCRIPT_HASH, flipbookParts } from '../../src/core/share/flipbook'
 
 const jpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3, 4, 5])
 const html = async (title: string, links: { url: string; left: number; top: number; width: number; height: number }[] = [], ratio = 0.7) =>
@@ -11,10 +12,20 @@ const html = async (title: string, links: { url: string; left: number; top: numb
 describe('flipbookParts', () => {
   it('has the exact CSP and an escaped title', async () => {
     const h = await html('A <b> & "c"')
-    expect(FLIPBOOK_CSP).toBe("default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'")
-    expect(h).toContain(`<meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'">`)
+    const csp = `default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src '${FLIPBOOK_SCRIPT_HASH}'; base-uri 'none'; form-action 'none'`
+    expect(FLIPBOOK_CSP).toBe(csp)
+    expect(h).toContain(`<meta http-equiv="Content-Security-Policy" content="${csp}">`)
     expect(h).toContain('<title>A &lt;b&gt; &amp; &quot;c&quot;</title>')
     expect(h).not.toContain('<b>')
+  })
+  it('allows only the inline script, by its sha256 hash', async () => {
+    const hash = `sha256-${createHash('sha256').update(FLIPBOOK_SCRIPT, 'utf8').digest('base64')}`
+    expect(FLIPBOOK_SCRIPT_HASH).toBe(hash)
+    const h = await html('T')
+    expect(h).toContain(`<script>${FLIPBOOK_SCRIPT}</script>`)
+    expect(h.match(/<script/g)).toHaveLength(1)
+    expect(FLIPBOOK_CSP).not.toContain('unsafe-inline\'; base') // scripts never fall back to unsafe-inline
+    expect(FLIPBOOK_CSP).toMatch(/script-src 'sha256-[A-Za-z0-9+/]{43}='/)
   })
   it('lists every spread as an image with its label as alt', async () => {
     const h = await html('T')

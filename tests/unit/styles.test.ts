@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, test } from 'vitest'
 import type { Element, StyleId } from '../../src/core/model'
 import { CLOTH_COLOURS, CREAM, DIARY_INK, KRAFT, PAPER, PLAIN_PAPER } from '../../src/core/style'
-import { FONT_SCALE, STYLES, currentCover, hash, pickTapeColor, placeOf, restyleText, roleDefault } from '../../src/core/styles'
+import { fadeInk, FONT_SCALE, STYLES, currentCover, hash, pickTapeColor, placeOf, restyleText, roleDefault } from '../../src/core/styles'
 
 type TextEl = Extract<Element, { type: 'text' }>
 const el = (o: Partial<TextEl>): TextEl => ({ id: 't', type: 'text', box: { x: 0, y: 0, w: 10, h: 10 }, rotation: 0, text: 'x', font: 'caveat', sizePt: 20, color: DIARY_INK, align: 'left', ...o })
@@ -141,5 +141,13 @@ describe('styles', () => {
     expect(Object.keys(CLOTH_COLOURS)).toEqual(['navy', 'forest', 'burgundy', 'mustard', 'charcoal', 'taupe'])
     expect(contrast(CREAM, KRAFT)).toBeGreaterThanOrEqual(4.5)
     for (const [n, c] of Object.entries(CLOTH_COLOURS)) expect(contrast(CREAM, c), n).toBeGreaterThanOrEqual(4.5)
+  })
+})
+
+describe('writing prompts styling', () => {
+  test('fadeInk mixes toward the paper', () => { expect(fadeInk('#000000', '#ffffff', 0.45)).toBe('#737373') })
+  test('prompt and prompt-answer take the style body font', () => {
+    expect(roleDefault('diary', 'kraft', 'prompt-answer', 'inside').font).toBe('kalam')
+    expect(roleDefault('diary', 'kraft', 'prompt', 'inside').font).toBe('kalam')
   })
 })

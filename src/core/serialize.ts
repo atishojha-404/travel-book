@@ -306,7 +306,7 @@ export function cleanLook(v: unknown): Look | null {
   if (v.cover.clothColor !== undefined) cover.clothColor = v.cover.clothColor as string
   return {
     theme: v.theme as Look['theme'], cover,
-    trim: { w: clamp(t.w, MIN_TRIM_MM, MAX_TRIM_MM), h: clamp(t.h, MIN_TRIM_MM, MAX_TRIM_MM), preset: t.preset },
+    trim: { w: clamp(t.w, MIN_TRIM_MM, MAX_TRIM_MM), h: clamp(t.h, MIN_TRIM_MM, MAX_TRIM_MM), preset: t.preset.length <= 40 ? t.preset : 'custom' },
     bleed: clamp(v.bleed, PRINT_MARGIN_LIMITS.bleed[0], PRINT_MARGIN_LIMITS.bleed[1]),
     safe: clamp(v.safe, PRINT_MARGIN_LIMITS.safe[0], PRINT_MARGIN_LIMITS.safe[1]),
     gutterSafe: clamp(v.gutterSafe, PRINT_MARGIN_LIMITS.gutterSafe[0], PRINT_MARGIN_LIMITS.gutterSafe[1]),

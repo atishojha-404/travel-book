@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { lookOf } from '../../src/core/bookLook'
 import { newBook } from '../../src/core/model'
-import { toJson } from '../../src/core/serialize'
+import { cleanLook, toJson } from '../../src/core/serialize'
 
 const db = new Map<IDBValidKey, unknown>()
 vi.mock('idb-keyval', () => ({
@@ -10,6 +10,7 @@ vi.mock('idb-keyval', () => ({
   getMany: async (ks: IDBValidKey[]) => ks.map((k) => db.get(k)),
   set: async (k: IDBValidKey, v: unknown) => { db.set(k, v) },
   del: async (k: IDBValidKey) => { db.delete(k) },
+  delMany: async (ks: IDBValidKey[]) => { for (const k of ks) db.delete(k) },
 }))
 const { LOOKS_FULL, defaultLookName, deleteLook, listLooks, lookFromFile, renameLook, saveLook } = await import('../../src/platform/looks')
 const { reasonText } = await import('../../src/platform/versions')
@@ -49,6 +50,30 @@ describe('saved looks', () => {
     db.set('y', 'junk')
     db.set('z', { id: 'z', name: 'Bad2', savedAt: 1, look: { ...look(), cover: { design: 'cloth', clothColor: 'red' } } })
     expect((await listLooks()).map((l) => l.name)).toEqual(['Good'])
+  })
+  it('damaged records are cleared before the cap is counted', async () => {
+    for (let i = 0; i < 15; i++) await saveLook(`L${i}`, look())
+    for (let i = 0; i < 5; i++) db.set(`bad${i}`, { junk: i })
+    await saveLook('fits', look())
+    expect(db.size).toBe(16)
+    expect([...db.keys()].some((k) => String(k).startsWith('bad'))).toBe(false)
+  })
+  it('a record with an empty name is left out; a long name is cut to 60', async () => {
+    db.set('a', { id: 'a', name: '   ', savedAt: 1, look: look() })
+    db.set('b', { id: 'b', name: ' ' + 'x'.repeat(90), savedAt: 2, look: look() })
+    const l = await listLooks()
+    expect(l.map((x) => x.id)).toEqual(['b'])
+    expect(l[0].name).toHaveLength(60)
+  })
+  it('cleanLook keeps a fully populated look and caps a long trim preset', () => {
+    const full = {
+      theme: 'vintage', cover: { design: 'cloth', illustration: 'beach', clothColor: '#aabbcc' },
+      trim: { w: 148, h: 210, preset: 'A5' }, bleed: 3, safe: 5, gutterSafe: 15,
+      papers: { content: { background: 'grid', paperColor: '#ffeecc', bgFade: 0.5 }, notes: { background: 'plain' } },
+      frame: 'polaroid', filter: null, printShop: { binding: 'hardcover', spineMm: 4, wrapMm: 15, maxPages: 80 }, copyNameOnCover: true,
+    }
+    expect(cleanLook(full)).toEqual(full)
+    expect(cleanLook({ ...full, trim: { ...full.trim, preset: 'y'.repeat(41) } })?.trim.preset).toBe('custom')
   })
   it('clamps a stored look the way a book is', async () => {
     db.set('x', { id: 'x', name: 'Big', savedAt: 1, look: { ...look(), trim: { w: 1e9, h: 1e9, preset: 'p' }, bleed: 1e6 } })

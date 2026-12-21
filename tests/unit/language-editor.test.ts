@@ -233,7 +233,7 @@ describe('new pieces in the book language', () => {
   test('Nepali and English samples', () => {
     const ne = bookIn('ne', { pages: [pg('c', 'cover'), day2] })
     expect(newPiece('ticket', ne, day2, centre).fields).toMatchObject({ title: 'रेल', date: '3 नोभेम्बर 2024' })
-    expect(newPiece('postcard', ne, day2, centre).fields).toMatchObject({ message: 'तिमी यहाँ भएको भए!', to: 'घरमा सबैलाई' })
+    expect(newPiece('postcard', ne, day2, centre).fields).toMatchObject({ message: 'तिमी पनि यहाँ भएको भए!', to: 'घरमा सबैलाई' })
     const en = bookIn('en', { pages: [pg('c', 'cover'), day2] })
     expect(newPiece('ticket', en, day2, centre).fields).toMatchObject({ title: 'Train', date: '3 Nov 2024' })
     expect(newPiece('tag', en, day2, centre).fields.from).toBe('Home')
@@ -243,7 +243,7 @@ describe('new pieces in the book language', () => {
     const el: PieceEl = { id: 'k', type: 'piece', box: { x: 0, y: 0, w: 70, h: 34 }, rotation: 0, kind: 'day', fields: { place: 'Pokhara', weather: 'partly', mood: 'loved' }, color: '#000000' }
     const words = (lang: LangId) => pieceParts(el, 'diary', lang).flatMap((p: Part) => (p.shape === 'slot' ? [p.text] : []))
     expect(words('de')).toEqual(['Pokhara', 'Teils bewölkt', 'Begeistert'])
-    expect(words('ne')).toEqual(['Pokhara', 'आंशिक बादल', 'धेरै मन पर्यो'])
+    expect(words('ne')).toEqual(['Pokhara', 'आंशिक बदली', 'धेरै मन पर्यो'])
     expect(words('en')).toEqual(['Pokhara', 'Partly cloudy', 'Loved it'])
   })
 

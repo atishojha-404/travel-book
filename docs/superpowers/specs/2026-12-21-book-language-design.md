@@ -229,7 +229,7 @@ digits 0–9, `,` thousands and `.` decimal) with its own words. The formats are
 | day / days | `दिन {n}` / `दिन {a}–{b}` |
 | one day / many days | `दिन` / `दिन` |
 | photo | `फोटो` / `फोटो` |
-| place | `ठाउँ` / `ठाउँहरू` |
+| place | `ठाउँ` / `ठाउँ` |
 | sunrise / sunset | `सूर्योदय` / `सूर्यास्त` |
 | height | ` · {h} m सम्म` |
 | crew page title | `यो यात्रामा को-को थिए` |
@@ -241,7 +241,7 @@ digits 0–9, `,` thousands and `.` decimal) with its own words. The formats are
 | moments title | `सबैभन्दा यादगार क्षणहरू` |
 | awards title | `टोलीका पुरस्कारहरू` |
 | map title | `हाम्रो बाटो` |
-| stats labels | `दिन` `फोटो` `ठाउँहरू` `किलोमिटर` `टोली` |
+| stats labels | `दिन` `फोटो` `ठाउँ` `किलोमिटर` `टोली` |
 | stats stamp | `समाप्त?` |
 | route line | `फोटो खिचेका ठाउँहरूबीच करिब {n} km` |
 | north | `उ` |
@@ -257,15 +257,16 @@ digits 0–9, `,` thousands and `.` decimal) with its own words. The formats are
   खाजा · पढ्नका लागि केही
 - crew awards: बाटोको उस्ताद · खाजाको जिम्मेवार · सबैभन्दा चाँडो उठ्ने · मुख्य फोटोग्राफर · यात्राको उत्कृष्ट
   प्लेलिस्ट · सधैँ हराउने, सधैँ खुसी · मोलमोलाइको उस्ताद · सबैभन्दा ढिलो सुत्ने · नक्सा पढ्ने · योजनाको जिम्मेवार
-- weather: घाम · आंशिक बादल · बादल · पानी · हिउँ · हावा चलेको
+- weather: घाम · आंशिक बदली · बदली · वर्षा · हिउँ · हावा चलेको
 - mood: खुसी · धेरै मन पर्यो · रमाइलो मुड · थाकेको · लखतरान · सोचमग्न
-- piece samples: `रेल`, `तिमी यहाँ भएको भए!`, `घरमा सबैलाई`, `घर`
+- piece samples: `रेल`, `तिमी पनि यहाँ भएको भए!`, `घरमा सबैलाई`, `घर`
 - number words 1–12: एक दुई तीन चार पाँच छ सात आठ नौ दस एघार बाह्र
 - back cover: `{N} दिन, {range}।` · `{N} साथी, एउटा यात्रा।` · one person `{name}को यात्रा।` · closing
-  `हरेक पाना हामीले बिर्सन नचाहने एउटा दिन हो।` · until `अर्को यात्रासम्म` · made with `Travel Book बाट बनाइएको` ·
+  `हरेक पाना हामीले बिर्सन नचाहने एउटा दिन हो।` · until `अर्को यात्रासम्म` · made with `Travel Bookबाट बनाइएको` ·
   facts with the one/many words above
 
-The Nepali possessive `को` joins the name with no space (`रामको प्रति`, `Atishको यात्रा`). No word uses a joiner
+The Nepali possessive `को` joins the name with no space (`रामको प्रति`, `Atishको यात्रा`), and so does `बाट`
+(`Travel Bookबाट`). No word uses a joiner
 character (U+200D), so the text shapes the same everywhere.
 
 ## What follows the language
@@ -358,8 +359,10 @@ file look with an unknown language drops it (see "Calls after the final review" 
    day to day, are out of scope: they need a conversion table, and the trip's photos and other pages count in
    Gregorian days.
 2. Digits stay 0–9 in Nepali as in Hindi, even though Nepali print uses Devanagari digits more often.
-3. Nepali words were written for this spec and have not had the second read the other languages had; a native
-   speaker should read them before a real book is printed.
+3. Nepali words were written for this spec and later had a second read (known-issues, 2026-12-21): a count drops
+   `हरू` after a number as Nepali usually does (`12 ठाउँ`, like `248 फोटो`), the weather words use the forecast
+   terms (`आंशिक बदली`, `बदली`, `वर्षा`), the postcard sample reads `तिमी पनि यहाँ भएको भए!`, and `बाट` joins
+   `Travel Book` as `को` joins a name. A native speaker should still read them before a real book is printed.
 
 ## Calls after the final review
 

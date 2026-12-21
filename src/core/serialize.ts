@@ -5,6 +5,7 @@
 import { ILLUSTRATIONS } from './illustrations'
 import type { MediaItem } from './media'
 import type { PaperPatch } from './ops'
+import type { Look } from './bookLook'
 import { DOODLE_MAX_NUMBERS, DOODLE_MAX_STROKES, DOODLE_PT_MARGIN } from './doodle'
 import { FILTER_IDS, FRAMES, LOOK_KINDS, PIECE_KINDS, PLACE_MAX_CHARS, type Book, type Box, type CrewMember, type PageLook, type PhotoRef, type PieceKind, type Stroke } from './model'
 import { QR_CAPTION_MM, QR_MIN_W, cleanQrCaption, cleanQrLink, qrBoxHeight } from './qrCode'
@@ -286,6 +287,35 @@ function cleanLookPaper(v: unknown): PaperPatch | undefined {
   if (v.paperColor !== undefined) out.paperColor = v.paperColor as string
   if (v.bgFade !== undefined) out.bgFade = v.bgFade as number
   return out
+}
+
+/** A saved look read back from the browser's store: the same checks and limits as a book, or null when it is damaged. */
+export function cleanLook(v: unknown): Look | null {
+  if (!isObj(v) || !inList(STYLES, v.theme) || !isObj(v.cover) || !inList(COVER_DESIGNS, v.cover.design) || !optIn(ILLUSTRATIONS, v.cover.illustration)) return null
+  if (!(v.cover.clothColor === undefined || (isStr(v.cover.clothColor) && HEX_COLOR.test(v.cover.clothColor)))) return null
+  const t = v.trim
+  if (!isObj(t) || !isNum(t.w) || !isNum(t.h) || !isStr(t.preset)) return null
+  if (!isNum(v.bleed) || !isNum(v.safe) || !isNum(v.gutterSafe) || !isObj(v.papers)) return null
+  if (!optIn(FRAMES, v.frame) || !(v.filter === undefined || v.filter === null || inList(FILTER_IDS, v.filter))) return null
+  if (!(v.copyNameOnCover === undefined || typeof v.copyNameOnCover === 'boolean')) return null
+  const papers: Look['papers'] = {}
+  for (const k of LOOK_KINDS) { const p = cleanLookPaper(v.papers[k]); if (p) papers[k] = p }
+  const printShop = v.printShop === undefined ? undefined : cleanPrintShop(v.printShop)
+  const cover: Look['cover'] = { design: v.cover.design as Look['cover']['design'] }
+  if (v.cover.illustration !== undefined) cover.illustration = v.cover.illustration as Look['cover']['illustration']
+  if (v.cover.clothColor !== undefined) cover.clothColor = v.cover.clothColor as string
+  return {
+    theme: v.theme as Look['theme'], cover,
+    trim: { w: clamp(t.w, MIN_TRIM_MM, MAX_TRIM_MM), h: clamp(t.h, MIN_TRIM_MM, MAX_TRIM_MM), preset: t.preset },
+    bleed: clamp(v.bleed, PRINT_MARGIN_LIMITS.bleed[0], PRINT_MARGIN_LIMITS.bleed[1]),
+    safe: clamp(v.safe, PRINT_MARGIN_LIMITS.safe[0], PRINT_MARGIN_LIMITS.safe[1]),
+    gutterSafe: clamp(v.gutterSafe, PRINT_MARGIN_LIMITS.gutterSafe[0], PRINT_MARGIN_LIMITS.gutterSafe[1]),
+    papers,
+    ...(v.frame !== undefined ? { frame: v.frame as Look['frame'] } : {}),
+    ...(v.filter !== undefined ? { filter: v.filter as Look['filter'] } : {}),
+    ...(printShop ? { printShop } : {}),
+    ...(v.copyNameOnCover !== undefined ? { copyNameOnCover: v.copyNameOnCover as boolean } : {}),
+  }
 }
 
 /** A damaged pageLook is dropped (never rejects the file); unknown kinds, papers, frames and filters are left out. */

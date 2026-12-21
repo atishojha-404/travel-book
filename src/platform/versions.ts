@@ -7,7 +7,7 @@ import type { Book } from '../core/model'
 import { sameBook } from '../core/serialize'
 
 export type VersionReason =
-  | 'auto' | 'before-build' | 'before-page-size' | 'before-style' | 'before-notes' | 'before-fresh' | 'before-restore' | 'named'
+  | 'auto' | 'before-build' | 'before-page-size' | 'before-style' | 'before-notes' | 'before-fresh' | 'before-restore' | 'before-look' | 'named'
 
 export interface Version {
   id: string; folderName: string; folderKey: string; savedAt: string; reason: VersionReason; label?: string; pages: number; book: Book
@@ -75,6 +75,7 @@ const REASONS: Record<Exclude<VersionReason, 'named'>, string> = {
   'before-notes': "Before bringing in friends' notes",
   'before-fresh': 'Before starting fresh',
   'before-restore': 'Before restoring a version',
+  'before-look': 'Before using a saved look',
 }
 export const reasonText = (v: Pick<Version, 'reason' | 'label'>): string => (v.reason === 'named' ? (v.label ?? '') : REASONS[v.reason])
 

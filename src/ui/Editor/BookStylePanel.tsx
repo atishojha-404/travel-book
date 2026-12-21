@@ -80,8 +80,10 @@ export function BookStylePanel({ onClose, returnFocusTo, items }: Props) {
   const [renamed, setRenamed] = useState<{ count: number; left: number } | null>(null)
   const photoButton = useRef<HTMLButtonElement>(null)
   const manageButton = useRef<HTMLButtonElement>(null)
+  const saveButton = useRef<HTMLButtonElement>(null)
   const top = usePanelTop()
   const looks = useLooks()
+  const cancelNaming = () => { looks.setNaming(null); saveButton.current?.focus() }
 
   // Each style's look of this book, recomputed only when the book changes.
   const styled = useMemo(() => new Map(STYLE_IDS.map((id) => [id, applyStyle(id)(book)])), [book])
@@ -188,18 +190,19 @@ export function BookStylePanel({ onClose, returnFocusTo, items }: Props) {
 
         <h3 className="tb-editor__section">Looks</h3>
         <div className="tb-bookstyle__looks">
-          <Button size="sm" onClick={() => looks.startSaving(defaultLookName(book))}>Save this look</Button>
-          <MenuButton label="Use a saved look" icon={<Palette />} items={looks.menu} onChoose={(k) => void looks.use(k)} />
+          <Button ref={saveButton} size="sm" onClick={() => looks.startSaving(defaultLookName(book))}>Save this look</Button>
+          <MenuButton label="Use a saved look" icon={<Palette />} items={looks.menu} revealOnOpen onChoose={(k) => void looks.use(k)} />
           <Button ref={manageButton} size="sm" variant="ghost" onClick={() => looks.setManaging(true)}>Manage looks…</Button>
         </div>
         {looks.naming !== null && (
-          <form className="tb-bookstyle__lookname" onSubmit={(e) => { e.preventDefault(); void looks.save() }}>
+          <form className="tb-bookstyle__lookname" data-own-escape="" onSubmit={(e) => { e.preventDefault(); void looks.save() }}
+            onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); cancelNaming() } }}>
             <label className="tb-pick__field">Name of the look
               <input className="tb-input" value={looks.naming} maxLength={LOOK_NAME_MAX} autoFocus
                 onChange={(e) => looks.setNaming(e.target.value)} />
             </label>
             <Button size="sm" type="submit" variant="primary" disabled={!looks.naming.trim()}>Save</Button>
-            <Button size="sm" variant="ghost" onClick={() => looks.setNaming(null)}>Cancel</Button>
+            <Button size="sm" variant="ghost" onClick={cancelNaming}>Cancel</Button>
           </form>
         )}
         <p className="tb-hint" role="status">{looks.message}</p>
@@ -226,13 +229,16 @@ function useLooks() {
   const [naming, setNaming] = useState<string | null>(null)
   const [managing, setManaging] = useState(false)
   const [message, setMessage] = useState('')
+  const saving = useRef(false)
 
   const menu: MenuItem<string>[] = [...saved.map((l) => ({ key: l.id, label: l.name })), { key: FROM_FILE, label: FROM_FILE_LABEL }]
 
   const startSaving = (name: string) => { setMessage(''); setNaming(name) }
 
   async function save() {
-    if (naming === null || !naming.trim()) return
+    // A second submit while the first is still saving would save the look twice.
+    if (naming === null || !naming.trim() || saving.current) return
+    saving.current = true
     try {
       const s = await saveLook(naming, lookOf(book))
       setNaming(null)
@@ -240,6 +246,8 @@ function useLooks() {
     } catch (e) {
       const why = reasonOf(e)
       setMessage(why === LOOKS_FULL ? LOOKS_FULL : `Couldn't save the look: ${why}`)
+    } finally {
+      saving.current = false
     }
     await reload()
   }

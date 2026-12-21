@@ -48,5 +48,14 @@ test('a look carries to the next trip', async ({ page }) => {
   await page.getByRole('button', { name: 'Book style', exact: true }).click()
   await expect(panel.getByRole('button', { name: /Scrapbook/ })).toHaveAttribute('aria-pressed', 'true')
   await expect(panel.getByRole('radiogroup', { name: 'Design' }).getByRole('radio', { name: 'Cloth' })).toBeChecked()
+
+  // The saved-look menu at the bottom of the panel opens fully in view, and Escape closes only the menu.
+  await panel.getByRole('button', { name: 'Use a saved look' }).click()
+  await expect(panel.getByRole('menuitem', { name: "From another book's file…" })).toBeInViewport({ ratio: 1 })
+  await page.keyboard.press('Escape')
+  await expect(panel.getByRole('menu')).toHaveCount(0)
+  await expect(panel).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(panel).toBeHidden()
   expect(errors).toEqual([])
 })

@@ -172,6 +172,62 @@ describe('looks in the Book style panel', () => {
     await waitFor(() => expect(within(panel).getByText('Used "Same size".')).toBeTruthy())
   })
 
+  it('Escape in the saved-look menu or the name form closes only that, not the panel', async () => {
+    fake.looks = [saved('new', 'Kerala', 2)]
+    const t = setupPanel()
+    const panel = t.open()
+    const menuButton = within(panel).getByRole('button', { name: 'Use a saved look' })
+    fireEvent.click(menuButton)
+    const item = await within(panel).findByRole('menuitem', { name: 'Kerala' })
+    fireEvent.keyDown(item, { key: 'Escape' })
+    expect(within(panel).queryByRole('menu')).toBeNull()
+    expect(t.queryByRole('dialog', { name: 'Book style' })).not.toBeNull()
+
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save this look' }))
+    const name = within(panel).getByRole('textbox', { name: 'Name of the look' })
+    fireEvent.keyDown(name, { key: 'Escape' })
+    expect(within(panel).queryByRole('textbox', { name: 'Name of the look' })).toBeNull()
+    expect(t.queryByRole('dialog', { name: 'Book style' })).not.toBeNull()
+    expect(document.activeElement).toBe(within(panel).getByRole('button', { name: 'Save this look' }))
+
+    // Elsewhere in the panel Escape still closes it.
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' })
+    expect(t.queryByRole('dialog', { name: 'Book style' })).toBeNull()
+  })
+
+  it('opening the saved-look menu scrolls the whole list into view', async () => {
+    const scroll = vi.fn()
+    const before = Element.prototype.scrollIntoView
+    Element.prototype.scrollIntoView = scroll
+    try {
+      const t = setupPanel()
+      const panel = t.open()
+      fireEvent.click(within(panel).getByRole('button', { name: 'Use a saved look' }))
+      const menu = await within(panel).findByRole('menu')
+      await waitFor(() => expect(scroll.mock.contexts).toContain(menu))
+    } finally { Element.prototype.scrollIntoView = before }
+  })
+
+  it('a double submit of the name form saves once', async () => {
+    let done!: () => void
+    vi.mocked(saveLook).mockImplementationOnce(async (name: string, look: Look) => {
+      await new Promise<void>((r) => { done = r })
+      const s: SavedLook = { id: 'look-x', name, savedAt: 1, look }
+      fake.looks.push(s)
+      return s
+    })
+    const t = setupPanel()
+    const panel = t.open()
+    fireEvent.click(within(panel).getByRole('button', { name: 'Save this look' }))
+    const save = within(panel).getByRole('button', { name: 'Save' })
+    fireEvent.click(save)
+    fireEvent.click(save)
+    await waitFor(() => expect(saveLook).toHaveBeenCalled())
+    await act(async () => { done() })
+    await waitFor(() => expect(within(panel).getByText('Saved "Ladakh 2024".')).toBeTruthy())
+    expect(saveLook).toHaveBeenCalledTimes(1)
+  })
+
   it('Manage looks renames and deletes after confirming', async () => {
     fake.looks = [saved('a', 'Kerala', 2), saved('b', 'Goa', 1)]
     const t = setupPanel()
@@ -277,6 +333,19 @@ describe('looks on the Pick screen', () => {
     fireEvent.click(button)
     await waitFor(() => expect(t.getByText("This isn't a Travel Book file.")).toBeTruthy())
     expect(t.api().book).toBe(before)
+  })
+
+  it('the plain button does not show before the saved looks have loaded', async () => {
+    fake.looks = [saved('new', 'Kerala', 2)]
+    const { listLooks } = await import('../../src/platform/looks')
+    let release!: () => void
+    vi.mocked(listLooks).mockImplementationOnce(async () => { await new Promise<void>((r) => { release = r }); return [...fake.looks] })
+    const t = setupPick()
+    await act(async () => {})
+    expect(t.queryByRole('button', { name: 'Use the look of another book…' })).toBeNull()
+    await act(async () => { release() })
+    await t.findByRole('combobox', { name: 'Start from a look:' })
+    expect(t.queryByRole('button', { name: 'Use the look of another book…' })).toBeNull()
   })
 
   it('Pick screen hides the line once the book has pages', async () => {

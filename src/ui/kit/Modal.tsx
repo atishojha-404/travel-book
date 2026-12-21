@@ -27,7 +27,8 @@ export interface ModalProps {
 
 /**
  * A modal dialog: the box takes focus on open, Tab and Shift+Tab stay inside, Escape closes, and so does a
- * click on the backdrop that also started there (so dragging a slider out of the box does not close it).
+ * click on the backdrop that also started there (so dragging a slider out of the box does not close it). Escape
+ * pressed inside an element marked `data-own-escape` is left to that element.
  */
 export function Modal({ label, labelledBy, className, backdropClassName, backdropStyle, onClose, returnFocusTo, children, 'data-testid': testId }: ModalProps) {
   const box = useRef<HTMLDivElement>(null)
@@ -55,6 +56,9 @@ export function Modal({ label, labelledBy, className, backdropClassName, backdro
       // Another modal dialog that is not a Modal (ConfirmDialog) holds focus: its Escape is its own.
       const active = document.activeElement
       if (active && box.current && !box.current.contains(active) && active.closest('[aria-modal="true"]')) return
+      // A control inside that handles Escape itself (an open menu, an inline form) gets it, and the dialog stays.
+      const target = e.target instanceof Element ? e.target : null
+      if (target && box.current?.contains(target) && target.closest('[data-own-escape]')) return
       e.stopPropagation()
       close.current()
     }

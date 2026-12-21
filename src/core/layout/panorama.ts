@@ -67,7 +67,7 @@ export const makePanorama = (pageId: string): Op => b => {
   const id = uid()
   const half = (side: 'left' | 'right', elId: string): PhotoEl => ({
     id: elId, type: 'photo', box: boxes[side], rotation: 0, photoId: photo.photoId, crop: { ...FULL_CROP }, frame: 'none',
-    ...(photo.filter ? { filter: photo.filter } : {}), ...(photo.brighten ? { brighten: true as const } : {}), ...(photo.caption !== undefined ? { caption: photo.caption } : {}), panorama: { id, half: side },
+    ...(photo.filter ? { filter: photo.filter } : {}), ...(photo.brighten ? { brighten: true as const } : {}), ...(photo.caption !== undefined ? { caption: photo.caption } : {}), ...(photo.captionSaid ? { captionSaid: photo.captionSaid } : {}), panorama: { id, half: side },
   })
   // The half on the photo's own page keeps its id, so a selection of it survives.
   const left = half('left', leftIndex === i ? photo.id : uid()), right = half('right', leftIndex === i ? uid() : photo.id)

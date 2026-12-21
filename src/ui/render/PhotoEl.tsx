@@ -1,5 +1,6 @@
 import { useState, type CSSProperties } from 'react'
 import type { Box, Element, FilterId, StyleId } from '../../core/model'
+import { photoMissing, type LangId } from '../../core/lang'
 import { usePhotoUrl } from '../assets'
 import { fill } from './common'
 import { CREW_FACE_RING_MM, FILM, PHOTO_MISSING_BG, PHOTO_MISSING_INK, POLAROID_CARD, POLAROID_INSET, PT_TO_MM, coverFit, filmHoles, pictureWindowBox, pictureWindowHasRoom, roundedRadius } from '../../core/style'
@@ -15,7 +16,7 @@ export function missingFontPx(wPx: number, scale: number): number {
   return sizePt * PT_TO_MM * scale
 }
 
-function Picture({ photoId, crop, w, h, scale, filter, brighten, style }: { photoId: string; crop: Box; w: number; h: number; scale: number; filter?: FilterId; brighten?: boolean; style?: CSSProperties }) {
+function Picture({ photoId, crop, w, h, scale, filter, brighten, style, lang }: { photoId: string; crop: Box; w: number; h: number; scale: number; filter?: FilterId; brighten?: boolean; style?: CSSProperties; lang: LangId }) {
   const src = usePhotoUrl(photoId)
   const [nat, setNat] = useState<{ url: string; w: number; h: number } | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
@@ -25,7 +26,7 @@ function Picture({ photoId, crop, w, h, scale, filter, brighten, style }: { phot
     // Same window and clip as the photo, never filtered.
     return (
       <div data-testid="photo-missing" style={{ ...base, display: 'flex', alignItems: 'center', justifyContent: 'center', color: PHOTO_MISSING_INK, fontFamily: FONT_STACK.kalam, fontSize: missingFontPx(w, scale), lineHeight: 1.15, textAlign: 'center' }}>
-        Photo missing
+        {photoMissing(lang)}
       </div>
     )
   }
@@ -45,18 +46,18 @@ function Picture({ photoId, crop, w, h, scale, filter, brighten, style }: { phot
 /** Today's screen-only drop shadow (the PDF stays flat). */
 const SHADOW = '0 1px 2px #0003, 0 3px 8px #0002'
 
-export function PhotoEl({ el, scale, theme }: { el: Photo; scale: number; theme: StyleId }) {
+export function PhotoEl({ el, scale, theme, lang = 'en' }: { el: Photo; scale: number; theme: StyleId; lang?: LangId }) {
   const W = el.box.w * scale, H = el.box.h * scale
   if (el.role === 'crew-face') {
     const b = CREW_FACE_RING_MM * scale // white ring, as in the PDF
-    return <Picture photoId={el.photoId} crop={el.crop} w={W - 2 * b} h={H - 2 * b} scale={scale}
+    return <Picture photoId={el.photoId} crop={el.crop} w={W - 2 * b} h={H - 2 * b} scale={scale} lang={lang}
       style={{ inset: 0, borderRadius: '50%', border: `${b}px solid #fff`, boxShadow: '0 1px 3px #0003' }} />
   }
   const win = pictureWindowBox(el)
   // No picture (nor placeholder) when the frame leaves it no room, as the PDF.
   const room = pictureWindowHasRoom(el)
   const picture = (style: CSSProperties) => room &&
-    <Picture photoId={el.photoId} crop={el.crop} w={win.w * scale} h={win.h * scale} scale={scale} filter={el.filter} brighten={el.brighten} style={style} />
+    <Picture photoId={el.photoId} crop={el.crop} w={win.w * scale} h={win.h * scale} scale={scale} filter={el.filter} brighten={el.brighten} style={style} lang={lang} />
   // The window inside a card or strip, placed in px from the shared mm geometry.
   const placed: CSSProperties = { left: win.x * scale, top: win.y * scale, width: win.w * scale, height: win.h * scale }
 

@@ -16,8 +16,10 @@ export const reasonOf = (e: unknown): string =>
   e && typeof e === 'object' && 'message' in e && typeof e.message === 'string' && e.message ? e.message : String(e)
 
 /** The saved looks, newest first, loaded on mount; `reload` after a change. A failing store gives none. */
-export function useSavedLooks(): { looks: SavedLook[]; reload(): Promise<void> } {
+export function useSavedLooks(): { looks: SavedLook[]; loaded: boolean; reload(): Promise<void> } {
   const [looks, setLooks] = useState<SavedLook[]>([])
+  // False until the first listing has finished (or failed), so callers need not show "no looks" too early.
+  const [loaded, setLoaded] = useState(false)
   const live = useRef(true)
   const reload = useCallback(async () => {
     try {
@@ -27,9 +29,10 @@ export function useSavedLooks(): { looks: SavedLook[]; reload(): Promise<void> }
       console.warn('Could not list the saved looks', e)
       if (live.current) setLooks([])
     }
+    if (live.current) setLoaded(true)
   }, [])
   useEffect(() => { live.current = true; void reload(); return () => { live.current = false } }, [reload])
-  return { looks, reload }
+  return { looks, loaded, reload }
 }
 
 /**

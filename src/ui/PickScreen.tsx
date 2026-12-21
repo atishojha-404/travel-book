@@ -133,7 +133,7 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
  */
 function StartFromLook() {
   const { apply } = useBook()
-  const { looks } = useSavedLooks()
+  const { looks, loaded } = useSavedLooks()
   const [choice, setChoice] = useState<string | null>(null)
   const [message, setMessage] = useState('')
   const current = choice !== null && (choice === FROM_FILE || looks.some((l) => l.id === choice)) ? choice : looks[0]?.id ?? FROM_FILE
@@ -149,7 +149,7 @@ function StartFromLook() {
 
   return (
     <div className="tb-pick__look">
-      {looks.length === 0 ? (
+      {!loaded ? null : looks.length === 0 ? (
         <Button size="sm" onClick={() => void use(FROM_FILE)}>Use the look of another book…</Button>
       ) : (
         <>

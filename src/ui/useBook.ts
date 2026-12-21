@@ -49,9 +49,10 @@ export interface BookApi {
   saveProject(): Promise<void>
   /**
    * Keeps the book as it is now as an earlier version. Calls are stored one after another, in call order; never
-   * rejects (a failure resolves not stored). Call it right before the change, without awaiting.
+   * rejects (a failure resolves not stored). Call it right before the change, without awaiting. With `throttleMs`,
+   * a call within that long of the last call of the same reason that was let through keeps nothing.
    */
-  keepVersion(reason: VersionReason, label?: string): Promise<KeepResult>
+  keepVersion(reason: VersionReason, label?: string, opts?: { throttleMs?: number }): Promise<KeepResult>
 }
 
 const BookContext = createContext<BookApi | null>(null)
@@ -98,6 +99,10 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
   keepRef.current = keep
   const queue = useRef<Promise<unknown>>(Promise.resolve())
   const newest = useRef<Newest | undefined>(undefined)
+  // An automatic version that was not stored (a broken store, or nothing new) is not tried again for 10 minutes.
+  const autoPausedUntil = useRef(-Infinity)
+  // Per throttled reason: when a call was last let through.
+  const throttled = useRef(new Map<VersionReason, number>())
   const keyRef = useRef(folderKey)
   keyRef.current = folderKey
   const enqueue = useCallback((b: Book, reason: VersionReason, label?: string): Promise<KeepResult> => {
@@ -108,18 +113,29 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
         const n = newest.current
         if (n === undefined || (n && Date.now() - n.at < AUTO_VERSION_MS)) return { stored: false }
         if (n && n.json === JSON.stringify(b)) return { stored: false }
+        if (Date.now() < autoPausedUntil.current) return { stored: false }
       }
-      const r = await keepRef.current({ folderKey: k, reason, ...(label ? { label } : {}), book: b })
+      let r: KeepResult = { stored: false }
+      try {
+        r = await keepRef.current({ folderKey: k, reason, ...(label ? { label } : {}), book: b })
+      } catch (e) {
+        console.warn('Could not keep an earlier version', e)
+      }
       if (r.stored) newest.current = { at: Date.now(), json: JSON.stringify(b) }
+      else if (reason === 'auto') autoPausedUntil.current = Date.now() + AUTO_VERSION_MS
       return r
-    }).catch((e: unknown): KeepResult => {
-      console.warn('Could not keep an earlier version', e)
-      return { stored: false }
     })
     queue.current = p
     return p
   }, [])
-  const keepVersion = useCallback((reason: VersionReason, label?: string) => enqueue(h.current, reason, label), [enqueue, h])
+  const keepVersion = useCallback((reason: VersionReason, label?: string, opts?: { throttleMs?: number }) => {
+    if (opts?.throttleMs !== undefined) {
+      const now = Date.now()
+      if (now - (throttled.current.get(reason) ?? -Infinity) < opts.throttleMs) return Promise.resolve({ stored: false })
+      throttled.current.set(reason, now)
+    }
+    return enqueue(h.current, reason, label)
+  }, [enqueue, h])
   const newestRef = useRef(newestVersionAt)
   useEffect(() => {
     if (!folderKey) return

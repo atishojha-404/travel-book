@@ -236,7 +236,7 @@ describe('Save controls', () => {
 })
 
 describe('earlier versions kept by the provider', () => {
-  afterEach(() => vi.useRealTimers())
+  afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
   const MIN = 60_000
   type Newest = { at: number; json: string } | null
   function mount(opts: { newest?: () => Promise<Newest>; keep?: (v: NewVersion) => Promise<{ stored: boolean }>; folderKey?: string } = {}) {
@@ -328,7 +328,35 @@ describe('earlier versions kept by the provider', () => {
     await act(async () => { const p = api().keepVersion('before-style'); api().apply(setPicks(['x'])); r = await p })
     expect(r).toEqual({ stored: false })
     expect(api().book.picks).toEqual(['x'])
-    warn.mockRestore()
+    expect(warn).toHaveBeenCalled()
+  })
+
+  it('a throttled reason is kept at most once per window, counted from the call it let through', async () => {
+    const { keep, api } = mount()
+    const style = () => api().keepVersion('before-style', undefined, { throttleMs: 2 * MIN })
+    let r: unknown
+    await act(async () => { await style(); r = await style() })
+    expect(r).toEqual({ stored: false })
+    await act(async () => { await api().keepVersion('before-build') }) // other reasons are not throttled
+    await wait(MIN)
+    await act(async () => { await style() })
+    expect(reasons(keep)).toEqual(['before-style', 'before-build'])
+    await wait(MIN)
+    await act(async () => { await style() })
+    expect(reasons(keep)).toEqual(['before-style', 'before-build', 'before-style'])
+  })
+
+  it('after an automatic version is not stored, waits 10 minutes before trying again', async () => {
+    const { keep, api } = mount({ keep: async () => ({ stored: false }) })
+    await wait(0)
+    await edit(api, ['a'])
+    expect(reasons(keep)).toEqual(['auto'])
+    await wait(MIN)
+    await edit(api, ['b'])
+    expect(reasons(keep)).toEqual(['auto'])
+    await wait(9 * MIN)
+    await edit(api, ['c'])
+    expect(reasons(keep)).toEqual(['auto', 'auto'])
   })
 
   it('with no folder, nothing is kept', async () => {

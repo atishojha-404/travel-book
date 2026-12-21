@@ -158,7 +158,22 @@ function rebuildPages(b: Book, spliced: Page[]): Book {
 
 /** `pages` spliced in at `at`, then re-padded to a multiple of 4; see keepSides. */
 function placePages(b: Book, at: number, pages: Page[]): Book {
-  return rebuildPages(b, [...b.pages.slice(0, at), ...pages, ...b.pages.slice(at)])
+  const added = new Set(pages.map(p => p.id))
+  return rebuildPages(b, dropFillers([...b.pages.slice(0, at), ...pages, ...b.pages.slice(at)], added))
+}
+
+const isEmptyContent = (p: Page | undefined) => !!p && p.kind === 'content' && !p.elements.length
+
+/**
+ * A pair pushed onto a right page would get a filler before it; an empty content page already there (not one of
+ * `keep`, the pages just added) goes instead, so pages added before a pair never pile up blank fillers.
+ */
+function dropFillers(pages: Page[], keep: Set<string> = new Set()): Page[] {
+  const out = pages.slice()
+  for (let i = 1; i < out.length; i++) {
+    if (pageSide(i) === 'right' && startsPair(out, i) && isEmptyContent(out[i - 1]) && !keep.has(out[i - 1].id)) { out.splice(i - 1, 1); i-- }
+  }
+  return out
 }
 
 /** A blank content page (paper as insertedPaper) after `afterIndex` (see insertIndex), then re-padded. */
@@ -180,7 +195,6 @@ export const insertPagesAfter = (afterIndex: number, pages: Page[], keepPaper = 
   return placePages(b, at, keepPaper ? pages : pages.map(p => withPaper(p, paper)))
 }
 
-const isEmptyContent = (p: Page | undefined) => !!p && p.kind === 'content' && !p.elements.length
 const isBlankNotes = (p: Page) => p.kind === 'notes' && !p.elements.length
 
 /**
@@ -200,12 +214,7 @@ export function canDeletePage(b: Book, pageId: string): boolean {
 export const deletePage = (pageId: string): Op => b => {
   const p = b.pages.find(x => x.id === pageId)
   if (!p || !canDeletePage(b, pageId)) return b
-  const pages = b.pages.filter(x => x.id !== pageId)
-  // A pair pushed onto a right page would get a filler before it; an empty page already there goes instead.
-  for (let i = 1; i < pages.length; i++) {
-    if (pageSide(i) === 'right' && startsPair(pages, i) && isEmptyContent(pages[i - 1])) { pages.splice(i - 1, 1); i-- }
-  }
-  return rebuildPages(b, pages)
+  return rebuildPages(b, dropFillers(b.pages.filter(x => x.id !== pageId)))
 }
 
 type PhotoEl = Extract<Element, { type: 'photo' }>

@@ -4,6 +4,7 @@ import { estimateTextHeightMm } from '../../src/core/layout/diary'
 import { pageSide } from '../../src/core/layout/spreads'
 import { newBook, type Book, type Element, type Page } from '../../src/core/model'
 import { paperBase } from '../../src/core/paper'
+import { insertPageAfter } from '../../src/core/ops'
 import { addPrompt, findElement, finishAnswer, isWritingPage, writingPagesOf } from '../../src/core/prompts'
 import { STYLES, fadeInk, stylePaper } from '../../src/core/styles'
 import { safeBox } from '../../src/core/units'
@@ -298,5 +299,51 @@ describe('restack', () => {
     const page = b.pages.find((p) => p.id === wp.id)!
     expect(page.elements[0]).toEqual(st)
     expect(el(b, 'a1').text).toBe('Momos')
+  })
+})
+
+describe('pages inserted before a panorama pair', () => {
+  /** cover, crew, dedication, day 1, day 2 opening on a panorama pair, day 3, back: 8 pages, the pair on a left page. */
+  const panoBook = (): Book => book({}, [pg('cover', 'cover'), pg('crew', 'crew'), pg('ded', 'dedication'),
+    pg('d1', 'content', 1, [photo('e1')]), pg('d2l', 'content', 2, [photo('pl', { id: 'P', half: 'left' })]),
+    pg('d2r', 'content', 2, [photo('pr', { id: 'P', half: 'right' })]), pg('d3', 'content', 3, [photo('e3')]), pg('back', 'back')])
+  /** Every page that is empty and not padding at the end: content pages with nothing on them. */
+  const empties = (b: Book) => b.pages.filter((p) => p.kind === 'content' && !p.elements.length)
+  const pairOk = (b: Book) => {
+    const i = b.pages.findIndex((p) => p.id === 'd2l')
+    expect(pageSide(i)).toBe('left')
+    expect(b.pages[i + 1].id).toBe('d2r')
+  }
+
+  test('repeated Add page before the pair leaves at most one empty filler', () => {
+    let b = panoBook()
+    for (let i = 0; i < 6; i++) {
+      b = insertPageAfter(3 + i)(b)
+      b = { ...b, pages: b.pages.map((p, j) => (j === 4 + i ? { ...p, elements: [photo(`x${i}`)] } : p)) }
+      expect(b.pages.length % 4).toBe(0)
+      expect(empties(b).length).toBeLessThanOrEqual(1)
+      pairOk(b)
+    }
+    // 3 front pages, d1, six filled pages, the pair, d3 and the back: 13, so 16 with at most 3 pages of padding.
+    expect(b.pages.length).toBe(16)
+  })
+
+  test('writing on the day before the pair, and growing it, leaves at most one empty filler', () => {
+    let b = addPrompt(1, 'Best thing we ate', ids('1'))(panoBook())
+    expect(empties(b).length).toBeLessThanOrEqual(1)
+    pairOk(b)
+    b = finishAnswer(pageOf(b, 'a1').id, 'a1', words(50))(b)
+    b = addPrompt(1, 'Who we met', ids('2'))(b)
+    b = finishAnswer(pageOf(b, 'a2').id, 'a2', words(3000))(b)
+    expect(empties(b).length).toBeLessThanOrEqual(1)
+    pairOk(b)
+    b = finishAnswer(pageOf(b, 'a1').id, 'a1', words(2500))(b)
+    expect(empties(b).length).toBeLessThanOrEqual(1)
+    pairOk(b)
+    expect(b.pages.length % 4).toBe(0)
+    expect(b.pages.at(-1)!.kind).toBe('back')
+    // Nothing empty between day 1's last writing page and the pair.
+    const lastW = b.pages.indexOf(writingPagesOf(b, 1).at(-1)!)
+    expect(b.pages.findIndex((p) => p.id === 'd2l') - lastW).toBeLessThanOrEqual(2)
   })
 })

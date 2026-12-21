@@ -9,9 +9,10 @@ import { newBook } from '../../src/core/model'
 import { CLOTH_COLOURS } from '../../src/core/style'
 import type { AssetSource } from '../../src/ui/assets'
 import { Editor } from '../../src/ui/Editor/Editor'
+import type { NewVersion } from '../../src/platform/versions'
 import { BookProvider, useBook } from '../../src/ui/useBook'
 
-afterEach(() => cleanup())
+afterEach(() => { cleanup(); vi.restoreAllMocks() })
 
 const pg = (id: string, kind: PageKind, extra: Partial<Page> = {}, elements: Element[] = []): Page => ({ id, kind, background: 'lined', elements, ...extra })
 
@@ -34,8 +35,9 @@ function setup({ withHero = true, withPhotos = withHero, spread = 0, withBack = 
   }
   let api!: ReturnType<typeof useBook>
   function Probe() { api = useBook(); return null }
+  const keep = vi.fn(async (_v: NewVersion) => ({ stored: true }))
   const r = render(
-    <BookProvider initial={book} folderKey="k" save={async () => {}}>
+    <BookProvider initial={book} folderKey="k" save={async () => {}} keep={keep} newestVersionAt={async () => null}>
       <Probe />
       <Editor assets={assets} scale={2} stickers={[]} initialSpread={spread} items={items} />
     </BookProvider>,
@@ -47,7 +49,7 @@ function setup({ withHero = true, withPhotos = withHero, spread = 0, withBack = 
     fireEvent.click(btn)
     return r.getByRole('dialog', { name: 'Book style' })
   }
-  return { ...r, api: () => api, page, open }
+  return { ...r, api: () => api, page, open, keep }
 }
 
 describe('book-style', () => {
@@ -225,5 +227,59 @@ describe('book-style', () => {
     const panel = setup().open()
     expect((within(panel).getByRole('button', { name: 'Put place names in day headings' }) as HTMLButtonElement).disabled).toBe(true)
     expect(within(panel).getByText('No day headings to change')).toBeTruthy()
+  })
+
+  it('keeps a version before a style change, at most one every 2 minutes', async () => {
+    let now = Date.parse('2026-12-21T09:00:00Z')
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const t = setup()
+    const before = t.api().book
+    const panel = t.open()
+    const styles = (): NewVersion[] => t.keep.mock.calls.map((c) => c[0] as NewVersion).filter((v) => v.reason === 'before-style')
+    fireEvent.click(within(panel).getByRole('button', { name: /Scrapbook/ }))
+    await act(async () => {})
+    expect(styles()).toHaveLength(1)
+    expect(styles()[0].book).toBe(before)
+    now += 60_000
+    fireEvent.click(within(panel).getByRole('button', { name: /Diary/ }))
+    fireEvent.click(within(panel).getByRole('radio', { name: 'Cloth' }))
+    await act(async () => {})
+    expect(styles()).toHaveLength(1)
+    now += 2 * 60_000
+    const cloth = t.api().book
+    fireEvent.click(within(panel).getByRole('radio', { name: 'Kraft' }))
+    await act(async () => {})
+    expect(styles()).toHaveLength(2)
+    expect(styles()[1].book).toBe(cloth)
+  })
+
+  it('closing and reopening the panel does not restart the 2 minutes', async () => {
+    let now = Date.parse('2026-12-21T09:00:00Z')
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+    const t = setup()
+    const styles = () => t.keep.mock.calls.filter((c) => (c[0] as NewVersion).reason === 'before-style')
+    let panel = t.open()
+    fireEvent.click(within(panel).getByRole('button', { name: /Scrapbook/ }))
+    fireEvent.click(within(panel).getByRole('button', { name: 'Done' }))
+    now += 60_000
+    panel = t.open()
+    fireEvent.click(within(panel).getByRole('button', { name: /Diary/ }))
+    await act(async () => {})
+    expect(styles()).toHaveLength(1)
+  })
+
+  it('choosing the style or cover already in use keeps no version and does not start the 2 minutes', async () => {
+    vi.spyOn(Date, 'now').mockImplementation(() => Date.parse('2026-12-21T09:00:00Z'))
+    const t = setup()
+    const panel = t.open()
+    const styles = () => t.keep.mock.calls.filter((c) => (c[0] as NewVersion).reason === 'before-style')
+    expect(within(panel).getByRole('button', { name: /Diary/ }).getAttribute('aria-pressed')).toBe('true')
+    fireEvent.click(within(panel).getByRole('button', { name: /Diary/ }))
+    fireEvent.click(within(within(panel).getByRole('radiogroup', { name: 'Design' })).getByRole('radio', { name: 'Kraft' }))
+    await act(async () => {})
+    expect(styles()).toHaveLength(0)
+    fireEvent.click(within(panel).getByRole('button', { name: /Scrapbook/ }))
+    await act(async () => {})
+    expect(styles()).toHaveLength(1)
   })
 })

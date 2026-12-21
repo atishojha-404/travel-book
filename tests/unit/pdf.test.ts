@@ -244,7 +244,7 @@ describe('planImage', () => {
 function memFolder(canWrite: boolean) {
   const written = new Map<string, Blob | string>()
   const folder: TripFolder = {
-    name: 'trip', canWrite,
+    name: 'trip', canWrite, listVersionFiles: async () => [], removeVersionFile: async () => {},
     async *list() { /* nothing */ },
     readText: async () => null,
     getFile: async () => null,
@@ -409,7 +409,7 @@ describe('stickers', () => {
     book.userStickers.push({ id: 'u2', relPath: 'stickers/u2.svg' })
     const fileBlob = new Blob([(await pngBytes()) as BlobPart], { type: 'image/png' })
     const folder: TripFolder = {
-      name: 'trip', canWrite: false,
+      name: 'trip', canWrite: false, listVersionFiles: async () => [], removeVersionFile: async () => {},
       async *list() { throw new Error('the export must not list the whole folder') },
       getFile: async (rel) => (rel === 'stickers/u1.png' ? fileBlob as File : null),
       readText: async () => null, writeFile: async () => {},

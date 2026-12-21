@@ -13,6 +13,7 @@ import { readFolderProject, readProjectText, restoreStickers, saveProject, SaveC
 import { errorText, scanFolder, type ScanFailure, type ScanResult } from '../platform/scan'
 import { cacheThumb, clearAutosave, clearFolderAutosaves, dropLegacyThumbs, findAutosave, getThumb, thumbKey } from '../platform/store'
 import { ThumbnailQueue, type Thumb } from '../platform/thumbs'
+import { addVersion, type NewVersion } from '../platform/versions'
 import { createAssetSource } from './assets'
 import { ConfirmDialog } from './ConfirmDialog'
 import type { RelinkInfo } from './RelinkSummary'
@@ -42,6 +43,21 @@ interface Resume {
 
 const BAD_FILE_WARNING = 'The travelbook.json in this folder could not be opened. Saving replaces it with this book.'
 const FILE_EXISTS_WARNING = 'This folder already has a travelbook.json. Saving replaces it with this new book.'
+
+/**
+ * Start fresh: the autosave about to be discarded is kept as an earlier version first (a failure there does not
+ * stop starting fresh), then `discard` clears it. A travelbook.json is left in the folder, so it needs no version.
+ */
+export async function keepThenDiscard(
+  choice: { primary: Candidate; alternate: Candidate | null } | null, folderKey: string, discard: () => Promise<void>,
+  add: (v: NewVersion) => Promise<unknown> = addVersion,
+): Promise<void> {
+  const c = [choice?.primary, choice?.alternate].find((x) => x?.source === 'autosave')
+  if (c) {
+    try { await add({ folderKey, reason: 'before-fresh', book: c.book }) } catch { /* starting fresh still goes ahead */ }
+  }
+  await discard()
+}
 
 const draftBook = (name: string, items: MediaItem[]): Book => ({
   ...newBook(name, ''),
@@ -257,8 +273,10 @@ export function App() {
         onStartFresh={async () => {
           // Only start fresh once the saved autosave is really gone; otherwise it would come back on the next open.
           try {
-            await clearFolderAutosaves(folder.name, key, (b) => sharesPhotos(b, items))
-            if (resume.autosaveKey && resume.autosaveKey !== key) await clearAutosave(resume.autosaveKey)
+            await keepThenDiscard(choice, key, async () => {
+              await clearFolderAutosaves(folder.name, key, (b) => sharesPhotos(b, items))
+              if (resume.autosaveKey && resume.autosaveKey !== key) await clearAutosave(resume.autosaveKey)
+            })
           } catch (e) {
             setResumeError(`Could not discard the saved book: ${errorText(e)}`)
             return

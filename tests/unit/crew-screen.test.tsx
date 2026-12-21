@@ -9,6 +9,7 @@ import { newBook, type Book, type CrewMember } from '../../src/core/model'
 import { AssetContext, type AssetSource } from '../../src/ui/assets'
 import { CrewScreen } from '../../src/ui/CrewScreen'
 import { FaceCrop } from '../../src/ui/FaceCrop'
+import type { NewVersion } from '../../src/platform/versions'
 import { BookProvider, useBook } from '../../src/ui/useBook'
 
 const downloads: { name: string; blob: Blob }[] = []
@@ -27,15 +28,16 @@ function setup(opts: { crew?: CrewMember[]; built?: boolean; author?: string; as
   if (opts.built) book = autoLayout(book, items)
   let api!: ReturnType<typeof useBook>
   function Probe() { api = useBook(); return null }
+  const keep = vi.fn(async (_v: NewVersion) => ({ stored: true }))
   const r = render(
     <AssetContext.Provider value={opts.assets ?? assets}>
-      <BookProvider initial={book} folderKey="k" save={async () => {}}>
+      <BookProvider initial={book} folderKey="k" save={async () => {}} keep={keep} newestVersionAt={async () => null}>
         <Probe />
         <CrewScreen items={[...items, ...(opts.extraItems ?? [])]} />
       </BookProvider>
     </AssetContext.Provider>,
   )
-  return { r, api: () => api }
+  return { r, api: () => api, keep }
 }
 const addPerson = (name: string) => {
   fireEvent.change(screen.getByRole('textbox', { name: 'New person name' }), { target: { value: name } })
@@ -397,6 +399,16 @@ describe('CrewScreen friends\' notes', () => {
     expect(during.pages.some((p) => p.elements.some((e) => e.type === 'text' && e.role === 'friend-note'))).toBe(true)
     act(() => api().undo())
     expect(api().book.pages).toEqual(before.pages)
+  })
+
+  it("keeps a version of the book from before the friend's notes", async () => {
+    const { api, keep } = setup({ crew: [m('1', 'Asha')], built: true })
+    const before = api().book
+    upload(notesFileHtml(notes()))
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe("Added Asha's notes: 1 day and a closing note."))
+    const kept = keep.mock.calls.map((c) => c[0] as NewVersion).filter((v) => v.reason === 'before-notes')
+    expect(kept).toHaveLength(1)
+    expect(kept[0].book).toBe(before)
   })
 
   it('shows the matching message for a wrong-book file and for a file that is not a notes file', async () => {

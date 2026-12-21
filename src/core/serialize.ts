@@ -57,6 +57,11 @@ export function toJson(book: Book, opts: ToJsonOptions = {}): string {
   return JSON.stringify(top, null, 2) + '\n'
 }
 
+/** The book's canonical text (key order fixed, no save time or sticker data): equal keys mean the same book. */
+export const bookKey = (book: Book): string => toJson(book, { savedAt: '-' })
+/** Whether two books are the same once written (key order does not matter). */
+export const sameBook = (a: Book, b: Book): boolean => bookKey(a) === bookKey(b)
+
 // ---- reading ---------------------------------------------------------------------------------------
 
 const isObj = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v)

@@ -145,3 +145,17 @@ Answered by the approved outline or the code, or settled as my calls (marked *ca
    `named` version is always stored. The 20-named limit counts this folder name's named versions only. A named version
    shows its name; it has no other reason. *(call)*
 9. Covered by 1: `versions/` is excluded from the scan.
+
+## Calls after the final review (2026-12-21)
+
+- **Same book, no new copy.** Whether the previous `travelbook.json` differs is decided on the serialised form: both
+  books go through `toJson` with the same `savedAt`, and the texts are compared (key order no longer matters). The
+  browser store's de-duplication and the provider's in-memory "newest version" compare the same canonical form.
+- **Reads scoped to the open trip.** Browser versions are keyed `<folder name>\u0000<id>`; listing, adding, pruning and
+  deleting read only the open folder name's records (keys first, then those values), never every trip's versions.
+  Known limit: there is no cap across trips; each folder name holds at most 30 + 20 versions.
+- **A "before" version is labelled as such.** When a `before-*` version is skipped because the newest version of the
+  folder is an `auto` version of the identical book, that record's reason is changed to the `before-*` reason, so the
+  list shows `Before rebuilding the layout` (etc.) where the owner expects it.
+- **Delete failures are shown** in the dialog: `Couldn't delete the version: <reason>`.
+- **Folder copies** show `Saved copy` in the reason column (not the book title).

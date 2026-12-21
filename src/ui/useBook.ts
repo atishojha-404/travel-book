@@ -1,15 +1,27 @@
 // The open book as React state: a History (undo/redo) behind a context, autosaved to IndexedDB
-// 1 s after the last edit.
+// 1 s after the last edit. Earlier versions are kept before big changes (keepVersion) and every 10 minutes of editing.
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import type { Book } from '../core/model'
 import { History, type ApplyOptions, type Op } from '../core/ops'
+import { bookKey } from '../core/serialize'
 import { autosave } from '../platform/store'
+import { addVersion, folderNameOf, listVersions, type NewVersion, type VersionReason } from '../platform/versions'
 
 export const AUTOSAVE_DELAY_MS = 1000
+/** An automatic version is kept at an autosave at least this long after the newest version. */
+export const AUTO_VERSION_MS = 10 * 60 * 1000
+
+type KeepResult = { stored: boolean; refused?: string }
+type Newest = { at: number; json: string } | null
+
+const newestStored = async (folderKey: string): Promise<Newest> => {
+  const v = (await listVersions(folderNameOf(folderKey), () => true))[0]
+  return v ? { at: Date.parse(v.savedAt), json: bookKey(v.book) } : null
+}
 
 export type SaveState = 'saved' | 'pending' | 'saving' | 'error'
 /** What saving travelbook.json reports: where it went, and optionally the sticker paths it used. */
-export type PersistResult = 'folder' | 'download' | { target: 'folder' | 'download'; userStickers?: Book['userStickers'] }
+export type PersistResult = 'folder' | 'download' | { target: 'folder' | 'download'; userStickers?: Book['userStickers']; versionWarning?: string }
 /** State of travelbook.json (as opposed to the IndexedDB autosave). */
 export type ProjectState = 'saved' | 'unsaved' | 'saving' | 'error'
 
@@ -29,11 +41,19 @@ export interface BookApi {
   /** Whether the book on screen is what travelbook.json holds (written to the folder or downloaded). */
   projectState: ProjectState
   projectError: string | null
+  /** Set when the save went through but the previous copy could not be kept; cleared by the next save. */
+  projectWarning: string | null
   /** Where the last save went; null before the first save in this session. */
   projectTarget: 'folder' | 'download' | null
   /** False when the provider was given no way to save the project. */
   canSaveProject: boolean
   saveProject(): Promise<void>
+  /**
+   * Keeps the book as it is now as an earlier version. Calls are stored one after another, in call order; never
+   * rejects (a failure resolves not stored). Call it right before the change, without awaiting. With `throttleMs`,
+   * a call within that long of the last call of the same reason that was let through keeps nothing.
+   */
+  keepVersion(reason: VersionReason, label?: string, opts?: { throttleMs?: number }): Promise<KeepResult>
 }
 
 const BookContext = createContext<BookApi | null>(null)
@@ -52,10 +72,14 @@ interface Props {
   persist?: (book: Book) => Promise<PersistResult>
   /** The book that travelbook.json already holds (the one it was opened from), if any. */
   savedProject?: Book | null
+  /** Stores an earlier version. */
+  keep?: (v: NewVersion) => Promise<KeepResult>
+  /** When the newest stored version of this folder was kept, and its book's canonical text (bookKey); null when there is none. */
+  newestVersionAt?: () => Promise<Newest>
   children?: ReactNode
 }
 
-export function BookProvider({ initial, folderKey, save = autosave, persist, savedProject = null, children }: Props) {
+export function BookProvider({ initial, folderKey, save = autosave, persist, savedProject = null, keep = addVersion, newestVersionAt, children }: Props) {
   const history = useRef<History | null>(null)
   history.current ??= new History(initial)
   const [, setTick] = useState(0)
@@ -70,6 +94,58 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
   const undo = useCallback(() => { if (h.undo()) bump() }, [h, bump])
   const redo = useCallback(() => { if (h.redo()) bump() }, [h, bump])
 
+  // Earlier versions: one write at a time, in call order. `newest` is undefined until the stored newest is known,
+  // and no automatic version is kept before then (so opening never writes one).
+  const keepRef = useRef(keep)
+  keepRef.current = keep
+  const queue = useRef<Promise<unknown>>(Promise.resolve())
+  const newest = useRef<Newest | undefined>(undefined)
+  // An automatic version that was not stored (a broken store, or nothing new) is not tried again for 10 minutes.
+  const autoPausedUntil = useRef(-Infinity)
+  // Per throttled reason: when a call was last let through.
+  const throttled = useRef(new Map<VersionReason, number>())
+  const keyRef = useRef(folderKey)
+  keyRef.current = folderKey
+  const enqueue = useCallback((b: Book, reason: VersionReason, label?: string): Promise<KeepResult> => {
+    const k = keyRef.current
+    if (!k) return Promise.resolve({ stored: false })
+    const p = queue.current.then(async (): Promise<KeepResult> => {
+      if (reason === 'auto') {
+        const n = newest.current
+        if (n === undefined || (n && Date.now() - n.at < AUTO_VERSION_MS)) return { stored: false }
+        if (n && n.json === bookKey(b)) return { stored: false }
+        if (Date.now() < autoPausedUntil.current) return { stored: false }
+      }
+      let r: KeepResult = { stored: false }
+      try {
+        r = await keepRef.current({ folderKey: k, reason, ...(label ? { label } : {}), book: b })
+      } catch (e) {
+        console.warn('Could not keep an earlier version', e)
+      }
+      if (r.stored) newest.current = { at: Date.now(), json: bookKey(b) }
+      else if (reason === 'auto') autoPausedUntil.current = Date.now() + AUTO_VERSION_MS
+      return r
+    })
+    queue.current = p
+    return p
+  }, [])
+  const keepVersion = useCallback((reason: VersionReason, label?: string, opts?: { throttleMs?: number }) => {
+    if (opts?.throttleMs !== undefined) {
+      const now = Date.now()
+      if (now - (throttled.current.get(reason) ?? -Infinity) < opts.throttleMs) return Promise.resolve({ stored: false })
+      throttled.current.set(reason, now)
+    }
+    return enqueue(h.current, reason, label)
+  }, [enqueue, h])
+  const newestRef = useRef(newestVersionAt)
+  useEffect(() => {
+    if (!folderKey) return
+    let p: Promise<Newest>
+    try { p = (newestRef.current ?? (() => newestStored(folderKey)))() } catch (e) { p = Promise.reject(e) }
+    // A version kept meanwhile is newer than anything read.
+    p.then((n) => { if (newest.current === undefined) newest.current = n }, () => { if (newest.current === undefined) newest.current = null })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+
   // Debounced autosave of every book state after the initial one.
   const saved = useRef<Book>(initial)
   const latest = useRef({ book, folderKey, save })
@@ -81,14 +157,17 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
     saved.current = b
     setSaveState('saving')
     s(k, b).then(
-      () => setSaveState(latest.current.book === b ? 'saved' : 'pending'),
+      () => {
+        setSaveState(latest.current.book === b ? 'saved' : 'pending')
+        void enqueue(b, 'auto')
+      },
       () => {
         // Forget the failed write so the next flush (debounce, pagehide, unmount) retries it.
         if (saved.current === b) saved.current = prev
         setSaveState('error')
       },
     )
-  }, [])
+  }, [enqueue])
   useEffect(() => {
     if (book === saved.current) return
     setSaveState('pending')
@@ -105,6 +184,7 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
   const [projectBook, setProjectBook] = useState<Book | null>(savedProject)
   const [projectBusy, setProjectBusy] = useState(false)
   const [projectTarget, setProjectTarget] = useState<'folder' | 'download' | null>(null)
+  const [projectWarning, setProjectWarning] = useState<string | null>(null)
   const busy = useRef(false)
   const persistRef = useRef(persist)
   persistRef.current = persist
@@ -130,6 +210,7 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
         setTick((t) => t + 1)
       }
       setProjectBook(saved); setProjectError(null); setProjectTarget(target)
+      setProjectWarning(typeof r === 'string' ? null : r.versionWarning ?? null)
     } catch (e) {
       if (!(e instanceof Error && e.name === 'SaveCancelled')) setProjectError(e instanceof Error ? e.message : String(e))
     } finally {
@@ -153,9 +234,9 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
   const api = useMemo<BookApi>(
     () => ({
       book, apply, rewriteQuiet, undo, redo, canUndo: h.canUndo, canRedo: h.canRedo, saveState,
-      projectState, projectError, projectTarget, canSaveProject: !!persist, saveProject,
+      projectState, projectError, projectWarning, projectTarget, canSaveProject: !!persist, saveProject, keepVersion,
     }),
-    [book, apply, rewriteQuiet, undo, redo, h.canUndo, h.canRedo, saveState, projectState, projectError, projectTarget, persist, saveProject],
+    [book, apply, rewriteQuiet, undo, redo, h.canUndo, h.canRedo, saveState, projectState, projectError, projectWarning, projectTarget, persist, saveProject, keepVersion],
   )
   return createElement(BookContext.Provider, { value: api }, children)
 }

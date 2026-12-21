@@ -5,7 +5,7 @@ import { dialogOpen, isTyping } from './keys'
 import { useBook } from './useBook'
 
 export function SaveControls({ canWrite }: { canWrite: boolean }) {
-  const { projectState, projectError, projectTarget, saveProject, canSaveProject } = useBook()
+  const { projectState, projectError, projectWarning, projectTarget, saveProject, canSaveProject } = useBook()
 
   useEffect(() => {
     if (!canSaveProject) return
@@ -25,7 +25,7 @@ export function SaveControls({ canWrite }: { canWrite: boolean }) {
 
   if (!canSaveProject) return null
   const label = {
-    saved: canWrite ? 'Saved to folder' : projectTarget === 'download' ? 'Downloaded travelbook.json' : 'Matches travelbook.json',
+    saved: canWrite ? (projectWarning ? `Saved, but the previous copy could not be kept: ${projectWarning}` : 'Saved to folder') : projectTarget === 'download' ? 'Downloaded travelbook.json' : 'Matches travelbook.json',
     unsaved: 'Unsaved changes',
     saving: 'Saving…',
     error: 'Save failed',

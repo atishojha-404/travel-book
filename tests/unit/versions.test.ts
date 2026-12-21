@@ -1,0 +1,128 @@
+import { describe, expect, it } from 'vitest'
+import { newBook, type Book, type Page } from '../../src/core/model'
+import {
+  NAMED_FULL, VERSION_LIMITS, folderNameOf, pagesText, planAdd, reasonText, versionTime, versionsFor,
+  type NewVersion, type Version, type VersionReason,
+} from '../../src/platform/versions'
+
+const page = (id: string): Page => ({ id, kind: 'content', background: 'plain', elements: [] })
+const bookOf = (title = 'T', n = 2): Book => ({ ...newBook(title, 'A'), pages: Array.from({ length: n }, (_, i) => page(`p${i}`)) })
+const NOW = new Date('2026-12-21T09:41:00')
+let seq = 0
+const ver = (over: Partial<Version> & { book?: Book } = {}): Version => {
+  const book = over.book ?? bookOf()
+  return { id: `v${++seq}`, folderName: 'Ladakh', folderKey: 'Ladakh|12|3400', savedAt: '2026-12-20T10:00:00.000Z', reason: 'auto', pages: book.pages.length, book, ...over }
+}
+const nv = (over: Partial<NewVersion> = {}): NewVersion => ({ folderKey: 'Ladakh|12|3400', reason: 'auto', book: bookOf(), ...over })
+
+describe('folderNameOf', () => {
+  it('takes everything before the last two bars', () => {
+    expect(folderNameOf('Ladakh|12|3400')).toBe('Ladakh')
+    expect(folderNameOf('A|B|3|9')).toBe('A|B')
+    expect(folderNameOf('Ladakh')).toBe('Ladakh')
+    expect(folderNameOf('Ladakh|12')).toBe('Ladakh|12')
+  })
+})
+
+describe('planAdd', () => {
+  it('stores a new version with its details', () => {
+    const book = bookOf('T', 3)
+    const r = planAdd([], nv({ book, label: '  Final  ', reason: 'named' }), NOW, 'id-1')
+    expect(r.drop).toEqual([])
+    expect(r.add).toEqual({ id: 'id-1', folderName: 'Ladakh', folderKey: 'Ladakh|12|3400', savedAt: NOW.toISOString(), reason: 'named', label: 'Final', pages: 3, book })
+  })
+  it('cuts the label to 60 and omits an empty one', () => {
+    expect(planAdd([], nv({ reason: 'named', label: 'x'.repeat(80) }), NOW, 'a').add?.label).toBe('x'.repeat(60))
+    expect(planAdd([], nv({ reason: 'named', label: '   ' }), NOW, 'a').add).not.toHaveProperty('label')
+    expect(planAdd([], nv(), NOW, 'a').add).not.toHaveProperty('label')
+  })
+  it('skips an auto or before-* identical to the newest of the folder', () => {
+    const newest = ver({ savedAt: '2026-12-21T08:00:00.000Z' })
+    for (const reason of ['auto', 'before-build'] as VersionReason[]) {
+      expect(planAdd([newest], nv({ reason }), NOW, 'a').add).toBeNull()
+    }
+  })
+  it('compares books in canonical form, so key order does not make a copy', () => {
+    const b = bookOf()
+    const reordered = Object.fromEntries(Object.entries(b).reverse()) as unknown as Book
+    expect(JSON.stringify(reordered)).not.toBe(JSON.stringify(b))
+    expect(planAdd([ver({ book: reordered, savedAt: '2026-12-21T08:00:00.000Z' })], nv({ book: b }), NOW, 'a').add).toBeNull()
+  })
+  it('relabels the newest auto version when a before-* of the identical book is skipped', () => {
+    const newest = ver({ id: 'n', savedAt: '2026-12-21T08:00:00.000Z' })
+    expect(planAdd([newest], nv({ reason: 'before-build' }), NOW, 'a')).toEqual({ add: null, drop: [], relabel: { id: 'n', reason: 'before-build' } })
+  })
+  it('does not relabel a newest that is not auto, nor for an auto that is skipped', () => {
+    const before = ver({ id: 'n', reason: 'before-style', savedAt: '2026-12-21T08:00:00.000Z' })
+    expect(planAdd([before], nv({ reason: 'before-build' }), NOW, 'a')).toEqual({ add: null, drop: [] })
+    const auto = ver({ id: 'n', savedAt: '2026-12-21T08:00:00.000Z' })
+    expect(planAdd([auto], nv({ reason: 'auto' }), NOW, 'a')).toEqual({ add: null, drop: [] })
+  })
+  it('always stores a named one, even when identical', () => {
+    expect(planAdd([ver()], nv({ reason: 'named' }), NOW, 'a').add).not.toBeNull()
+  })
+  it('stores when identical only to an older version', () => {
+    const older = ver({ savedAt: '2026-12-19T08:00:00.000Z' })
+    const newest = ver({ savedAt: '2026-12-21T08:00:00.000Z', book: bookOf('Other', 5) })
+    expect(planAdd([newest, older], nv(), NOW, 'a').add).not.toBeNull()
+  })
+  it('stores when identical but in another folder name', () => {
+    expect(planAdd([ver({ folderName: 'Spiti' })], nv(), NOW, 'a').add).not.toBeNull()
+  })
+  it('drops the oldest unnamed of the folder past 30', () => {
+    const existing = Array.from({ length: 30 }, (_, i) =>
+      ver({ id: `u${i}`, savedAt: new Date(2026, 11, 1, 0, i).toISOString(), book: bookOf(`B${i}`) }))
+    existing.push(ver({ id: 'named-old', reason: 'named', savedAt: '2020-01-01T00:00:00.000Z', book: bookOf('N') }))
+    existing.push(ver({ id: 'other-old', folderName: 'Spiti', savedAt: '2020-01-01T00:00:00.000Z', book: bookOf('O') }))
+    const r = planAdd(existing, nv({ book: bookOf('new') }), NOW, 'a')
+    expect(r.add).not.toBeNull()
+    expect(r.drop).toEqual(['u0'])
+    expect(VERSION_LIMITS.unnamed).toBe(30)
+  })
+  it('refuses the 21st named version', () => {
+    const existing = Array.from({ length: 20 }, (_, i) => ver({ reason: 'named', label: `n${i}` }))
+    const r = planAdd(existing, nv({ reason: 'named', label: 'more' }), NOW, 'a')
+    expect(r).toEqual({ add: null, drop: [], refused: NAMED_FULL })
+    expect(NAMED_FULL).toBe('You have 20 named versions; delete one to save another.')
+  })
+})
+
+describe('versionsFor', () => {
+  it('keeps the same name that belongs, newest first', () => {
+    const a = ver({ id: 'a', savedAt: '2026-12-01T00:00:00.000Z' })
+    const b = ver({ id: 'b', savedAt: '2026-12-03T00:00:00.000Z' })
+    const c = ver({ id: 'c', savedAt: '2026-12-02T00:00:00.000Z' })
+    const other = ver({ id: 'o', folderName: 'Ladakh 2' })
+    const no = ver({ id: 'n', book: bookOf('No') })
+    const out = versionsFor([a, other, b, no, c], 'Ladakh', (bk) => bk.title !== 'No')
+    expect(out.map((v) => v.id)).toEqual(['b', 'c', 'a'])
+  })
+})
+
+describe('versionsFor ties', () => {
+  it('keeps equal savedAt versions without throwing', () => {
+    const a = ver({ id: 'a' }), b = ver({ id: 'b' })
+    expect(versionsFor([a, b], 'Ladakh', () => true).map((v) => v.id).sort()).toEqual(['a', 'b'])
+  })
+})
+
+describe('texts', () => {
+  it('reasonText', () => {
+    const t = (reason: VersionReason) => reasonText({ reason })
+    expect(t('auto')).toBe('Every 10 minutes')
+    expect(t('before-build')).toBe('Before rebuilding the layout')
+    expect(t('before-page-size')).toBe('Before changing the page size')
+    expect(t('before-style')).toBe('Before changing the style')
+    expect(t('before-notes')).toBe("Before bringing in friends' notes")
+    expect(t('before-fresh')).toBe('Before starting fresh')
+    expect(t('before-restore')).toBe('Before restoring a version')
+    expect(reasonText({ reason: 'named', label: 'Final' })).toBe('Final')
+  })
+  it('versionTime and pagesText', () => {
+    expect(versionTime('2026-12-21T09:41:00')).toBe('21 Dec, 09:41')
+    expect(versionTime('2026-09-05T07:05:00')).toBe('5 Sep, 07:05')
+    expect(versionTime('2026-01-02T00:00:00')).toBe('2 Jan, 00:00')
+    expect(pagesText(1)).toBe('1 page')
+    expect(pagesText(48)).toBe('48 pages')
+  })
+})

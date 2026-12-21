@@ -14,7 +14,7 @@ export interface ScanResult {
 }
 
 const EXIF_CONCURRENCY = 8
-const APP_OUTPUT = /^(travelbook\.json(\.tmp)?|exports\/.*|stickers\/.*)$/
+const APP_OUTPUT = /^(travelbook\.json(\.tmp)?|exports\/.*|stickers\/.*|versions\/.*)$/
 /** Hidden files and folders (.DS_Store, .thumbnails/, .Trash/...) are never trip photos. */
 const HIDDEN = /(^|\/)\./
 

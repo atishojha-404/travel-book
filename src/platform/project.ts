@@ -3,13 +3,15 @@
 // swap file and only replaces the real file when it is closed, so an interrupted save leaves the old
 // travelbook.json intact; no separate .tmp + rename step is needed.
 // Read-only folder (<input webkitdirectory>): the file is downloaded instead.
-import { InvalidProject, parseProject, SAFE_ID, STICKER_DATA_URL, toJson, type Project } from '../core/serialize'
+import { InvalidProject, parseProject, SAFE_ID, sameBook, STICKER_DATA_URL, toJson, type Project } from '../core/serialize'
 import type { Book } from '../core/model'
 import { downloadBlob } from './download'
-import type { TripFolder } from './folder'
+import { VERSION_FILE, versionFileName, type TripFolder } from './folder'
 import { getUserSticker, putUserSticker } from './store'
 
 export const PROJECT_FILE = 'travelbook.json'
+/** How many earlier travelbook.json copies stay in the trip folder's versions/ folder. */
+export const FOLDER_VERSIONS_KEPT = 10
 
 /** Thrown by a persist function when the user declines a question asked before saving; not an error to show. */
 export class SaveCancelled extends Error {
@@ -115,6 +117,29 @@ export interface SaveOutcome {
   target: 'folder' | 'download'
   /** The sticker paths as written (a name already taken by another file gets a -2 suffix). */
   userStickers: Book['userStickers']
+  /** Why the previous travelbook.json could not be kept in versions/ (the save itself still went through). */
+  versionWarning?: string
+}
+
+/**
+ * Keeps the travelbook.json being replaced as versions/travelbook <its save time>.json, unless it holds the same
+ * book (only savedAt differs), then trims versions/ to the newest FOLDER_VERSIONS_KEPT. Returns a warning, never throws.
+ */
+async function keepPreviousCopy(folder: TripFolder, book: Book): Promise<string | undefined> {
+  try {
+    const old = await folder.readText(PROJECT_FILE)
+    if (old === null) return undefined
+    const parsed = readProjectText(old)
+    if (parsed.kind === 'ok' && sameBook(parsed.project.book, book)) return undefined
+    const at = parsed.kind === 'ok' && parsed.project.savedAt ? new Date(parsed.project.savedAt) : null
+    const name = versionFileName(at && !Number.isNaN(at.getTime()) ? at : new Date())
+    await folder.writeFile(`versions/${name}`, old)
+    const names = (await folder.listVersionFiles()).filter((n) => VERSION_FILE.test(n)).sort().reverse()
+    for (const n of names.slice(FOLDER_VERSIONS_KEPT)) await folder.removeVersionFile(n)
+    return undefined
+  } catch (e) {
+    return e instanceof Error ? e.message : String(e)
+  }
 }
 
 /**
@@ -126,9 +151,10 @@ export async function saveProject(book: Book, folder: TripFolder | null, folderK
   const get = deps.getSticker ?? getUserSticker
   const savedAt = new Date().toISOString()
   if (folder?.canWrite) {
+    const versionWarning = await keepPreviousCopy(folder, book)
     const stickers = await copyStickers(book, folder, folderKey, get)
     await folder.writeFile(PROJECT_FILE, toJson(stickers, { savedAt }))
-    return { target: 'folder', userStickers: stickers.userStickers }
+    return { target: 'folder', userStickers: stickers.userStickers, ...(versionWarning ? { versionWarning } : {}) }
   }
   const userStickerData: Record<string, string> = {}
   for (const s of book.userStickers) {

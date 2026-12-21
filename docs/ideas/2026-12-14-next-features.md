@@ -25,7 +25,7 @@ below, with items that share code kept next to each other.
 - [x] 12. **QR codes for videos and albums.** (#6)
 - [x] 13. **Shareable flipbook and spread images.** (#3)
 - [x] 14. **Keep earlier versions of a book.** (#18)
-- [ ] 15. **Writing prompts for each day.** (#4)
+- [x] 15. **Writing prompts for each day.** (#4)
 - [ ] 16. **Reuse a book's look for the next trip.** (#10)
 - [ ] 17. **Dates and headings in other languages.** (#9)
 

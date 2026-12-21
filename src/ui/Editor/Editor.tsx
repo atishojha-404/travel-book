@@ -13,7 +13,7 @@ import { addElement, addUserSticker, canDeletePage, deletePage, insertPageAfter,
 import { photoForPage } from '../../core/layout/diary'
 import { SPECIAL_LABEL, insertSpecial, specialDisabled, specialHint, type SpecialKind } from '../../core/layout/specialPages'
 import { PIECE_LABEL, newPiece } from '../../core/pieces'
-import { addPrompt, dayPrompts, findElement } from '../../core/prompts'
+import { addPrompt, dayPrompts, findElement, finishAnswer } from '../../core/prompts'
 import { newQrEl } from '../../core/qrCode'
 import { pageSide, spreadOf } from '../../core/layout/spreads'
 import { safeBox } from '../../core/units'
@@ -82,6 +82,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const [qrForm, setQrForm] = useState(false)
   const qrButton = useRef<HTMLButtonElement>(null)
   const [promptsOpen, setPromptsOpen] = useState(false)
+  const writeButton = useRef<HTMLButtonElement>(null)
   // The answer whose inline editor should open (set when a prompt is chosen; cleared by its ElementBox).
   const [autoEdit, setAutoEdit] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; number: number } | null>(null)
@@ -241,6 +242,21 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
     setAutoEdit(ids.answer)
   }
 
+  /** Ends typing in an answer (inline or in the Inspector); the selection follows the answer to the page it is on now,
+   * or goes when the answer does. */
+  function finishWriting(pageId: string, elId: string, value: string | null) {
+    let at: string | null = null
+    apply((b) => {
+      const out = finishAnswer(pageId, elId, value)(b)
+      at = findElement(out, elId)?.pageId ?? null
+      return out
+    })
+    if (at === null) { setSelection((s) => (s?.elId === elId ? null : s)); return }
+    const where: string = at
+    setSelection({ pageId: where, elId })
+    setActivePage(where)
+  }
+
   function picked(photoId: string) {
     const mode = picker
     setPicker(null)
@@ -261,8 +277,11 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const targetNo = target ? book.pages.indexOf(target) + 1 : 0
   const fixed = !target || !canDeletePage(book, target.id)
   const day = target?.day
-  const prompts = useMemo(() => (day === undefined ? { shown: [], all: [] } : dayPrompts(book, day, items)), [book, day, items])
-  const writeItems = useMemo(() => [...prompts.shown.map((p) => ({ key: p, label: p })), { key: 'more', label: 'More prompts…' }], [prompts])
+  // dayPrompts reads only the book's pages, photos, camera offsets, picks and style.
+  const prompts = useMemo(() => (day === undefined ? { shown: [], all: [] } : dayPrompts(book, day, items)),
+    [book.pages, book.photos, book.cameraOffsetsMin, book.picks, book.theme, day, items]) // eslint-disable-line react-hooks/exhaustive-deps
+  const writeItems = useMemo(() => [...prompts.shown.map((p) => ({ key: p, label: p })),
+    { key: 'more', label: 'More prompts…', disabled: prompts.all.length ? null : 'Every prompt is used for this day' }], [prompts])
   const selectedPhoto = selected && book.pages.find((p) => p.id === selected.pageId)?.elements.find((e) => e.id === selected.elId)
 
   return (
@@ -284,7 +303,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
               ({ id: uid(), type: 'stamp', box: { x: cx - 18, y: cy - 8, w: 36, h: 16 }, rotation: -4, lines: ['VISITED', new Date().getFullYear().toString()], color: STYLES[book.theme].stamp[0] }))}>Add stamp</Button>
             <Button ref={qrButton} size="sm" variant="ghost" icon={<QrCode />} onClick={() => { stopDrawing(); setQrForm(true) }}
               title="Add a code that opens a link, such as a video or an album">Add QR code</Button>
-            <MenuButton label="Write" icon={<NotebookPen />} disabled={day === undefined}
+            <MenuButton buttonRef={writeButton} label="Write" icon={<NotebookPen />} disabled={day === undefined}
               title={day === undefined ? "Go to a day's pages to write about it" : undefined} onOpen={stopDrawing}
               items={writeItems} onChoose={(key) => { if (key === 'more') setPromptsOpen(true); else if (day !== undefined) writePrompt(day, key) }} />
             <MenuButton label="Add piece" icon={<Ticket />} onOpen={() => { stopDrawing(); ensurePieceFonts(book.theme) }}
@@ -333,13 +352,13 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
         <div className="tb-editor__body">
           <StickerTray stickers={stickers} userStickers={book.userStickers} onAdd={(id) => addSticker(id)} onUpload={upload} />
           <div ref={stage} className="tb-editor__stage">
-            <SpreadView book={book} spread={cur} scale={scale} showGuides={showGuides} selection={selected} active={target?.id ?? null} printPreview={printPreview} autoEdit={autoEdit} onAutoEdit={() => setAutoEdit(null)}
+            <SpreadView book={book} spread={cur} scale={scale} showGuides={showGuides} selection={selected} active={target?.id ?? null} printPreview={printPreview} autoEdit={autoEdit} onAutoEdit={() => setAutoEdit(null)} onFinishAnswer={finishWriting}
               onSelect={(s) => { if (drawing) return; setSelection(s); if (s) setActivePage(s.pageId) }} onPageDown={setActivePage}
               onDropSticker={(pageId, id, x, y) => add(pageId, stickerAt(id, x, y))}
               drawing={drawing ? { color: penHex(book.theme, penColor), widthMm: PEN_WIDTHS.find((w) => w.id === penWidth)!.mm, onStroke } : null} />
           </div>
           <Inspector selection={selected} onReplacePhoto={(opener) => openPicker('replace', opener)}
-            page={target} pageNumber={targetNo} onOpenBookStyle={openBookStyle} items={items}
+            page={target} pageNumber={targetNo} onOpenBookStyle={openBookStyle} items={items} onFinishAnswer={finishWriting}
             onChoosePaperPhoto={(opener) => { if (target) { paperPage.current = target.id; openPicker('paper', opener) } }} onDelete={() => {
             if (!selected) return
             apply(removeElement(selected.pageId, selected.elId))
@@ -353,7 +372,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
         )}
         {qrForm && <QrForm returnFocusTo={qrButton} onCancel={() => setQrForm(false)}
           onAdd={(url, caption) => { setQrForm(false); addCentred((cx, cy) => newQrEl(url, caption, { x: cx, y: cy })) }} />}
-        {promptsOpen && day !== undefined && <PromptDialog prompts={prompts.all} onCancel={() => setPromptsOpen(false)}
+        {promptsOpen && day !== undefined && <PromptDialog prompts={prompts.all} returnFocusTo={writeButton} onCancel={() => setPromptsOpen(false)}
           onChoose={(p) => { setPromptsOpen(false); writePrompt(day, p) }} />}
         {bookStyle && <BookStylePanel items={items} onClose={() => setBookStyle(false)} returnFocusTo={bookStyleOpener} />}
         {confirmDelete && (

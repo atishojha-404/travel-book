@@ -3,7 +3,7 @@
 // Space chooses, Escape closes. Focus goes back to the button. Keys pressed in the menu stay there, so they never
 // nudge or deselect the selected element. A disabled item keeps its place in the arrow order and shows its reason
 // under the label, but choosing it does nothing and the menu stays open.
-import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
 import { Button } from '../kit'
 
 export interface MenuItem<K extends string> {
@@ -24,11 +24,14 @@ interface Props<K extends string> {
   disabled?: boolean
   onOpen?(): void
   onChoose(key: K): void
+  /** Set to the menu's button, e.g. so a dialog opened from the menu can give focus back to it. */
+  buttonRef?: RefObject<HTMLButtonElement | null>
 }
 
-export function MenuButton<K extends string>({ label, icon, items, title, disabled, onOpen, onChoose }: Props<K>) {
+export function MenuButton<K extends string>({ label, icon, items, title, disabled, onOpen, onChoose, buttonRef }: Props<K>) {
   const [open, setOpen] = useState<number | null>(null) // the item to focus on opening
-  const button = useRef<HTMLButtonElement>(null)
+  const own = useRef<HTMLButtonElement>(null)
+  const button = buttonRef ?? own
   const refs = useRef<(HTMLDivElement | null)[]>([])
   const menuId = useId(), buttonId = useId()
 

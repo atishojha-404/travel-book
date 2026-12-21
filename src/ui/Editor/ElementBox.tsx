@@ -68,10 +68,12 @@ interface Props {
   autoEdit?: boolean
   onAutoEdit?(): void
   onSelect(): void
+  /** Ends typing in a writing prompt's answer (see finishAnswer); without it the answer is finished here. */
+  onFinishAnswer?(value: string | null): void
   children: ReactNode
 }
 
-export function ElementBox({ el, pageId, scale, selected, drawing = false, dim, autoEdit = false, onAutoEdit, onSelect, children }: Props) {
+export function ElementBox({ el, pageId, scale, selected, drawing = false, dim, autoEdit = false, onAutoEdit, onSelect, onFinishAnswer, children }: Props) {
   const { apply, book } = useBook()
   const root = useRef<HTMLDivElement>(null)
   const gesture = useRef<Gesture | null>(null)
@@ -183,7 +185,11 @@ export function ElementBox({ el, pageId, scale, selected, drawing = false, dim, 
       <TrimClip box={box} rotation={rotation} trim={book.trim} scale={scale} dim={dim}>{children}</TrimClip>
       {editing && <InlineEditor el={el} scale={scale} theme={book.theme} onDone={(v) => {
         setEditing(false)
-        if (el.type === 'text' && el.role === 'prompt-answer') { apply(finishAnswer(pageId, el.id, v)); return }
+        if (el.type === 'text' && el.role === 'prompt-answer') {
+          if (onFinishAnswer) onFinishAnswer(v)
+          else apply(finishAnswer(pageId, el.id, v))
+          return
+        }
         if (v === null) return
         if (el.type === 'text' && v !== el.text) apply(updateElement(pageId, el.id, { text: v }))
         if (el.type === 'photo' && v !== (el.caption ?? '')) apply(updateElement(pageId, el.id, { caption: v }))
@@ -222,28 +228,32 @@ function captionEditCss(theme: StyleId, scale: number) {
   return { ...textCss({ font: cap.font, sizePt: 0, color: cap.color, align: 'center' }, scale), fontSize: cap.sizeMm * scale }
 }
 
-/** Textarea over the text (or the polaroid's caption strip). Blur commits, Escape cancels. */
+/**
+ * Textarea over the text (or the polaroid's caption strip). Blur commits, Escape cancels; in a writing prompt's answer
+ * Escape keeps what was typed (and, with nothing typed, lets a never-written answer go), and the box scrolls.
+ */
 function InlineEditor({ el, scale, theme, onDone }: { el: Element; scale: number; theme: StyleId; onDone(v: string | null): void }) {
   const initial = el.type === 'text' ? el.text : el.type === 'photo' ? el.caption ?? '' : ''
   const [v, setV] = useState(initial)
   const done = useRef(false)
   const finish = (r: string | null) => { if (!done.current) { done.current = true; onDone(r) } }
   const isCaption = el.type === 'photo'
+  const isAnswer = el.type === 'text' && el.role === 'prompt-answer'
   const style = el.type === 'text'
     ? { ...textCss(el, scale), inset: 0 }
     : { ...captionEditCss(theme, scale),
       lineHeight: 1, left: POLAROID_INSET.side * scale, right: POLAROID_INSET.side * scale, bottom: 0, height: POLAROID_INSET.bottom * scale } // as the caption
   return (
-    <textarea autoFocus value={v} aria-label={isCaption ? 'Caption' : 'Text'} placeholder={el.type === 'text' && el.role === 'prompt-answer' ? 'Start writing…' : undefined} maxLength={LIMITS.stringChars}
+    <textarea autoFocus value={v} aria-label={isCaption ? 'Caption' : 'Text'} placeholder={isAnswer ? 'Start writing…' : undefined} maxLength={LIMITS.stringChars}
       onChange={(e) => setV(e.target.value)}
       onBlur={() => finish(v)}
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
         e.stopPropagation()
-        if (e.key === 'Escape') finish(null)
+        if (e.key === 'Escape') finish(isAnswer && v.trim() !== '' ? v : null)
         else if (e.key === 'Enter' && (isCaption || e.ctrlKey || e.metaKey)) { e.preventDefault(); finish(v) }
       }}
-      style={{ ...style, position: 'absolute', margin: 0, padding: 0, border: '1px dashed #2f6fd6', background: '#fffefacc', resize: 'none', outline: 'none', boxSizing: 'border-box', overflow: 'hidden' }} />
+      style={{ ...style, position: 'absolute', margin: 0, padding: 0, border: '1px dashed #2f6fd6', background: '#fffefacc', resize: 'none', outline: 'none', boxSizing: 'border-box', overflow: 'hidden', ...(isAnswer ? { overflowY: 'auto' } : {}) }} />
   )
 }

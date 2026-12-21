@@ -3094,3 +3094,7 @@ input[type='radio'] {
 .tb-export__note {
   margin: 0;
 }
+
+/* The More prompts dialog: one button per prompt. */
+.tb-prompts { display: flex; flex-direction: column; gap: 2px; margin: 8px 0; max-height: 50vh; overflow-y: auto; }
+.tb-prompts .tb-btn { justify-content: flex-start; text-align: left; }

@@ -164,6 +164,15 @@ function pageIssues(book: Book, page: Page, at: Where, side: 'left' | 'right', i
       else if (sizePt !== null && sizePt < 8 && !isBackText(el)) add(issue(at, 'tiny', 'note', el.id, `Text is very small (${pt1(sizePt)} pt)`))
     }
   }
+  if (all) {
+    // A writing prompt prints even when nobody answered it (e.g. an undo brought back an empty block).
+    const answered = new Set(page.elements.flatMap((e) => (e.type === 'text' && e.role === 'prompt-answer' && e.block !== undefined && e.text.trim() ? [e.block] : [])))
+    for (const el of page.elements) {
+      if (el.type === 'text' && el.role === 'prompt' && (el.block === undefined || !answered.has(el.block))) {
+        add(issue(at, 'empty', 'note', el.id, 'A writing prompt has no answer yet: write something or delete it.'))
+      }
+    }
+  }
   if (all && page.kind === 'content' && page.elements.length === 0 && !(page.background === 'photo' && page.bgPhotoId)) {
     add(issue(at, 'empty', 'note', null, 'This page is empty'))
   }

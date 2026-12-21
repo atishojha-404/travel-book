@@ -9,6 +9,7 @@ import { applyLayout } from '../../core/layout/pageLayouts'
 import { recolourDoodle, doodleColours } from '../../core/doodle'
 import { setAllPhotoFilters, setAllPhotoFrames, setCrop, setPhotoBrighten, setPhotoFilter, setPhotoFrame, setPieceField, updateElement } from '../../core/ops'
 import { PIECE_LABEL } from '../../core/pieces'
+import { finishAnswer } from '../../core/prompts'
 import { QR_CAPTION_MAX, QR_LINK_MESSAGE, cleanQrLink, qrPatch } from '../../core/qrCode'
 import { pictureWindow } from '../../core/style'
 import { LIMITS } from '../../core/serialize'
@@ -53,9 +54,11 @@ interface InspectorProps {
   onOpenBookStyle?(opener: HTMLElement): void
   /** The trip's photos, so a layout can fit a whole photo at its own shape. */
   items?: MediaItem[]
+  /** Stores a writing prompt's edited answer (see finishAnswer); without it the answer is finished here. */
+  onFinishAnswer?(pageId: string, elId: string, value: string): void
 }
 
-export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumber, onChoosePaperPhoto, onOpenBookStyle, items }: InspectorProps) {
+export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumber, onChoosePaperPhoto, onOpenBookStyle, items, onFinishAnswer }: InspectorProps) {
   const { book, apply } = useBook()
   const el = selection ? book.pages.find((p) => p.id === selection.pageId)?.elements.find((e) => e.id === selection.elId) : undefined
 
@@ -74,6 +77,10 @@ export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumbe
               onChoosePhoto={onChoosePaperPhoto} onOpenBookStyle={onOpenBookStyle} />}
           </>
         : <Fields key={el.id} el={el} patch={(p) => apply(updateElement(selection.pageId, el.id, p))} onDelete={onDelete}
+            onText={el.type === 'text' && el.role === 'prompt-answer'
+              // An answer's text restacks its page (and a blank one removes its block), as typing it in place does.
+              ? (text) => (onFinishAnswer ? onFinishAnswer(selection.pageId, el.id, text) : apply(finishAnswer(selection.pageId, el.id, text)))
+              : undefined}
             onRecolour={(name) => apply(recolourDoodle(selection.pageId, el.id, doodleColours(book.theme).find((c) => c.name === name)!.hex))}
             theme={book.theme}
             onPieceField={(key, value) => apply(setPieceField(selection.pageId, el.id, key, value))}
@@ -97,16 +104,18 @@ const label = (el: Element): string =>
 interface FieldsProps {
   el: Element; theme: StyleId; onRecolour(name: string): void; patch(p: Partial<Element>): void; onPieceField(key: string, value: string): void; onDelete(): void; onBackToOnePage(): void; onReplacePhoto?(opener: HTMLElement): void; onCrop(crop: Box): void
   look: Omit<PhotoLookProps, 'el'>
+  /** Stores edited text in place of patch({ text }). */
+  onText?(text: string): void
 }
 
-function Fields({ el, theme, onRecolour, patch, onPieceField, onDelete, onBackToOnePage, onReplacePhoto, onCrop, look }: FieldsProps) {
+function Fields({ el, theme, onRecolour, patch, onPieceField, onDelete, onBackToOnePage, onReplacePhoto, onCrop, look, onText }: FieldsProps) {
   const half = isPanoramaHalf(el)
   const [cropping, setCropping] = useState(false)
   return (
     <div>
       {el.type === 'text' && (
         <>
-          <Field label="Text" multiline maxLength={LIMITS.stringChars} value={el.text} onCommit={(text) => patch({ text })} />
+          <Field label="Text" multiline maxLength={LIMITS.stringChars} value={el.text} onCommit={(text) => (onText ? onText(text) : patch({ text }))} />
           <Select<FontId> label="Font" value={el.font} options={(Object.keys(FONT_LABEL) as FontId[]).map((f) => [f, FONT_LABEL[f]])} onChange={(font) => patch({ font })} optionStyle={(f) => ({ fontFamily: FONT_STACK[f] })} />
           <Field label="Size (pt)" type="number" min={4} max={200} step={1} value={String(el.sizePt)}
             onCommit={(v) => { const n = num(v, 4, 200); if (n !== null) patch({ sizePt: n }) }} />

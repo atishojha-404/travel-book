@@ -191,6 +191,28 @@ describe('Workspace', () => {
     })
   })
 
+  describe('writing warning in the rebuild dialogs', () => {
+    const WARN = 'Your writing on the days is removed too; Earlier versions keeps a copy of the book from before.'
+    const el = (text: string) => ({ id: 'a1', type: 'text', role: 'prompt-answer', block: 'k', text, box: { x: 0, y: 0, w: 10, h: 10 }, rotation: 0, font: 'kalam', sizePt: 12, color: '#000', align: 'left' }) as never
+    async function built(text: string) {
+      const w = setup({ autoPick: true })
+      await waitFor(() => expect(w.api().book.picks.length).toBe(8))
+      fireEvent.click(screen.getByRole('button', { name: 'Build book' }))
+      act(() => w.api().apply((b) => ({ ...b, pages: b.pages.map((p, i) => (i === 3 ? { ...p, elements: [...p.elements, el(text)] } : p)) })))
+      fireEvent.click(tab('Pick'))
+    }
+    it.each([['Momos', true], ['', false]])('Rebuild layout dialog, answer %j', async (text, shown) => {
+      await built(text)
+      fireEvent.click(screen.getByRole('button', { name: 'Rebuild layout' }))
+      expect(screen.getByRole('alertdialog').textContent?.includes(WARN)).toBe(shown)
+    })
+    it.each([['Momos', true], ['', false]])('page size dialog, answer %j', async (text, shown) => {
+      await built(text)
+      fireEvent.change(screen.getByRole('combobox', { name: 'Page size' }), { target: { value: 'A5-landscape' } })
+      expect(screen.getByRole('alertdialog').textContent?.includes(WARN)).toBe(shown)
+    })
+  })
+
   it('keeps the crew when the layout is rebuilt', async () => {
     const book = { ...newBook('Goa', 'Atish'), photos: [], crew: [{ id: '1', name: 'Asha' }] }
     const w = setup({ book, autoPick: true })

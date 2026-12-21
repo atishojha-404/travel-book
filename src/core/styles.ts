@@ -106,7 +106,13 @@ export const pickTapeColor = (style: StyleId, elId: string): string => {
 export type PagePlace = 'cover' | 'back' | 'inside'
 export const placeOf = (kind: PageKind): PagePlace => (kind === 'cover' || kind === 'back' ? kind : 'inside')
 
-const usesBodyFont = (role: TextRole | null): boolean => role === 'dedication-note' || role === 'body' || role === 'back-blurb' || role === 'day-line' || role === 'chapter-dates' || role === 'friend-note'
+const usesBodyFont = (role: TextRole | null): boolean => role === 'dedication-note' || role === 'body' || role === 'back-blurb' || role === 'day-line' || role === 'chapter-dates' || role === 'friend-note' || role === 'prompt' || role === 'prompt-answer'
+
+/** `ink` mixed toward `paper` (both '#rrggbb'); `t` is the share of paper, 0 to 1. */
+export function fadeInk(ink: string, paper: string, t: number): string {
+  const ch = (c: string, i: number) => parseInt(c.slice(1 + i * 2, 3 + i * 2), 16)
+  return '#' + [0, 1, 2].map((i) => Math.round(ch(ink, i) * (1 - t) + ch(paper, i) * t).toString(16).padStart(2, '0')).join('')
+}
 
 /** The font and colour a style gives a text role; `role === null` is text added from the toolbar. */
 export function roleDefault(style: StyleId, cover: CoverDesign, role: TextRole | null, place: PagePlace): { font: FontId; color: string } {

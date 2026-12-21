@@ -272,7 +272,8 @@ describe('keeping panoramas whole', () => {
   it('a filler page gets the paper Add page would give it at its own position', () => {
     const e0 = eight()
     const b0 = makePanorama('p3')({ ...e0, pages: e0.pages.map(p => (p.id === 'p3' ? { ...p, elements: [photo('e3')] } : p)) }) // pair on pages 3/4
-    const pages = b0.pages.map(p => (p.id === 'p2' ? { ...p, background: 'dots' as Page['background'] } : p))
+    // p2 holds a photo, so it is not an empty page the insert could use up as the filler
+    const pages = b0.pages.map(p => (p.id === 'p2' ? { ...p, background: 'dots' as Page['background'], elements: [photo('e2')] } : p))
     const b = { ...b0, pages }
     const out = insertPageAfter(0)(b)
     const i = panoIndex(out)
@@ -318,5 +319,31 @@ describe('Edge to edge beside a panorama half', () => {
     expect(out.pages[1].elements.map(e => e.id)[0]).toBe(withPhoto.pages[1].elements[0].id)
     expect(isPanoramaHalf(out.pages[1].elements[0])).toBe(true)
     expect(out.pages[1].elements[1].id).toBe('extra')
+  })
+})
+
+describe('an empty page before a pair pushed onto a right page', () => {
+  it('is used up as the filler instead of a second blank page going in', () => {
+    const e0 = eight()
+    const b = makePanorama('p3')({ ...e0, pages: e0.pages.map(p => (p.id === 'p3' ? { ...p, elements: [photo('e3')] } : p)) }) // p2 empty, pair on 3/4
+    const out = insertPageAfter(0)(b)
+    const i = panoIndex(out)
+    expect(pairAt(out, i)).toBe(true)
+    expect(out.pages.some(p => p.id === 'p2')).toBe(false)
+    expect(out.pages.slice(0, i).filter(p => p.kind === 'content' && !p.elements.length).map(p => p.id)).toHaveLength(1) // the new page only
+  })
+})
+
+describe('a page whose only content is its background photo', () => {
+  it('is not used up as a filler before a pair', () => {
+    const e0 = eight()
+    const b = makePanorama('p3')({ ...e0, pages: e0.pages.map(p => (p.id === 'p3' ? { ...p, elements: [photo('e3')] }
+      : p.id === 'p2' ? { ...p, background: 'photo' as Page['background'], bgPhotoId: 'ph' } : p)) }) // pair on 3/4
+    const out = insertPageAfter(0)(b)
+    const i = panoIndex(out)
+    expect(pairAt(out, i)).toBe(true)
+    expect(out.pages.some(p => p.id === 'p2')).toBe(true)
+    expect(out.pages[i - 1]).toMatchObject({ kind: 'content', elements: [] })
+    expect(out.pages[i - 1].id).not.toBe('p2')
   })
 })

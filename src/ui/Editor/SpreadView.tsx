@@ -37,11 +37,16 @@ interface Props {
   onDropSticker(pageId: string, stickerId: string, xMm: number, yMm: number): void
   /** Set while drawing: each page gets a draw layer over its elements. */
   drawing?: Drawing | null
+  /** The element whose inline editor should open now, and the call that clears the request once it has. */
+  autoEdit?: string | null
+  onAutoEdit?(): void
+  /** Ends typing in a writing prompt's answer `elId` on `pageId` (see finishAnswer). */
+  onFinishAnswer?(pageId: string, elId: string, value: string | null): void
   /** "How it will print": dim the pages (paper and content, not the selection chrome). */
   printPreview?: boolean
 }
 
-export function SpreadView({ book, spread, scale, showGuides, selection, active = null, onSelect, onPageDown, onDropSticker, drawing = null, printPreview = false }: Props) {
+export function SpreadView({ book, spread, scale, showGuides, selection, active = null, onSelect, onPageDown, onDropSticker, drawing = null, printPreview = false, autoEdit = null, onAutoEdit, onFinishAnswer }: Props) {
   const [l, r] = spreadPages(book.pages.length, spread)
   const dim = printPreview ? PRINT_PREVIEW_FILTER : undefined
   const blank = <div style={{ width: book.trim.w * scale, height: book.trim.h * scale, flex: 'none' }} />
@@ -66,8 +71,9 @@ export function SpreadView({ book, spread, scale, showGuides, selection, active 
       }}
       renderElement={(el, content) => (
         <ElementBox el={el} pageId={page.id} scale={scale}
-          selected={selection?.pageId === page.id && selection.elId === el.id} drawing={!!drawing} dim={dim}
-          onSelect={() => onSelect({ pageId: page.id, elId: el.id })}>
+          selected={selection?.pageId === page.id && selection.elId === el.id} drawing={!!drawing} dim={dim} autoEdit={autoEdit === el.id} onAutoEdit={onAutoEdit}
+          onSelect={() => onSelect({ pageId: page.id, elId: el.id })}
+          onFinishAnswer={onFinishAnswer && ((v) => onFinishAnswer(page.id, el.id, v))}>
           {content}
         </ElementBox>
       )} />

@@ -1,5 +1,6 @@
 import { Fragment, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react'
 import type { Book, Box, Element, Page } from '../../core/model'
+import { langOf } from '../../core/lang'
 import { pageSide } from '../../core/layout/spreads'
 import { bleedBox, safeBox } from '../../core/units'
 import { ILLUSTRATION_MAX_FRACTION } from '../../core/illustrations'
@@ -72,7 +73,7 @@ export function ElementContent({ el, book, scale }: { el: Element; book: Book; s
     case 'tape': return <TapeEl el={el} />
     case 'stamp': return <StampEl el={el} scale={scale} />
     case 'qr': return <QrEl el={el} scale={scale} theme={book.theme} />
-    case 'piece': return <PieceEl el={el} theme={book.theme} />
+    case 'piece': return <PieceEl el={el} theme={book.theme} lang={langOf(book)} />
     case 'doodle': return <DoodleView el={el} />
   }
 }

@@ -1,6 +1,7 @@
 // One day's part of the trip's route: its points, its distance and a small map of it. Pure and offline; only page
 // mm reach the map element. Kept free of pieces.ts so the day details piece can use it without an import cycle.
 import { doodleFromStrokes, simplify, type StrokeMm } from '../doodle'
+import { km as kmText, type LangId } from '../lang'
 import { uid, type Box, type DoodleEl } from '../model'
 import { ROUTE_COLOURS, haversineKm, projectRoute, routeUsable, type RoutePoint } from './routeMap'
 
@@ -36,10 +37,12 @@ export function dayLegKm(points: RoutePoint[], day: number): number | null {
   return km
 }
 
-/** '12 km', '3.4 km' under 10 km, null under 0.1 km or without a distance. */
-export function distanceLabel(km: number | null): string | null {
-  if (km === null || !(km >= SHORTEST_KM)) return null
-  return km < 10 ? `${Math.round(km * 10) / 10} km` : `${Math.round(km)} km`
+/** Whether a day's distance is worth a label: 0.1 km or more. */
+export const labelledKm = (km: number | null): km is number => km !== null && km >= SHORTEST_KM
+
+/** '12 km', '3.4 km' under 10 km ('3,4 km' in French, Spanish and German), null under 0.1 km or without a distance. */
+export function distanceLabel(km: number | null, lang: LangId = 'en'): string | null {
+  return labelledKm(km) ? kmText(lang, km) : null
 }
 
 /** The map's shared drawing: frame, whole route faint, each day's leg in its colour, a dot at the first leg's first point. */

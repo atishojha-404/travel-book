@@ -179,7 +179,11 @@ export function cleanSaid(v: unknown): Said | undefined {
 function cleanFieldsSaid(kind: string, v: unknown): Record<string, Said> | undefined {
   if (!isObj(v)) return undefined
   const out: Record<string, Said> = {}
-  for (const { key } of PIECE_FIELDS[kind as PieceKind]) { const s = cleanSaid(v[key]); if (s) out[key] = s }
+  for (const { key } of PIECE_FIELDS[kind as PieceKind]) {
+    // Weather and mood are kept as keys and named in the book's language when drawn: they record nothing.
+    if (key === 'weather' || key === 'mood') continue
+    const s = cleanSaid(v[key]); if (s) out[key] = s
+  }
   return Object.keys(out).length ? out : undefined
 }
 

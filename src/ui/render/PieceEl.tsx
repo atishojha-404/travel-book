@@ -2,6 +2,7 @@
 // outlines fitSlot gives the PDF, so lines break and cut identically; until HarfBuzz and the fonts are loaded,
 // the shapes and icons are drawn without text.
 import { useMemo, type SVGProps } from 'react'
+import type { LangId } from '../../core/lang'
 import type { PieceEl as Piece, StyleId } from '../../core/model'
 import { icon, pieceParts, type Part } from '../../core/pieces'
 import { PT_TO_MM } from '../../core/style'
@@ -17,9 +18,9 @@ const paint = (p: Stroke): Pick<SVGProps<SVGElement>, 'fill' | 'stroke' | 'strok
   ...(p.dash ? { strokeDasharray: p.dash.join(' ') } : {}),
 })
 
-export function PieceEl({ el, theme }: { el: Piece; theme: StyleId }) {
+export function PieceEl({ el, theme, lang }: { el: Piece; theme: StyleId; lang: LangId }) {
   const fonts = usePieceFonts(theme)
-  const parts = useMemo(() => pieceParts(el, theme), [el, theme])
+  const parts = useMemo(() => pieceParts(el, theme, lang), [el, theme, lang])
   const fitted = useMemo(
     () => parts.map((p) => (p.shape === 'slot' && fonts ? fitPieceSlot(p, fonts) : null)),
     [parts, fonts],

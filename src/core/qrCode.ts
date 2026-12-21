@@ -1,5 +1,6 @@
 // The rules for a QR code element: what link is accepted, its caption, and its sizes in mm.
 import { pinCorner } from './corner'
+import { say, type LangId } from './lang'
 import { uid, type Box, type QrEl } from './model'
 import { qrMatrix } from './qr'
 
@@ -13,6 +14,7 @@ export const QR_CAPTION_MM = 6
 /** Smallest width of a code, in mm. */
 export const QR_MIN_W = 15
 export const QR_CAPTION_MAX = 40
+/** The English caption the Add QR code form starts with; other book languages start with their own (`qrCaption`). */
 export const QR_DEFAULT_CAPTION = 'Scan to watch'
 export const QR_INK = '#1a1a1a'
 export const QR_LINK_MESSAGE = 'Paste a link that starts with https:// (200 characters at most).'
@@ -67,13 +69,20 @@ export function qrLayout(el: QrEl): { card: Box; module: number; origin: { x: nu
   }
 }
 
-/** A new code centred on `centre`, at its default width; a blank caption means none. */
-export function newQrEl(url: string, caption: string | undefined, centre: { x: number; y: number }): QrEl {
+/** The caption the Add QR code form starts with, in the book's language. */
+export const qrDefaultCaption = (lang: LangId): string => say(lang, { key: 'qrCaption' })
+
+/**
+ * A new code centred on `centre`, at its default width; a blank caption means none. Given the book's language, a
+ * caption that is still the form's pre-filled one records it, so a language change can rewrite it.
+ */
+export function newQrEl(url: string, caption: string | undefined, centre: { x: number; y: number }, lang?: LangId): QrEl {
   const link = cleanQrLink(url) ?? url.trim()
   const text = cleanQrCaption(caption ?? '')
   const w = qrDefaultWidth(link)
   const h = qrBoxHeight(w, text)
-  return { id: uid(), type: 'qr', box: { x: centre.x - w / 2, y: centre.y - h / 2, w, h }, rotation: 0, url: link, caption: text }
+  const said = lang !== undefined && text !== undefined && text === qrDefaultCaption(lang) ? { captionSaid: { key: 'qrCaption' as const } } : {}
+  return { id: uid(), type: 'qr', box: { x: centre.x - w / 2, y: centre.y - h / 2, w, h }, rotation: 0, url: link, caption: text, ...said }
 }
 
 /** What to change on a code for a new link and/or caption (the box height follows the caption, keeping the top-left corner on the page);

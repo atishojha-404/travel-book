@@ -2,6 +2,7 @@
 // Pure functions over a copy's pages (see pagesForCopy), so the export run and its tests need no PDF code.
 import { coverSpots, text } from '../layout/diary'
 import { isPanoramaHalf } from '../layout/panorama'
+import { langOf, volumeLine, type LangId } from '../lang'
 import { padToMultipleOf4 } from '../layout/spreads'
 import { LINE_HEIGHT, PT_TO_MM } from '../style'
 import { currentCover, roleDefault, stylePaper } from '../styles'
@@ -59,12 +60,11 @@ export function splitPoints(pages: Page[], count: number): number[] {
   return points
 }
 
-/** "Volume 2 · Days 7–12", "Volume 2 · Day 7" or "Volume 2", from the days on the volume's pages. */
-export function volumeLabel(v: number, pages: Page[]): string {
+/** "Volume 2 · Days 7–12", "Volume 2 · Day 7" or "Volume 2" (in `lang`), from the days on the volume's pages. */
+export function volumeLabel(v: number, pages: Page[], lang: LangId = 'en'): string {
   const days = pages.flatMap(p => (p.day === undefined ? [] : [p.day]))
-  if (!days.length) return `Volume ${v}`
-  const lo = Math.min(...days), hi = Math.max(...days)
-  return lo === hi ? `Volume ${v} · Day ${lo}` : `Volume ${v} · Days ${lo}–${hi}`
+  if (!days.length) return volumeLine(lang, v, null, null)
+  return volumeLine(lang, v, Math.min(...days), Math.max(...days))
 }
 
 const overlaps = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
@@ -108,7 +108,7 @@ export function volumePages(book: Book, copyPages: Page[], count: number): Page[
   const bounds = [start, ...cuts, end]
   return bounds.slice(0, -1).map((from, k) => {
     const body = copyPages.slice(from, bounds[k + 1])
-    const label = volumeLabel(k + 1, body)
+    const label = volumeLabel(k + 1, body, langOf(book))
     const front = k === 0 ? copyPages.slice(1, start) : []
     return padToMultipleOf4([coverWithVolume(book, cover, label), ...front, ...body, back], notes)
   })

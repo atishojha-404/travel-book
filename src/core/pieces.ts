@@ -1,9 +1,9 @@
 // Travel pieces (ticket, boarding pass, postcard, luggage tag, day details): the constants, the example
 // values a new piece starts with, and the one layout both the editor and the PDF draw. Nothing here needs React
 // or the fonts: text is described as slots, fitted later.
-import { shortDate } from './dates'
 import { dayPlace, mostCommonPlace } from './dayPlace'
-import { dayLegKm, distanceLabel } from './layout/dayRoute'
+import { WORDS, langOf, say, type LangId, type SampleKind, type Said } from './lang'
+import { dayLegKm, labelledKm } from './layout/dayRoute'
 import { routePoints } from './layout/routeMap'
 import { correctedTime, groupByDay, type MediaItem } from './media'
 import { placeFor } from './placeText'
@@ -79,24 +79,43 @@ export function realDayDate(book: Book, day: number, items: MediaItem[]): string
   return group && group.date !== 'undated' ? group.date : null
 }
 
-/** The date a new piece on this page shows: the day page's real date, else the trip's first date, else ''. */
+/** The date ('YYYY-MM-DD') a new piece on this page shows: the day page's real date, else the trip's first date, else ''. */
 function exampleDate(book: Book, page: Page, items: MediaItem[]): string {
   if (page.day !== undefined) {
     const iso = realDayDate(book, page.day, items)
-    if (iso) return shortDate(iso)
+    if (iso) return iso
   }
   if (!book.dateRange) return ''
-  return shortDate(page.day !== undefined ? dayDate(book.dateRange[0], page.day) : book.dateRange[0])
+  return page.day !== undefined ? dayDate(book.dateRange[0], page.day) : book.dateRange[0]
 }
 
-/** Today's example text of a piece (before any prefill); only tickets and postcards have a sample place. */
-export function sampleFields(kind: PieceKind, book: Book, date = ''): Record<string, string> {
+/** What a piece's sample words say, by field (its date when `iso` is given); codes, numbers and names are not words. */
+function sampleSaid(kind: PieceKind, iso: string): Record<string, Said> {
+  const sample = (which: SampleKind): Said => ({ key: 'pieceSample', args: [which] })
+  const date: Record<string, Said> = iso ? { date: { key: 'pieceDate', args: [iso] } } : {}
+  switch (kind) {
+    case 'ticket': return { title: sample('train'), ...date }
+    case 'boarding': return date
+    case 'postcard': return { message: sample('wish'), to: sample('everyone') }
+    case 'tag': return { from: sample('home') }
+    case 'day': return {}
+  }
+}
+
+/**
+ * The example text of a piece (before any prefill) in the book's language, its date on `iso` ('YYYY-MM-DD') when
+ * given; only tickets and postcards have a sample place.
+ */
+export function sampleFields(kind: PieceKind, book: Book, iso = ''): Record<string, string> {
+  const lang = langOf(book)
+  const w = Object.fromEntries(Object.entries(sampleSaid(kind, iso)).map(([k, s]) => [k, say(lang, s)]))
+  const date = w.date ?? ''
   const all: Record<string, string> = (() => {
     switch (kind) {
-      case 'ticket': return { title: 'Train', place: 'Kathmandu', date, number: '042' }
+      case 'ticket': return { title: w.title, place: 'Kathmandu', date, number: '042' }
       case 'boarding': return { from: 'KTM', to: 'PKR', flight: 'YT 671', seat: '12A', date, name: book.author }
-      case 'postcard': return { place: book.title, message: 'Wish you were here!', to: 'Everyone at home' }
-      case 'tag': return { name: book.author, from: 'Home', to: book.title }
+      case 'postcard': return { place: book.title, message: w.message, to: w.to }
+      case 'tag': return { name: book.author, from: w.from, to: book.title }
       case 'day': return { weather: 'sunny', mood: 'happy' }
     }
   })()
@@ -104,25 +123,35 @@ export function sampleFields(kind: PieceKind, book: Book, date = ''): Record<str
 }
 
 /** Sample text, with the page's own place in place of the sample one for ticket, postcard and day pieces. */
-function exampleFields(kind: PieceKind, book: Book, page: Page, items: MediaItem[]): Record<string, string> {
-  const fields = sampleFields(kind, book, exampleDate(book, page, items))
+function exampleFields(kind: PieceKind, book: Book, page: Page, iso: string): Record<string, string> {
+  const fields = sampleFields(kind, book, iso)
   const place = page.day !== undefined && (kind === 'ticket' || kind === 'postcard' || kind === 'day') ? dayPlace(book, page.day) : null
   // The place slot is set in the style's heading font; fold the name when that font lacks accents.
   return place ? { ...fields, place: placeFor(place, STYLES[book.theme].headingFont) } : fields
 }
 
-/** A new piece centred on `centre`, at its default size, with example text and the style's accent. */
+/**
+ * A new piece centred on `centre`, at its default size, with example text in the book's language (recorded in
+ * `fieldsSaid`, so a language change can rewrite it) and the style's accent.
+ */
 export function newPiece(kind: PieceKind, book: Book, page: Page, centre: { x: number; y: number }, items: MediaItem[] = []): PieceEl {
   const { w, h } = PIECE_SIZE[kind]
-  const fields = exampleFields(kind, book, page, items)
+  const iso = exampleDate(book, page, items)
+  const fields = exampleFields(kind, book, page, iso)
+  const said = sampleSaid(kind, iso)
   // A day piece starts with how far the day travelled, when the route says.
   if (kind === 'day' && page.day !== undefined && items.length) {
-    const distance = distanceLabel(dayLegKm(routePoints(book, items), page.day))
-    if (distance) fields.distance = distance
+    const km = dayLegKm(routePoints(book, items), page.day)
+    if (labelledKm(km)) {
+      said.distance = { key: 'distance', args: [km] }
+      fields.distance = say(langOf(book), said.distance)
+    }
   }
+  // Only the words the piece shows as the app wrote them (a prefilled place or a blank field is not recorded).
+  const fieldsSaid = Object.fromEntries(Object.entries(said).filter(([k, s]) => fields[k] !== undefined && fields[k] === say(langOf(book), s)))
   return {
     id: uid(), type: 'piece', box: { x: centre.x - w / 2, y: centre.y - h / 2, w, h }, rotation: 0, kind,
-    fields, color: STYLES[book.theme].stamp[0],
+    fields, color: STYLES[book.theme].stamp[0], ...(Object.keys(fieldsSaid).length ? { fieldsSaid } : {}),
   }
 }
 
@@ -289,14 +318,15 @@ function tag(el: PieceEl, f: Fonts): Draft[] {
 
 const choiceOf = (list: PieceChoice[], id: string | undefined) => list.find((c) => c.id === id)
 
-function day(el: PieceEl, f: Fonts): Draft[] {
+function day(el: PieceEl, f: Fonts, lang: LangId): Draft[] {
   // The place row is taller, so a two-line place still prints at 80% or more; the other rows share the rest.
   const { w, h } = PIECE_SIZE.day, i = EDGE / 2, top = 2.5, placeH = 8.5, rowH = 6.9
   const weather = choiceOf(WEATHER, el.fields.weather), mood = choiceOf(MOOD, el.fields.mood)
   const rows: { key: string; twemoji: string; text: string; big: boolean; maxLines: number }[] = []
   if (el.fields.place) rows.push({ key: 'place', twemoji: '1f4cd', text: el.fields.place, big: true, maxLines: 2 })
-  if (weather) rows.push({ key: 'weather', twemoji: weather.twemoji, text: weather.label, big: false, maxLines: 1 })
-  if (mood) rows.push({ key: 'mood', twemoji: mood.twemoji, text: mood.label, big: false, maxLines: 1 })
+  // Weather and mood are kept as keys and named in the book's language as they are drawn.
+  if (weather) rows.push({ key: 'weather', twemoji: weather.twemoji, text: WORDS[lang].weather[weather.id] ?? weather.label, big: false, maxLines: 1 })
+  if (mood) rows.push({ key: 'mood', twemoji: mood.twemoji, text: WORDS[lang].mood[mood.id] ?? mood.label, big: false, maxLines: 1 })
   if (el.fields.distance) rows.push({ key: 'distance', twemoji: '1f97e', text: el.fields.distance, big: false, maxLines: 1 })
   return [
     { shape: 'rect', box: { x: i, y: i, w: w - EDGE, h: h - EDGE }, radius: 1.5, fill: WHITE, stroke: el.color, strokeW: EDGE },
@@ -312,7 +342,7 @@ function day(el: PieceEl, f: Fonts): Draft[] {
   ]
 }
 
-const LAYOUT: Record<PieceKind, (el: PieceEl, f: Fonts) => Draft[]> = { ticket, boarding, postcard, tag, day }
+const LAYOUT: Record<PieceKind, (el: PieceEl, f: Fonts, lang: LangId) => Draft[]> = { ticket, boarding, postcard, tag, day }
 
 const num = (n: number) => String(Math.round(n * 1000) / 1000)
 
@@ -339,12 +369,13 @@ function scale(p: Draft, sx: number, sy: number): Part {
 
 /**
  * The parts a piece is drawn from, in drawing order: mm relative to the piece's top-left, y down. Fonts and ink
- * come from the book's style; the accent from the piece. Empty fields leave their slot out (Day details hides
- * the whole row and moves the rest up).
+ * come from the book's style; the accent from the piece; the weather and mood names from the book's language (the
+ * fixed labels such as BOARDING PASS stay English, as real travel papers print them). Empty fields leave their
+ * slot out (Day details hides the whole row and moves the rest up).
  */
-export function pieceParts(el: PieceEl, theme: StyleId): Part[] {
+export function pieceParts(el: PieceEl, theme: StyleId, lang: LangId = 'en'): Part[] {
   const st = STYLES[theme]
   const size = PIECE_SIZE[el.kind]
   const sx = el.box.w / size.w, sy = el.box.h / size.h
-  return LAYOUT[el.kind](el, { heading: st.headingFont, body: st.bodyFont, ink: st.ink }).map((p) => scale(p, sx, sy))
+  return LAYOUT[el.kind](el, { heading: st.headingFont, body: st.bodyFont, ink: st.ink }, lang).map((p) => scale(p, sx, sy))
 }

@@ -3,7 +3,9 @@ import { correctedTime, groupByDay, type MediaItem } from '../media'
 import { uid, type Book, type Box, type Element, type Page } from '../model'
 import { STYLES } from '../styles'
 import { safeBox } from '../units'
-import { text } from './diary'
+import type { Said } from '../lang'
+import { rendered } from '../language'
+import { saidText, text } from './diary'
 import { belowTitle, fitWidth, specialPage, title } from './specialCommon'
 
 // Route map geometry: photo GPS -> a clean route -> page mm. Pure and offline.
@@ -224,12 +226,11 @@ const clampInto = (b: Box, a: Box): Box => ({
   y: Math.min(Math.max(b.y, a.y), a.y + a.h - b.h),
 })
 
-/** "About N km between photo spots": a whole km, or one decimal below 10 km. */
-function distanceText(points: RoutePoint[]): string {
+/** "About N km between photo spots" (a whole km, or one decimal below 10 km), as what it says. */
+function distanceSaid(points: RoutePoint[]): Said {
   let km = 0
   for (let i = 1; i < points.length; i++) km += haversineKm(points[i - 1], points[i])
-  const n = km < 10 ? Math.round(km * 10) / 10 : Math.round(km)
-  return `About ${n} km between photo spots`
+  return { key: 'routeLine', args: [km] }
 }
 
 /**
@@ -239,7 +240,7 @@ function distanceText(points: RoutePoint[]): string {
  */
 export function routeMapPage(book: Book, items: MediaItem[], side: 'left' | 'right'): Page {
   const s = safeBox(book, side)
-  const els: Element[] = [title(book, s, MAP_TITLE, s.w - ARROW.w)]
+  const els: Element[] = [title(book, s, { key: 'specialTitle', args: ['map'] }, s.w - ARROW.w)]
   const points = routePoints(book, items)
   if (!points.length) return specialPage(book, els)
   const area = mapArea(s)
@@ -299,7 +300,7 @@ export function routeMapPage(book: Book, items: MediaItem[], side: 'left' | 'rig
     { color: ink, widthMm: FINE_MM, pts: [ax + barb, tip + barb, ax, tip] },
   ]))
   const nY = tip + ARROW.shaft / 2 - ARROW.nH / 2
-  els.push(text(book, { x: s.x + s.w - ARROW.w, y: nY, w: ARROW.nW, h: ARROW.nH }, 'N', 'body', ARROW.nPt))
+  els.push(saidText(book, { x: s.x + s.w - ARROW.w, y: nY, w: ARROW.nW, h: ARROW.nH }, { key: 'north' }, 'body', ARROW.nPt))
 
   // Scale bar at the bottom-left under the map, its label under it.
   const bar = scaleBar(mmPerKm > 0 ? area.w / mmPerKm : 0)
@@ -312,8 +313,9 @@ export function routeMapPage(book: Book, items: MediaItem[], side: 'left' | 'rig
   els.push(text(book, { x: area.x, y: y + 1.5, w: 24, h: 5 }, bar.label, 'body', 10, { align: 'left' }))
 
   // Distance at the bottom-right.
-  const dist = distanceText(points)
+  const said = distanceSaid(points)
+  const dist = rendered(book, said)
   const w = s.w * 0.6
-  els.push(text(book, { x: s.x + s.w - w, y: area.y + area.h + 2, w, h: 8 }, dist, 'body', Math.min(11, fitWidth(dist, w, 0.5)), { align: 'right' }))
+  els.push(saidText(book, { x: s.x + s.w - w, y: area.y + area.h + 2, w, h: 8 }, said, 'body', Math.min(11, fitWidth(dist, w, 0.5)), { align: 'right' }))
   return specialPage(book, els)
 }

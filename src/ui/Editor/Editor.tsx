@@ -15,6 +15,8 @@ import { SPECIAL_LABEL, insertSpecial, specialDisabled, specialHint, type Specia
 import { PIECE_LABEL, newPiece } from '../../core/pieces'
 import { addPrompt, dayPrompts, findElement, finishAnswer } from '../../core/prompts'
 import { newQrEl } from '../../core/qrCode'
+import { langOf, type Said } from '../../core/lang'
+import { rendered } from '../../core/language'
 import { pageSide, spreadOf } from '../../core/layout/spreads'
 import { safeBox } from '../../core/units'
 import { PEN_WIDTHS, commitStroke, type StrokeMm } from '../../core/doodle'
@@ -302,10 +304,13 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
             <Button size="sm" variant="ghost" icon={<Type />} onClick={() => addCentred((cx, cy, w) => {
               const bw = Math.min(80, w)
               const { font, color } = roleDefault(book.theme, currentCover(book), null, 'inside')
-              return { id: uid(), type: 'text', box: { x: cx - bw / 2, y: cy - 6, w: bw, h: 12 }, rotation: 0, text: 'Dear diary…', font, sizePt: 22 * sizeFactor(null, font), color, align: 'center' }
+              const said: Said = { key: 'newText' }
+              return { id: uid(), type: 'text', box: { x: cx - bw / 2, y: cy - 6, w: bw, h: 12 }, rotation: 0, text: rendered(book, said), font, sizePt: 22 * sizeFactor(null, font), color, align: 'center', said }
             })}>Add text</Button>
-            <Button size="sm" variant="ghost" icon={<Stamp />} onClick={() => addCentred((cx, cy) =>
-              ({ id: uid(), type: 'stamp', box: { x: cx - 18, y: cy - 8, w: 36, h: 16 }, rotation: -4, lines: ['VISITED', new Date().getFullYear().toString()], color: STYLES[book.theme].stamp[0] }))}>Add stamp</Button>
+            <Button size="sm" variant="ghost" icon={<Stamp />} onClick={() => addCentred((cx, cy) => {
+              const said: Said = { key: 'newStamp', args: [new Date().getFullYear().toString()] }
+              return { id: uid(), type: 'stamp', box: { x: cx - 18, y: cy - 8, w: 36, h: 16 }, rotation: -4, lines: rendered(book, said).split('\n'), color: STYLES[book.theme].stamp[0], said }
+            })}>Add stamp</Button>
             <Button ref={qrButton} size="sm" variant="ghost" icon={<QrCode />} onClick={() => { stopDrawing(); setQrForm(true) }}
               title="Add a code that opens a link, such as a video or an album">Add QR code</Button>
             <MenuButton buttonRef={writeButton} label="Write" icon={<NotebookPen />} disabled={day === undefined}
@@ -375,8 +380,8 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
               : picker === 'paper' ? book.pages.find((p) => p.id === paperPage.current)?.bgPhotoId : undefined}
             onPick={picked} onCancel={() => setPicker(null)} returnFocusTo={pickerOpener} />
         )}
-        {qrForm && <QrForm returnFocusTo={qrButton} onCancel={() => setQrForm(false)}
-          onAdd={(url, caption) => { setQrForm(false); addCentred((cx, cy) => newQrEl(url, caption, { x: cx, y: cy })) }} />}
+        {qrForm && <QrForm lang={langOf(book)} returnFocusTo={qrButton} onCancel={() => setQrForm(false)}
+          onAdd={(url, caption) => { setQrForm(false); addCentred((cx, cy) => newQrEl(url, caption, { x: cx, y: cy }, langOf(book))) }} />}
         {promptsOpen && day !== undefined && <PromptDialog prompts={prompts.all} returnFocusTo={writeButton} onCancel={() => setPromptsOpen(false)}
           onChoose={(p) => { setPromptsOpen(false); writePrompt(day, p) }} />}
         {bookStyle && <BookStylePanel items={items} onClose={() => setBookStyle(false)} returnFocusTo={bookStyleOpener} />}

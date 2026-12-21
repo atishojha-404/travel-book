@@ -1,17 +1,20 @@
 // The Add QR code form: a link and a caption. Add stays disabled until the link can be a code.
 import { useId, useState, type FormEvent, type RefObject } from 'react'
-import { QR_CAPTION_MAX, QR_DEFAULT_CAPTION, QR_LINK_MESSAGE, cleanQrLink } from '../../core/qrCode'
+import type { LangId } from '../../core/lang'
+import { QR_CAPTION_MAX, QR_LINK_MESSAGE, cleanQrLink, qrDefaultCaption } from '../../core/qrCode'
 import { Button, Modal } from '../kit'
 
 interface Props {
+  /** The book's language: the caption starts as its "Scan to watch". */
+  lang: LangId
   onAdd(url: string, caption: string): void
   onCancel(): void
   returnFocusTo?: RefObject<HTMLElement | null>
 }
 
-export function QrForm({ onAdd, onCancel, returnFocusTo }: Props) {
+export function QrForm({ lang, onAdd, onCancel, returnFocusTo }: Props) {
   const [link, setLink] = useState('')
-  const [caption, setCaption] = useState(QR_DEFAULT_CAPTION)
+  const [caption, setCaption] = useState(() => qrDefaultCaption(lang))
   const [shown, setShown] = useState(false) // the message waits for a blur or a paste
   const title = useId()
   const msg = useId()

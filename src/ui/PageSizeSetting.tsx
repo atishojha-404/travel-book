@@ -13,6 +13,12 @@ function selected(trim: Book['trim']): string {
   return p && Math.abs(p.w - trim.w) < 0.01 && Math.abs(p.h - trim.h) < 0.01 ? trim.preset : CUSTOM
 }
 
+/** How the setting names a page size: its preset's label, else the custom size in mm. */
+export function pageSizeLabel(trim: Book['trim']): string {
+  const v = selected(trim)
+  return v === CUSTOM ? `${+trim.w.toFixed(1)} × ${+trim.h.toFixed(1)} mm` : PAGE_PRESETS[v].label
+}
+
 export function PageSizeSetting({ trim, onChange, disabled }: { trim: Book['trim']; onChange(t: Book['trim']): void; disabled?: boolean }) {
   const value = selected(trim)
   return (

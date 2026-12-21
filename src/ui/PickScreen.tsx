@@ -4,10 +4,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { BookOpen, Check, ChevronDown } from 'lucide-react'
 import { shortDate } from '../core/dates'
+import { applyLook } from '../core/bookLook'
 import { formatOffset, groupByDay, parseOffset, type MediaItem } from '../core/media'
 import type { Book } from '../core/model'
 import { setCameraOffset, setPicks } from '../core/ops'
 import { Badge, Button } from './kit'
+import { chosenLook, FROM_FILE, FROM_FILE_LABEL, useSavedLooks } from './LooksDialog'
 import { PageSizeSetting } from './PageSizeSetting'
 import { PhotoGrid, PhotoThumb, type GridSection } from './PhotoGrid'
 import { useBook } from './useBook'
@@ -101,6 +103,7 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
           <output>{perDay}</output>
         </label>
         <span className="tb-hint tb-pick__note">Moving the slider re-picks the best photos of each day and replaces manual changes.</span>
+        {!hasPages && <StartFromLook />}
         <Button variant="primary" icon={<BookOpen className="tb-icon" />} className="tb-pick__build" onClick={onBuild} disabled={busy || pickedCount === 0}>{hasPages ? 'Rebuild layout' : 'Build book'}</Button>
       </div>
       {hasPages && <p className="tb-hint tb-pick__rebuild">Pick changes reach the book when you rebuild the layout, which replaces your page edits and regenerates the crew page&apos;s names and faces from the crew list.</p>}
@@ -119,6 +122,47 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
         )}
       </div>
       <PhotoGrid label="Trip photos" sections={sections} itemKey={(c) => c.id} renderItem={renderCell} />
+    </div>
+  )
+}
+
+/**
+ * Before the first build: start from a saved look or another book's look. Everything is applied, page size and
+ * margins too (they are still only settings), and no version is kept (there are no pages to lose). With no saved
+ * looks (or a store that fails) only the file is offered, as a plain button.
+ */
+function StartFromLook() {
+  const { apply } = useBook()
+  const { looks } = useSavedLooks()
+  const [choice, setChoice] = useState<string | null>(null)
+  const [message, setMessage] = useState('')
+  const current = choice !== null && (choice === FROM_FILE || looks.some((l) => l.id === choice)) ? choice : looks[0]?.id ?? FROM_FILE
+
+  async function use(key: string) {
+    setMessage('')
+    const c = await chosenLook(key, looks)
+    if (!c) return
+    if ('message' in c) { setMessage(c.message); return }
+    apply(applyLook(c.look, { pageSize: true }))
+    setMessage(`Using "${c.name}".`)
+  }
+
+  return (
+    <div className="tb-pick__look">
+      {looks.length === 0 ? (
+        <Button size="sm" onClick={() => void use(FROM_FILE)}>Use the look of another book…</Button>
+      ) : (
+        <>
+          <label className="tb-pick__field">Start from a look:
+            <select className="tb-select" value={current} onChange={(e) => setChoice(e.target.value)}>
+              {looks.map((l) => <option key={l.id} value={l.id}>{l.name}</option>)}
+              <option value={FROM_FILE}>{FROM_FILE_LABEL}</option>
+            </select>
+          </label>
+          <Button size="sm" onClick={() => void use(current)}>Use it</Button>
+        </>
+      )}
+      <span className="tb-hint" role="status">{message}</span>
     </div>
   )
 }

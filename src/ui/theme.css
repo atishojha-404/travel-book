@@ -3098,3 +3098,22 @@ input[type='radio'] {
 /* The More prompts dialog: one button per prompt. */
 .tb-prompts { display: flex; flex-direction: column; gap: 2px; margin: 8px 0; max-height: 50vh; overflow-y: auto; }
 .tb-prompts .tb-btn { justify-content: flex-start; text-align: left; }
+
+/* Saved looks: the Book style panel's Looks section and the Pick screen's "Start from a look" line. */
+.tb-bookstyle__looks,
+.tb-bookstyle__lookname,
+.tb-pick__look,
+.tb-looks__rename {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tb-space-2);
+}
+
+.tb-bookstyle__lookname {
+  margin-top: var(--tb-space-2);
+}
+
+.tb-looks__rename {
+  flex: 1 1 auto;
+}

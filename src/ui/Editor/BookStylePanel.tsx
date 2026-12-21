@@ -2,8 +2,9 @@
 // small previews of the cover and a content page, the cover picker (design, cloth colour, illustration and cover
 // photo), and Fill/Refill for the back cover. Every change applies at once, as one undo step, and shows live on the
 // spread behind the panel.
-import { ImageIcon } from 'lucide-react'
+import { ImageIcon, Palette } from 'lucide-react'
 import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { applyLook, lookOf } from '../../core/bookLook'
 import { headingsToChange, putPlacesInHeadings } from '../../core/dayPlace'
 import { ILLUSTRATIONS, ILLUSTRATION_LABEL } from '../../core/illustrations'
 import { fillBackCover, isBackElement } from '../../core/layout/backCover'
@@ -13,11 +14,15 @@ import type { Book, CoverDesign, IllustrationId, Page, StyleId } from '../../cor
 import { paperBase } from '../../core/paper'
 import { CLOTH_COLOURS } from '../../core/style'
 import { STYLES, coverPaper, currentCover } from '../../core/styles'
+import { defaultLookName, LOOK_NAME_MAX, LOOKS_FULL, saveLook } from '../../platform/looks'
 import { Button, Modal } from '../kit'
+import { chosenLook, FROM_FILE, FROM_FILE_LABEL, LooksDialog, reasonOf, useSavedLooks } from '../LooksDialog'
+import { pageSizeLabel } from '../PageSizeSetting'
 import { PageView, background } from '../render/PageView'
 import { illustrationUrl } from '../render/paperAssets'
 import { usePhotoUrl } from '../assets'
 import { useBook } from '../useBook'
+import { MenuButton, type MenuItem } from './MenuButton'
 import { SwatchGroup, capitalise, type SwatchOption } from './PagePaper'
 import { PhotoPicker } from './PhotoPicker'
 
@@ -74,7 +79,9 @@ export function BookStylePanel({ onClose, returnFocusTo, items }: Props) {
   /** The last "Put place names" click: how many headings it changed and how many were left to change after it. */
   const [renamed, setRenamed] = useState<{ count: number; left: number } | null>(null)
   const photoButton = useRef<HTMLButtonElement>(null)
+  const manageButton = useRef<HTMLButtonElement>(null)
   const top = usePanelTop()
+  const looks = useLooks()
 
   // Each style's look of this book, recomputed only when the book changes.
   const styled = useMemo(() => new Map(STYLE_IDS.map((id) => [id, applyStyle(id)(book)])), [book])
@@ -178,7 +185,28 @@ export function BookStylePanel({ onClose, returnFocusTo, items }: Props) {
         <p id={headingHintId} className="tb-hint" role="status">
           {renamed ? `Changed ${renamed.count} ${renamed.count === 1 ? 'heading' : 'headings'}` : headings === 0 ? 'No day headings to change' : 'Replaces dates in headings you have not edited'}
         </p>
+
+        <h3 className="tb-editor__section">Looks</h3>
+        <div className="tb-bookstyle__looks">
+          <Button size="sm" onClick={() => looks.startSaving(defaultLookName(book))}>Save this look</Button>
+          <MenuButton label="Use a saved look" icon={<Palette />} items={looks.menu} onChoose={(k) => void looks.use(k)} />
+          <Button ref={manageButton} size="sm" variant="ghost" onClick={() => looks.setManaging(true)}>Manage looks…</Button>
+        </div>
+        {looks.naming !== null && (
+          <form className="tb-bookstyle__lookname" onSubmit={(e) => { e.preventDefault(); void looks.save() }}>
+            <label className="tb-pick__field">Name of the look
+              <input className="tb-input" value={looks.naming} maxLength={LOOK_NAME_MAX} autoFocus
+                onChange={(e) => looks.setNaming(e.target.value)} />
+            </label>
+            <Button size="sm" type="submit" variant="primary" disabled={!looks.naming.trim()}>Save</Button>
+            <Button size="sm" variant="ghost" onClick={() => looks.setNaming(null)}>Cancel</Button>
+          </form>
+        )}
+        <p className="tb-hint" role="status">{looks.message}</p>
       </Modal>
+      {looks.managing && (
+        <LooksDialog looks={looks.saved} reload={looks.reload} onClose={() => looks.setManaging(false)} returnFocusTo={manageButton} />
+      )}
       {picking && (
         <PhotoPicker photos={book.photos} current={heroId ?? undefined} returnFocusTo={photoButton}
           onCancel={() => setPicking(false)}
@@ -186,4 +214,48 @@ export function BookStylePanel({ onClose, returnFocusTo, items }: Props) {
       )}
     </>
   )
+}
+
+/**
+ * The panel's Looks section: saving this book's look under a name, using a saved look (or another book's file)
+ * without its page size, after keeping a before-look version, and the Manage looks dialog.
+ */
+function useLooks() {
+  const { book, apply, keepVersion } = useBook()
+  const { looks: saved, reload } = useSavedLooks()
+  const [naming, setNaming] = useState<string | null>(null)
+  const [managing, setManaging] = useState(false)
+  const [message, setMessage] = useState('')
+
+  const menu: MenuItem<string>[] = [...saved.map((l) => ({ key: l.id, label: l.name })), { key: FROM_FILE, label: FROM_FILE_LABEL }]
+
+  const startSaving = (name: string) => { setMessage(''); setNaming(name) }
+
+  async function save() {
+    if (naming === null || !naming.trim()) return
+    try {
+      const s = await saveLook(naming, lookOf(book))
+      setNaming(null)
+      setMessage(`Saved "${s.name}".`)
+    } catch (e) {
+      const why = reasonOf(e)
+      setMessage(why === LOOKS_FULL ? LOOKS_FULL : `Couldn't save the look: ${why}`)
+    }
+    await reload()
+  }
+
+  async function use(key: string) {
+    setMessage('')
+    const c = await chosenLook(key, saved)
+    if (!c) return
+    if ('message' in c) { setMessage(c.message); return }
+    // Not awaited: the provider has already taken the current book, and a slow store must not hold this up.
+    void keepVersion('before-look')
+    apply(applyLook(c.look, { pageSize: false }))
+    const t = c.look.trim
+    const sameSize = Math.abs(t.w - book.trim.w) < 0.01 && Math.abs(t.h - book.trim.h) < 0.01
+    setMessage(sameSize ? `Used "${c.name}".` : `Used "${c.name}". The page size stays at ${pageSizeLabel(book.trim)}; change it under Page size.`)
+  }
+
+  return { saved, reload, menu, naming, setNaming, startSaving, save, use, managing, setManaging, message }
 }

@@ -1,6 +1,6 @@
 // A toolbar menu button (ARIA menu button pattern), shared by Add piece and Special page. Enter, Space, a click or
 // Arrow Down opens it with the first item focused (Arrow Up: the last); arrows (wrapping), Home and End move, Enter or
-// Space chooses, Escape closes. Focus goes back to the button. Keys pressed in the menu stay there, so they never
+// Space chooses, Escape closes (only the menu, even inside a dialog). Focus goes back to the button. Keys pressed in the menu stay there, so they never
 // nudge or deselect the selected element. A disabled item keeps its place in the arrow order and shows its reason
 // under the label, but choosing it does nothing and the menu stays open.
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode, type RefObject } from 'react'
@@ -26,16 +26,22 @@ interface Props<K extends string> {
   onChoose(key: K): void
   /** Set to the menu's button, e.g. so a dialog opened from the menu can give focus back to it. */
   buttonRef?: RefObject<HTMLButtonElement | null>
+  /** On opening, scroll the whole list into view (for a menu near the bottom of a scrolling panel). */
+  revealOnOpen?: boolean
 }
 
-export function MenuButton<K extends string>({ label, icon, items, title, disabled, onOpen, onChoose, buttonRef }: Props<K>) {
+export function MenuButton<K extends string>({ label, icon, items, title, disabled, onOpen, onChoose, buttonRef, revealOnOpen }: Props<K>) {
   const [open, setOpen] = useState<number | null>(null) // the item to focus on opening
   const own = useRef<HTMLButtonElement>(null)
   const button = buttonRef ?? own
   const refs = useRef<(HTMLDivElement | null)[]>([])
   const menuId = useId(), buttonId = useId()
 
-  useEffect(() => { if (open !== null) refs.current[open]?.focus() }, [open])
+  useEffect(() => {
+    if (open === null) return
+    refs.current[open]?.focus()
+    if (revealOnOpen) document.getElementById(menuId)?.scrollIntoView?.({ block: 'nearest' })
+  }, [open, revealOnOpen, menuId])
   useEffect(() => {
     if (open === null) return
     const away = (e: PointerEvent) => {
@@ -73,7 +79,7 @@ export function MenuButton<K extends string>({ label, icon, items, title, disabl
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); show(e.key === 'ArrowDown' ? 0 : items.length - 1) }
         }}>{label}</Button>
       {open !== null && (
-        <div id={menuId} role="menu" aria-labelledby={buttonId} className="tb-menu__list">
+        <div id={menuId} role="menu" aria-labelledby={buttonId} className="tb-menu__list" data-own-escape="">
           {items.map((item, i) => (
             <MenuEntry key={item.key} item={item} setRef={(el) => { refs.current[i] = el }}
               onClick={() => choose(item)} onKeyDown={(e) => onMenuKey(e, i)} />

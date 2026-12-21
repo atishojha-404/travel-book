@@ -6,8 +6,9 @@ import type { Box, DoodleEl, QrEl, Element, FontId, Page, StyleId } from '../../
 import type { MediaItem } from '../../core/media'
 import { isPanoramaHalf, makePanorama, unmakePanorama } from '../../core/layout/panorama'
 import { applyLayout } from '../../core/layout/pageLayouts'
+import { filtersForAll, framesForAll } from '../../core/bookLook'
 import { recolourDoodle, doodleColours } from '../../core/doodle'
-import { setAllPhotoFilters, setAllPhotoFrames, setCrop, setPhotoBrighten, setPhotoFilter, setPhotoFrame, setPieceField, updateElement } from '../../core/ops'
+import { setCrop, setPhotoBrighten, setPhotoFilter, setPhotoFrame, setPieceField, updateElement } from '../../core/ops'
 import { PIECE_LABEL } from '../../core/pieces'
 import { finishAnswer } from '../../core/prompts'
 import { QR_CAPTION_MAX, QR_LINK_MESSAGE, cleanQrLink, qrPatch } from '../../core/qrCode'
@@ -90,8 +91,8 @@ export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumbe
               onFrame: (frame) => apply(setPhotoFrame(selection.pageId, el.id, frame)),
               onFilter: (filter) => apply(setPhotoFilter(selection.pageId, el.id, filter)),
               onBrighten: (on) => apply(setPhotoBrighten(selection.pageId, el.id, on)),
-              onAllFrames: (frame) => apply(setAllPhotoFrames(frame)),
-              onAllFilters: (filter) => apply(setAllPhotoFilters(filter)),
+              onAllFrames: (frame) => apply(framesForAll(frame)),
+              onAllFilters: (filter) => apply(filtersForAll(filter)),
             }} />}
     </aside>
   )

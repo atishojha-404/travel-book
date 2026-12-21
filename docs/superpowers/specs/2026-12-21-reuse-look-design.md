@@ -164,6 +164,15 @@ is used. Its name is the file's book title.
 9. **The e2e test** saves a look, then uses the page's "Change folder" to open a second trip folder in the same
    browser context, where the saved look is listed.
 
+## Calls after the final review
+
+1. A look whose papers are the style's own resets a target book's hand-set papers to that style's papers when
+   applied (still not recorded in `pageLook`), so the book shown and a later rebuild agree.
+2. A look never carries the typed spine width (`printShop.spineMm`): it is measured for one book's page count.
+   Applying a look keeps the target book's own spine width.
+3. A look from a book with no day photos keeps the target book's remembered frame and filter.
+4. A look read from a book that has no pages yet takes its papers, frame and filter from that book's `pageLook`.
+
 ## Left to the builder
 
 - File and function names beyond `lookOf`, `applyLook` and `pageLook`.

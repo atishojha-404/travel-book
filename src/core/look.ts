@@ -92,7 +92,7 @@ export const setCoverDesign = (design: CoverDesign, opts: { clothColor?: string;
   const nextPage: Page = { ...rest, elements, ...(illustration ? { illustration } : {}) }
   let out: Book = {
     ...b,
-    cover: { design, ...(illustration ? { illustration } : {}) },
+    cover: { design, ...(illustration ? { illustration } : {}), ...(clothColor ? { clothColor } : {}) },
     pages: b.pages.map((p) => (p === page ? nextPage : p)),
   }
   out = setPagePaper(page.id, coverPaper({ design, clothColor }, heroId ?? undefined))(out)
@@ -183,5 +183,14 @@ export const applyStyle = (id: StyleId): Op => b => {
     const next = elements.every((e, i) => e === p.elements[i]) ? p : { ...p, elements }
     return paperKept ? next : withPaper(next, stylePaper(id, p.kind))
   })
-  return setCoverDesign(to.cover.design, { clothColor: to.cover.clothColor, illustration: to.cover.illustration })({ ...b, theme: id, pages })
+  // The new style's papers win over a look's: its pageLook keeps only the frame and filter.
+  let base: Book = { ...b, theme: id, pages }
+  if (b.pageLook?.papers) {
+    const { papers: _drop, ...keep } = b.pageLook
+    void _drop
+    const { pageLook: _pl, ...noLook } = base
+    void _pl
+    base = Object.keys(keep).length ? { ...noLook, pageLook: keep } : noLook
+  }
+  return setCoverDesign(to.cover.design, { clothColor: to.cover.clothColor, illustration: to.cover.illustration })(base)
 }

@@ -4,8 +4,10 @@
 // (sticker id -> data URL, embedded when the book is downloaded from a read-only folder).
 import { ILLUSTRATIONS } from './illustrations'
 import type { MediaItem } from './media'
+import type { PaperPatch } from './ops'
+import type { Look } from './bookLook'
 import { DOODLE_MAX_NUMBERS, DOODLE_MAX_STROKES, DOODLE_PT_MARGIN } from './doodle'
-import { FILTER_IDS, FRAMES, PIECE_KINDS, PLACE_MAX_CHARS, type Book, type Box, type CrewMember, type PhotoRef, type PieceKind, type Stroke } from './model'
+import { FILTER_IDS, FRAMES, LOOK_KINDS, PIECE_KINDS, PLACE_MAX_CHARS, type Book, type Box, type CrewMember, type PageLook, type PhotoRef, type PieceKind, type Stroke } from './model'
 import { QR_CAPTION_MM, QR_MIN_W, cleanQrCaption, cleanQrLink, qrBoxHeight } from './qrCode'
 import { MOOD, PIECE_FIELDS, WEATHER } from './pieces'
 import { MAX_TRIM_MM, MIN_TRIM_MM, PRINT_MARGIN_LIMITS, PRINT_SHOP_LIMITS, SIZE_PT_LIMITS } from './units'
@@ -28,7 +30,7 @@ export interface ToJsonOptions { savedAt?: string; userStickerData?: Record<stri
 // ---- writing ---------------------------------------------------------------------------------------
 
 const TOP_ORDER = [
-  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'cover', 'trim', 'bleed', 'safe', 'gutterSafe', 'copyNameOnCover', 'printShop',
+  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'cover', 'trim', 'bleed', 'safe', 'gutterSafe', 'copyNameOnCover', 'printShop', 'pageLook',
   'photos', 'picks', 'crew', 'pages', 'cameraOffsetsMin', 'userStickers', 'userStickerData',
 ]
 const FIRST = ['id', 'type', 'kind']
@@ -273,6 +275,65 @@ function cleanPrintShop(v: unknown): Book['printShop'] {
   return out
 }
 
+/**
+ * A paper a look carries: a known background, a #rrggbb colour and a 0..1 fade, or nothing when any is wrong (a
+ * paper without its colour would be another paper). Never a background photo: that belongs to its trip.
+ */
+function cleanLookPaper(v: unknown): PaperPatch | undefined {
+  if (!isObj(v) || !inList(BACKGROUNDS, v.background) || v.background === 'photo') return undefined
+  if (!(v.paperColor === undefined || (isStr(v.paperColor) && HEX_COLOR.test(v.paperColor)))) return undefined
+  if (!(v.bgFade === undefined || (isNum(v.bgFade) && v.bgFade >= 0 && v.bgFade <= 1))) return undefined
+  const out: PaperPatch = { background: v.background as PaperPatch['background'] }
+  if (v.paperColor !== undefined) out.paperColor = v.paperColor as string
+  if (v.bgFade !== undefined) out.bgFade = v.bgFade as number
+  return out
+}
+
+/** A saved look read back from the browser's store: the same checks and limits as a book, or null when it is damaged. */
+export function cleanLook(v: unknown): Look | null {
+  if (!isObj(v) || !inList(STYLES, v.theme) || !isObj(v.cover) || !inList(COVER_DESIGNS, v.cover.design) || !optIn(ILLUSTRATIONS, v.cover.illustration)) return null
+  if (!(v.cover.clothColor === undefined || (isStr(v.cover.clothColor) && HEX_COLOR.test(v.cover.clothColor)))) return null
+  const t = v.trim
+  if (!isObj(t) || !isNum(t.w) || !isNum(t.h) || !isStr(t.preset)) return null
+  if (!isNum(v.bleed) || !isNum(v.safe) || !isNum(v.gutterSafe) || !isObj(v.papers)) return null
+  if (!optIn(FRAMES, v.frame) || !(v.filter === undefined || v.filter === null || inList(FILTER_IDS, v.filter))) return null
+  if (!(v.copyNameOnCover === undefined || typeof v.copyNameOnCover === 'boolean')) return null
+  const papers: Look['papers'] = {}
+  for (const k of LOOK_KINDS) { const p = cleanLookPaper(v.papers[k]); if (p) papers[k] = p }
+  const printShop = v.printShop === undefined ? undefined : cleanPrintShop(v.printShop)
+  // A look never carries the spine width: it is measured for one book's page count.
+  if (printShop) delete printShop.spineMm
+  const cover: Look['cover'] = { design: v.cover.design as Look['cover']['design'] }
+  if (v.cover.illustration !== undefined) cover.illustration = v.cover.illustration as Look['cover']['illustration']
+  if (v.cover.clothColor !== undefined) cover.clothColor = v.cover.clothColor as string
+  return {
+    theme: v.theme as Look['theme'], cover,
+    trim: { w: clamp(t.w, MIN_TRIM_MM, MAX_TRIM_MM), h: clamp(t.h, MIN_TRIM_MM, MAX_TRIM_MM), preset: t.preset.length <= 40 ? t.preset : 'custom' },
+    bleed: clamp(v.bleed, PRINT_MARGIN_LIMITS.bleed[0], PRINT_MARGIN_LIMITS.bleed[1]),
+    safe: clamp(v.safe, PRINT_MARGIN_LIMITS.safe[0], PRINT_MARGIN_LIMITS.safe[1]),
+    gutterSafe: clamp(v.gutterSafe, PRINT_MARGIN_LIMITS.gutterSafe[0], PRINT_MARGIN_LIMITS.gutterSafe[1]),
+    papers,
+    ...(v.frame !== undefined ? { frame: v.frame as Look['frame'] } : {}),
+    ...(v.filter !== undefined ? { filter: v.filter as Look['filter'] } : {}),
+    ...(printShop ? { printShop } : {}),
+    ...(v.copyNameOnCover !== undefined ? { copyNameOnCover: v.copyNameOnCover as boolean } : {}),
+  }
+}
+
+/** A damaged pageLook is dropped (never rejects the file); unknown kinds, papers, frames and filters are left out. */
+function cleanPageLook(v: unknown): PageLook | undefined {
+  if (!isObj(v)) return undefined
+  const out: PageLook = {}
+  if (isObj(v.papers)) {
+    const papers: NonNullable<PageLook['papers']> = {}
+    for (const k of LOOK_KINDS) { const p = cleanLookPaper(v.papers[k]); if (p) papers[k] = p }
+    out.papers = papers
+  }
+  if (inList(FRAMES, v.frame)) out.frame = v.frame as PageLook['frame']
+  if (v.filter === null || inList(FILTER_IDS, v.filter)) out.filter = v.filter as PageLook['filter']
+  return out
+}
+
 export function parseProject(text: string): Project {
   let raw: unknown
   try { raw = JSON.parse(text) } catch { throw new InvalidProject('This file is not valid JSON, so it cannot be opened as a Travel Book project.') }
@@ -293,6 +354,14 @@ export function parseProject(text: string): Project {
   const book = Object.fromEntries(TOP_ORDER.filter((k) => k !== 'savedAt' && k !== 'userStickerData' && k in raw).map((k) => [k, raw[k]])) as unknown as Book
   if (printShop) book.printShop = printShop
   else delete book.printShop
+  const pageLook = cleanPageLook(raw.pageLook)
+  if (pageLook) book.pageLook = pageLook
+  else delete book.pageLook
+  // A cloth colour that is not #rrggbb is dropped; the cover keeps its design.
+  if (book.cover) {
+    const { clothColor, ...cover } = book.cover
+    book.cover = isStr(clothColor) && HEX_COLOR.test(clothColor) ? { ...cover, clothColor } : cover
+  }
   for (const p of raw.pages as Record<string, unknown>[]) {
     if (isStr(p.id) && p.id.length > LIMITS.stringChars) fail('it contains a text that is far too long')
   }

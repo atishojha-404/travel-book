@@ -1,0 +1,114 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { lookOf } from '../../src/core/bookLook'
+import { newBook } from '../../src/core/model'
+import { cleanLook, toJson } from '../../src/core/serialize'
+
+const db = new Map<IDBValidKey, unknown>()
+vi.mock('idb-keyval', () => ({
+  createStore: () => ({}),
+  keys: async () => [...db.keys()],
+  getMany: async (ks: IDBValidKey[]) => ks.map((k) => db.get(k)),
+  set: async (k: IDBValidKey, v: unknown) => { db.set(k, v) },
+  del: async (k: IDBValidKey) => { db.delete(k) },
+  delMany: async (ks: IDBValidKey[]) => { for (const k of ks) db.delete(k) },
+}))
+const { LOOKS_FULL, defaultLookName, deleteLook, listLooks, lookFromFile, renameLook, saveLook } = await import('../../src/platform/looks')
+const { reasonText } = await import('../../src/platform/versions')
+
+const book = (title = 'Ladakh') => ({ ...newBook(title, 'A'), pages: [] })
+const look = () => lookOf(book())
+beforeEach(() => { db.clear(); vi.useRealTimers() })
+
+describe('saved looks', () => {
+  it('saveLook stores a trimmed name and listLooks returns newest first', async () => {
+    vi.useFakeTimers(); vi.setSystemTime(1000)
+    const a = await saveLook('  First  ', look())
+    vi.setSystemTime(2000)
+    await saveLook('Second', look())
+    expect(a.name).toBe('First')
+    expect((await listLooks()).map((l) => l.name)).toEqual(['Second', 'First'])
+    await expect(saveLook('   ', look())).rejects.toThrow()
+  })
+  it('the 21st save throws LOOKS_FULL and the store keeps 20', async () => {
+    for (let i = 0; i < 20; i++) await saveLook(`L${i}`, look())
+    await expect(saveLook('one more', look())).rejects.toThrow(LOOKS_FULL)
+    expect(db.size).toBe(20)
+  })
+  it('rename and delete', async () => {
+    const a = await saveLook('A', look())
+    await renameLook(a.id, ' B ')
+    expect((await listLooks())[0].name).toBe('B')
+    await expect(renameLook(a.id, ' ')).rejects.toThrow()
+    await renameLook('nope', 'X'); await deleteLook('nope')
+    expect(await listLooks()).toHaveLength(1)
+    await deleteLook(a.id)
+    expect(await listLooks()).toEqual([])
+  })
+  it('leaves out damaged records', async () => {
+    await saveLook('Good', look())
+    db.set('x', { id: 'x', name: 'Bad', savedAt: 1, look: { theme: 'nope' } })
+    db.set('y', 'junk')
+    db.set('z', { id: 'z', name: 'Bad2', savedAt: 1, look: { ...look(), cover: { design: 'cloth', clothColor: 'red' } } })
+    expect((await listLooks()).map((l) => l.name)).toEqual(['Good'])
+  })
+  it('damaged records are cleared before the cap is counted', async () => {
+    for (let i = 0; i < 15; i++) await saveLook(`L${i}`, look())
+    for (let i = 0; i < 5; i++) db.set(`bad${i}`, { junk: i })
+    await saveLook('fits', look())
+    expect(db.size).toBe(16)
+    expect([...db.keys()].some((k) => String(k).startsWith('bad'))).toBe(false)
+  })
+  it('a record with an empty name is left out; a long name is cut to 60', async () => {
+    db.set('a', { id: 'a', name: '   ', savedAt: 1, look: look() })
+    db.set('b', { id: 'b', name: ' ' + 'x'.repeat(90), savedAt: 2, look: look() })
+    const l = await listLooks()
+    expect(l.map((x) => x.id)).toEqual(['b'])
+    expect(l[0].name).toHaveLength(60)
+  })
+  it('cleanLook keeps a fully populated look and caps a long trim preset', () => {
+    const full = {
+      theme: 'vintage', cover: { design: 'cloth', illustration: 'beach', clothColor: '#aabbcc' },
+      trim: { w: 148, h: 210, preset: 'A5' }, bleed: 3, safe: 5, gutterSafe: 15,
+      papers: { content: { background: 'grid', paperColor: '#ffeecc', bgFade: 0.5 }, notes: { background: 'plain' } },
+      frame: 'polaroid', filter: null, printShop: { binding: 'hardcover', wrapMm: 15, maxPages: 80 }, copyNameOnCover: true,
+    }
+    expect(cleanLook(full)).toEqual(full)
+    expect(cleanLook({ ...full, trim: { ...full.trim, preset: 'y'.repeat(41) } })?.trim.preset).toBe('custom')
+  })
+  it('cleanLook drops a stored spine width and a photo paper', () => {
+    const l = cleanLook({ ...look(), printShop: { binding: 'hardcover', spineMm: 4, wrapMm: 15 }, papers: { content: { background: 'photo' }, notes: { background: 'grid' } } })
+    expect(l?.printShop).toEqual({ binding: 'hardcover', wrapMm: 15 })
+    expect(l?.papers).toEqual({ notes: { background: 'grid' } })
+  })
+  it('clamps a stored look the way a book is', async () => {
+    db.set('x', { id: 'x', name: 'Big', savedAt: 1, look: { ...look(), trim: { w: 1e9, h: 1e9, preset: 'p' }, bleed: 1e6 } })
+    const [l] = await listLooks()
+    expect(l.look.trim.w).toBeLessThan(1e4)
+    expect(l.look.bleed).toBeLessThan(1e3)
+  })
+})
+
+describe('defaultLookName', () => {
+  it('uses the title, else My look, cut to 60', () => {
+    expect(defaultLookName(book('  Ladakh '))).toBe('Ladakh')
+    expect(defaultLookName(book('  '))).toBe('My look')
+    expect(defaultLookName(book('x'.repeat(80)))).toHaveLength(60)
+  })
+})
+
+describe('lookFromFile', () => {
+  it('gives the title and lookOf for a real project', () => {
+    const b = book('Spiti')
+    expect(lookFromFile(toJson(b))).toEqual({ ok: true, name: 'Spiti', look: lookOf(b) })
+  })
+  it("says This isn't a Travel Book file. for junk, damaged or too-new text", () => {
+    const msg = { ok: false, message: "This isn't a Travel Book file." }
+    expect(lookFromFile('not json')).toEqual(msg)
+    expect(lookFromFile('{"version":1}')).toEqual(msg)
+    expect(lookFromFile(toJson(book()).replace('"version": 1', '"version": 99'))).toEqual(msg)
+  })
+})
+
+it('before-look has the text Before using a saved look', () => {
+  expect(reasonText({ reason: 'before-look' })).toBe('Before using a saved look')
+})

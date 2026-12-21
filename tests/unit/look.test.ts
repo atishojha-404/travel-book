@@ -263,7 +263,7 @@ describe('look', () => {
       const m = h.current
       expect(m).not.toBe(withStamp)
       expect(m.theme).toBe('minimal')
-      expect(m.cover).toEqual({ design: 'cloth' })
+      expect(m.cover).toEqual({ design: 'cloth', clothColor: CLOTH_COLOURS.charcoal })
       expect([cover(m).background, cover(m).paperColor]).toEqual(['cloth', CLOTH_COLOURS.charcoal])
       expect([back(m).background, back(m).paperColor]).toEqual(['cloth', CLOTH_COLOURS.charcoal])
       for (const p of m.pages.filter((p) => p.kind !== 'cover' && p.kind !== 'back')) expect(paper(p), p.kind).toEqual({ background: 'plain', paperColor: undefined, bgPhotoId: undefined, bgFade: undefined })

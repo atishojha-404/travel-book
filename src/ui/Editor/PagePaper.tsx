@@ -4,7 +4,8 @@
 import { ImageIcon, Palette } from 'lucide-react'
 import { useId, useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from 'react'
 import type { Page, PageKind, PaperKind } from '../../core/model'
-import { paperOf, setPagePaper, setPaperForKind, type PaperPatch } from '../../core/ops'
+import { paperForAll } from '../../core/bookLook'
+import { paperOf, setPagePaper, type PaperPatch } from '../../core/ops'
 import { DEFAULT_PHOTO_FADE, paperBase, withoutDefaultColour } from '../../core/paper'
 import { CLOTH_COLOURS, PAPER_TINTS } from '../../core/style'
 import { samePaper } from '../../core/styles'
@@ -202,7 +203,7 @@ export function PagePaper({ page, pageNumber, onChoosePhoto, onOpenBookStyle }: 
       )}
       {kindWords && (
         <Button size="sm" variant="ghost" disabled={allSame} title={allSame ? `All ${kindWords} already use this paper` : undefined}
-          onClick={() => apply(setPaperForKind(page.kind, mine))}>{`Use on all ${kindWords}`}</Button>
+          onClick={() => apply(paperForAll(page.kind, mine))}>{`Use on all ${kindWords}`}</Button>
       )}
     </section>
   )

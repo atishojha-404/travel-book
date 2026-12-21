@@ -1,3 +1,4 @@
+import type { PaperPatch } from './ops'
 import { PAGE_PRESETS } from './units'
 
 export type Mm = number
@@ -48,13 +49,22 @@ export interface Page {
   paperColor?: string /* #rrggbb */; bgPhotoId?: string; bgFade?: number /* 0..1 */; illustration?: IllustrationId
 }
 export interface CrewMember { id: string; name: string; nickname?: string; facePhotoId?: string; faceCrop?: Box; note?: string; coverPhotoId?: string }
+/** The page kinds whose paper a look carries. */
+export type LookKind = 'content' | 'notes' | 'crew' | 'dedication'
+export const LOOK_KINDS: readonly LookKind[] = ['content', 'notes', 'crew', 'dedication']
+/**
+ * The page look a book keeps for (re)building: papers per kind (never a photo background), and a frame and filter
+ * for the day photos. A missing frame or filter leaves photos as built; `filter: null` means no filter.
+ */
+export interface PageLook { papers?: Partial<Record<LookKind, PaperPatch>>; frame?: FrameId; filter?: FilterId | null }
 /** Print-shop cover settings; a missing spine/wrap/page limit means "work it out / use the default". */
 export interface PrintShop { binding: 'softcover' | 'hardcover'; spineMm?: Mm; wrapMm?: Mm; maxPages?: number }
 export interface Book {
   version: 1; title: string; author: string; dateRange: [string, string] | null
-  theme: StyleId; cover?: { design: CoverDesign; illustration?: IllustrationId }; trim: { w: Mm; h: Mm; preset: string }; bleed: Mm; safe: Mm; gutterSafe: Mm
+  theme: StyleId; cover?: { design: CoverDesign; illustration?: IllustrationId; clothColor?: string /* #rrggbb */ }; trim: { w: Mm; h: Mm; preset: string }; bleed: Mm; safe: Mm; gutterSafe: Mm
   copyNameOnCover?: boolean
   printShop?: PrintShop
+  pageLook?: PageLook
   photos: PhotoRef[]; picks: string[]; crew: CrewMember[]; pages: Page[]
   cameraOffsetsMin: Record<string, number>; userStickers: { id: string; relPath: string }[]
 }

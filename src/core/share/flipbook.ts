@@ -25,7 +25,8 @@ h1{font-size:1.1rem;font-weight:600;text-align:center;margin:12px 8px}
 .js .spread.on{display:block}
 .js .spread.fade{opacity:0}
 .js .spread{transition:opacity .15s}
-.js .stage{max-width:min(100vw,calc((100vh - 110px) * 1.5));margin:0 auto}
+.js .spread{width:min(100vw,calc((100vh - 110px) * var(--pr) * 2));width:min(100vw,calc((100dvh - 110px) * var(--pr) * 2))}
+.js .spread.single{width:min(100vw,calc((100vh - 110px) * var(--pr)));width:min(100vw,calc((100dvh - 110px) * var(--pr)))}
 `
 
 const SCRIPT = `
@@ -38,12 +39,14 @@ const SCRIPT = `
   var at = 0;
   function show(i, instant) {
     if (i < 0 || i >= spreads.length) return;
-    var old = spreads[at];
+    var changed = i !== at;
     at = i;
     spreads.forEach(function (s, k) { s.className = s.className.replace(/ on| fade/g, '') + (k === at ? ' on' : ''); });
-    if (!instant && old !== spreads[at]) {
-      spreads[at].className += ' fade';
-      setTimeout(function () { spreads[at].className = spreads[at].className.replace(' fade', ''); }, 20);
+    if (!instant && changed) {
+      var cur = spreads[at];
+      cur.className += ' fade';
+      void cur.offsetWidth;
+      cur.className = cur.className.replace(' fade', '');
     }
     counter.textContent = spreads[at].getAttribute('data-counter');
     prev.disabled = at === 0;
@@ -52,13 +55,18 @@ const SCRIPT = `
   prev.addEventListener('click', function () { show(at - 1); });
   next.addEventListener('click', function () { show(at + 1); });
   document.addEventListener('keydown', function (e) {
+    if (e.altKey || e.ctrlKey || e.metaKey) return;
     if (e.key === 'ArrowLeft') show(at - 1);
     else if (e.key === 'ArrowRight') show(at + 1);
   });
-  var x0 = null;
-  document.addEventListener('touchstart', function (e) { x0 = e.touches.length === 1 ? e.touches[0].clientX : null; }, { passive: true });
+  var x0 = null, multi = false;
+  document.addEventListener('touchstart', function (e) {
+    if (e.touches.length > 1) multi = true;
+    if (e.touches.length === 1) { x0 = e.touches[0].clientX; multi = false; }
+  }, { passive: true });
   document.addEventListener('touchend', function (e) {
-    if (x0 === null || !e.changedTouches.length) return;
+    if (e.touches.length > 0) return;
+    if (x0 === null || multi || !e.changedTouches.length) { x0 = null; return; }
     var dx = e.changedTouches[0].clientX - x0;
     x0 = null;
     if (Math.abs(dx) > 40) show(dx < 0 ? at + 1 : at - 1);
@@ -76,11 +84,12 @@ function b64(bytes: Uint8Array): string {
 
 const num = (n: number) => String(Math.round(n * 1e4) / 1e4)
 
-/** The whole flipbook document as Blob parts (the pictures are written one at a time, never as one giant string). */
-export function flipbookParts(title: string, spreads: FlipbookSpread[], pageCount: number): BlobPart[] {
+/** `pageRatio`: trim width / height of one page. The whole flipbook document as Blob parts (the pictures are written one at a time, never as one giant string). */
+export function flipbookParts(title: string, spreads: FlipbookSpread[], pageCount: number, pageRatio: number): BlobPart[] {
+  const ratio = Number.isFinite(pageRatio) && pageRatio > 0 ? pageRatio : 0.7
   const parts: BlobPart[] = []
   parts.push(`<!DOCTYPE html>
-<html lang="en">
+<html lang="en" style="--pr:${num(ratio)}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">

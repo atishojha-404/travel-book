@@ -49,6 +49,14 @@ describe('qrLinks', () => {
     expect(l.width).toBeCloseTo((20 / 150) * 100)
     expect(l.height).toBeCloseTo((40 / 200) * 100)
   })
+  it('clamps a code partly outside the trim', () => {
+    const pages = [page('cover', [qr({ x: 140, y: -10, w: 30, h: 30 })])]
+    const [l] = qrLinks(book(pages), pages, groupSpreads(pages)[0])
+    expect(l.left).toBeCloseTo((140 / 150) * 100)
+    expect(l.width).toBeCloseTo((10 / 150) * 100)
+    expect(l.top).toBe(0)
+    expect(l.height).toBeCloseTo((20 / 200) * 100)
+  })
   it('leaves out bad urls and pages without codes', () => {
     const pages = [page('cover', [qr({ x: 1, y: 1, w: 10, h: 10 }, 0, 'javascript:alert(1)')]), page('notes')]
     const b = book(pages)

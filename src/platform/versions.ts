@@ -1,6 +1,8 @@
 // Earlier versions of a book, kept in the browser (IndexedDB via idb-keyval, one database like the other stores).
 // The pure parts (planAdd, versionsFor, texts) are tested directly; the wrapper only reads, writes and deletes.
-import { createStore, del, delMany, entries, set, type UseStore } from 'idb-keyval'
+// Records are keyed `<folder name>\u0000<id>`, so a trip's versions are found from the keys alone and no other
+// trip's books are ever read.
+import { createStore, del, delMany, getMany, keys, set, type UseStore } from 'idb-keyval'
 import type { Book } from '../core/model'
 import { sameBook } from '../core/serialize'
 
@@ -77,30 +79,42 @@ export const pagesText = (n: number): string => `${n} ${n === 1 ? 'page' : 'page
 
 // ---- storage ---------------------------------------------------------------------------------------
 
-async function readAll(): Promise<Version[]> {
-  return (await entries<IDBValidKey, Version>(versionStore())).flatMap(([, v]) => (v?.book && v.folderName ? [v] : []))
+/** The store key of a version: its folder name, a NUL (never in a folder name), then its id. */
+export const versionKey = (folderName: string, id: string): string => `${folderName}\u0000${id}`
+/** Whether a store key belongs to this folder name (and not to one that merely starts the same). */
+export const isVersionKeyOf = (key: IDBValidKey, folderName: string): key is string =>
+  typeof key === 'string' && key.startsWith(`${folderName}\u0000`)
+
+/** This folder name's versions: the keys first, then only those values. */
+async function readFolder(folderName: string): Promise<Version[]> {
+  const mine = (await keys(versionStore())).filter((k) => isVersionKeyOf(k, folderName))
+  if (!mine.length) return []
+  const vs = await getMany<Version | undefined>(mine, versionStore())
+  return vs.flatMap((v) => (v?.book && v.folderName === folderName ? [v] : []))
 }
 
 const isQuota = (e: unknown): boolean => e instanceof DOMException && e.name === 'QuotaExceededError'
 
 export async function addVersion(v: NewVersion): Promise<{ stored: boolean; refused?: string }> {
   try {
-    const all = await readAll()
+    const folderName = folderNameOf(v.folderKey)
+    const all = await readFolder(folderName)
     const plan = planAdd(all, v, new Date(), crypto.randomUUID())
+    const key = (id: string) => versionKey(folderName, id)
     if (plan.refused) return { stored: false, refused: plan.refused }
     if (!plan.add) return { stored: false }
     try {
-      await set(plan.add.id, plan.add, versionStore())
+      await set(key(plan.add.id), plan.add, versionStore())
     } catch (e) {
       if (!isQuota(e)) throw e
       const dropped = new Set(plan.drop)
       const oldest = all
-        .filter((x) => x.folderName === plan.add!.folderName && x.reason !== 'named' && !dropped.has(x.id))
+        .filter((x) => x.reason !== 'named' && !dropped.has(x.id))
         .sort((a, b) => time(a.savedAt) - time(b.savedAt))[0]
-      await delMany([...plan.drop, ...(oldest ? [oldest.id] : [])], versionStore())
-      await set(plan.add.id, plan.add, versionStore())
+      await delMany([...plan.drop, ...(oldest ? [oldest.id] : [])].map(key), versionStore())
+      await set(key(plan.add.id), plan.add, versionStore())
     }
-    if (plan.drop.length) await delMany(plan.drop, versionStore())
+    if (plan.drop.length) await delMany(plan.drop.map(key), versionStore())
     return { stored: true }
   } catch {
     return { stored: false }
@@ -108,13 +122,13 @@ export async function addVersion(v: NewVersion): Promise<{ stored: boolean; refu
 }
 
 export async function listVersions(folderName: string, belongs: Belongs): Promise<Version[]> {
-  return versionsFor(await readAll(), folderName, belongs)
+  return versionsFor(await readFolder(folderName), folderName, belongs)
 }
 
-export function deleteVersion(id: string): Promise<void> {
-  return del(id, versionStore())
+export function deleteVersion(v: Pick<Version, 'folderName' | 'id'>): Promise<void> {
+  return del(versionKey(v.folderName, v.id), versionStore())
 }
 
 export async function deleteAllVersions(folderName: string, belongs: Belongs): Promise<void> {
-  await delMany((await listVersions(folderName, belongs)).map((v) => v.id), versionStore())
+  await delMany((await listVersions(folderName, belongs)).map((v) => versionKey(v.folderName, v.id)), versionStore())
 }

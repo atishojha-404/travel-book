@@ -33,7 +33,7 @@ function fakeStore(initial: Version[]) {
   const sort = (vs: Version[]) => [...vs].sort((a, b) => Date.parse(b.savedAt) - Date.parse(a.savedAt))
   const deps: VersionsDeps = {
     listVersions: vi.fn(async (name: string, belongs: Belongs) => sort(all.filter((v) => v.folderName === name && belongs(v.book, v)))),
-    deleteVersion: vi.fn(async (id: string) => { all = all.filter((v) => v.id !== id) }),
+    deleteVersion: vi.fn(async (d: Version) => { all = all.filter((v) => v.id !== d.id) }),
     deleteAllVersions: vi.fn(async (name: string, belongs: Belongs) => { all = all.filter((v) => !(v.folderName === name && belongs(v.book, v))) }),
   }
   const keep = vi.fn(async (v: NewVersion) => {

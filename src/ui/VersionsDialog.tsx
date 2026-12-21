@@ -18,7 +18,7 @@ import { useBook } from './useBook'
 
 export interface VersionsDeps {
   listVersions(folderName: string, belongs: Belongs): Promise<Version[]>
-  deleteVersion(id: string): Promise<void>
+  deleteVersion(v: Version): Promise<void>
   deleteAllVersions(folderName: string, belongs: Belongs): Promise<void>
 }
 const DEFAULT_DEPS: VersionsDeps = { listVersions, deleteVersion, deleteAllVersions }
@@ -111,8 +111,8 @@ export function VersionsDialog({ folder, folderKey, items, onClose, onRestored, 
     onClose()
   }
 
-  async function remove(id: string) {
-    try { await depsRef.current.deleteVersion(id) } catch (e) { console.warn('Could not delete the version', e) }
+  async function remove(v: Version) {
+    try { await depsRef.current.deleteVersion(v) } catch (e) { console.warn('Could not delete the version', e) }
     await reload()
   }
 
@@ -150,7 +150,7 @@ export function VersionsDialog({ folder, folderKey, items, onClose, onRestored, 
                   <span className="tb-versions__pages">{pagesText(v.pages)}</span>
                   <span className="tb-versions__buttons">
                     <Button size="sm" onClick={() => setRestoring({ when, book: v.book })}>Restore</Button>
-                    <Button size="sm" variant="ghost" onClick={() => void remove(v.id)}>Delete</Button>
+                    <Button size="sm" variant="ghost" onClick={() => void remove(v)}>Delete</Button>
                   </span>
                 </li>
               )

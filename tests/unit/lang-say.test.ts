@@ -193,6 +193,8 @@ describe('say: other languages', () => {
     expect(say('ne', { key: 'dayLine', args: ['2024-11-14', null] })).toBe('बिही 14 नोभेम्बर 2024')
     expect(say('ne', { key: 'newStamp', args: [2026] })).toBe('घुमियो\n2026')
     expect(say('hi', { key: 'north' })).toBe('उ')
+    expect(say('ne', { key: 'madeWith' })).toBe('Travel Bookबाट बनाइएको')
+    expect(say('ne', { key: 'pieceSample', args: ['wish'] })).toBe('तिमी पनि यहाँ भए हुन्थ्यो!')
     expect(say('es', { key: 'momentCaption', args: [2, '2024-11-05'] })).toBe('Día 2 · 5 nov 2024')
     expect(say('es', { key: 'pieceSample', args: ['wish'] })).toBe('¡Ojalá estuvieras aquí!')
     expect(say('fr', { key: 'distance', args: [3.44] })).toBe('3,4 km')

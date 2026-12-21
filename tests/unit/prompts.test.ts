@@ -61,6 +61,16 @@ describe('dayPrompts', () => {
       expect(arriving(b, 2)).toEqual([])
       expect(arriving(b, 3)).toEqual(['Arriving in Pokhara'])
     })
+    test('a day with no known place between two in the same place gives it on day 1 only', () => {
+      const b = placed(['Paris', undefined, 'Paris'] as unknown as string[])
+      expect(arriving(b, 1)).toEqual(['Arriving in Paris'])
+      expect(arriving(b, 2)).toEqual([])
+      expect(arriving(b, 3)).toEqual([])
+    })
+    test('a day with no known place between two different places still gives the second', () => {
+      const b = placed(['Kathmandu', undefined, 'Pokhara'] as unknown as string[])
+      expect(arriving(b, 3)).toEqual(['Arriving in Pokhara'])
+    })
     test('not offered again once used', () => {
       const b = placed(['Kathmandu', 'Kathmandu', 'Pokhara'])
       const used = { ...b, pages: [...b.pages, pg('w3', 3, [txt('pr', 'Arriving in Pokhara', 'prompt', 'k')])] }

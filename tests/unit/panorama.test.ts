@@ -366,6 +366,29 @@ describe('an empty page before a pair pushed onto a right page', () => {
   })
 })
 
+describe('canDeletePage for a blank page before a pair', () => {
+  it('is refused for the marked filler holding the pair on its left page: deleting it would only bring a fresh blank back', () => {
+    const e0 = eight()
+    const b = makePanorama('p3')({ ...e0, pages: e0.pages.map(p => (p.id === 'p3' ? { ...p, elements: [photo('e3')] } : p.id === 'p2' ? { ...p, filler: true as const } : p)) }) // cover, p1, p2*, pair p3/p4
+    expect(canDeletePage(b, 'p2')).toBe(false)
+    expect(deletePage('p2')(b)).toBe(b)
+  })
+  it('is refused for a marked filler after an old unmarked blank (that one is not dropped instead)', () => {
+    const e0 = eight()
+    const pages = [page('cover', [], 'cover'), page('a', [photo('e1')]), page('x', [photo('e2')]), page('f'), { ...page('f2'), filler: true as const }, page('p3', [photo('e3')]), page('p4'), page('p5'), page('back', [], 'back')]
+    const b = makePanorama('p3')({ ...e0, pages }) // cover, a, x, f, f2*, pair p5/p6
+    expect(canDeletePage(b, 'f2')).toBe(false)
+    expect(deletePage('f2')(b)).toBe(b)
+  })
+  it('is allowed when a marked blank before it would be dropped instead', () => {
+    const e0 = eight()
+    const pages = [page('cover', [], 'cover'), page('a', [photo('e1')]), page('x', [photo('e2')]), { ...page('f'), filler: true as const }, page('f2'), page('p3', [photo('e3')]), page('p4'), page('p5'), page('back', [], 'back')]
+    const b = makePanorama('p3')({ ...e0, pages })
+    expect(canDeletePage(b, 'f2')).toBe(true)
+    expect(deletePage('f2')(b).pages.map(p => p.id)).not.toContain('f2')
+  })
+})
+
 describe('a page whose only content is its background photo', () => {
   it('is not used up as a filler before a pair', () => {
     const e0 = eight()

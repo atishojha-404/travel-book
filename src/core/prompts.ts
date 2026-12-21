@@ -55,7 +55,9 @@ export function dayPrompts(book: Book, day: number, items: MediaItem[]): { shown
   const placeOfDay = (g: (typeof days)[number]) => mostCommonPlace(g.items.map((i) => placeOf.get(i.id)))
   const at = days.findIndex((g) => g.day === day)
   const place = at >= 0 ? placeOfDay(days[at]) : undefined
-  const arriving = !!place && (at === 0 || placeOfDay(days[at - 1]) !== place)
+  // New place: differs from the last earlier day whose place is known (a day with no place doesn't reset it).
+  const before = days.slice(0, Math.max(at, 0)).map(placeOfDay).filter((x) => !!x).pop()
+  const arriving = !!place && before !== place
   const mine = days.find((g) => g.day === day)?.items ?? []
 
   const pageDays = book.pages.flatMap((p) => (p.day !== undefined ? [p.day] : []))

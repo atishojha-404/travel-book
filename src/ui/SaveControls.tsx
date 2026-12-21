@@ -33,7 +33,7 @@ export function SaveControls({ canWrite }: { canWrite: boolean }) {
   return (
     <>
       <Button variant="primary" size="sm" onClick={() => void saveProject()} disabled={projectState === 'saving'}
-        title={canWrite ? 'Save travelbook.json in the trip folder (Ctrl/Cmd+S)' : 'This browser cannot write to the folder: Save downloads travelbook.json (Ctrl/Cmd+S)'}>
+        title={canWrite ? 'Save travelbook.json in the trip folder (Ctrl/Cmd+S)' : 'This folder is open read-only: Save downloads travelbook.json (Ctrl/Cmd+S)'}>
         Save
       </Button>
       <span data-testid="project-status" data-state={projectState}>

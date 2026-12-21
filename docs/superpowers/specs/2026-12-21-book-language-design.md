@@ -258,8 +258,8 @@ digits 0–9, `,` thousands and `.` decimal) with its own words. The formats are
 - crew awards: बाटोको उस्ताद · खाजाको जिम्मेवार · सबैभन्दा चाँडो उठ्ने · मुख्य फोटोग्राफर · यात्राको उत्कृष्ट
   प्लेलिस्ट · सधैँ हराउने, सधैँ खुसी · मोलमोलाइको उस्ताद · सबैभन्दा ढिलो सुत्ने · नक्सा पढ्ने · योजनाको जिम्मेवार
 - weather: घाम · आंशिक बदली · बदली · वर्षा · हिउँ · हावा चलेको
-- mood: खुसी · धेरै मन पर्यो · रमाइलो मुड · थाकेको · लखतरान · सोचमग्न
-- piece samples: `रेल`, `तिमी पनि यहाँ भएको भए!`, `घरमा सबैलाई`, `घर`
+- mood: खुसी · धेरै मन पर्यो · रमाइलो मुड · थाकेको · लखतरान · विचारमग्न
+- piece samples: `रेल`, `तिमी पनि यहाँ भए हुन्थ्यो!`, `घरमा सबैलाई`, `घर`
 - number words 1–12: एक दुई तीन चार पाँच छ सात आठ नौ दस एघार बाह्र
 - back cover: `{N} दिन, {range}।` · `{N} साथी, एउटा यात्रा।` · one person `{name}को यात्रा।` · closing
   `हरेक पाना हामीले बिर्सन नचाहने एउटा दिन हो।` · until `अर्को यात्रासम्म` · made with `Travel Bookबाट बनाइएको` ·
@@ -361,7 +361,7 @@ file look with an unknown language drops it (see "Calls after the final review" 
 2. Digits stay 0–9 in Nepali as in Hindi, even though Nepali print uses Devanagari digits more often.
 3. Nepali words were written for this spec and later had a second read (known-issues, 2026-12-21): a count drops
    `हरू` after a number as Nepali usually does (`12 ठाउँ`, like `248 फोटो`), the weather words use the forecast
-   terms (`आंशिक बदली`, `बदली`, `वर्षा`), the postcard sample reads `तिमी पनि यहाँ भएको भए!`, and `बाट` joins
+   terms (`आंशिक बदली`, `बदली`, `वर्षा`), the postcard sample reads `तिमी पनि यहाँ भए हुन्थ्यो!`, and `बाट` joins
    `Travel Book` as `को` joins a name. A native speaker should still read them before a real book is printed.
 
 ## Calls after the final review

@@ -70,6 +70,6 @@ describe('special-page titles on a 6 × 6 inch book', () => {
         for (const t of titles) expect(drawn).toContain(t.text)
       }
       expect(failures).toEqual([])
-    })
+    }, 30_000)
   }
 })

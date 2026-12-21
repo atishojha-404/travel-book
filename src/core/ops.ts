@@ -200,13 +200,14 @@ export const insertPagesAfter = (afterIndex: number, pages: Page[], keepPaper = 
 const isBlankNotes = (p: Page) => p.kind === 'notes' && !p.elements.length
 
 /**
- * Whether deleting the page changes the book: never the cover, crew, dedication or back page, and not a blank notes
+ * Whether deleting the page changes the book: never the cover, crew, dedication or back page, not an empty page before a
+ * pair unless an empty filler before it would be dropped instead (see dropFillers), and not a blank notes
  * page with only blank notes pages after it (before the back), as re-padding would just put a blank one back.
  */
 export function canDeletePage(b: Book, pageId: string): boolean {
   const i = b.pages.findIndex(x => x.id === pageId)
   if (i < 0 || FIXED_PAGE_KINDS.includes(b.pages[i].kind)) return false
-  if (isEmptyContent(b.pages[i]) && startsPair(b.pages, i + 1) && !isEmptyContent(b.pages[i - 1])) return false
+  if (isEmptyContent(b.pages[i]) && startsPair(b.pages, i + 1) && !(b.pages[i - 1].filler && isEmptyContent(b.pages[i - 1]))) return false
   if (!isBlankNotes(b.pages[i])) return true
   const rest = b.pages.slice(i + 1).filter(x => x.kind !== 'back')
   return !(rest.every(isBlankNotes) && (b.pages.length - 1) % 4 !== 0)

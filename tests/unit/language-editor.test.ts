@@ -233,7 +233,7 @@ describe('new pieces in the book language', () => {
   test('Nepali and English samples', () => {
     const ne = bookIn('ne', { pages: [pg('c', 'cover'), day2] })
     expect(newPiece('ticket', ne, day2, centre).fields).toMatchObject({ title: 'रेल', date: '3 नोभेम्बर 2024' })
-    expect(newPiece('postcard', ne, day2, centre).fields).toMatchObject({ message: 'तिमी पनि यहाँ भएको भए!', to: 'घरमा सबैलाई' })
+    expect(newPiece('postcard', ne, day2, centre).fields).toMatchObject({ message: 'तिमी पनि यहाँ भए हुन्थ्यो!', to: 'घरमा सबैलाई' })
     const en = bookIn('en', { pages: [pg('c', 'cover'), day2] })
     expect(newPiece('ticket', en, day2, centre).fields).toMatchObject({ title: 'Train', date: '3 Nov 2024' })
     expect(newPiece('tag', en, day2, centre).fields.from).toBe('Home')

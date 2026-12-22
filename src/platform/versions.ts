@@ -91,25 +91,22 @@ export function planAdd(existing: StoredVersion[], v: NewVersion, now: Date, new
 interface IndexEntry { /** The version's orderAt, if it has one. */ savedAt: string; folderKey: string; named: boolean }
 export interface IndexRow extends IndexEntry { key: string }
 
-/** The unnamed versions that may go for another trip's sake, oldest first: all but the newest few of each folder key. */
-function droppable(index: IndexRow[]): string[] {
-  const kept = new Map<string, number>()
-  const free: string[] = []
-  for (const r of index.filter((x) => !x.named).sort(byAge).reverse()) {
-    const n = kept.get(r.folderKey) ?? 0
-    kept.set(r.folderKey, n + 1)
-    if (n >= VERSION_LIMITS.floor) free.push(r.key)
-  }
-  return free.reverse()
-}
-
 /**
  * The versions to drop, oldest first, to get back to VERSION_LIMITS.total unnamed ones across all trips. Named
  * versions, the one just added and the newest few unnamed of each folder key always stay.
  */
 export function planCap(index: IndexRow[], justAdded: string): string[] {
-  const over = index.filter((r) => !r.named).length - VERSION_LIMITS.total
-  return over > 0 ? droppable(index).filter((k) => k !== justAdded).slice(0, over) : []
+  const unnamed = index.filter((r) => !r.named).sort(byAge)
+  const over = unnamed.length - VERSION_LIMITS.total
+  if (over <= 0) return []
+  const kept = new Map<string, number>()
+  const free: string[] = []
+  for (const r of [...unnamed].reverse()) {
+    const n = kept.get(r.folderKey) ?? 0
+    kept.set(r.folderKey, n + 1)
+    if (n >= VERSION_LIMITS.floor && r.key !== justAdded) free.push(r.key)
+  }
+  return free.reverse().slice(0, over)
 }
 
 /** Whether a stored version is about the open book; gets the version too (a book with no photos matches by folder key). */
@@ -178,21 +175,41 @@ const isEntry = (e: unknown): e is IndexEntry => {
   return typeof x?.savedAt === 'string' && typeof x.folderKey === 'string' && typeof x.named === 'boolean'
 }
 
-/** Index entries go after their versions. One left behind is removed at the next add. */
+/**
+ * Writes a version. Not idb-keyval's `set`: when the storage is full, Firefox gives the reason only once the
+ * transaction has aborted, after `set` has already failed without one.
+ */
+const putOnce = (key: string, v: Version): Promise<void> =>
+  versionStore()('readwrite', (s) => new Promise<void>((resolve, reject) => {
+    const t = s.transaction
+    t.oncomplete = () => resolve()
+    t.onabort = () => reject(t.error)
+    s.put(v, key) // a throw here (a book that cannot be copied) rejects too
+  }))
+/** After a write that did not fit, Firefox refuses the next one whatever it is, unless a delete came between: ask twice. */
+const putVersion = (key: string, v: Version): Promise<void> =>
+  putOnce(key, v).catch((e) => {
+    if (e instanceof DOMException && e.name === 'InvalidStateError') return putOnce(key, v)
+    throw e
+  })
+
+/**
+ * Index entries go after their versions. One left behind is removed at the next add, so only the tidying waits for
+ * this: an index that never answers must not hold up anything a person waits for.
+ */
 async function dropEntries(ks: string[]): Promise<void> {
   try { await delMany(ks, indexStore()) } catch { /* healed at the next add */ }
 }
 
 /**
  * Every version's details, from the index. A version missing from it is read (one book in memory at a time) and
- * added; an entry without a version is removed. With `needIndex` a failing index throws, so that not every book is
- * read again at each add; without it the versions themselves are read instead.
+ * added; an entry without a version is removed. Throws when the index fails, so that not every book is read again at
+ * each add.
  */
-async function readIndex(needIndex: boolean): Promise<IndexRow[]> {
-  const tolerate = (e: unknown) => { if (needIndex) throw e }
+async function readIndex(): Promise<IndexRow[]> {
   // The index before the keys: a version is stored before its entry, so an entry read here whose key is then not
   // there belongs to a deleted version, not to one another tab is just adding.
-  const known = new Map<IDBValidKey, unknown>(await entries<IDBValidKey, unknown>(indexStore()).catch((e) => { tolerate(e); return [] }))
+  const known = new Map<IDBValidKey, unknown>(await entries<IDBValidKey, unknown>(indexStore()))
   const stored = await keys(versionStore())
   const rows: IndexRow[] = []
   for (const key of stored) {
@@ -204,18 +221,18 @@ async function readIndex(needIndex: boolean): Promise<IndexRow[]> {
       const v = await get<Version>(key, versionStore()).catch(() => undefined)
       entry = v && entryOf(v)
       if (!isEntry(entry)) continue
-      await set(key, entry, indexStore()).catch(tolerate)
+      await set(key, entry, indexStore())
     }
     rows.push({ key, ...(entry as IndexEntry) })
   }
-  if (known.size) await delMany([...known.keys()], indexStore()).catch(tolerate)
+  if (known.size) await delMany([...known.keys()], indexStore())
   return rows
 }
 
 /** Indexes the version just stored and drops the oldest ones of any trip past the total. */
 async function capTotal(key: string, added: Version): Promise<void> {
   await set(key, entryOf(added), indexStore())
-  const rows = await readIndex(true)
+  const rows = await readIndex()
   if (!planCap(rows, key).length) return
   // Indexing can take a while: versions deleted meanwhile (another tab) no longer count.
   const live = new Set(await keys(versionStore()))
@@ -225,65 +242,30 @@ async function capTotal(key: string, added: Version): Promise<void> {
   await dropEntries(doomed)
 }
 
-/** Deletes versions and stores one in a single transaction: all of it happens, or nothing does. */
-const swap = (doomed: string[], key: string, v: Version): Promise<void> =>
-  versionStore()('readwrite', (s) => new Promise<void>((resolve, reject) => {
-    const t = s.transaction
-    t.oncomplete = () => resolve()
-    t.onabort = () => reject(t.error)
-    try {
-      for (const k of doomed) s.delete(k)
-      s.put(v, key)
-    } catch (e) {
-      // Without this the deletes would go through on their own.
-      t.abort()
-      reject(e)
-    }
-  }))
-
 /** How many versions may go to make room for one when storage is full. */
 const MAKE_ROOM_MAX = 5
 
 /**
- * Stores a version when storage is full, in place of as few old ones as will do. Returns the keys that went.
- *
- * First in one transaction, so that every old version is still there when it fails: this trip's oldest unnamed ones
- * go (`first`), then the oldest of any trip that the total could drop too, never another trip's last few. Chromium
- * counts a transaction's writes against the quota but not its deletes, so there this never fits. Only then this
- * trip's own oldest are deleted on their own, one at a time until it fits, down to its newest few (`spare` are those
- * beyond them): they are what its limit would drop next. Other trips' versions never go that way.
+ * Stores a version when storage is full: `spare`, this trip's own unnamed versions beyond its newest few, go one at a
+ * time, oldest first, until it fits. They are what the trip's limit would drop next; nothing else ever goes. Returns
+ * the keys that went. Each delete is a transaction of its own: neither Chromium nor Firefox counts the deletes of the
+ * transaction that writes towards its room.
  */
-async function storeInPlace(key: string, add: Version, first: string[], spare: string[], full: unknown): Promise<string[]> {
-  const doomed: string[] = []
-  let error = full
-  const attempt = async (k: string): Promise<boolean> => {
-    doomed.push(k)
-    try {
-      await swap(doomed, key, add)
-      return true
-    } catch (e) {
-      if (!isQuota(e)) throw e
-      error = e
-      return false
-    }
-  }
-  for (const k of first.slice(0, MAKE_ROOM_MAX)) if (await attempt(k)) return doomed
-  const others = droppable(await readIndex(false)).filter((k) => !doomed.includes(k))
-  for (const k of others.slice(0, MAKE_ROOM_MAX - doomed.length)) if (await attempt(k)) return doomed
-
+async function makeRoomAndPut(key: string, add: Version, spare: string[], full: unknown): Promise<string[]> {
   const gone: string[] = []
-  for (const k of spare) {
+  let error = full
+  for (const k of spare.slice(0, MAKE_ROOM_MAX)) {
     await del(k, versionStore())
     gone.push(k)
     try {
-      await set(key, add, versionStore())
+      await putVersion(key, add)
       return gone
     } catch (e) {
       if (!isQuota(e)) throw e
       error = e
     }
   }
-  await dropEntries(gone)
+  void dropEntries(gone)
   throw error
 }
 
@@ -300,7 +282,7 @@ async function storeOne(v: NewVersion): Promise<{ result: AddResult; tidy?: () =
     if (plan.relabel) {
       const { id, reason } = plan.relabel
       const old = await get<Version>(keyOf(id), versionStore())
-      if (old) await set(keyOf(id), { ...old, reason }, versionStore())
+      if (old) await putVersion(keyOf(id), { ...old, reason })
     }
     const { add } = plan
     if (!add) return { result: { stored: false } }
@@ -308,11 +290,10 @@ async function storeOne(v: NewVersion): Promise<{ result: AddResult; tidy?: () =
     const over = plan.drop.map(keyOf)
     let gone: string[] = []
     try {
-      await set(key, add, versionStore())
+      await putVersion(key, add)
     } catch (e) {
       if (!isQuota(e)) throw e
-      const own = (plan.own ?? []).map(keyOf)
-      gone = await storeInPlace(key, add, over.length ? over : own.slice(0, 1), own.slice(0, -VERSION_LIMITS.floor), e)
+      gone = await makeRoomAndPut(key, add, (plan.own ?? []).slice(0, -VERSION_LIMITS.floor).map(keyOf), e)
     }
     const tidy = async () => {
       if (over.length) await delMany(over, versionStore())
@@ -325,16 +306,26 @@ async function storeOne(v: NewVersion): Promise<{ result: AddResult; tidy?: () =
   }
 }
 
-let turn: Promise<unknown> = Promise.resolve()
+/** How long an add waits for the tidying of the one before. Tidying that ends later is as safe as another tab's. */
+const TIDY_WAIT_MS = 10_000
+const atMost = (ms: number, p: Promise<unknown>): Promise<void> =>
+  new Promise((resolve) => {
+    const timer = setTimeout(resolve, ms)
+    void p.finally(() => { clearTimeout(timer); resolve() })
+  })
+
+let turn: Promise<void> = Promise.resolve()
 
 /**
  * Keeps a version; never rejects. It answers once the version is stored. Dropping what is over the limits (and the
- * first time, indexing every version) goes on behind it, and the next add waits for that. Tidying that fails is done
- * again at the next add.
+ * first time, indexing every version) goes on behind it, and the next add waits for that, but not for ever. Tidying
+ * that fails is done again at the next add.
  */
 export function addVersion(v: NewVersion): Promise<AddResult> {
   const kept = turn.then(() => storeOne(v))
-  turn = kept.then(({ tidy }) => tidy?.()).catch((e) => console.warn('Could not tidy up the earlier versions', e))
+  turn = kept.then(({ tidy }) => {
+    if (tidy) return atMost(TIDY_WAIT_MS, tidy().catch((e) => console.warn('Could not tidy up the earlier versions', e)))
+  })
   return kept.then(({ result }) => result)
 }
 
@@ -347,11 +338,11 @@ export async function listVersions(folderName: string, belongs: Belongs): Promis
 export async function deleteVersion(v: Pick<Version, 'folderName' | 'id'>): Promise<void> {
   const key = versionKey(v.folderName, v.id)
   await del(key, versionStore())
-  await dropEntries([key])
+  void dropEntries([key])
 }
 
 export async function deleteAllVersions(folderName: string, belongs: Belongs): Promise<void> {
   const ks = (await listVersions(folderName, belongs)).map((v) => versionKey(v.folderName, v.id))
   await delMany(ks, versionStore())
-  await dropEntries(ks)
+  void dropEntries(ks)
 }

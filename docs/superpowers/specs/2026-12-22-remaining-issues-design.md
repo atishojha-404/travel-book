@@ -84,12 +84,14 @@ layout.` The box stays visible while unticked. One undo step.
   (`travel-book-versions-index` / `versions`) holds `{ savedAt, folderKey, named }` under each version's key. A version
   missing from it is read once and added; an index entry without a version is removed. A failed index never stops a
   version being kept.
-- When storage is full, the oldest unnamed version of this trip goes first, as today, then the oldest of any trip. The
-  floor holds here too: another trip's named versions and its newest 5 unnamed of each folder key never go.
-  Old versions go in the same transaction that stores the new one, so none is lost when that fails. Chromium does not
-  count deletes in a transaction towards its room, so when that fails for lack of space, this trip's own oldest unnamed
-  versions beyond its newest 5 are deleted one at a time, with a retry after each. If it still does not fit, the new
-  version is not kept.
+- When storage is full, this trip's own oldest unnamed versions beyond its newest 5 are deleted one at a time, with a
+  retry after each, at most 5 for one add. If it still does not fit, the new version is not kept. Nothing else ever
+  goes: no other trip's version, no named one, none of this trip's newest 5. Each delete is a transaction of its own,
+  because neither Chromium nor Firefox (115) counts the deletes of the transaction that writes towards its room. After
+  a write that did not fit, Firefox lets the next writing transaction only delete, so a write it refuses is tried
+  again once.
+- An add answers once the version is stored. The next add waits for the tidying behind it, at most 10 seconds, and
+  deleting versions does not wait for the index, so an index that never answers holds nothing up for long.
 - When the last version could not be kept because storage is full, the Versions dialog says `The browser's storage is
   full, so new versions can't be kept. Delete some versions to make room.` until a version is stored.
 - Shared photos are also asked the other way round, for a book that lost most of its photos: then every photo of the

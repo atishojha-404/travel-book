@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it } from 'vitest'
-import { encodePlaces, nearestPlace, parsePlaces, placeTier, rowsFromGeonames, type PlaceRow } from '../../src/core/places'
+import { encodePlaces, nearestPlace, parsePlaces, placeWeight, rowsFromGeonames, type PlaceRow } from '../../src/core/places'
 
 const rows = [
   { name: 'Kathmandu', lat: 27.7172, lon: 85.324 },
@@ -20,38 +20,44 @@ describe('place file', () => {
     }
   })
 
-  it('round-trips population tiers', () => {
-    const idx = index([{ name: 'Big', lat: 10, lon: 10, tier: 6 }, { name: 'Small', lat: 10.1, lon: 10, tier: 2 }])
-    const tierOf = (n: string) => idx.tier[[...Array(idx.count).keys()].find((i) => idx.nameAt(i) === n)!]
-    expect(tierOf('Big')).toBe(6)
-    expect(tierOf('Small')).toBe(2)
+  it('round-trips weights and sections', () => {
+    const idx = index([
+      { name: 'Big', lat: 10, lon: 10, weight: 127 },
+      { name: 'Quarter', lat: 10.1, lon: 10, weight: 127, section: true },
+      { name: 'Small', lat: 10.2, lon: 10, weight: 40 },
+      { name: 'Plain', lat: 10.3, lon: 10 },
+    ])
+    const found = [...Array(idx.count).keys()].map((i) => [idx.nameAt(i), idx.weight[i], idx.section(i)])
+    expect(found).toEqual([['Big', 127, false], ['Quarter', 127, true], ['Small', 40, false], ['Plain', 0, false]])
   })
 
   it('rejects a bad magic or version', () => {
     expect(() => parsePlaces(new TextEncoder().encode('XXXXabcdefgh'))).toThrow()
     const bytes = encodePlaces(rows)
-    bytes[4] = 3
+    bytes[4] = 4
     expect(() => parsePlaces(bytes)).toThrow()
   })
 
-  it('rejects version-1 files, which have no population tiers', () => {
+  it('rejects older files, whose byte per place means something else', () => {
     const bytes = encodePlaces(rows)
-    expect(new DataView(bytes.buffer).getUint32(4, true)).toBe(2)
-    bytes[4] = 1
-    expect(() => parsePlaces(bytes)).toThrow('Unsupported place file version')
+    expect(new DataView(bytes.buffer).getUint32(4, true)).toBe(3)
+    for (const old of [1, 2]) {
+      bytes[4] = old
+      expect(() => parsePlaces(bytes)).toThrow('Unsupported place file version')
+    }
   })
 })
 
-describe('placeTier', () => {
-  it('is the order of magnitude of the population, from 0 to 9', () => {
-    expect(placeTier(0)).toBe(0)
-    expect(placeTier(-5)).toBe(0)
-    expect(placeTier(9)).toBe(0)
-    expect(placeTier(10)).toBe(1)
-    expect(placeTier(9_999)).toBe(3)
-    expect(placeTier(10_000)).toBe(4)
-    expect(placeTier(2_100_000)).toBe(6)
-    expect(placeTier(5e10)).toBe(9)
+describe('placeWeight', () => {
+  it('is 16 steps for each power of ten of the population, from 0 to 127', () => {
+    expect(placeWeight(0)).toBe(0)
+    expect(placeWeight(-5)).toBe(0)
+    expect(placeWeight(1)).toBe(0)
+    expect(placeWeight(10)).toBe(16)
+    expect(placeWeight(300)).toBe(40)
+    expect(placeWeight(10_000)).toBe(64)
+    expect(placeWeight(3_000_000)).toBe(104)
+    expect(placeWeight(5e10)).toBe(127)
   })
 })
 
@@ -70,8 +76,16 @@ describe('nearestPlace', () => {
     expect(nearestPlace(index([{ name: 'Edge', lat: 27.999, lon: 85 }]), 28.001, 85)).toBe('Edge')
   })
 
-  it('finds a place across the antimeridian', () => { // 7.5 km away, so a tier-4 town
-    expect(nearestPlace(index([{ name: 'Taveuni', lat: -16.9, lon: -179.98, tier: 4 }]), -16.9, 179.95)).toBe('Taveuni')
+  it('finds a place across the antimeridian', () => { // 7.5 km away, so a town of 10,000
+    expect(nearestPlace(index([{ name: 'Taveuni', lat: -16.9, lon: -179.98, weight: placeWeight(10_000) }]), -16.9, 179.95)).toBe('Taveuni')
+  })
+
+  it('finds a very large city 24 km away across the antimeridian, from either side', () => {
+    const dLon = 24 / 111.195 // on the equator
+    const east = index([{ name: 'Metropolis', lat: 0.001, lon: -180 + dLon / 2, weight: placeWeight(5_000_000) }])
+    expect(nearestPlace(east, 0.001, 180 - dLon / 2)).toBe('Metropolis')
+    const west = index([{ name: 'Metropolis', lat: 0.001, lon: 180 - dLon / 2, weight: placeWeight(5_000_000) }])
+    expect(nearestPlace(west, 0.001, -180 + dLon / 2)).toBe('Metropolis')
   })
 
   it('gives null for invalid fixes', () => {
@@ -82,7 +96,7 @@ describe('nearestPlace', () => {
   })
 
   it('finds places near the poles across wider longitude gaps', () => {
-    const idx = index([{ name: 'Polar', lat: 85, lon: 10.9, tier: 5 }])
+    const idx = index([{ name: 'Polar', lat: 85, lon: 10.9, weight: placeWeight(100_000) }])
     expect(nearestPlace(idx, 85, 12.1)).toBe('Polar') // 11.6 km away, two longitude cells over
   })
 })
@@ -90,35 +104,44 @@ describe('nearestPlace', () => {
 describe('choosing among nearby places', () => {
   // 1 degree of latitude is about 111.2 km, so these sit due north of the fix at the given distances
   const north = (km: number) => km / 111.195
-  const at = (name: string, km: number, tier: number) => ({ name, lat: north(km), lon: 30, tier })
+  const at = (name: string, km: number, people: number, section = false): PlaceRow =>
+    ({ name, lat: north(km), lon: 30, weight: placeWeight(people), section })
+  const pick = (...r: PlaceRow[]) => nearestPlace(index(r), 0.0001, 30)
 
-  it('prefers a big city 4 km away over a small town 3.5 km away', () => {
-    const idx = index([at('Town', 3.5, 3), at('City', 4, 6)])
-    expect(nearestPlace(idx, 0.0001, 30)).toBe('City')
+  it('prefers a small town close by over a city far off', () => {
+    expect(pick(at('Town', 1, 8_000), at('City', 14, 500_000))).toBe('Town')
   })
 
-  it('only looks a little past the nearest place', () => {
-    // nearest at 1 km, so the window is max(2, 6) = 6 km: a city at 8 km is not a candidate
-    const idx = index([at('Hamlet', 1, 2), at('City', 8, 6)])
-    expect(nearestPlace(idx, 0.0001, 30)).toBe('Hamlet')
-    // nearest at 6 km, window max(12, 11) = 12 km: the city at 11 km wins
-    expect(nearestPlace(index([at('Hamlet', 6, 2), at('City', 11, 6)]), 0.0001, 30)).toBe('City')
+  it('prefers a city over a small suburb that is nearer', () => {
+    expect(pick(at('Suburb', 2, 15_000), at('City', 4, 2_000_000))).toBe('City')
   })
 
-  it('gives null for a small place 13 km away', () => {
-    expect(nearestPlace(index([at('Village', 13, 3)]), 0.0001, 30)).toBeNull()
-    expect(nearestPlace(index([at('Village', 6.5, 3)]), 0.0001, 30)).toBe('Village')
+  it('weighs people against the square of the distance plus half a kilometre', () => {
+    // 10,000 / 1.5² = 4,444 against 100,000 / (km + 0.5)², equal at 4.24 km
+    expect(pick(at('Town', 1, 10_000), at('City', 4, 100_000))).toBe('City')
+    expect(pick(at('Town', 1, 10_000), at('City', 4.5, 100_000))).toBe('Town')
   })
 
-  it('lets a tier-4 place reach 12 km and a tier-5 place 15 km', () => {
-    expect(nearestPlace(index([at('Town', 11, 4)]), 0.0001, 30)).toBe('Town')
-    expect(nearestPlace(index([at('Town', 13, 4)]), 0.0001, 30)).toBeNull()
-    expect(nearestPlace(index([at('City', 14, 5)]), 0.0001, 30)).toBe('City')
+  it('uses a section of a city only when no town is in reach', () => {
+    const quarter = at('Quarter', 0.2, 900_000, true)
+    expect(pick(quarter, at('Village', 6, 300))).toBe('Village')
+    expect(pick(quarter, at('Village', 8, 300))).toBe('Quarter')
+    expect(pick(quarter)).toBe('Quarter')
   })
 
-  it('breaks a tie of tiers towards the nearer place', () => {
-    const idx = index([at('Far', 5, 4), at('Near', 3, 4), at('Small', 1, 1)])
-    expect(nearestPlace(idx, 0.0001, 30)).toBe('Near')
+  it('chooses among sections by the same score, within the same reach', () => {
+    expect(pick(at('Lane', 1, 1_000, true), at('Borough', 2, 500_000, true))).toBe('Borough')
+    expect(pick(at('Lane', 8, 1_000, true))).toBeNull()
+  })
+
+  it.each([
+    [300, 7], [9_000, 7],
+    [10_000, 12], [90_000, 12],
+    [100_000, 15], [2_500_000, 15],
+    [3_000_000, 25], [20_000_000, 25],
+  ])('lets a place of %i people name photos up to %i km away', (people, km) => {
+    expect(pick(at('Place', km - 0.1, people))).toBe('Place')
+    expect(pick(at('Place', km + 0.1, people))).toBeNull()
   })
 })
 
@@ -140,11 +163,36 @@ describe('rowsFromGeonames', () => {
     expect(lukla).toHaveLength(1)
     expect(lukla[0].lat).toBeCloseTo(27.6896, 4)
   })
-  it('gives each place the tier of its population', () => {
-    const row = (name: string, pop: number) => [1, name, name, '', 10, 10, 'P', '', '', '', '', '', '', '', pop].join('\t')
-    const out = rowsFromGeonames([row('Big', 2_100_000), row('Tiny', 0)].join('\n'))
-    expect(out.find((r) => r.name === 'Big')!.tier).toBe(6)
-    expect(out.find((r) => r.name === 'Tiny')!.tier).toBe(0)
+  const line = (name: string, code: string, pop: number, lat = 10) =>
+    [1, name, name, '', lat, 10, 'P', code, '', '', '', '', '', '', pop].join('\t')
+  it('gives each place the weight of its population', () => {
+    const out = rowsFromGeonames([line('Big', 'PPL', 2_100_000), line('Tiny', 'PPLA', 600)].join('\n'))
+    expect(out.map((r) => r.weight)).toEqual([placeWeight(2_100_000), placeWeight(600)])
+  })
+  it.each([
+    ['PPLC', 200_000], ['PPLA', 50_000], ['PPLA2', 20_000], ['PPLA3', 20_000], ['PPLA4', 2_000],
+    ['PPL', 300], ['PPLX', 300], ['', 300],
+  ])('takes an unknown population from the feature code (%s: %i)', (code, people) => {
+    expect(rowsFromGeonames(line('Somewhere', code, 0))[0].weight).toBe(placeWeight(people))
+  })
+  it('marks the sections of a city', () => {
+    const out = rowsFromGeonames([line('Quarter', 'PPLX', 500), line('Town', 'PPL', 500)].join('\n'))
+    expect(out.map((r) => r.section)).toEqual([true, false])
+  })
+  it('keeps the town when a section shares its name and spot, whichever comes first', () => {
+    const pair = [line('Twin', 'PPLX', 90_000, 10.001), line('Twin', 'PPL', 4_000)]
+    for (const lines of [pair, [...pair].reverse()]) {
+      expect(rowsFromGeonames(lines.join('\n'))).toEqual([{ name: 'Twin', lat: 10, lon: 10, weight: placeWeight(4_000), section: false }])
+    }
+  })
+  it('trusts a known population over a stand-in when merging', () => {
+    const pair = [line('Twin', 'PPLA', 0, 10.001), line('Twin', 'PPL', 11_520)]
+    for (const lines of [pair, [...pair].reverse()]) {
+      expect(rowsFromGeonames(lines.join('\n')).map((r) => r.weight)).toEqual([placeWeight(11_520)])
+    }
+  })
+  it('drops historical capitals', () => {
+    expect(rowsFromGeonames(line('Old Capital', 'PPLCH', 5_000))).toEqual([])
   })
   it('keeps the larger place whichever order the rows come in', () => {
     const row = (id: number, lat: number, pop: number) =>

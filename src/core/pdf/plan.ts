@@ -8,6 +8,7 @@ import { padToMultipleOf4 } from '../layout/spreads'
 import { coverHeroId, setCoverPhoto } from '../look'
 import { coverChoice, currentCover, stylePaper } from '../styles'
 import { uid, type Book, type CrewMember, type ExportSettings, type Page } from '../model'
+import { onPage } from '../units'
 import { volumePages } from './volumes'
 
 /** The book's pages for one copy: the cover and the dedication placeholder become `member`'s (plain copy: as is). */
@@ -61,7 +62,8 @@ export function coverForCopy(book: Book, member: CrewMember | null): Page | unde
 
   // Where the design keeps a place for it, never by where the owner has moved things.
   const choice = { ...coverChoice(book), design: currentCover(book) }
-  const box = coverSpots(book, choice, cover.elements.some((e) => e.type === 'text' && e.role === 'dates')).copyName
+  // With the title and the dates, on the page these were laid out for.
+  const box = coverSpots(hasLinePlaces(choice) ? onPage(book, choice.wordsOn) : book, choice, cover.elements.some((e) => e.type === 'text' && e.role === 'dates')).copyName
   const lang = langOf(book)
   const el = text(book, box, copyNameText(member.name, lang), 'copy-name', 22, {}, coverChoice(book))
   // Smaller, to 7 pt; then the name is cut a visible character at a time. Never a second line.

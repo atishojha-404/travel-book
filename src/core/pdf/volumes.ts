@@ -7,6 +7,7 @@ import { langOf, volumeLine, type LangId } from '../lang'
 import { padToMultipleOf4 } from '../layout/spreads'
 import { LINE_HEIGHT, PT_TO_MM } from '../style'
 import { coverChoice, roleDefault, stylePaper } from '../styles'
+import { onPage } from '../units'
 import type { Book, Box, Page } from '../model'
 
 /** How far from the ideal point a day start may be and still win over a nearer point mid-day. */
@@ -76,7 +77,8 @@ function coverWithVolume(book: Book, cover: Page, label: string): Page {
   // The old designs with the title at the top have no place of their own for it: it goes where it always did.
   const hasPlace = hasLinePlaces(choice)
   const hasDates = hasPlace ? cover.elements.some(e => e.type === 'text' && e.role === 'dates') : !!book.dateRange
-  const spots = coverSpots(book, choice, hasDates)
+  // With the title and the dates, on the page these were laid out for.
+  const spots = coverSpots(hasPlace ? onPage(book, choice.wordsOn) : book, choice, hasDates)
   const titleSize = Math.min(48, spots.title.h * 2.2)
   const above = hasDates ? spots.dates : spots.title
   const top = above.y + above.h

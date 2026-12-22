@@ -11,6 +11,8 @@ import { applyStyle, setCoverColor, setCoverDesign, setTitlePlace } from '../../
 import type { MediaItem } from '../../src/core/media'
 import { newBook, type Book, type Box, type CoverDesign, type Element, type FontId, type Page, type StyleId } from '../../src/core/model'
 import { History, moveElement, setPrintMargins, updateElement } from '../../src/core/ops'
+import { pagesForCopy } from '../../src/core/pdf/plan'
+import { volumePages } from '../../src/core/pdf/volumes'
 import { layoutText } from '../../src/core/pdf/text'
 import { fromJson, toJson } from '../../src/core/serialize'
 import { STYLES, coverChoice } from '../../src/core/styles'
@@ -222,5 +224,51 @@ describe('the dates and other changes of the words', () => {
   it('the colour still changes nothing but the paper and the words\' colour', () => {
     const b = to('plain')(built(LONG)), out = setCoverColor('#b5d3e2')(b)
     expect(wordsOf(out)).toEqual(wordsOf(b))
+  })
+})
+
+describe('the lines an export adds, after a change of the margins', () => {
+  const asha = { id: 'a', name: 'Asha', coverPhotoId: 'p3' }
+  /** The front of the second volume of a friend's copy, with the name and the volume line. */
+  const exported = (b: Book): Page => volumePages(b, pagesForCopy(b, asha), 2)[1][0]
+  /** The words of a cover as drawn with the real fonts, each as wide as its longest line. */
+  function drawn(page: Page): { role: string; box: Box }[] {
+    return page.elements.filter((e): e is TextEl => e.type === 'text').map((t) => {
+      const { lines } = layoutText(t.text, { primary: fonts[t.font], fallback: fonts.kalam }, t.sizePt, mmToPt(t.box.w), t.align)
+      const w = Math.max(...lines.map((l) => l.width)) * 25.4 / 72, h = lines.length * t.sizePt * 1.15 * 25.4 / 72
+      return { role: t.role ?? 'volume', box: { x: t.box.x + (t.box.w - w) / 2, y: t.box.y + (t.box.h - h) / 2, w, h } }
+    })
+  }
+  const clashes = (page: Page): string[] => {
+    const words = drawn(page)
+    expect(words.map((w) => w.role).sort()).toEqual(['copy-name', 'dates', 'title', 'volume'])
+    return words.flatMap((a, i) => words.slice(i + 1).filter((z) => overlap(a.box, z.box)).map((z) => `${a.role} over ${z.role}`))
+  }
+  const fronts = (b: Book): [string, Book][] => [
+    ...NEW.map((d): [string, Book] => [d, to(d)(b)]), ...(['kraft', 'photo'] as const).map((d): [string, Book] => [`${d} bottom`, setTitlePlace('bottom')(to(d)(b))]),
+  ]
+
+  it('stay clear of the title and the dates, in every style, page size and margin', () => {
+    const bad: string[] = []
+    for (const theme of Object.keys(STYLES) as StyleId[]) for (const preset of Object.keys(PAGE_PRESETS)) for (const [name, b] of fronts(built('Rajasthan', { theme, trim: trimOf(preset) }))) {
+      for (const m of [...[5, 8, 10, 12, 15].map((safe) => ({ safe })), { bleed: 0 }, { bleed: 8 }, { gutterSafe: 5 }, { gutterSafe: 30 }, { safe: 12, bleed: 5, gutterSafe: 25 }]) {
+        for (const c of clashes(exported(setPrintMargins(m)(b)))) bad.push(`${theme} ${preset} ${name} ${JSON.stringify(m)}: ${c}`)
+      }
+    }
+    expect(bad).toEqual([])
+  }, 60_000)
+
+  it('keep their places when the owner moved the title, and follow the new margins once the cover is laid out on them', () => {
+    const lines = (b: Book) => exported(b).elements.filter((e): e is TextEl => e.type === 'text' && e.role !== 'title' && e.role !== 'dates').map((e) => e.box)
+    for (const [name, b] of fronts(built('Rajasthan'))) {
+      const wide = setPrintMargins({ safe: 12 })(b), moved = moveElement(cover(wide).id, textOf(wide, 'title').id, 3, -8)(wide)
+      expect(lines(moved), name).toEqual(lines(b))
+      const anew = setTitlePlace('bottom')(setTitlePlace('top')(wide))
+      expect(clashes(exported(anew)), name).toEqual([])
+      expect(lines(anew)[0], name).toEqual(coverSpots(wide, coverChoice(anew), true).copyName)
+    }
+    // The old designs with the title at the top are as they were: the name by the book's margins now.
+    const top = built('Rajasthan'), wide = setPrintMargins({ safe: 12 })(top)
+    expect(lines(wide)[0]).toEqual(coverSpots(wide, { design: 'kraft' }, true).copyName)
   })
 })

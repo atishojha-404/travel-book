@@ -602,10 +602,14 @@ describe('a photo moved within the strip', () => {
   it('keeps its place through the photo designs and back', () => {
     for (const size of [...SIZES, 'A5', 'narrow']) for (const change of [{ dy: 6 }, { dy: -5, rotation: 12 }]) {
       const b0 = built(size), p = strip(b0)[2], b = patch(b0, p.id, { box: { ...p.box, y: p.box.y + change.dy }, ...(change.rotation ? { rotation: change.rotation } : {}), caption: 'x' })
-      for (const d of ALL) for (const via of ALL) {
-        const x = to(via)(to(d)(b)), at = `${size} ${d} ${via}`
-        if (['photo', 'split', 'framed', 'window', 'collage'].includes(via)) expect(wrong(x), at).toEqual([])
-        for (const y of [to('kraft')(x), to('same')(fromJson(toJson(x)))]) expect(stripAll(y), at).toEqual(stripAll(b))
+      const want = stripAll(b)
+      for (const d of ALL) {
+        const first = to(d)(b)
+        for (const via of ALL) {
+          const x = to(via)(first), at = `${size} ${d} ${via}`
+          if (['photo', 'split', 'framed', 'window', 'collage'].includes(via)) expect(wrong(x), at).toEqual([])
+          for (const y of [to('kraft')(x), to('same')(fromJson(toJson(x)))]) expect(stripAll(y), at).toEqual(want)
+        }
       }
       const shown = to('framed')(b)
       if (strip(shown).length) expect(strip(to('kraft')(patch(shown, p.id, { caption: 'later' })))[2]).toMatchObject({ caption: 'later', box: strip(b)[2].box })

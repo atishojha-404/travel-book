@@ -730,14 +730,76 @@ describe('the covers in Book style', () => {
       expect(next.isConnected && !t.tick('Blurb').checked).toBe(true)
     })
 
-    it('the second click of a double click does not close the panel that moved from under it', () => {
+    it('just after the panel moved, a click where it was does not close it and a double click chooses once', () => {
       const t = covers()
+      const now = vi.spyOn(performance, 'now').mockReturnValue(10_000)
       t.choose('back', 'Design', 'Pattern')
       const backdrop = t.panel.parentElement!
-      fireEvent.pointerDown(backdrop); fireEvent.click(backdrop, { detail: 2 })
+      const click = (el: HTMLElement, detail: number) => { fireEvent.pointerDown(el); fireEvent.click(el, { detail }) }
+      now.mockReturnValue(10_300)
+      click(backdrop, 1)
       expect(t.panel.isConnected).toBe(true)
-      fireEvent.pointerDown(backdrop); fireEvent.click(backdrop, { detail: 1 })
+      click(t.radio('back', 'Design', 'Photo'), 2) // what the move put under the pointer
+      expect(t.checked('back', 'Design')).toEqual(['Pattern'])
+      click(t.tick('Blurb'), 1) // a click of its own
+      expect(t.tick('Blurb').checked).toBe(false)
+      now.mockReturnValue(11_000)
+      click(backdrop, 1)
       expect(t.panel.isConnected).toBe(false)
+    })
+
+    it('a tap after the colour box finds its control where it was: the panel waits for the click', async () => {
+      const t = covers([setBackDesign('plain', items)])
+      const box = t.colour('back'), next = t.tick('Blurb')
+      box.focus()
+      fireEvent.click(box)
+      fireEvent.input(box, { target: { value: '#223344' } }); fireEvent.change(box)
+      // The order of a tap: the pointer is up before the mouse events that press the control.
+      fireEvent.pointerDown(next, { buttons: 1 }); fireEvent.pointerUp(next)
+      await act(async () => { await new Promise((r) => setTimeout(r, 5)) })
+      expect(atEnd(t.panel)).toBe(false)
+      fireEvent.mouseDown(next); act(() => next.focus())
+      await act(async () => { await new Promise((r) => setTimeout(r, 5)) })
+      expect(atEnd(t.panel)).toBe(false)
+      fireEvent.click(next)
+      expect(atEnd(t.panel)).toBe(true)
+      expect(t.tick('Blurb').checked).toBe(false)
+    })
+
+    it('a colour box that a click opens without focus is done with at the next use of a control', () => {
+      const t = covers([setCoverDesign('plain')])
+      fireEvent.click(t.colour('front')) // opened and cancelled
+      t.choose('back', 'Design', 'Pattern')
+      expect([shown(t), atEnd(t.panel)]).toEqual(['back', true])
+      fireEvent.click(t.colour('front'))
+      const at = t.radio('front', 'Design', 'Plain colour')
+      at.focus()
+      fireEvent.keyDown(at, { key: 'ArrowRight' })
+      expect([shown(t), atEnd(t.panel)]).toEqual(['front', false])
+    })
+
+    it('going back to the first colour, as cancelling does, lets the panel move once the pointer is back', () => {
+      const t = covers([setBackDesign('plain', items)])
+      const box = t.colour('back')
+      box.focus()
+      fireEvent.click(box)
+      fireEvent.input(box, { target: { value: '#223344' } })
+      fireEvent.pointerMove(document.body, { buttons: 0 })
+      expect(atEnd(t.panel)).toBe(false)
+      fireEvent.input(box, { target: { value: '#2c3e5c' } })
+      fireEvent.pointerMove(document.body, { buttons: 0 })
+      expect([shown(t), atEnd(t.panel)]).toEqual(['back', true])
+      expect(t.api().canUndo).toBe(false)
+    })
+
+    it('goes by the side the page is really on, also in a book with an odd number of pages', () => {
+      const even = built(), odd = { ...even, pages: even.pages.filter((_, i) => i !== even.pages.length - 2) }
+      const t = covers([], { book: odd })
+      t.choose('back', 'Design', 'Pattern')
+      expect([shown(t), atEnd(t.panel)]).toEqual(['back', false])
+      cleanup()
+      const again = show(odd, { spread: (odd.pages.length - 1) / 2, items })
+      expect(atEnd(again.open())).toBe(false)
     })
 
     it('opened from the toolbar on the back page, the panel leaves that page in view and starts at its top', () => {

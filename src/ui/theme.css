@@ -2479,7 +2479,7 @@ input[type='radio'] {
   outline: none;
 }
 
-/* The back cover is a left-hand page: while it is the one in use, the panel sits at the other edge so the page stays in view. */
+/* While the cover in use is a left-hand page, as the back mostly is, the panel sits at the other edge so the page stays in view. */
 .tb-bookstyle-backdrop--end {
   place-items: start end;
 }

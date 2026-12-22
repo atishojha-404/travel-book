@@ -8,6 +8,7 @@ import { applyLook, lookOf } from '../../core/bookLook'
 import { headingsToChange, putPlacesInHeadings } from '../../core/dayPlace'
 import { coverSlots } from '../../core/coverPhotos'
 import type { CoverSide } from '../../core/layout/coverLayout'
+import { pageSide } from '../../core/layout/spreads'
 import { LANGS, LANG_LABEL, LANG_NAME, langOf, type LangId } from '../../core/lang'
 import { setLanguage } from '../../core/language'
 import { applyStyle, coverHeroId, setBackPhoto, setCoverPhoto } from '../../core/look'
@@ -60,38 +61,71 @@ interface Props {
   items: MediaItem[]
   /** The cover whose section the panel opens at; left out, it opens at the top. */
   at?: CoverSide | null
-  /** The cover the panel must leave in view when it opens: a front is a right-hand page, a back a left-hand one. */
+  /** The cover the panel must leave in view when it opens. */
   inView?: CoverSide
   /** A control of a cover's section is used: that cover should be the one shown. */
   onUseCover?(side: CoverSide): void
 }
 
-const isColourBox = (t: EventTarget | null) => t instanceof HTMLInputElement && t.type === 'color'
+const isColourBox = (t: EventTarget | null): t is HTMLInputElement => t instanceof HTMLInputElement && t.type === 'color'
+/** How long (ms) after a move a quick second click may still be meant for what was under the pointer. */
+const MOVED_MS = 500
 
 /**
- * The cover the panel stays off, and how to change it. The panel moves at once, except from under a pressed pointer or
- * an open colour box: then when the press is over or the box is done with. No event tells for sure that a colour box has
- * closed (some browsers say "change" at every colour), so it is left be until focus leaves it or, after a "change",
- * the pointer or a key is back on the page.
+ * The cover the panel stays off, and how to change it. One rule: the panel moves when a control has been used, never
+ * before the click that uses it has landed, and not while a colour box is open. After a colour box it moves with the next
+ * sign of the owner back on the page: the pointer over it, a key let go, or a click once that is handled.
+ *
+ * No event says that a colour box has closed. Where the browser tells whether one is open (':open'), that is asked;
+ * elsewhere a "change" or the first colour again (it was cancelled) may be the end. Any other control used is one for sure.
  */
 function useClearOf(start: CoverSide): [side: CoverSide, use: (side: CoverSide) => void] {
   const [side, setSide] = useState(start)
-  const state = useRef({ wanted: start, pressed: false, box: null as 'open' | 'changed' | null })
-  const settle = () => { const s = state.current; if (!s.pressed && !s.box) setSide(s.wanted) }
+  const state = useRef({ side: start, wanted: start, movedAt: -Infinity, box: null as null | { el: HTMLInputElement; first: string; seenOpen: boolean; mayBeOver: boolean } })
+  const settle = () => {
+    const s = state.current
+    if (s.box || s.side === s.wanted) return
+    s.side = s.wanted
+    s.movedAt = performance.now()
+    setSide(s.wanted)
+  }
   useEffect(() => {
     const s = state.current
-    const backOnPage = () => { if (s.box === 'changed' && document.hasFocus()) s.box = null; settle() }
+    const isOpen = (el: Element) => { try { return el.matches(':open') } catch { return false } }
+    const opened = (el: HTMLInputElement, first = '') => (s.box ??= { el, first, seenOpen: false, mayBeOver: false })
+    const backOnPage = () => {
+      const { box } = s
+      if (box) {
+        const open = isOpen(box.el)
+        box.seenOpen ||= open
+        if (open || !(box.seenOpen || (box.mayBeOver && document.hasFocus()))) return
+        s.box = null
+      }
+      settle()
+    }
+    /** The second click of a double click, or one beside the panel, is not for what the move put under the pointer. */
+    const isStray = (e: MouseEvent) => performance.now() - s.movedAt < MOVED_MS
+      && (e.detail > 1 || (e.target instanceof Element && e.target.classList.contains('tb-bookstyle-backdrop')))
+    const drop = (e: MouseEvent) => { e.preventDefault(); e.stopPropagation() }
     const on: { [K in keyof WindowEventMap]?: (e: WindowEventMap[K]) => void } = {
-      pointerdown: () => { s.pressed = true },
-      // After the click that follows, which must find its control where it was.
-      pointerup: () => { s.pressed = false; setTimeout(settle) },
-      pointercancel: () => { s.pressed = false; settle() },
-      pointermove: (e) => { s.pressed = e.buttons !== 0; if (!s.pressed) backOnPage() },
+      mousedown: (e) => { if (isStray(e)) drop(e) },
+      click: (e) => {
+        if (isStray(e)) { drop(e); return }
+        s.box = null
+        if (isColourBox(e.target)) opened(e.target, e.target.value)
+        else setTimeout(settle) // after what the click does
+      },
+      keydown: (e) => { if (!isColourBox(e.target)) s.box = null },
       keyup: backOnPage,
-      click: (e) => { if (isColourBox(e.target)) s.box = 'open' },
-      input: (e) => { if (isColourBox(e.target)) s.box = 'open' },
-      change: (e) => { if (isColourBox(e.target)) s.box = 'changed' },
-      focusout: (e) => { if (isColourBox(e.target) && document.activeElement !== e.target) { s.box = null; settle() } },
+      pointermove: (e) => { if (!e.buttons) backOnPage() },
+      input: (e) => {
+        if (!isColourBox(e.target)) return
+        const box = opened(e.target)
+        box.seenOpen ||= isOpen(box.el)
+        box.mayBeOver = box.el.value === box.first
+      },
+      change: (e) => { if (s.box && e.target === s.box.el) s.box.mayBeOver = true },
+      focusout: (e) => { if (e.target === s.box?.el && document.activeElement !== e.target) s.box = null },
     }
     const all = Object.entries(on) as [string, EventListener][]
     for (const [name, fn] of all) window.addEventListener(name, fn, true)
@@ -112,6 +146,8 @@ export function BookStylePanel({ onClose, returnFocusTo, items, at = null, inVie
     apply((b) => (b === book ? next : op(b)), opts)
   }
   const [clearOf, keepClearOf] = useClearOf(inView)
+  // Beside the page, wherever it is: in a book with an odd number of pages the back is a right-hand page.
+  const atEnd = pageSide(Math.max(0, book.pages.findIndex((p) => p.kind === (clearOf === 'back' ? 'back' : 'cover')))) === 'left'
   const showCover = (side: CoverSide) => { onUseCover?.(side); keepClearOf(side) }
   const pickPhoto = (side: CoverSide) => (slot: number, opener: HTMLElement) => { showCover(side); setPicking({ side, slot, opener }) }
   /** The cover photo being picked: its cover, its slot and the button that asked. */
@@ -158,7 +194,7 @@ export function BookStylePanel({ onClose, returnFocusTo, items, at = null, inVie
 
   return (
     <>
-      <Modal labelledBy={titleId} className="tb-bookstyle" backdropClassName={cx('tb-dialog-backdrop--clear tb-bookstyle-backdrop', clearOf === 'back' && 'tb-bookstyle-backdrop--end')}
+      <Modal labelledBy={titleId} className="tb-bookstyle" backdropClassName={cx('tb-dialog-backdrop--clear tb-bookstyle-backdrop', atEnd && 'tb-bookstyle-backdrop--end')}
         backdropStyle={{ '--tb-panel-top': `${top}px` } as CSSProperties}
         onClose={onClose} returnFocusTo={returnFocusTo}>
         <div className="tb-bookstyle__head">

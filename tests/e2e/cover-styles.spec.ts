@@ -212,6 +212,7 @@ test('using a cover\'s controls turns to that cover and leaves it in view', asyn
   for (const hex of ['#884422', '#b9c8ab', '#336699']) await pick(hex, true)
   await expect(spreadPage(page, 'back')).toHaveCSS('background-color', 'rgb(51, 102, 153)')
   expect(await panelOf(page).boundingBox()).toEqual(before)
+  await page.keyboard.press('Escape') // closes the box that is really open
   await page.mouse.move(700, 860)
   await expect.poll(() => isClear(page, 'back')).toBe(true)
   await expect(box).toBeFocused()
@@ -253,4 +254,107 @@ test('nothing in the panel is wider than a 320 px screen', async ({ page }) => {
     await radio(back(page), 'Design', design).click()
     expect(await wider(), design).toBe(0)
   }
+})
+
+/** Another colour from an open colour box, as the browser sends it. */
+const sendColour = (box: Locator, value: string) => box.evaluate((el: HTMLInputElement, v) => {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, v)
+  el.dispatchEvent(new Event('input', { bubbles: true }))
+  el.dispatchEvent(new Event('change', { bubbles: true }))
+}, value)
+const atEnd = (page: Page) => page.locator('.tb-bookstyle-backdrop--end').count()
+
+test('on a tablet the first tap after the colour box does what it is for', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const ctx = await browser.newContext({ viewport: { width: 1024, height: 768 }, hasTouch: true, isMobile: true })
+  const page = await ctx.newPage()
+  await start(page)
+  await openTrip(page)
+  await build(page)
+  await page.getByRole('button', { name: 'Book style', exact: true }).tap()
+  await radio(back(page), 'Design', 'Plain colour').tap()
+  const box = back(page).getByLabel('Any colour'), blurb = back(page).getByRole('checkbox', { name: 'Blurb' })
+  const uses: [string, Locator, () => Promise<void>][] = [
+    ['tick', blurb, () => expect(blurb).not.toBeChecked()],
+    ['swatch', radio(back(page), 'Ready-made', 'Sage'), () => expect(radio(back(page), 'Ready-made', 'Sage')).toBeChecked()],
+    ['done', panelOf(page).getByRole('button', { name: 'Done' }), () => expect(panelOf(page)).toBeHidden()],
+  ]
+  for (const [i, [name, control, worked]] of uses.entries()) {
+    await radio(front(page), 'Design', i % 2 ? 'Cloth' : 'Kraft').tap()
+    await expect.poll(() => atEnd(page), name).toBe(0)
+    await box.scrollIntoViewIfNeeded()
+    await box.focus()
+    await sendColour(box, ['#884422', '#448822', '#224488'][i])
+    await expect(spreadPage(page, 'back')).toBeVisible()
+    await control.scrollIntoViewIfNeeded()
+    expect(await atEnd(page), name).toBe(0)
+    await control.tap()
+    await worked()
+    if (name !== 'done') await expect.poll(() => atEnd(page), name).toBe(1)
+  }
+  await ctx.close()
+})
+
+test('a second quick click does not land on what the move put under the pointer', async ({ page }) => {
+  test.setTimeout(60_000)
+  await page.setViewportSize({ width: 600, height: 800 })
+  await start(page)
+  await openTrip(page)
+  await build(page)
+  await page.getByRole('button', { name: 'Book style', exact: true }).click()
+  // On a narrow screen the panel moves by less than its width, so another tile comes under the pointer.
+  await radio(back(page), 'Design', 'Round photo').dblclick()
+  await expect.poll(() => atEnd(page)).toBe(1)
+  await expect(radio(back(page), 'Design', 'Round photo')).toBeChecked()
+
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await radio(front(page), 'Design', 'Cloth').click()
+  const blurb = back(page).getByRole('checkbox', { name: 'Blurb' })
+  await blurb.scrollIntoViewIfNeeded()
+  const at = (await blurb.boundingBox())!, next = (await back(page).getByRole('checkbox', { name: 'Barcode' }).boundingBox())!
+  await page.mouse.click(at.x + 5, at.y + 5)
+  await page.mouse.click(next.x + 5, next.y + 5)
+  await expect(blurb).not.toBeChecked()
+  await expect.poll(() => isClear(page, 'back')).toBe(true)
+  await expect(panelOf(page)).toBeVisible()
+})
+
+test("cancelling the browser's colour box lets the panel off the page at once", async ({ page }) => {
+  test.setTimeout(60_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await start(page)
+  await openTrip(page)
+  await build(page)
+  await page.getByRole('button', { name: 'Book style', exact: true }).click()
+  await radio(back(page), 'Design', 'Plain colour').click()
+  await radio(front(page), 'Design', 'Plain colour').click()
+  await expect.poll(() => isClear(page, 'cover')).toBe(true)
+  const box = back(page).getByLabel('Any colour'), was = await box.inputValue()
+  const isOpen = () => box.evaluate((e) => e.matches(':open'))
+  await box.focus()
+  await page.keyboard.press('Enter')
+  await expect.poll(isOpen).toBe(true)
+  await expect.poll(async () => { await page.keyboard.press('ArrowRight'); return box.inputValue() }).not.toBe(was)
+  await expect(spreadPage(page, 'back')).toBeVisible()
+  await page.mouse.move(700, 860)
+  expect(await atEnd(page)).toBe(0)
+  // The first Escape gives the colour back, the second closes the box.
+  await page.keyboard.press('Escape')
+  await expect(box).toHaveValue(was)
+  await page.keyboard.press('Escape')
+  await expect.poll(isOpen).toBe(false)
+  await expect.poll(() => isClear(page, 'back')).toBe(true)
+  await expect(panelOf(page)).toBeVisible()
+  await expect(box).toBeFocused()
+
+  // Where a click does not focus the colour box, as in Safari, cancelling it does not hold the panel either.
+  await page.evaluate(() => window.addEventListener('mousedown', (e) => { if ((e.target as HTMLInputElement).type === 'color') e.preventDefault() }, true))
+  await back(page).getByRole('checkbox', { name: 'Blurb' }).focus()
+  await box.click()
+  await expect.poll(isOpen).toBe(true)
+  await page.keyboard.press('Escape')
+  await expect.poll(isOpen).toBe(false)
+  await expect(box).not.toBeFocused()
+  await radio(front(page), 'Design', 'Cloth').click()
+  await expect.poll(() => isClear(page, 'cover')).toBe(true)
 })

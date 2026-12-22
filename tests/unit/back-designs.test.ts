@@ -234,6 +234,12 @@ describe('where the parts go', () => {
     const two = setBackDesign('split', items(2))(built(2))
     expect(backParts(two, items(2)).photos.problem).toBe('All your photos are already on the covers')
     expect(backParts(built(1), items(1)).photos.problem).toBe('All your photos are already on the covers')
+    // The cover photo a front without photos remembers is not on it.
+    expect(backParts(setCoverDesign('plain')(built(1)), items(1)).photos.problem).toBe('Nothing to show yet')
+    expect(backParts(to('split')(setCoverDesign('plain')(built(1))), items(1)).photos.problem).toBe('All your photos are already on the covers')
+    // One that is not picked for the book is none the strip can use.
+    const fewer = { ...two, photos: [...two.photos, { id: 'x', relPath: 'x.jpg', size: 1, takenAt: two.photos[0].takenAt }] }
+    expect(backParts(fewer, [...items(2), { ...items(1)[0], id: 'x', relPath: 'x.jpg' }]).photos.problem).toBe('All your photos are already on the covers')
     // Photos the trip folder no longer has are not on the covers.
     expect(backParts(setBackPart('photos', false, its)(built()), []).photos.problem).toBe('Nothing to show yet')
   })

@@ -2,7 +2,7 @@
 // up with the trip and refilling. Where they go is in backPlaces.ts, making them in backMake.ts, and the strip of small
 // photos in backStrip.ts.
 import { isBackElement, isBackPhoto, isBackText, partOfText, partOfWords } from '../backRoles'
-import { coverHeroId, coverPhotoIds, coverSlots, isCoverPhoto, laidPhotos, placedPhotos } from '../coverPhotos'
+import { coverPhotoIds, coverSlots, isCoverPhoto, laidPhotos, placedPhotos } from '../coverPhotos'
 import { rendered } from '../language'
 import type { MediaItem } from '../media'
 import { BACK_LINES, type BackChoice, type BackPage, type BackPart, type Book, type Box, type CoverChoice, type Element, type Stroke } from '../model'
@@ -150,8 +150,9 @@ export function backParts(book: Book, items: MediaItem[]): BackParts {
   const problem = (part: BackPart): string | null => {
     if (part === 'facts' && !backFacts(book)) return NO_CONTENT
     if (part === 'photos' && !book.backCover?.keptStrip && !stripPhotos(book, choice, items).length) {
-      const used = [coverHeroId(book), ...coverPhotoIds(book, 'back')]
-      return book.photos.length && book.photos.every((p) => used.includes(p.id)) ? ALL_USED : NO_CONTENT
+      // The photos the strip can use, and those the covers show: a front without photos only remembers its cover photo.
+      const usable = items.filter((i) => book.picks.includes(i.id)), shown = [...coverPhotoIds(book), ...coverPhotoIds(book, 'back')]
+      return usable.length && usable.every((i) => shown.includes(i.id)) ? ALL_USED : NO_CONTENT
     }
     return spots[part] ? null : 'No room with this design'
   }

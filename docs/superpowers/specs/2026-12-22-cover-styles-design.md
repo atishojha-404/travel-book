@@ -134,9 +134,10 @@ Photos marked *to the bleed* run off the page by the book's bleed on the outer e
   rebuild, Fill and Refill make every part that was not unticked, so a part deleted by hand comes back then, as today,
   and Fill works on an empty back.
 - The parts are laid out in the design's free area, with a place kept for every part whether ticked or not, so parts
-  never overlap when one comes back: the blurb, the photo strip, the trip facts, then the closing row. A part that has no room or no content (no facts known, no photos) is greyed out
-  with the reason: "No room with this design", "All your photos are already on the covers" (Photos, when the book has
-  photos but none is left for the strip) or "Nothing to show yet".
+  never overlap when one comes back: the blurb, the photo strip, the trip facts, then the closing row. A part that has
+  no room or no content (no facts known, no photos) is greyed out with the reason: "No room with this design", "All your
+  photos are already on the covers" (Photos, when the covers show every photo the strip could use) or "Nothing to show
+  yet".
 - The small photo strip starts unticked when the back's own design shows a photo. A strip the owner edited (a photo
   swapped, captioned, cropped, coloured, turned or moved) is kept where the design has room for it. Where there is none
   it is put away whole, as the owner left it, and comes back with a design that has room, or when ticked; it is never

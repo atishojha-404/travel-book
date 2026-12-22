@@ -38,18 +38,25 @@ const colourPaper = (cover: CoverPaint): PaperPatch => ({ background: 'plain', p
 export const patternOf = (cover: Pick<CoverChoice, 'design' | 'pattern'>): PatternId | undefined =>
   cover.design === 'pattern' ? cover.pattern ?? 'contours' : undefined
 
-/** Back page per cover design (the paper the back of the book uses). */
-export function backFor(cover: CoverPaint): PaperPatch {
-  if (isColourDesign(cover.design)) return colourPaper(cover)
+/**
+ * What a back without a design of its own shows behind the front `cover`: the same kraft, cloth, colour or pattern,
+ * dark grey behind a photo and the paper's cream behind an illustration.
+ */
+export function followingBack(cover: CoverPaint & Pick<CoverChoice, 'pattern'>): CoverChoice {
+  const pattern = patternOf(cover)
   switch (cover.design) {
-    case 'cloth': return { background: 'cloth', paperColor: cover.clothColor }
-    case 'photo': return { background: 'plain', paperColor: CLOTH_COLOURS.charcoal }
-    case 'illustrated': return { background: 'plain', paperColor: PAPER }
-    default: return { background: 'kraft' }
+    case 'kraft': return { design: 'kraft' }
+    case 'cloth': return { design: 'cloth', ...(cover.clothColor ? { clothColor: cover.clothColor } : {}) }
+    case 'photo': return { design: 'plain', color: CLOTH_COLOURS.charcoal }
+    case 'illustrated': return { design: 'plain', color: PAPER }
+    default: return { design: pattern ? 'pattern' : 'plain', color: cover.color ?? DEFAULT_COVER_COLOUR, ...(pattern ? { pattern } : {}) }
   }
 }
 
-/** The cover page's paper for a design; the photo design shows `photoId` unfaded. (`illustration` is set apart.) */
+/** The paper of a back that follows the front `cover`. */
+export const backFor = (cover: CoverPaint): PaperPatch => coverPaper(followingBack(cover))
+
+/** A cover's paper (the front's or the back's own) for a design; the photo design shows `photoId` unfaded. (`illustration` is set apart.) */
 export function coverPaper(cover: CoverPaint, photoId?: string): PaperPatch {
   if (isColourDesign(cover.design)) return colourPaper(cover)
   switch (cover.design) {
@@ -103,6 +110,17 @@ export function samePaper(page: Pick<Page, 'background' | 'paperColor' | 'bgPhot
 export const currentCover = (book: Book): CoverDesign => book.cover?.design ?? 'kraft'
 /** The front cover's whole choice: Kraft in a book without one. */
 export const coverChoice = (book: Book): CoverChoice => book.cover ?? { design: 'kraft' }
+
+/** What the back cover shows: its own choice, or what the front implies. */
+export function effectiveBack(book: Book): CoverChoice {
+  const { off: _off, strip: _strip, taken: _taken, design, ...own } = book.backCover ?? {}
+  void _off; void _strip; void _taken
+  if (design) return { ...own, design }
+  const front = coverChoice(book)
+  // An older book's cloth colour is only on its cover page.
+  const page = front.design === 'cloth' && !front.clothColor ? book.pages.find((p) => p.kind === 'cover' && p.background === 'cloth') : undefined
+  return followingBack(page?.paperColor ? { ...front, clothColor: page.paperColor } : front)
+}
 
 /** FNV-1a hash with a final mix; stable across runs. */
 export function hash(s: string): number {
@@ -166,10 +184,11 @@ export function captionLook(theme: StyleId): { font: FontId; color: string; size
 export const sizeFactor = (role: TextRole | null, font: FontId): number =>
   FONT_SCALE[font] / FONT_SCALE[usesBodyFont(role) ? 'kalam' : 'caveat']
 
-interface Look { style: StyleId; cover: CoverLike }
+/** A book style and the cover its words sit on. */
+export interface StyledCover { style: StyleId; cover: CoverLike }
 
 /** Move a text element from one style/cover's defaults to another's. Only values still at the old default change. */
-export function restyleText(el: TextEl, from: Look, to: Look, place: PagePlace): TextEl {
+export function restyleText(el: TextEl, from: StyledCover, to: StyledCover, place: PagePlace): TextEl {
   if (!el.role) return el
   const a = roleDefault(from.style, from.cover, el.role, place)
   const b = roleDefault(to.style, to.cover, el.role, place)

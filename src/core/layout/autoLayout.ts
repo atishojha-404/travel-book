@@ -10,12 +10,12 @@ import { highestAlt } from '../dayLine'
 import { inTheAir } from '../flight'
 import { sunLabel } from '../sun'
 import { safeBox } from '../units'
-import { coverForBuild } from '../coverPhotos'
-import { backFor, patternOf, stylePaper } from '../styles'
+import { backForBuild, coverForBuild } from '../coverPhotos'
+import { coverPaper, effectiveBack, patternOf, stylePaper } from '../styles'
 import { paperOf } from '../ops'
 import { applyPageLook } from '../bookLook'
-import { fillBackCover } from './backCover'
-import { layoutCover } from './coverLayout'
+import { fillBackCover, withBackChoice } from './backCover'
+import { coverPhotoEl, layoutCover, photoBoxes } from './coverLayout'
 import { cellsFor, generatedPage, layoutCrewPage, layoutDedicationPage, polaroid, saidText } from './diary'
 import { heroPage, HERO_MIN_PHOTOS, pickHero } from './hero'
 import type { Features } from '../score'
@@ -122,8 +122,17 @@ export function autoLayout(book: Book, items: MediaItem[], features?: Map<string
       if (pi === 0 && hero) pages.push(heroPage(next, hero, safeBox(next, pageSide(pages.length)), g.day))
     })
   }
-  const pattern = patternOf(choice)
-  pages.push({ id: uid(), kind: 'back', ...paperOf(backFor({ ...choice, clothColor: cover.paperColor })), elements: [], ...(pattern ? { pattern } : {}) })
+  // The back's own choice, whose photos leave those of the new front to it.
+  const back = backForBuild({ ...next, pages: [cover, ...book.pages.filter((p) => p.kind !== 'cover')] }, items)
+  next = withBackChoice(next, back.choice ?? {})
+  const own = effectiveBack({ ...next, pages: [cover] }), pattern = patternOf(own)
+  const spots = photoBoxes(next, own, 'back').photos
+  pages.push({
+    id: uid(), kind: 'back', ...paperOf(coverPaper(own, back.photoIds[0])),
+    elements: spots.flatMap((box, i) => (back.photoIds[i] ? [coverPhotoEl(own.design, back.photoIds[i], box, i, 'back')] : [])),
+    ...(own.design === 'illustrated' ? { illustration: own.illustration ?? 'mountains' } : {}),
+    ...(pattern ? { pattern } : {}),
+  })
   // The back is filled once the pages are padded, so it is laid out for the side it ends up on.
   // Every word written here records what it said, so the built book is marked ready for a language change.
   return applyPageLook(fillBackCover(items)({ ...next, langReady: true, pages: padToMultipleOf4(pages, stylePaper(next.theme, 'notes')) }))

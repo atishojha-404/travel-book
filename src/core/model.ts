@@ -74,8 +74,15 @@ export interface CoverChoice {
   /** The app took its corner stickers away, so it may put them back. */
   stickersOff?: true
 }
-/** The back cover's own choice; without a `design` it follows the front. `off`: the parts the owner unticked. */
-export type BackChoice = Partial<Omit<CoverChoice, 'titleAt' | 'stickersOff'>> & { off?: BackPart[] }
+/** The back cover's own choice; without a `design` it follows the front. */
+export type BackChoice = Partial<Omit<CoverChoice, 'titleAt' | 'stickersOff'>> & {
+  /** The parts the owner unticked. */
+  off?: BackPart[]
+  /** The owner has the small photos on a design that shows a photo of its own, where they start unticked. */
+  strip?: true
+  /** The parts the app left out for the design's sake, so it may put them back with another. */
+  taken?: BackPart[]
+}
 export type StyleId = 'diary' | 'minimal' | 'vintage' | 'scrapbook'
 export interface Page {
   id: string; kind: PageKind; background: PaperKind; elements: Element[]; day?: number

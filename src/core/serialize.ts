@@ -403,8 +403,12 @@ function cleanCover(v: CoverChoice, photoIds: Set<string>): CoverChoice {
 /** The back cover's choice, or undefined when it is damaged. One with an unknown design follows the front again. */
 function cleanBackCover(v: unknown, photoIds: Set<string>): BackChoice | undefined {
   if (!isObj(v)) return undefined
-  const off = Array.isArray(v.off) ? [...new Set(v.off.filter((p): p is BackPart => inList(BACK_PARTS, p)))] : []
-  return { ...cleanCoverFields(v, photoIds), ...(off.length ? { off } : {}) }
+  const parts = (list: unknown) => (Array.isArray(list) ? [...new Set(list.filter((p): p is BackPart => inList(BACK_PARTS, p)))] : [])
+  const off = parts(v.off), taken = parts(v.taken)
+  return {
+    ...cleanCoverFields(v, photoIds), ...(off.length ? { off } : {}),
+    ...(v.strip === true ? { strip: true } : {}), ...(taken.length ? { taken } : {}),
+  }
 }
 
 /** A book language as stored: one of the languages other than English, or undefined (English). */

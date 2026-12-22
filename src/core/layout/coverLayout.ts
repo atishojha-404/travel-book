@@ -1,5 +1,6 @@
-// The front cover's geometry: where each design puts the title, the dates, the lines an export adds, its photos and
-// the app's corner stickers, and the cover page a build makes from them.
+// The covers' geometry: the photos a design places on the front or the back, and on the front also the title, the
+// dates, the lines an export adds and the app's corner stickers, and the cover page a build makes from them.
+// (The back's words are in backCover.ts.)
 import type { MediaItem } from '../media'
 import { uid, type Book, type Box, type CoverChoice, type CoverDesign, type Element, type FrameId, type Page, type TitlePlace } from '../model'
 import { paperOf } from '../ops'
@@ -13,6 +14,8 @@ import { safeBox } from '../units'
 import { estimateTextHeightMm, polaroid, saidText, text } from './diary'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
+/** The two covers, which share the designs. */
+export type CoverSide = 'front' | 'back'
 type StickerEl = Extract<Element, { type: 'sticker' }>
 type TapeEl = Extract<Element, { type: 'tape' }>
 /** What a cover needs of a photo: its id, and its size when known (for a polaroid's centre-square crop). */
@@ -48,8 +51,9 @@ export const titleAtOf = (choice: CoverChoice): TitlePlace =>
 
 /** Whether a design shows the cover photo as a polaroid with tape on it. */
 export const hasPolaroid = (design: CoverDesign): boolean => design === 'kraft' || design === 'cloth' || design === 'illustrated'
-/** Whether a design shows no photo at all. */
-export const hasNoPhoto = (design: CoverDesign): boolean => design === 'plain' || design === 'pattern'
+/** Whether a design shows no photo at all. Only the front has the polaroid of the designs with one. */
+export const hasNoPhoto = (design: CoverDesign, side: CoverSide = 'front'): boolean =>
+  design === 'plain' || design === 'pattern' || (side === 'back' && hasPolaroid(design))
 /** The frame of the photos a colour design places. */
 export const coverFrame = (design: CoverDesign): FrameId => (design === 'window' ? 'round' : 'none')
 
@@ -57,11 +61,12 @@ export const coverFrame = (design: CoverDesign): FrameId => (design === 'window'
 export const collageCount = (book: Book, choice: CoverChoice): 2 | 3 | 4 =>
   Math.max(2, Math.min(choice.photoCount ?? 3, book.photos.length)) as 2 | 3 | 4
 
-/** Share of the trim height that Colour and photo and Photo collage give their photos. */
-const PHOTO_SHARE = 0.62
+/** The photos' sizes: the share of the trim height that Colour and photo and Photo collage fill, a framed photo's shares and a round one's width. */
+const SIZES: Record<CoverSide, { share: number; framed: { w: number; h: number }; round: (trim: Book['trim']) => number }> = {
+  front: { share: 0.62, framed: { w: 0.76, h: 0.58 }, round: ({ w, h }) => Math.min(0.66 * w, 0.56 * h) },
+  back: { share: 0.5, framed: { w: 0.76, h: 0.42 }, round: ({ w, h }) => 0.44 * Math.min(w, h) },
+}
 const COLLAGE_GAP = 3
-const FRAMED = { w: 0.76, h: 0.58 }
-const ROUND = { w: 0.66, h: 0.56 }
 /** Least colour outside a framed or round photo, as a share of the trim height. */
 const EDGE_SHARE = 0.08
 /** Gap (mm) between the photos and the words. */
@@ -83,20 +88,24 @@ function collageCells(n: 2 | 3 | 4, a: Box): Box[] {
   return n === 3 ? [{ ...a, h }, ...low] : [{ x: a.x, y: a.y, w, h }, { x: x2, y: a.y, w, h }, ...low]
 }
 
-/** The photo boxes of a colour design, and the strip of the trim (top and bottom, mm) they leave for the words. */
-function photoBoxes(book: Book, choice: CoverChoice, textH: number): { photos: Box[]; from: number; to: number } {
+/**
+ * The photo boxes of a colour design, and the strip of the trim (top and bottom, mm) they leave for the words. The
+ * back's photos are always at the top. `textH`: the height of words that share a tall page's spare room with the photo.
+ */
+export function photoBoxes(book: Book, choice: CoverChoice, side: CoverSide, textH = Infinity): { photos: Box[]; from: number; to: number } {
   const { w: W, h: H } = book.trim
-  const below = titleAtOf(choice) === 'bottom'
+  const sizes = SIZES[side]
+  const below = side === 'back' || titleAtOf(choice) === 'bottom'
   const strip = (top: number, h: number) => (below ? { from: top + h + TEXT_GAP, to: H } : { from: 0, to: top - TEXT_GAP })
   if (choice.design === 'split' || choice.design === 'collage') {
-    const h = PHOTO_SHARE * H
+    const h = sizes.share * H
     const area = { x: 0, y: below ? 0 : H - h, w: W, h }
     const cells = choice.design === 'split' ? [area] : collageCells(collageCount(book, choice), area)
     return { photos: cells.map((c) => toBleed(c, book)), ...strip(area.y, h) }
   }
   if (choice.design !== 'framed' && choice.design !== 'window') return { photos: [], from: 0, to: H }
-  const d = Math.min(ROUND.w * W, ROUND.h * H)
-  const { w, h } = choice.design === 'framed' ? { w: FRAMED.w * W, h: FRAMED.h * H } : { w: d, h: d }
+  const d = sizes.round(book.trim)
+  const { w, h } = choice.design === 'framed' ? { w: sizes.framed.w * W, h: sizes.framed.h * H } : { w: d, h: d }
   // The colour left over on a tall page is shared out above the photo, between it and the words, and below them.
   const edge = Math.max(EDGE_SHARE * H, (H - h - textH) / 3)
   const y = below ? edge : H - edge - h
@@ -146,13 +155,13 @@ function textBlock(area: Box, sh: number, hasDates: boolean, at: TitlePlace, sca
 }
 
 /** The part of `s` between `from` and `to` (page heights). */
-function rows(s: Box, from: number, to: number): Box {
+export function rows(s: Box, from: number, to: number): Box {
   const y = Math.min(Math.max(s.y, from), s.y + s.h)
   return { ...s, y, h: Math.max(0, Math.min(s.y + s.h, to) - y) }
 }
 
 /** The safe box made even about the page's middle, so words sit centred under a centred photo; the safe box itself on a page too narrow. */
-function evenBox(book: Book, s: Box): Box {
+export function evenBox(book: Book, s: Box): Box {
   const m = Math.max(book.safe, book.gutterSafe), w = book.trim.w - 2 * m
   return w >= 0.6 * s.w ? { ...s, x: m, w } : s
 }
@@ -207,7 +216,7 @@ export function coverSpots(book: Book, choice: CoverChoice, hasDates: boolean): 
       const inset = 0.05 * s.h
       return { ...textBlock(rows(even, s.y + inset, s.y + s.h - inset), s.h, hasDates, at, ALONE), hero: null, photos: [] }
     }
-    const { photos, from, to } = photoBoxes(book, choice, textHeights(s.h, hasDates).all)
+    const { photos, from, to } = photoBoxes(book, choice, 'front', textHeights(s.h, hasDates).all)
     return { ...textBlock(rows(even, from, to), s.h, hasDates, 'middle'), hero: null, photos }
   }
   if (at === 'top') return oldTopSpots(book, design, hasDates)
@@ -262,8 +271,8 @@ export function coverHero(book: Book, choice: CoverChoice, item: CoverPhoto, has
 }
 
 /** Photo `i` of a colour design in `box`: the cover photo, then a collage's others. */
-export const coverPhotoEl = (design: CoverDesign, id: string, box: Box, i: number): PhotoEl =>
-  ({ id: uid(), type: 'photo', box, rotation: 0, photoId: id, crop: { x: 0, y: 0, w: 1, h: 1 }, frame: coverFrame(design), role: i ? 'cover-extra' : 'cover-hero' })
+export const coverPhotoEl = (design: CoverDesign, id: string, box: Box, i: number, side: CoverSide = 'front'): PhotoEl =>
+  ({ id: uid(), type: 'photo', box, rotation: 0, photoId: id, crop: { x: 0, y: 0, w: 1, h: 1 }, frame: coverFrame(design), role: side === 'back' ? 'back-hero' : i ? 'cover-extra' : 'cover-hero' })
 
 /** The two corner stickers of the old designs: in the bottom corners, or in the top ones when the title is at the bottom. */
 export function cornerStickers(book: Book, choice: CoverChoice): StickerEl[] {

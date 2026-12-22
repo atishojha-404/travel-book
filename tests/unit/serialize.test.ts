@@ -802,7 +802,7 @@ describe('cover styles', () => {
   }
   const { titleAt: _t, stickersOff: _s, ...shared } = front
   void _t; void _s
-  const back: BackChoice = { ...shared, design: 'pattern', off: ['made', 'photos'] }
+  const back: BackChoice = { ...shared, design: 'pattern', off: ['made', 'photos'], strip: true, taken: ['facts'] }
   const withCovers = (cover: unknown, backCover?: unknown): string => {
     const o = JSON.parse(toJson(sample()))
     if (cover !== undefined) o.cover = cover
@@ -864,7 +864,7 @@ describe('cover styles', () => {
     'front: drops a damaged %s alone (case %#)', (key, bad) => {
       expect(fromJson(withCovers({ ...front, [key]: bad }))).toEqual({ ...sample(), cover: without(front, key) })
     })
-  it.each([...damaged, ['illustration', 'moon'], ['off', 'photos'], ['off', ['title', 4]], ['titleAt', 'top'], ['stickersOff', true]] as [string, unknown][])(
+  it.each([...damaged, ['illustration', 'moon'], ['off', 'photos'], ['off', ['title', 4]], ['strip', 'yes'], ['taken', 'facts'], ['taken', ['title']], ['titleAt', 'top'], ['stickersOff', true]] as [string, unknown][])(
     'back: drops a damaged %s alone (case %#)', (key, bad) => {
       expect(fromJson(withCovers(undefined, { ...back, [key]: bad }))).toEqual({ ...sample(), backCover: without(back, key) })
     })

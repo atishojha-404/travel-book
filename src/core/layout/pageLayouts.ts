@@ -1,4 +1,5 @@
 import type { Book, Box, Element, Page } from '../model'
+import { markUsed } from '../model'
 import type { MediaItem } from '../media'
 import { FULL_CROP, type Op } from '../ops'
 import { hash } from '../styles'
@@ -259,6 +260,6 @@ export const applyLayout = (pageId: string, id: LayoutId, items: readonly MediaI
   })
   if (same) return b
   const pages = b.pages.slice()
-  pages[pi] = { ...page, elements }
+  pages[pi] = markUsed({ ...page, elements })
   return { ...b, pages }
 }

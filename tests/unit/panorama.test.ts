@@ -3,7 +3,9 @@ import type { Book, Element, Page } from '../../src/core/model'
 import { newBook } from '../../src/core/model'
 import { applyLayout, edgeArea, layoutArea, layoutPhotos } from '../../src/core/layout/pageLayouts'
 import { fillForPanoramas, isPanoramaHalf, makePanorama, panoramaBoxes, panoramaFacing, panoramaPartner, repairPanoramas, unmakePanorama } from '../../src/core/layout/panorama'
-import { FULL_CROP, canDeletePage, deletePage, keepSides, insertPageAfter, insertPagesAfter, removeElement, setPrintMargins, setTrim, setAllPhotoFrames, setCrop, setPhoto, setPhotoFilter } from '../../src/core/ops'
+import { FULL_CROP, canDeletePage, deletePage, keepSides, insertPageAfter, insertPagesAfter, removeElement, addElement, brightenPhotos, History, moveElement, setAllPhotoFilters, setPagePaper, setPaperForKind, setPrintMargins, setTrim, setAllPhotoFrames, setCrop, setPhoto, setPhotoFilter } from '../../src/core/ops'
+import { commitStroke, recolourDoodle } from '../../src/core/doodle'
+import { applyStyle } from '../../src/core/look'
 import { fromJson, toJson } from '../../src/core/serialize'
 import { setLanguage } from '../../src/core/language'
 import { say } from '../../src/core/lang'
@@ -415,5 +417,72 @@ describe('panorama caption record', () => {
     expect(el(fr, 1).caption).toBe(say('fr', said))
     const back = unmakePanorama('p1', el(fr, 1).id)(fr)
     expect(el(back, 1).captionSaid).toEqual(said)
+  })
+})
+
+describe('the filler mark goes once the page is used', () => {
+  // cover, a, filler, then the pair
+  const made = () => {
+    const b = insertPageAfter(0)(makePanorama('p1')(eight()))
+    return { b, id: b.pages[panoIndex(b) - 1].id }
+  }
+  const at = (b: Book, id: string) => b.pages.find(p => p.id === id)!
+  const marked = (b: Book, id: string) => 'filler' in at(b, id)
+
+  it('adding an element removes it; emptied again, the page stays unmarked and is kept on the next insert', () => {
+    const { b, id } = made()
+    expect(marked(b, id)).toBe(true)
+    const used = addElement(id, tape('tf'))(b)
+    expect(marked(used, id)).toBe(false)
+    const emptied = removeElement(id, 'tf')(used)
+    expect(at(emptied, id).elements).toEqual([])
+    expect(marked(emptied, id)).toBe(false)
+    expect(insertPageAfter(0)(emptied).pages.some(p => p.id === id)).toBe(true)
+    expect(insertPageAfter(0)(b).pages.some(p => p.id === id)).toBe(false) // an untouched one still goes
+  })
+  it('its own paper removes it; the paper it already has changes nothing', () => {
+    const { b, id } = made()
+    expect(marked(setPagePaper(id, { background: 'grid' })(b), id)).toBe(false)
+    expect(setPagePaper(id, { background: at(b, id).background })(b)).toBe(b)
+  })
+  it('a drawn stroke, a recolour and a page layout remove it', () => {
+    const { b, id } = made()
+    const drawn = commitStroke(b, id, null, 'd1', { color: '#000000', widthMm: 1, pts: [10, 10, 40, 40] }).book
+    expect(marked(drawn, id)).toBe(false)
+    const again = { ...drawn, pages: drawn.pages.map(p => (p.id === id ? { ...p, filler: true as const } : p)) } // as an older version saved it
+    expect(marked(recolourDoodle(id, 'd1', '#ff0000')(again), id)).toBe(false)
+    expect(recolourDoodle(id, 'd1', '#000000')(again)).toBe(again)
+    const withPhoto = { ...b, pages: b.pages.map(p => (p.id === id ? { ...p, elements: [photo('ef')] } : p)) }
+    expect(marked(applyLayout(id, 'full')(withPhoto), id)).toBe(false)
+  })
+  it('becoming either side of a panorama removes it, and so does going back to one page', () => {
+    for (const [on, filler] of [['p1', 'p2'], ['p2', 'p1'], ['p1', 'p1']]) {
+      const e = eight()
+      const b = { ...e, pages: e.pages.map(p => ({ ...p, elements: p.id === on ? [photo('e1')] : [], ...(p.id === filler ? { filler: true as const } : {}) })) }
+      const pano = makePanorama(on)(b)
+      expect(pano).not.toBe(b)
+      expect(marked(pano, filler)).toBe(false)
+      const old = { ...pano, pages: pano.pages.map(p => (p.id === filler ? { ...p, filler: true as const } : p)) }
+      expect(marked(unmakePanorama('p1', at(old, 'p1').elements[0].id)(old), filler)).toBe(false)
+    }
+  })
+  it('book-wide changes keep it', () => {
+    const { b, id } = made()
+    expect(marked(setPaperForKind('content', { background: 'grid' })(b), id)).toBe(true)
+    expect(marked(applyStyle('vintage')(b), id)).toBe(true)
+    expect(marked(setLanguage('fr')(b), id)).toBe(true)
+    const withPhoto = { ...b, pages: b.pages.map(p => (p.id === id ? { ...p, elements: [photo('ef')] } : p)) } // as an older version saved it
+    expect(marked(brightenPhotos([{ pageId: id, elId: 'ef' }])(withPhoto), id)).toBe(true)
+    expect(marked(setAllPhotoFilters('sepia')(withPhoto), id)).toBe(true)
+  })
+  it('an edit that changes nothing returns the same book, and undo brings the mark back', () => {
+    const { b, id } = made()
+    expect(moveElement(id, 'none', 1, 1)(b)).toBe(b)
+    expect(removeElement(id, 'none')(b)).toBe(b)
+    const h = new History(b)
+    h.apply(addElement(id, tape('tf')))
+    expect(marked(h.current, id)).toBe(false)
+    h.undo()
+    expect(marked(h.current, id)).toBe(true)
   })
 })

@@ -1,5 +1,5 @@
 import type { Book, Box, Element, Page } from '../model'
-import { uid } from '../model'
+import { uid, markUsed } from '../model'
 import { FULL_CROP, type Op, type PaperPatch } from '../ops'
 import { edgeArea, headingBottom, layoutArea, tapeOwner } from './pageLayouts'
 import { pageSide } from './spreads'
@@ -75,8 +75,8 @@ export const makePanorama = (pageId: string): Op => b => {
   const rightIndex = leftIndex + 1
   // The photo's own tape goes (it would sit on the spread-wide photo); the caption data stays, unshown on a frameless photo.
   const mine = (e: Element) => e.id === photo.id || (e.type === 'tape' && tapeOwner(e.box, photosOf(b.pages[i])) === photo)
-  pages[leftIndex] = { ...b.pages[leftIndex], elements: [left, ...b.pages[leftIndex].elements.filter(e => !mine(e))] }
-  pages[rightIndex] = { ...b.pages[rightIndex], elements: [right, ...b.pages[rightIndex].elements.filter(e => !mine(e))] }
+  pages[leftIndex] = markUsed({ ...b.pages[leftIndex], elements: [left, ...b.pages[leftIndex].elements.filter(e => !mine(e))] })
+  pages[rightIndex] = markUsed({ ...b.pages[rightIndex], elements: [right, ...b.pages[rightIndex].elements.filter(e => !mine(e))] })
   return { ...b, pages }
 }
 
@@ -95,8 +95,8 @@ export const unmakePanorama = (pageId: string, elId: string): Op => b => {
   void _p
   const photo: PhotoEl = { ...base, box: { x: a.x + 2, y: a.y + 2, w: a.w - 4, h: a.h - 4 }, rotation: 0, crop: { ...FULL_CROP }, frame: 'none' }
   const pages = b.pages.slice()
-  pages[leftIndex] = { ...left, elements: [photo, ...rest] }
-  pages[leftIndex + 1] = { ...right, elements: right.elements.filter(e => !(e.type === 'photo' && e.panorama?.id === half.panorama!.id)) }
+  pages[leftIndex] = markUsed({ ...left, elements: [photo, ...rest] })
+  pages[leftIndex + 1] = markUsed({ ...right, elements: right.elements.filter(e => !(e.type === 'photo' && e.panorama?.id === half.panorama!.id)) })
   return { ...b, pages }
 }
 

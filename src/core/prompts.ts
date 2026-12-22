@@ -8,6 +8,7 @@ import { estimateTextHeightMm, text } from './layout/diary'
 import { pageSide } from './layout/spreads'
 import { glyphEmFor, splitNote } from './friendNotes'
 import type { Book, Element, Page } from './model'
+import { markUsed } from './model'
 import { deletePage, insertIndex, insertPagesAfter, type Op } from './ops'
 import { paperBase } from './paper'
 import { STYLES, fadeInk, stylePaper } from './styles'
@@ -166,7 +167,7 @@ export function addPrompt(day: number, prompt: string, ids: { block: string; pro
       const blocks = blocksOf(target)
       const y = blocks.length ? Math.max(...blocks.flatMap((k) => k.els.map((e) => e.box.y + e.box.h))) + GAP_MM : s.y
       const { els, bottom } = newBlock(b, target, side, y, answerPt(target), prompt, ids)
-      if (bottom <= s.y + s.h) return { ...b, pages: b.pages.map((p) => (p.id === target.id ? { ...p, elements: [...p.elements, ...els] } : p)) }
+      if (bottom <= s.y + s.h) return { ...b, pages: b.pages.map((p) => (p.id === target.id ? markUsed({ ...p, elements: [...p.elements, ...els] }) : p)) }
       after = indexOfPage(b, target.id)
     } else {
       // After the day's last page that is not a friends' notes page; a day of only friends' notes pages: before them.
@@ -188,7 +189,7 @@ function removeBlock(b: Book, pageId: string, answer: TextEl): Book {
     if (p.id !== pageId) return p
     const elements = p.elements.filter((e) => !gone(e))
     emptied = elements.length === 0
-    return { ...p, elements }
+    return markUsed({ ...p, elements })
   })
   const out = { ...b, pages }
   return emptied ? deletePage(pageId)(out) : out
@@ -265,7 +266,7 @@ function restack(b: Book, pageId: string, lead: Block[] | null): Book {
     ...page.elements.filter((e) => !movedIds.has(e.id)).map((e) => placed.get(e.id) ?? e),
     ...[...placed.values()].filter((e) => !oldIds.has(e.id)), // blocks moved here from the page before
   ]
-  let out: Book = { ...b, pages: b.pages.map((p) => (p.id === pageId ? { ...p, elements } : p)) }
+  let out: Book = { ...b, pages: b.pages.map((p) => (p.id === pageId ? markUsed({ ...p, elements }) : p)) }
   if (!moved.length) return out
 
   const day = page.day!

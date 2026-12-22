@@ -47,7 +47,7 @@ export type CoverDesign = 'kraft' | 'cloth' | 'photo' | 'illustrated'
 export type StyleId = 'diary' | 'minimal' | 'vintage' | 'scrapbook'
 export interface Page {
   id: string; kind: PageKind; background: PaperKind; elements: Element[]; day?: number
-  /** Set on a blank page the app added to keep a panorama pair on one spread; only these are dropped when empty. */
+  /** Set on a blank page the app added to keep a panorama pair on one spread, until the person uses it (see `markUsed`); only these are dropped when empty. */
   filler?: true
   paperColor?: string /* #rrggbb */; bgPhotoId?: string; bgFade?: number /* 0..1 */; illustration?: IllustrationId
 }
@@ -78,6 +78,14 @@ export interface Book {
   cameraOffsetsMin: Record<string, number>; userStickers: { id: string; relPath: string }[]
 }
 export interface ExportSettings { quality: 'print' | 'screen'; coverMode: 'same-pdf' | 'separate'; perPerson: boolean; includePlainCopy: boolean; volumes?: number }
+
+/** The page once the person has changed its contents or paper: no longer the app's own blank page, so never dropped. */
+export function markUsed(p: Page): Page {
+  if (!p.filler) return p
+  const { filler: _drop, ...rest } = p
+  void _drop
+  return rest
+}
 
 export const uid = (): string => crypto.randomUUID()
 

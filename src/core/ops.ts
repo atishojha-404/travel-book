@@ -2,8 +2,8 @@ import { fillForPanoramas, isPanoramaHalf, panoramaPartner, startsPair, repairPa
 import { pageSide, repad } from './layout/spreads'
 import type { Book, Box, Element, FilterId, FrameId, Page, PageKind, PrintShop } from './model'
 import { PIECE_FIELDS } from './pieces'
-import { uid } from './model'
-import { stylePaper } from './styles'
+import { uid, markUsed } from './model'
+import { samePaper, stylePaper } from './styles'
 import { PRINT_MARGIN_LIMITS } from './units'
 
 export { PRINT_MARGIN_LIMITS }
@@ -24,14 +24,14 @@ export interface ApplyOptions {
   gesture?: boolean
 }
 
-/** Apply `fn` to one page; returns the same book if the page does not exist or fn returns the same page. */
+/** The person's edit of one page, which then loses its filler mark; returns the same book if the page does not exist or fn returns the same page. */
 function withPage(b: Book, pageId: string, fn: (p: Page) => Page): Book {
   const i = b.pages.findIndex(p => p.id === pageId)
   if (i < 0) return b
   const next = fn(b.pages[i])
   if (next === b.pages[i]) return b
   const pages = b.pages.slice()
-  pages[i] = next
+  pages[i] = markUsed(next)
   return { ...b, pages }
 }
 
@@ -123,7 +123,7 @@ export function withPaper(p: Page, patch: PaperPatch): Page {
 }
 
 export const setPagePaper = (pageId: string, patch: PaperPatch): Op => b =>
-  withPage(b, pageId, p => withPaper(p, patch))
+  withPage(b, pageId, p => (samePaper(p, patch) ? p : withPaper(p, patch)))
 
 export const setPaperForKind = (kind: PageKind, patch: PaperPatch): Op => b =>
   ({ ...b, pages: b.pages.map(p => (p.kind === kind ? withPaper(p, patch) : p)) })
@@ -379,9 +379,12 @@ function withFilter(e: PhotoEl, filter: FilterId | null): PhotoEl {
 export const setPhotoBrighten = (pageId: string, elId: string, on: boolean): Op => b =>
   withPhotoPair(b, pageId, elId, e => (e.role === 'crew-face' ? e : withBrighten(e, on)))
 
-/** Brightens each named photo (both halves of a panorama) as one undo step; crew faces and refs not in the book are skipped. */
-export const brightenPhotos = (refs: { pageId: string; elId: string }[]): Op => b =>
-  refs.reduce((acc, r) => setPhotoBrighten(r.pageId, r.elId, true)(acc), b)
+/** Brightens each named photo (both halves of a panorama) as one undo step; crew faces and refs not in the book are skipped. A book-wide change: the pages do not count as used. */
+export const brightenPhotos = (refs: { pageId: string; elId: string }[]): Op => b => {
+  const key = (r: { pageId: string; elId: string }) => `${r.pageId}\n${r.elId}`
+  const named = new Set(refs.flatMap(r => [r, panoramaPartner(b, r.pageId, r.elId) ?? r]).map(key))
+  return mapPhotos(b, (e, p) => (named.has(key({ pageId: p.id, elId: e.id })) ? withBrighten(e, true) : e))
+}
 
 /** `e` with `brighten` on, or its key removed; the same object when nothing changes. */
 function withBrighten(e: PhotoEl, on: boolean): PhotoEl {
@@ -391,13 +394,13 @@ function withBrighten(e: PhotoEl, on: boolean): PhotoEl {
 }
 
 /** Apply `fn` to every photo except crew faces (the cover photo included); untouched pages keep their identity. */
-function mapPhotos(b: Book, fn: (e: PhotoEl) => PhotoEl): Book {
+function mapPhotos(b: Book, fn: (e: PhotoEl, p: Page) => PhotoEl): Book {
   let changed = false
   const pages = b.pages.map(p => {
     let pc = false
     const elements = p.elements.map(e => {
       if (e.type !== 'photo' || e.role === 'crew-face') return e
-      const n = fn(e)
+      const n = fn(e, p)
       if (n !== e) pc = true
       return n
     })

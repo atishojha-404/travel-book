@@ -8,6 +8,7 @@ import { rendered } from './language'
 import { estimateTextHeightMm, saidText, text } from './layout/diary'
 import { pageSide } from './layout/spreads'
 import type { Book, Element, Page } from './model'
+import { markUsed } from './model'
 import { deletePage, insertIndex, insertPagesAfter, type Op } from './ops'
 import { realDayDate } from './pieces'
 import { STYLES, stylePaper } from './styles'
@@ -214,7 +215,7 @@ function removeOld(b: Book, memberId: string): Book {
     if (!p.elements.some((e) => isFriendNote(e) && e.noteBy === memberId)) return p
     const elements = p.elements.filter((e) => !(isFriendNote(e) && e.noteBy === memberId))
     if (elements.every(isHeading)) emptied.push(p.id)
-    return { ...p, elements }
+    return markUsed({ ...p, elements })
   })
   return emptied.reduce((acc, id) => deletePage(id)(acc), { ...b, pages })
 }
@@ -307,7 +308,7 @@ function place(b: Book, day: number | undefined, heading: Said, notes: Note[], a
     const side = pageSide(b.pages.findIndex((p) => p.id === old.id))
     const { page, taken } = fillPage(b, old, side, rest, null, false)
     rest = rest.slice(taken)
-    b = { ...b, pages: b.pages.map((p) => (p.id === old.id ? page : p)) }
+    b = { ...b, pages: b.pages.map((p) => (p.id === old.id ? markUsed(page) : p)) }
   }
   while (rest.length) {
     const group = existing()

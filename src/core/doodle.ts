@@ -2,6 +2,7 @@
 // fractions of the box's longer side, so a doodle resized keeping its shape scales evenly. Drawing works in
 // page millimetres; commitStroke re-expresses everything in the doodle's (new) box.
 import type { Book, Box, DoodleEl, Page, Stroke, StyleId } from './model'
+import { markUsed } from './model'
 import type { Op } from './ops'
 import { STYLES } from './styles'
 
@@ -146,9 +147,10 @@ export function doodleFromStrokes(id: string, strokes: StrokeMm[], opts: { simpl
   return { id, type: 'doodle', box, rotation: 0, strokes: pieces.map((s) => toFractions(box, s)) }
 }
 
+/** The person's edit of page `i`, which then loses its filler mark. */
 function replacePage(b: Book, i: number, p: Page): Book {
   const pages = b.pages.slice()
-  pages[i] = p
+  pages[i] = markUsed(p)
   return { ...b, pages }
 }
 

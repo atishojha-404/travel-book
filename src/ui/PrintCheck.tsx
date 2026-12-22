@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Info, RefreshCw, Sun, TriangleAlert } from 'lucide-react'
 import type { MediaItem } from '../core/media'
 import type { Book } from '../core/model'
-import { brightenPhotos } from '../core/ops'
+import { brightenPhotos, setPhotoBrighten } from '../core/ops'
 import { printCheck, type CheckId, type PrintIssue } from '../core/printCheck'
 import { useAssets } from './assets'
 import { Button, Card } from './kit'
@@ -133,7 +133,7 @@ export function PrintCheck({ active = true, items, copies, onShow, decode }: Pro
               <span className="tb-check__label">{i.label}</span>
               <span className="tb-check__message">{i.message}</span>
               <span className="tb-check__actions">
-                {fixes.get(i.key) && <Button variant="secondary" size="sm" onClick={() => apply(brightenPhotos([{ pageId: i.pageId!, elId: i.elId! }]))}>Brighten</Button>}
+                {fixes.get(i.key) && <Button variant="secondary" size="sm" onClick={() => apply(setPhotoBrighten(i.pageId!, i.elId!, true))}>Brighten</Button>}
                 {i.pageId !== null && onShow && <Button variant="secondary" size="sm" onClick={() => onShow(i)}>Show me</Button>}
               </span>
             </li>

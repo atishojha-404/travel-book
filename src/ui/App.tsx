@@ -15,6 +15,7 @@ import { cacheThumb, clearAutosave, clearFolderAutosaves, dropLegacyThumbs, find
 import { ThumbnailQueue, type Thumb } from '../platform/thumbs'
 import { addVersion, type NewVersion } from '../platform/versions'
 import { createAssetSource } from './assets'
+import { ChangeFolderDialog } from './ChangeFolderDialog'
 import { ConfirmDialog } from './ConfirmDialog'
 import type { RelinkInfo } from './RelinkSummary'
 import { ResumePrompt } from './ResumePrompt'
@@ -87,6 +88,9 @@ export function App() {
   // Set while saving would replace a travelbook.json the user has not seen or chosen: asked once before the first save.
   const overwriteWarning = useRef<string | null>(null)
   const [ask, setAsk] = useState<{ message: string; answer(ok: boolean): void } | null>(null)
+  // The Change folder question, open over the workspace; `changeFrom` gets the focus back.
+  const [changing, setChanging] = useState(false)
+  const changeFrom = useRef<HTMLElement | null>(null)
   const queue = useRef<ThumbnailQueue | null>(null)
   const run = useRef(0)
   const counted = useRef(0)
@@ -135,6 +139,7 @@ export function App() {
     const q = (queue.current = new ThumbnailQueue())
     setFolder(f); setItems([]); setVideos([]); setFailures([]); setPhase('scanning'); setThumbCount(0)
     setKey(null); setResume(null); setInitial(null); setResumeError(null); setRelinkInfo(null)
+    setChanging(false)
     overwriteWarning.current = null
     const pickedFile = chosen
     setChosen(null)
@@ -200,6 +205,14 @@ export function App() {
     await Promise.all(jobs)
     thumbs.flush()
     if (live()) setPhase('done')
+  }
+
+  /** Change folder asks how to open the new one where there is a choice; the open book stays until a folder is picked. */
+  function changeFolder() {
+    if (!hasFolderWriteAccess()) { void open(); return }
+    changeFrom.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setError(null)
+    setChanging(true)
   }
 
   /** Continue with a saved copy: its photos are relinked to what is in the folder now. */
@@ -295,8 +308,12 @@ export function App() {
       <>
       <BookProvider key={key} initial={initial.book} folderKey={key} persist={persist} savedProject={initial.savedProject}>
         <Workspace assets={assets} items={items} videos={videos} features={features.current} phase={phase === 'idle' ? 'scanning' : phase}
-          autoPick={initial.auto} onChangeFolder={() => open()} status={status} folder={folder} folderKey={key} relink={relinkInfo} />
+          autoPick={initial.auto} onChangeFolder={changeFolder} status={status} folder={folder} folderKey={key} relink={relinkInfo} />
       </BookProvider>
+      {changing && (
+        <ChangeFolderDialog error={error} onOpen={(readOnly) => open(readOnly)} returnFocusTo={changeFrom}
+          onClose={() => { setChanging(false); setError(null) }} />
+      )}
       {ask && (
         <ConfirmDialog title="Replace travelbook.json?" confirmLabel="Replace travelbook.json"
           message={ask.message} onCancel={() => { ask.answer(false); setAsk(null) }} onConfirm={() => { ask.answer(true); setAsk(null) }} />

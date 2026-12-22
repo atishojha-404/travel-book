@@ -76,3 +76,42 @@ test('a folder the browser refuses opens read-only from the link, and a saved tr
   } finally { rmSync(tmp, { recursive: true, force: true }) }
   expect(errors).toEqual([])
 })
+
+test('Change folder offers both ways in; cancelling keeps the book, and read-only opens another trip', async ({ page }) => {
+  test.setTimeout(120_000)
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  // The browser can write to folders, but the person always cancels its picker.
+  await page.addInitScript(() => {
+    ;(window as unknown as { showDirectoryPicker: () => Promise<never> }).showDirectoryPicker = async () => { throw new DOMException('cancelled', 'AbortError') }
+  })
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.goto('/')
+  const readOnly = "Can't choose your folder? Open it read-only"
+  const first = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: readOnly }).click()
+  await (await first).setFiles(TRIP)
+  await expect(page.getByTestId('status')).toHaveAttribute('data-phase', 'done', { timeout: 20_000 })
+  await page.getByRole('button', { name: 'Build book' }).click()
+  await expect(page.getByTestId('editor')).toBeVisible()
+
+  const change = page.getByRole('button', { name: 'Change folder' })
+  const dialog = page.getByRole('dialog', { name: 'Change folder' })
+  await change.click()
+  await dialog.getByRole('button', { name: 'Open trip folder' }).click()
+  await expect(dialog).toBeVisible()
+  await expect(page.getByTestId('editor')).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByTestId('editor')).toBeVisible()
+  await expect(change).toBeFocused()
+
+  await change.click()
+  const second = page.waitForEvent('filechooser') // the real picker: it opens only for a click
+  await dialog.getByRole('button', { name: readOnly }).click()
+  await (await second).setFiles(fileURLToPath(new URL('../fixtures/trip-gps', import.meta.url)))
+  await expect(dialog).toHaveCount(0)
+  await expect(page.getByTestId('editor')).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Build book' })).toBeEnabled({ timeout: 20_000 })
+  expect(errors).toEqual([])
+})

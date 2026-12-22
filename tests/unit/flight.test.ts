@@ -3,6 +3,7 @@ import { describe, expect, test } from 'vitest'
 import { highestAlt } from '../../src/core/dayLine'
 import { inTheAir } from '../../src/core/flight'
 import { autoLayout } from '../../src/core/layout/autoLayout'
+import { haversineKm } from '../../src/core/layout/routeMap'
 import type { MediaItem } from '../../src/core/media'
 import { newBook, type Book } from '../../src/core/model'
 import { dayPrompts } from '../../src/core/prompts'
@@ -89,6 +90,52 @@ describe('inTheAir', () => {
     expect(air(items)).toEqual(['win'])
     // Without it on one side only the clocks are left.
     expect(air([items[0], items[1], { ...items[2], utc: undefined }])).toEqual([])
+  })
+
+  test('a flight west, where the clock at the end is behind the window photo', () => {
+    // New York 08:00, the window at 13:00 New York time, then Los Angeles at 11:15, 12:30 and 15:00 its own time.
+    const at = (id: string, wall: string, zone: number, gps: LatLon, alt: number) => {
+      const takenAt = `2024-11-05T${wall}:00`
+      return shot(id, 0, gps, alt, { takenAt, camera: 'Cam', utc: Date.parse(`${takenAt}Z`) - zone * 3_600_000 })
+    }
+    const items = [at('jfk', '08:00', -4, [40.64, -73.78], 5), at('win', '13:00', -4, [36.5, -112], 8500),
+      at('lax', '11:15', -7, [33.94, -118.4], 30), at('la2', '12:30', -7, [34.05, -118.25], 90), at('la3', '15:00', -7, [34, -118.49], 10)]
+    expect(air(items)).toEqual(['win'])
+    expect(air([...items].reverse())).toEqual(['win'])
+    expect(air(items, { Cam: 0 })).toEqual(['win'])
+  })
+
+  test("one camera's clock offset keeps its photos out of world time, whatever the other has", () => {
+    const [del, win, bom] = flight()
+    const utc = (i: MediaItem) => ({ ...i, utc: Date.parse(`${i.takenAt}Z`) })
+    // The window camera ran four hours fast, and wrote its world time four hours late.
+    const late = utc({ ...win, camera: 'Cam', takenAt: '2024-11-05T13:00:00' })
+    expect(air([utc(del), late, utc(bom)], { Cam: -240 })).toEqual(['win'])
+  })
+
+  test('finds what comparing every pair finds, and 2,000 photos quickly', () => {
+    let seed = 7
+    const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+    const zones = [undefined, 0, 330, 540, -420]
+    const make = (n: number, days: number) => Array.from({ length: n }, (_, i) => {
+      const min = rnd() * days * 1440, zone = zones[Math.floor(rnd() * zones.length)]
+      const base = shot(`p${i}`, min, [rnd() * 60, rnd() * 100], Math.floor(rnd() * 9000))
+      return zone === undefined ? base : { ...base, utc: Date.parse(`${base.takenAt}Z`) - zone * 60_000 }
+    })
+    const slow = (items: MediaItem[]) => {
+      const wall = (i: MediaItem) => Date.parse(`${i.takenAt}Z`)
+      const nearest = (p: MediaItem, side: number) => items.map((q) => ({ q, d: side * (p.utc !== undefined && q.utc !== undefined ? q.utc - p.utc : wall(q) - wall(p)) }))
+        .filter(({ q, d }) => d >= 60_000 && p.alt! - q.alt! > 1000).sort((a, b) => a.d - b.d)[0]
+      return items.filter((p) => [-1, 1].every((side) => {
+        const n = nearest(p, side)
+        return n && haversineKm({ lat: p.gps![0], lon: p.gps![1] }, { lat: n.q.gps![0], lon: n.q.gps![1] }) / (n.d / 3_600_000) > 300
+      })).map((i) => i.id).sort()
+    }
+    for (let k = 0; k < 20; k++) { const items = make(60, 3); expect(air(items)).toEqual(slow(items)) }
+    const many = make(2000, 14)
+    const t0 = performance.now()
+    air(many)
+    expect(performance.now() - t0).toBeLessThan(500)
   })
 
   test('Kathmandu to Lukla, up to Everest base camp and back stays on the ground', () => {

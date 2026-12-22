@@ -56,8 +56,9 @@ A dated photo with GPS counts as **in the air** when
 *(Call: comparing with the nearest much lower photo on each side catches a whole run of window photos, whose own
 neighbours are at the same height. Needing both sides keeps Delhi → Leh: nothing much lower follows Leh at speed.)*
 
-A leg's time is world time (`MediaItem.utc`) when both photos have it, else the corrected wall clock: across time zones
-the wall clock makes a flight east look slow.
+A leg's time is world time (`MediaItem.utc`) when both photos have it and the book sets no clock offset for either
+camera, else the corrected wall clock. Which side in time a photo is on goes by the same clock. Wall clocks alone make a
+flight east look slow, and put the end of a flight west before its window photos.
 
 The day line and "The climb" prompt leave out altitudes of photos in the air. Altitudes over 8,849 m are never kept.
 All photos, picked or not, are used to judge a flight. An unknown speed and too few neighbours means "on the ground".

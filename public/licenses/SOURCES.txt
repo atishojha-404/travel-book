@@ -25,3 +25,5 @@ All other credits: THIRD-PARTY.md.
 Place names: GeoNames (geonames.org), CC BY 4.0 (https://creativecommons.org/licenses/by/4.0/).
 The place list (places/places.bin.gz) is built from the GeoNames cities500 dump by
 scripts/make-places.ts (npm run make-places -- path/to/cities500.txt).
+Changes: the list is cut down and repacked, and two rows are corrected: the position of Sintra
+(Portugal) and the population of Bhaktapur (Nepal).

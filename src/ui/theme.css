@@ -726,6 +726,12 @@ input[type='radio'] {
   margin-top: var(--tb-space-5);
 }
 
+.tb-changefolder {
+  display: grid;
+  gap: var(--tb-space-3);
+  justify-items: center;
+}
+
 /* ---------- Utilities ---------- */
 
 /* Read by screen readers (and tests), not shown. */
@@ -1478,6 +1484,10 @@ input[type='radio'] {
   align-items: center;
   gap: var(--tb-space-2);
   font-size: var(--tb-fs-sm);
+}
+
+.tb-pick__home > .tb-hint {
+  margin: var(--tb-space-1) 0 0;
 }
 
 .tb-pick__short {

@@ -36,7 +36,7 @@ function fakeStore(initial: Version[]) {
     deleteVersion: vi.fn(async (d: Version) => { all = all.filter((v) => v.id !== d.id) }),
     deleteAllVersions: vi.fn(async (name: string, belongs: Belongs) => { all = all.filter((v) => !(v.folderName === name && belongs(v.book, v))) }),
   }
-  const keep = vi.fn(async (v: NewVersion) => {
+  const keep = vi.fn(async (v: NewVersion): Promise<{ stored: boolean; refused?: string; full?: boolean }> => {
     kept.push(v)
     if (v.reason === 'named' && opts.refuse) return { stored: false, refused: NAMED_FULL }
     all.push(version({ folderKey: v.folderKey, reason: v.reason, ...(v.label ? { label: v.label } : {}), book: v.book, savedAt: new Date(2026, 11, 22).toISOString(), pages: v.book.pages.length }))
@@ -89,6 +89,43 @@ describe('Versions dialog', () => {
     setup(store, { initial: newBook('Empty', 'A'), items: [] })
     await waitFor(() => expect(rows()).toHaveLength(1))
     expect(rows()[0].textContent).toContain('Before starting fresh')
+  })
+
+  it('lists the versions that count towards the limits, also when most of their photos are gone from the folder', async () => {
+    const many = Array.from({ length: 40 }, (_, i) => ({ id: `m${i}`, relPath: `m${i}.JPG`, size: 1000 + i, takenAt: null }))
+    setup(fakeStore([version({ folderKey: 'Ladakh|41|9', book: withPhotos('Before', [...HERE, ...many]) })]))
+    await waitFor(() => expect(rows()).toHaveLength(1))
+  })
+
+  it("Delete all versions does not reach another trip that has one of this book's two photos", async () => {
+    const other = Array.from({ length: 40 }, (_, i) => ({ id: `z${i}`, relPath: `Z${i}.JPG`, size: 5000 + i, takenAt: null }))
+    const store = fakeStore([
+      version({ id: 'mine', book: withPhotos('Mine', HERE) }),
+      version({ id: 'other', folderKey: 'Ladakh|41|9', book: withPhotos('Other', [...HERE, ...other]) }),
+    ])
+    setup(store, { initial: withPhotos('Now', ITEMS.map(({ id, relPath, size }) => ({ id, relPath, size, takenAt: null }))) })
+    await waitFor(() => expect(rows()).toHaveLength(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete all versions' }))
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete all' }))
+    await waitFor(() => expect(store.all().map((v) => v.id)).toEqual(['other']))
+  })
+
+  it("says the browser's storage is full after an add failed for it, until a version is stored", async () => {
+    const FULL = "The browser's storage is full, so new versions can't be kept. Delete some versions to make room."
+    const store = fakeStore([version({ book: withPhotos('Old', HERE) })])
+    let full = true
+    store.keep.mockImplementation(async () => (full ? { stored: false, full: true } : { stored: true }))
+    const { api } = setup(store)
+    await waitFor(() => expect(rows()).toHaveLength(1))
+    expect(screen.queryByText(FULL)).toBeNull()
+    await act(async () => { await api().keepVersion('before-build') })
+    expect(screen.getByText(FULL)).toBeTruthy()
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save a version now' })) })
+    expect(screen.getByText(FULL)).toBeTruthy()
+    expect(screen.queryByText('The version could not be saved.')).toBeNull() // said once
+    full = false
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Save a version now' })) })
+    expect(screen.queryByText(FULL)).toBeNull()
   })
 
   it('shows the empty text when there are none', async () => {

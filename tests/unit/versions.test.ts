@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { newBook, type Book, type Page } from '../../src/core/model'
 import {
-  NAMED_FULL, VERSION_LIMITS, folderNameOf, pagesText, planAdd, reasonText, versionTime, versionsFor,
+  NAMED_FULL, VERSION_LIMITS, folderNameOf, pagesText, planAdd, planCap, reasonText, sameTrip, versionTime, versionsFor,
   type NewVersion, type Version, type VersionReason,
 } from '../../src/platform/versions'
 
@@ -84,6 +84,88 @@ describe('planAdd', () => {
     const r = planAdd(existing, nv({ reason: 'named', label: 'more' }), NOW, 'a')
     expect(r).toEqual({ add: null, drop: [], refused: NAMED_FULL })
     expect(NAMED_FULL).toBe('You have 20 named versions; delete one to save another.')
+  })
+})
+
+const photos = (prefix: string, n: number): Book['photos'] =>
+  Array.from({ length: n }, (_, i) => ({ id: `${prefix}${i}`, relPath: `${prefix}${i}.jpg`, size: 1000 + i, takenAt: null }))
+const withShots = (title: string, prefix: string, n: number): Book => ({ ...bookOf(title), photos: photos(prefix, n) })
+
+describe('planAdd counts per trip, not per folder name', () => {
+  const many = (n: number, over: (i: number) => Partial<Version>) =>
+    Array.from({ length: n }, (_, i) => ver({ id: `m${i}`, savedAt: new Date(2026, 11, 1, 0, i).toISOString(), ...over(i) }))
+
+  it('two trips in same-named folders each keep 30 unnamed and 20 named', () => {
+    const other = [
+      ...many(30, (i) => ({ id: `o${i}`, folderKey: 'Ladakh|40|9', book: withShots(`O${i}`, 'other', 40) })),
+      ...many(20, (i) => ({ id: `on${i}`, reason: 'named', folderKey: 'Ladakh|40|9', book: withShots(`O${i}`, 'other', 40) })),
+    ]
+    const mine = many(30, (i) => ({ book: withShots(`B${i}`, 'mine', 12) }))
+    expect(planAdd(other, nv({ book: withShots('new', 'mine', 12) }), NOW, 'a').drop).toEqual([])
+    expect(planAdd([...other, ...mine], nv({ book: withShots('new', 'mine', 12) }), NOW, 'a').drop).toEqual(['m0'])
+    expect(planAdd(other, nv({ reason: 'named', book: withShots('new', 'mine', 12) }), NOW, 'a').add).not.toBeNull()
+  })
+  it('a trip with photos added keeps one set of limits, whichever book has more photos', () => {
+    for (const [before, after] of [[4, 100], [100, 4]]) {
+      const old = many(30, (i) => ({ folderKey: `Ladakh|${before}|1`, book: withShots(`B${i}`, 'mine', before) }))
+      expect(planAdd(old, nv({ folderKey: `Ladakh|${after}|2`, book: withShots('new', 'mine', after) }), NOW, 'a').drop).toEqual(['m0'])
+    }
+  })
+  it('a later book with few photos matches only when all of them are in the old one', () => {
+    const old = { folderKey: 'Ladakh|40|9', photos: photos('other', 40) }
+    const open = (ps: Book['photos']) => ({ folderKey: 'Ladakh|2|1', photos: ps })
+    expect(sameTrip(old, open([...photos('other', 1), ...photos('mine', 1)]))).toBe(false)
+    expect(sameTrip(old, open(photos('other', 2)))).toBe(true)
+    expect(sameTrip(old, open([...photos('other', 4), ...photos('mine', 4)]))).toBe(false)
+    expect(sameTrip(old, open([...photos('other', 5), ...photos('mine', 9)]))).toBe(true)
+  })
+  it('after the clock was set back, the version added just before is not the one dropped', () => {
+    const kept: Version[] = many(30, (i) => ({ book: bookOf(`B${i}`) }))
+    const back = new Date(2025, 0, 1)
+    const first = planAdd(kept, nv({ book: bookOf('first') }), back, 'first')
+    expect(first.drop).toEqual(['m0'])
+    expect(first.add?.savedAt).toBe(back.toISOString()) // the time shown stays the clock's
+    const second = planAdd([...kept.slice(1), first.add!], nv({ book: bookOf('second') }), back, 'second')
+    expect(second.drop).toEqual(['m1'])
+    expect(versionsFor([...kept, first.add!, second.add!], 'Ladakh', () => true).slice(0, 2).map((v) => v.id)).toEqual(['second', 'first'])
+  })
+  it('an identical newest version of another trip does not stop this one being kept', () => {
+    const v = ver({ folderKey: 'Ladakh|9|9', savedAt: '2026-12-21T08:00:00.000Z' })
+    expect(planAdd([v], nv(), NOW, 'a').add).not.toBeNull()
+  })
+  it('a book without photos is of the same trip only by its folder key', () => {
+    const none = { folderKey: 'Ladakh|1|1', photos: [] }
+    expect(sameTrip(none, { folderKey: 'Ladakh|1|1', photos: photos('a', 3) })).toBe(true)
+    expect(sameTrip(none, { folderKey: 'Ladakh|2|2', photos: photos('a', 3) })).toBe(false)
+    expect(sameTrip(none, { folderKey: 'Ladakh|2|2', photos: [] })).toBe(false)
+  })
+})
+
+describe('planCap', () => {
+  const row = (key: string, min: number, folderKey = 'A|1|1', named = false) =>
+    ({ key, savedAt: new Date(Date.UTC(2026, 0, 1, 0, min)).toISOString(), folderKey, named })
+  const rows = (n: number, folderKey: string, from: number, named = false) =>
+    Array.from({ length: n }, (_, i) => row(`${folderKey}-${named ? 'n' : ''}${i}`, from + i, folderKey, named))
+
+  it('has the limits of the design', () => {
+    expect(VERSION_LIMITS).toMatchObject({ unnamed: 30, named: 20, total: 200, floor: 5 })
+  })
+  it('drops nothing at 200, and the oldest first past it, of any trip', () => {
+    const index = [...rows(100, 'B', 50), ...rows(100, 'A', 0)]
+    expect(planCap(index, 'B-99')).toEqual([])
+    expect(planCap([...rows(3, 'C', 9000), ...index], 'C-2')).toEqual(['A-0', 'A-1', 'A-2'])
+  })
+  it('keeps and does not count named versions', () => {
+    expect(planCap([...rows(50, 'A', 0, true), ...rows(200, 'A', 100)], 'A-199')).toEqual([])
+    expect(planCap([...rows(50, 'A', 0, true), ...rows(201, 'A', 100)], 'A-200')).toEqual(['A-0'])
+  })
+  it('keeps the one just added even when a wrong clock makes it the oldest', () => {
+    expect(planCap([row('new', -99), ...rows(200, 'A', 0)], 'new')).toEqual(['A-0'])
+  })
+  it('keeps the newest 5 of each folder key, so many trips can go over 200', () => {
+    const trips = Array.from({ length: 41 }, (_, t) => rows(5, `T${t}`, t * 10)).flat()
+    expect(planCap(trips, 'T40-4')).toEqual([])
+    expect(planCap([...trips, ...rows(7, 'Z', 9000)], 'Z-6')).toEqual(['Z-0', 'Z-1'])
   })
 })
 

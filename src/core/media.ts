@@ -14,10 +14,11 @@ export interface MediaItem {
   height: number
   gps?: [number, number]
   alt?: number // metres above sea level, only with gps
+  speedKmh?: number // GPS speed, only with gps
   utc?: number // ms since 1970 UTC, from the GPS stamp or the camera's UTC offset
 }
 
-export type ExifInfo = Pick<MediaItem, 'takenAt' | 'camera' | 'orientation' | 'width' | 'height' | 'gps' | 'alt' | 'utc'>
+export type ExifInfo = Pick<MediaItem, 'takenAt' | 'camera' | 'orientation' | 'width' | 'height' | 'gps' | 'alt' | 'speedKmh' | 'utc'>
 
 const MEDIA_EXT = /\.(jpe?g|png|heic|heif|dng)$/i
 
@@ -101,14 +102,29 @@ async function parseTags(buf: ArrayBuffer): Promise<Record<string, unknown>> {
 
 const HOUR = 3_600_000
 
-/** GPSAltitude (+ GPSAltitudeRef, 1 = below sea level) in metres; undefined outside -450..9000. */
+/** The top of Everest: a greater height is a plane's or a bad fix. */
+const MAX_ALT_M = 8849
+
+/** GPSAltitude (+ GPSAltitudeRef, 1 = below sea level) in metres; undefined outside -450..8849. */
 function exifAltitude(tags: Record<string, unknown>): number | undefined {
   const a = Number(tags.GPSAltitude)
   if (typeof tags.GPSAltitude !== 'number' || !Number.isFinite(a)) return undefined
   const ref = tags.GPSAltitudeRef
   const below = (typeof ref === 'number' ? ref : (ref as ArrayLike<number> | undefined)?.[0]) === 1
   const alt = below ? -a : a
-  return alt >= -450 && alt <= 9000 ? alt : undefined
+  return alt >= -450 && alt <= MAX_ALT_M ? alt : undefined
+}
+
+/** km/h in one unit of each GPSSpeedRef. */
+const SPEED_UNIT: Record<string, number> = { K: 1, M: 1.609344, N: 1.852 }
+
+/** GPSSpeed (+ GPSSpeedRef: K km/h, M mph, N knots; K when missing) in km/h. */
+function exifSpeed(tags: Record<string, unknown>): number | undefined {
+  const v = tags.GPSSpeed
+  if (typeof v !== 'number' || !Number.isFinite(v) || v < 0) return undefined
+  const ref = typeof tags.GPSSpeedRef === 'string' ? tags.GPSSpeedRef.trim().toUpperCase() : ''
+  const unit = SPEED_UNIT[ref || 'K']
+  return unit === undefined ? undefined : v * unit
 }
 
 const MIN = 60_000
@@ -175,6 +191,8 @@ export async function readExif(blob: Blob): Promise<ExifInfo> {
   if (out.gps) {
     const alt = exifAltitude(tags)
     if (alt !== undefined) out.alt = alt
+    const speed = exifSpeed(tags)
+    if (speed !== undefined) out.speedKmh = speed
   }
   const utc = exifUtc(tags, takenAt)
   if (utc !== undefined) out.utc = utc

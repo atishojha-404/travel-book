@@ -2,11 +2,13 @@
 // add a prompt block to a day's writing page and restack it when an answer is finished.
 import { mostCommonPlace } from './dayPlace'
 import { highestAlt } from './dayLine'
+import { inTheAir } from './flight'
 import { groupByDay, type MediaItem } from './media'
 import { estimateTextHeightMm, text } from './layout/diary'
 import { pageSide } from './layout/spreads'
 import { glyphEmFor, splitNote } from './friendNotes'
 import type { Book, Element, Page } from './model'
+import { markUsed } from './model'
 import { deletePage, insertIndex, insertPagesAfter, type Op } from './ops'
 import { paperBase } from './paper'
 import { STYLES, fadeInk, stylePaper } from './styles'
@@ -46,7 +48,7 @@ export const hasWriting = (book: Book): boolean =>
 /**
  * The prompts for a day: those that apply to it (first/last day, new place, light, altitude), then the 15 general ones
  * starting at ((day - 1) * 3) mod 15 so each day opens differently; prompts already on the day's pages are dropped.
- * `shown` is the first MENU_PROMPTS of `all`.
+ * `shown` is the first MENU_PROMPTS of `all`. `items` are all the trip's photos, picked or not.
  */
 export function dayPrompts(book: Book, day: number, items: MediaItem[]): { shown: string[]; all: string[] } {
   const picked = new Set(book.picks)
@@ -64,7 +66,9 @@ export function dayPrompts(book: Book, day: number, items: MediaItem[]): { shown
   const first = pageDays.length ? Math.min(...pageDays) : null
   const last = pageDays.length ? Math.max(...pageDays) : null
   const light = new Set(mine.flatMap((i) => (i.gps && Number.isFinite(i.utc) && i.gps.every(Number.isFinite) ? [sunLabel(i.utc!, i.gps[0], i.gps[1])] : [])))
-  const alt = highestAlt(mine)
+  // Flights are judged by every photo, picked or not, and only when a height could make this day a climb.
+  const isClimb = (alt: number | null) => alt !== null && alt >= CLIMB_M
+  const climbed = isClimb(highestAlt(mine)) && isClimb(highestAlt(mine, inTheAir(items, book.cameraOffsetsMin)))
 
   const specific: string[] = []
   if (day === first) specific.push('Getting there')
@@ -72,7 +76,7 @@ export function dayPrompts(book: Book, day: number, items: MediaItem[]): { shown
   if (arriving) specific.push(`Arriving in ${place}`)
   if (light.has('sunrise')) specific.push('Up before the sun')
   if (light.has('sunset')) specific.push('Watching the sunset')
-  if (alt !== null && alt >= CLIMB_M) specific.push('The climb')
+  if (climbed) specific.push('The climb')
 
   const start = (((day - 1) * 3) % GENERAL_PROMPTS.length + GENERAL_PROMPTS.length) % GENERAL_PROMPTS.length
   const general = GENERAL_PROMPTS.map((_, i) => GENERAL_PROMPTS[(start + i) % GENERAL_PROMPTS.length])
@@ -163,7 +167,7 @@ export function addPrompt(day: number, prompt: string, ids: { block: string; pro
       const blocks = blocksOf(target)
       const y = blocks.length ? Math.max(...blocks.flatMap((k) => k.els.map((e) => e.box.y + e.box.h))) + GAP_MM : s.y
       const { els, bottom } = newBlock(b, target, side, y, answerPt(target), prompt, ids)
-      if (bottom <= s.y + s.h) return { ...b, pages: b.pages.map((p) => (p.id === target.id ? { ...p, elements: [...p.elements, ...els] } : p)) }
+      if (bottom <= s.y + s.h) return { ...b, pages: b.pages.map((p) => (p.id === target.id ? markUsed({ ...p, elements: [...p.elements, ...els] }) : p)) }
       after = indexOfPage(b, target.id)
     } else {
       // After the day's last page that is not a friends' notes page; a day of only friends' notes pages: before them.
@@ -185,7 +189,7 @@ function removeBlock(b: Book, pageId: string, answer: TextEl): Book {
     if (p.id !== pageId) return p
     const elements = p.elements.filter((e) => !gone(e))
     emptied = elements.length === 0
-    return { ...p, elements }
+    return markUsed({ ...p, elements })
   })
   const out = { ...b, pages }
   return emptied ? deletePage(pageId)(out) : out
@@ -262,7 +266,7 @@ function restack(b: Book, pageId: string, lead: Block[] | null): Book {
     ...page.elements.filter((e) => !movedIds.has(e.id)).map((e) => placed.get(e.id) ?? e),
     ...[...placed.values()].filter((e) => !oldIds.has(e.id)), // blocks moved here from the page before
   ]
-  let out: Book = { ...b, pages: b.pages.map((p) => (p.id === pageId ? { ...p, elements } : p)) }
+  let out: Book = { ...b, pages: b.pages.map((p) => (p.id === pageId ? markUsed({ ...p, elements }) : p)) }
   if (!moved.length) return out
 
   const day = page.day!

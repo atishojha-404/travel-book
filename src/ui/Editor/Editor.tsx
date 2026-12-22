@@ -229,7 +229,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   // specialDisabled reads only the book's picks, camera offsets and crew.
   const specialItems = useMemo(() => SPECIAL_KINDS.map((kind) => ({
     key: kind, label: SPECIAL_LABEL[kind], disabled: specialDisabled(kind, book, items), hint: specialHint(kind),
-  })), [book.picks, book.cameraOffsetsMin, book.crew, items]) // eslint-disable-line react-hooks/exhaustive-deps
+  })), [book.picks, book.cameraOffsetsMin, book.crew, book.keepHome, items]) // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Adds the prompt to the target page's day, shows the page holding its answer and opens the answer for typing. */
   function writePrompt(day: number, prompt: string) {

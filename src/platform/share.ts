@@ -1,6 +1,7 @@
 // The book for friends who won't print: the plain copy's screen-quality PDF, drawn page by page with pdf.js
 // (loaded only here), cropped to the trim and joined into spreads, then written as one flipbook HTML file or a zip
 // of spread JPEGs. Everything stays on this machine; pdf.js and its worker come from the app's own files.
+import './oldBrowsers'
 import type { Book } from '../core/model'
 import { mmToPt } from '../core/units'
 import { buildPdf, fileNameFor, pagesForCopy, zipWriter, type ExportDeps } from '../core/pdf/export'
@@ -49,28 +50,52 @@ const abortError = () => new DOMException('Export cancelled', 'AbortError')
 
 /** Opens the PDF with pdf.js, loaded on first use. Text is drawn as paths, so no fonts, CMaps or WASM are fetched. */
 export async function openPdfRenderer(bytes: Uint8Array, book: Book): Promise<PageRenderer> {
-  // The legacy build (and its worker) runs in the older Firefox and Safari the app supports; the modern one needs
+  // The legacy build runs in the older Firefox and Safari the app supports, given oldBrowsers.ts; the modern one needs
   // the newest JavaScript built-ins.
-  const [pdfjs, worker] = await Promise.all([
-    import('pdfjs-dist/legacy/build/pdf.mjs'), import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'),
-  ])
-  pdfjs.GlobalWorkerOptions.workerSrc = worker.default
-  const task = pdfjs.getDocument({
-    data: bytes, useSystemFonts: false, useWorkerFetch: false, useWasm: false,
-    stopAtErrors: true, verbosity: pdfjs.VerbosityLevel.ERRORS,
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  // A worker of our own, so that it too gets oldBrowsers.ts. pdf.js neither ends such a worker nor notices when it
+  // cannot start, so both are done here; each renderer has its own.
+  const port = new Worker(new URL('./pdfjsWorker.ts', import.meta.url), { type: 'module', name: 'pdfjs' })
+  let opened = false
+  const broken = new Promise<never>((_, fail) => {
+    port.addEventListener('error', (e) => {
+      const what = opened ? 'The PDF reader stopped' : 'The PDF reader could not start'
+      fail(new Error(e.message ? `${what}: ${e.message}` : what))
+    }, { once: true })
   })
+  broken.catch(() => {}) // it may break when nothing is waiting
+  const orBroken = <T>(p: Promise<T>): Promise<T> => Promise.race([p, broken])
+  let worker: InstanceType<typeof pdfjs.PDFWorker>
+  let task: ReturnType<typeof pdfjs.getDocument>
+  try {
+    worker = new pdfjs.PDFWorker({ port: port as unknown as null }) // pdf.js's types wrongly allow only null
+    task = pdfjs.getDocument({
+      data: bytes, worker, useSystemFonts: false, useWorkerFetch: false, useWasm: false,
+      stopAtErrors: true, verbosity: pdfjs.VerbosityLevel.ERRORS,
+    })
+  } catch (e) {
+    port.terminate()
+    throw e
+  }
+  /** pdf.js's own clean-up waits for an answer from the worker, which a broken one never gives. */
+  const end = async () => {
+    await orBroken(task.destroy()).catch(() => {})
+    worker.destroy()
+    port.terminate()
+  }
   let doc: Awaited<typeof task.promise>
   try {
-    doc = await task.promise
+    doc = await orBroken(task.promise)
+    opened = true
   } catch (e) {
-    void task.destroy() // frees the worker
+    void end()
     throw e
   }
   const trimPt = mmToPt(book.trim.w), bleedPt = mmToPt(book.bleed)
   return {
     pageCount: doc.numPages,
     async render(index, trimPx) {
-      const page = await doc.getPage(index + 1)
+      const page = await orBroken(doc.getPage(index + 1))
       try {
         const scale = trimPx / trimPt
         const bleedPx = bleedPt * scale
@@ -78,13 +103,13 @@ export async function openPdfRenderer(bytes: Uint8Array, book: Book): Promise<Pa
         canvas.width = trimPx
         canvas.height = Math.round((trimPx * book.trim.h) / book.trim.w)
         const viewport = page.getViewport({ scale, offsetX: -bleedPx, offsetY: -bleedPx })
-        await page.render({ canvas, viewport, background: '#ffffff' }).promise
+        await orBroken(page.render({ canvas, viewport, background: '#ffffff' }).promise)
         return canvas
       } finally {
         page.cleanup()
       }
     },
-    destroy() { void task.destroy() },
+    destroy() { void end() },
   }
 }
 

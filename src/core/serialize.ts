@@ -31,7 +31,7 @@ export interface ToJsonOptions { savedAt?: string; userStickerData?: Record<stri
 // ---- writing ---------------------------------------------------------------------------------------
 
 const TOP_ORDER = [
-  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'cover', 'trim', 'bleed', 'safe', 'gutterSafe', 'copyNameOnCover', 'printShop', 'pageLook', 'lang', 'langReady',
+  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'cover', 'trim', 'bleed', 'safe', 'gutterSafe', 'copyNameOnCover', 'printShop', 'pageLook', 'lang', 'langReady', 'keepHome',
   'photos', 'picks', 'crew', 'pages', 'cameraOffsetsMin', 'userStickers', 'userStickerData',
 ]
 const FIRST = ['id', 'type', 'kind']
@@ -422,11 +422,12 @@ export function parseProject(text: string): Project {
   const pageLook = cleanPageLook(raw.pageLook)
   if (pageLook) book.pageLook = pageLook
   else delete book.pageLook
-  // An unknown language loads as English; langReady is only ever true.
+  // An unknown language loads as English; langReady and keepHome are only ever true.
   const lang = bookLang(raw.lang)
   if (lang) book.lang = lang
   else delete book.lang
   if (raw.langReady !== true) delete book.langReady
+  if (raw.keepHome !== true) delete book.keepHome
   // A cloth colour that is not #rrggbb is dropped; the cover keeps its design.
   if (book.cover) {
     const { clothColor, ...cover } = book.cover
@@ -550,14 +551,21 @@ export function relink(book: Book, items: MediaItem[]): RelinkResult {
  * a name like IMG_0001.JPG, but not its size, let alone several. A book with no photos cannot be told apart from
  * another trip's, so it is not claimed.
  */
-export function sharesPhotos(book: Book, items: MediaItem[]): boolean {
-  if (!book.photos.length) return false
-  const exact = new Set(items.map((i) => `${i.relPath}|${i.size}`))
-  const named = new Set(items.map((i) => `${baseName(i.relPath)}|${i.size}`))
-  const here = book.photos.filter((p) => exact.has(`${p.relPath}|${p.size}`) || named.has(`${baseName(p.relPath)}|${p.size}`)).length
-  return here * 2 >= book.photos.length || here >= SHARED_PHOTOS_ENOUGH
+export function sharesPhotos(book: Pick<Book, 'photos'>, items: readonly { relPath: string; size: number }[]): boolean {
+  const here = photosHere(book, items)
+  return here > 0 && (here * 2 >= book.photos.length || here >= SHARED_PHOTOS_ENOUGH)
 }
 export const SHARED_PHOTOS_ENOUGH = 5
+/** The stricter form: every photo of the book is here, or at least SHARED_PHOTOS_ENOUGH of them. */
+export function photosAllIn(book: Pick<Book, 'photos'>, items: readonly { relPath: string; size: number }[]): boolean {
+  const here = photosHere(book, items)
+  return here > 0 && (here === book.photos.length || here >= SHARED_PHOTOS_ENOUGH)
+}
+function photosHere(book: Pick<Book, 'photos'>, items: readonly { relPath: string; size: number }[]): number {
+  const exact = new Set(items.map((i) => `${i.relPath}|${i.size}`))
+  const named = new Set(items.map((i) => `${baseName(i.relPath)}|${i.size}`))
+  return book.photos.filter((p) => exact.has(`${p.relPath}|${p.size}`) || named.has(`${baseName(p.relPath)}|${p.size}`)).length
+}
 
 /**
  * The book's photo list brought up to date with the folder: photos added since are added (so travelbook.json

@@ -15,6 +15,7 @@ import { cacheThumb, clearAutosave, clearFolderAutosaves, dropLegacyThumbs, find
 import { ThumbnailQueue, type Thumb } from '../platform/thumbs'
 import { addVersion, type NewVersion } from '../platform/versions'
 import { createAssetSource } from './assets'
+import { ChangeFolderDialog, OPEN_FOLDER, OPEN_READ_ONLY } from './ChangeFolderDialog'
 import { ConfirmDialog } from './ConfirmDialog'
 import type { RelinkInfo } from './RelinkSummary'
 import { ResumePrompt } from './ResumePrompt'
@@ -84,9 +85,20 @@ export function App() {
   const [relinkInfo, setRelinkInfo] = useState<RelinkInfo | null>(null)
   // A travelbook.json picked by hand (read-only browsers cannot find one that is not inside the folder).
   const [chosen, setChosen] = useState<{ name: string; text: string } | null>(null)
+  // Reading it takes a moment: only the last file chosen counts, and none once it was forgotten.
+  const choosing = useRef(0)
+  function forgetChosen() { choosing.current++; setChosen(null) }
+  async function choose(file: File | undefined) {
+    const turn = ++choosing.current
+    const next = file ? { name: file.name, text: await file.text() } : null
+    if (choosing.current === turn) setChosen(next)
+  }
   // Set while saving would replace a travelbook.json the user has not seen or chosen: asked once before the first save.
   const overwriteWarning = useRef<string | null>(null)
   const [ask, setAsk] = useState<{ message: string; answer(ok: boolean): void } | null>(null)
+  // The Change folder question, open over the workspace; `changeFrom` gets the focus back.
+  const [changing, setChanging] = useState(false)
+  const changeFrom = useRef<HTMLElement | null>(null)
   const queue = useRef<ThumbnailQueue | null>(null)
   const run = useRef(0)
   const counted = useRef(0)
@@ -135,9 +147,10 @@ export function App() {
     const q = (queue.current = new ThumbnailQueue())
     setFolder(f); setItems([]); setVideos([]); setFailures([]); setPhase('scanning'); setThumbCount(0)
     setKey(null); setResume(null); setInitial(null); setResumeError(null); setRelinkInfo(null)
+    setChanging(false)
     overwriteWarning.current = null
     const pickedFile = chosen
-    setChosen(null)
+    forgetChosen()
     counted.current = 0
     // Progress updates are throttled; a value still pending from an older open is dropped.
     const thumbs = (thumbSink.current = throttled<number>((n) => { if (live()) setThumbCount(n) }, 100))
@@ -200,6 +213,15 @@ export function App() {
     await Promise.all(jobs)
     thumbs.flush()
     if (live()) setPhase('done')
+  }
+
+  /** Change folder asks how to open the new one where there is a choice; the open book stays until a folder is picked. */
+  function changeFolder() {
+    if (!hasFolderWriteAccess()) { void open(); return }
+    changeFrom.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    setError(null)
+    forgetChosen()
+    setChanging(true)
   }
 
   /** Continue with a saved copy: its photos are relinked to what is in the folder now. */
@@ -290,13 +312,29 @@ export function App() {
     )
   }
 
+  const chooser = (
+      <div className="tb-row tb-start__callout-row">
+        <label className="tb-btn tb-btn--secondary tb-btn--sm tb-filebtn">
+          <FileUp className="tb-icon" aria-hidden="true" />
+          {chosen ? 'Choose another file' : 'Choose travelbook.json'}
+          <input type="file" accept=".json,application/json" data-testid="project-input" className="tb-filebtn__input"
+            onChange={(e) => void choose(e.target.files?.[0])} />
+        </label>
+        {chosen && <span className="tb-filebtn__name">Using {chosen.name}.</span>}
+      </div>
+  )
+
   if (initial && key && assets) {
     return (
       <>
       <BookProvider key={key} initial={initial.book} folderKey={key} persist={persist} savedProject={initial.savedProject}>
         <Workspace assets={assets} items={items} videos={videos} features={features.current} phase={phase === 'idle' ? 'scanning' : phase}
-          autoPick={initial.auto} onChangeFolder={() => open()} status={status} folder={folder} folderKey={key} relink={relinkInfo} />
+          autoPick={initial.auto} onChangeFolder={changeFolder} status={status} folder={folder} folderKey={key} relink={relinkInfo} />
       </BookProvider>
+      {changing && (
+        <ChangeFolderDialog error={error} onOpen={(readOnly) => open(readOnly)} returnFocusTo={changeFrom} chooser={chooser}
+          onClose={() => { setChanging(false); setError(null); forgetChosen() }} />
+      )}
       {ask && (
         <ConfirmDialog title="Replace travelbook.json?" confirmLabel="Replace travelbook.json"
           message={ask.message} onCancel={() => { ask.answer(false); setAsk(null) }} onConfirm={() => { ask.answer(true); setAsk(null) }} />
@@ -305,30 +343,15 @@ export function App() {
     )
   }
 
-  const chooser = (
-      <div className="tb-row tb-start__callout-row">
-        <label className="tb-btn tb-btn--secondary tb-btn--sm tb-filebtn">
-          <FileUp className="tb-icon" aria-hidden="true" />
-          {chosen ? 'Choose another file' : 'Choose travelbook.json'}
-          <input type="file" accept=".json,application/json" data-testid="project-input" className="tb-filebtn__input"
-            onChange={async (e) => {
-              const file = e.target.files?.[0]
-              setChosen(file ? { name: file.name, text: await file.text() } : null)
-            }} />
-        </label>
-        {chosen && <span className="tb-filebtn__name">Using {chosen.name}.</span>}
-      </div>
-  )
-
   return (
     <main className="tb-start">
       {opening ? status : (
         <Card className="tb-start__card">
           <h1 className="tb-wordmark tb-start__wordmark">Travel Book</h1>
           <p className="tb-start__tagline">Turn a trip folder into a printable diary book</p>
-          <Button variant="primary" size="lg" icon={<FolderOpen />} onClick={() => open()} className="tb-start__open">Open trip folder</Button>
+          <Button variant="primary" size="lg" icon={<FolderOpen />} onClick={() => open()} className="tb-start__open">{OPEN_FOLDER}</Button>
           {hasFolderWriteAccess() && (
-            <Button variant="ghost" size="sm" className="tb-start__readonly" onClick={() => open(true)}>Can't choose your folder? Open it read-only</Button>
+            <Button variant="ghost" size="sm" className="tb-start__readonly" onClick={() => open(true)}>{OPEN_READ_ONLY}</Button>
           )}
           {hasFolderWriteAccess() && chooser}
           <ol className="tb-start__steps">

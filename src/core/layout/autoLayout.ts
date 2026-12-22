@@ -7,6 +7,7 @@ import type { Said } from '../lang'
 import { rendered } from '../language'
 import { dayHeadingSaid, mostCommonPlace } from '../dayPlace'
 import { highestAlt } from '../dayLine'
+import { inTheAir } from '../flight'
 import { sunLabel } from '../sun'
 import { safeBox } from '../units'
 import { backFor, currentCover, stylePaper } from '../styles'
@@ -84,6 +85,7 @@ export function autoLayout(book: Book, items: MediaItem[], features?: Map<string
   const placeOf = new Map(book.photos.map((p) => [p.id, p.place]))
   const route = routePoints(next, items)
   const usable = routeUsable(route)
+  const airborne = inTheAir(items, offsets)
   const placeOfDay = (g: (typeof days)[number]) => mostCommonPlace(g.items.map((i) => placeOf.get(i.id)))
   const chapters = findChapters(days.map((g) => ({ day: g.day, date: g.date, place: placeOfDay(g) })))
   for (const g of days) {
@@ -105,7 +107,7 @@ export function autoLayout(book: Book, items: MediaItem[], features?: Map<string
         const heading = dayHeadingSaid(next, g.day, place)
         // A long place shrinks the heading so it stays on one line, never spilling over the day line.
         els.push(saidText(next, { x: s.x, y: s.y, w, h: HEADING_MM }, heading, 'day-heading', Math.min(26, fitWidth(rendered(next, heading), w, HEADING_EM)), { align: 'left' }))
-        els.push(saidText(next, { x: s.x, y: s.y + HEADING_MM, w, h: LINE_MM }, { key: 'dayLine', args: [g.date, highestAlt(g.items)] }, 'day-line', 11, { align: 'left' }))
+        els.push(saidText(next, { x: s.x, y: s.y + HEADING_MM, w, h: LINE_MM }, { key: 'dayLine', args: [g.date, highestAlt(g.items, airborne)] }, 'day-line', 11, { align: 'left' }))
         if (map) els.push(map)
         const top = map ? MAP_MM + GAP_MM : HEADING_MM + LINE_MM + GAP_MM
         area = { x: s.x, y: s.y + top, w: s.w, h: s.h - top }

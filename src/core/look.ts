@@ -2,10 +2,10 @@
 // style, while keeping the user's work.
 import { isBackText } from './backRoles'
 import { coverHero, coverSpots, rotatedBounds } from './layout/diary'
-import type { Book, CoverDesign, Element, IllustrationId, Page, StyleId } from './model'
+import type { Book, CoverChoice, CoverDesign, Element, IllustrationId, Page, StyleId } from './model'
 import { FULL_CROP, setPagePaper, withPaper, type Op } from './ops'
 import { CLOTH_COLOURS } from './style'
-import { STYLES, backFor, coverPaper, currentCover, pickTapeColor, placeOf, restyleText, roleDefault, samePaper, stylePaper } from './styles'
+import { STYLES, backFor, coverChoice, coverPaper, currentCover, pickTapeColor, placeOf, restyleText, roleDefault, samePaper, stylePaper } from './styles'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
 type TextEl = Extract<Element, { type: 'text' }>
@@ -42,13 +42,13 @@ function insertHero(els: Element[], hero: Element[]): Element[] {
 }
 
 /** The cover's elements moved from one design's layout to another's. Elements without a role stay where they are. */
-function relayout(b: Book, page: Page, from: CoverDesign, to: CoverDesign): Element[] {
+function relayout(b: Book, page: Page, from: CoverChoice, to: CoverChoice): Element[] {
   const els = page.elements
   const hasDates = els.some((e) => e.type === 'text' && e.role === 'dates')
-  const spots = coverSpots(b, to, hasDates)
+  const spots = coverSpots(b, to.design, hasDates)
   const heroIdx = els.findIndex(isHero)
   const tapeIdx = heroTapeIndex(els, heroIdx)
-  const placed = heroIdx >= 0 ? coverHero(b, to, { id: (els[heroIdx] as PhotoEl).photoId }, hasDates) : null
+  const placed = heroIdx >= 0 ? coverHero(b, to.design, { id: (els[heroIdx] as PhotoEl).photoId }, hasDates) : null
 
   const out: Element[] = []
   els.forEach((e, i) => {
@@ -62,8 +62,8 @@ function relayout(b: Book, page: Page, from: CoverDesign, to: CoverDesign): Elem
     } else out.push(e)
   })
   // Leaving the photo design: the hero polaroid comes back from the background photo.
-  if (heroIdx < 0 && from === 'photo' && page.bgPhotoId) {
-    const made = coverHero(b, to, { id: page.bgPhotoId }, hasDates)
+  if (heroIdx < 0 && from.design === 'photo' && page.bgPhotoId) {
+    const made = coverHero(b, to.design, { id: page.bgPhotoId }, hasDates)
     if (made) return insertHero(out, made)
   }
   return out
@@ -86,20 +86,21 @@ export const setCoverDesign = (design: CoverDesign, opts: { clothColor?: string;
   if (design === 'photo' && !heroId) return b
   if (design === from && clothColor === curCloth && illustration === curIllustration) return b
 
-  const elements = design === from ? page.elements : relayout(b, page, from, design)
+  const cover: CoverChoice = { design, ...(illustration ? { illustration } : {}), ...(clothColor ? { clothColor } : {}) }
+  const elements = design === from ? page.elements : relayout(b, page, coverChoice(b), cover)
   const { illustration: _old, ...rest } = page
   void _old
   const nextPage: Page = { ...rest, elements, ...(illustration ? { illustration } : {}) }
   let out: Book = {
     ...b,
-    cover: { design, ...(illustration ? { illustration } : {}), ...(clothColor ? { clothColor } : {}) },
+    cover,
     pages: b.pages.map((p) => (p === page ? nextPage : p)),
   }
-  out = setPagePaper(page.id, coverPaper({ design, clothColor }, heroId ?? undefined))(out)
+  out = setPagePaper(page.id, coverPaper(cover, heroId ?? undefined))(out)
   const back = out.pages.find((p) => p.kind === 'back')
   if (back) {
-    out = setPagePaper(back.id, backFor({ design, clothColor }))(out)
-    out = recolourBack(back.id, from, design)(out)
+    out = setPagePaper(back.id, backFor(cover))(out)
+    out = recolourBack(back.id, coverChoice(b), cover)(out)
   }
   return out
 }
@@ -108,7 +109,7 @@ export const setCoverDesign = (design: CoverDesign, opts: { clothColor?: string;
  * The back cover's text and barcode bars moved from one cover design's colour to another's (cream on a dark back,
  * ink on an illustrated one). Only values still at the old default change; the owner's own elements stay.
  */
-const recolourBack = (pageId: string, from: CoverDesign, to: CoverDesign): Op => b => {
+const recolourBack = (pageId: string, from: CoverChoice, to: CoverChoice): Op => b => {
   const oldInk = roleDefault(b.theme, from, 'back-line', 'back').color
   const newInk = roleDefault(b.theme, to, 'back-line', 'back').color
   let changed = false
@@ -162,7 +163,7 @@ const inList = (list: string[], c: string) => list.some((x) => sameColour(x, c))
 export const applyStyle = (id: StyleId): Op => b => {
   if (id === b.theme) return b
   const from = STYLES[b.theme], to = STYLES[id]
-  const cover = currentCover(b)
+  const cover = coverChoice(b)
   // First the style change with the cover design held, then the cover design change within the new style: text
   // untouched by hand lands on the new (style, cover) defaults, and each hand-changed property is kept.
   const pages = b.pages.map((p): Page => {

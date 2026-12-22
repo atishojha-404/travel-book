@@ -21,7 +21,7 @@ import { pageSide, spreadOf } from '../../core/layout/spreads'
 import { safeBox } from '../../core/units'
 import { PEN_WIDTHS, commitStroke, type StrokeMm } from '../../core/doodle'
 import { AssetContext, type AssetSource } from '../assets'
-import { STYLES, currentCover, pickTapeColor, roleDefault, sizeFactor } from '../../core/styles'
+import { STYLES, coverChoice, pickTapeColor, roleDefault, sizeFactor } from '../../core/styles'
 import { installFonts } from '../render/fonts'
 import { ensurePieceFonts } from '../render/pieceFonts'
 import { useStickerManifest, type StickerDef } from '../stickers'
@@ -303,7 +303,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
           <div role="group" aria-label="Add to the page" className="tb-editor__group">
             <Button size="sm" variant="ghost" icon={<Type />} onClick={() => addCentred((cx, cy, w) => {
               const bw = Math.min(80, w)
-              const { font, color } = roleDefault(book.theme, currentCover(book), null, 'inside')
+              const { font, color } = roleDefault(book.theme, coverChoice(book), null, 'inside')
               const said: Said = { key: 'newText' }
               return { id: uid(), type: 'text', box: { x: cx - bw / 2, y: cy - 6, w: bw, h: 12 }, rotation: 0, text: rendered(book, said), font, sizePt: 22 * sizeFactor(null, font), color, align: 'center', said }
             })}>Add text</Button>

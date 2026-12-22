@@ -9,7 +9,7 @@ import type { MediaItem } from '../media'
 import { uid, type Book, type Box, type DoodleEl, type Element, type TextRole } from '../model'
 import type { Op } from '../ops'
 import { PT_TO_MM } from '../style'
-import { STYLES, currentCover, hash, pickTapeColor, roleDefault, sizeFactor } from '../styles'
+import { STYLES, coverChoice, hash, pickTapeColor, roleDefault, sizeFactor } from '../styles'
 import { safeBox } from '../units'
 import { POLAROID_ASPECT, TAPE_H, estimateTextHeightMm, polaroid, saidText, text } from './diary'
 import { fitWidth } from './specialCommon'
@@ -83,7 +83,7 @@ const widthAt = (t: string, pt: number): number => (Math.max(1, t.length) * EM *
 /** Back text saying `said` in the book's language: the role's font from the style, and the colour the back gives it
  * (cream on dark backs, else ink). */
 function backText(book: Book, box: Box, said: Said, role: Extract<TextRole, 'back-blurb' | 'back-line'>, pt: number, extra: Partial<TextEl> = {}): TextEl {
-  const { color } = roleDefault(book.theme, currentCover(book), role, 'back')
+  const { color } = roleDefault(book.theme, coverChoice(book), role, 'back')
   return saidText(book, box, said, role, pt, { color, ...extra })
 }
 
@@ -92,7 +92,7 @@ function backText(book: Book, box: Box, said: Said, role: Extract<TextRole, 'bac
  * its own half-width at both ends, so with its round caps every bar is exactly h long.
  */
 function barcode(book: Book, x: number, y: number, w: number, h: number): DoodleEl {
-  const color = roleDefault(book.theme, currentCover(book), 'back-line', 'back').color
+  const color = roleDefault(book.theme, coverChoice(book), 'back-line', 'back').color
   const widths = Array.from({ length: BAR.n }, (_, i) => BAR_WIDTHS[hash(book.title + i) % BAR_WIDTHS.length])
   // Across, the bars sit half the widest bar in from each side so the outer ones stay in the box.
   const pad = Math.max(...widths) / 2
@@ -183,7 +183,7 @@ export function backElements(book: Book, items: MediaItem[], side: Side): Elemen
   els.push(backText(book, until, untilSaid, 'back-line', untilPt, { align: 'left' }))
   els.push(barcode(book, barX, rowTop, bar.w, bar.h))
   if (year) {
-    const { color } = roleDefault(book.theme, currentCover(book), 'back-line', 'back')
+    const { color } = roleDefault(book.theme, coverChoice(book), 'back-line', 'back')
     els.push(text(book, { x: barX, y: rowTop + bar.h, w: bar.w, h: YEAR_H * k }, year, 'back-line', PT.year * k, { color }))
   }
   if (madeFits) els.push(backText(book, made, madeSaid, 'back-line', madePt))

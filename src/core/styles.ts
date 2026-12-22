@@ -1,5 +1,6 @@
 // The four whole-book styles as data, plus the pure helpers that cover switching and one-click restyling use.
-import type { Book, CoverDesign, Element, FontId, IllustrationId, Page, PageKind, StyleId, TextRole } from './model'
+import { DEFAULT_COVER_COLOUR, inkOn, isColourDesign } from './coverColour'
+import type { Book, CoverChoice, CoverDesign, Element, FontId, IllustrationId, Page, PageKind, StyleId, TextRole } from './model'
 import type { PaperPatch } from './ops'
 import { paperBase, withoutDefaultColour } from './paper'
 import { CLOTH_COLOURS, CREAM, CREW_STAMP_RED, DIARY_INK, INK_BLUE, PAPER, PLAIN_PAPER, POLAROID_CAPTION_MM, STAMP_RED, TAPE_YELLOW } from './style'
@@ -27,8 +28,15 @@ export const FONT_SCALE: Record<FontId, number> = {
 const lined: PaperPatch = { background: 'lined', paperColor: PAPER }
 const MINIMAL_CLOTH = CLOTH_COLOURS.charcoal
 
+/** What says which colour a cover is: its design, and its colour or cloth colour. */
+type CoverPaint = Pick<CoverChoice, 'design' | 'color' | 'clothColor'>
+
+/** The colour designs' paper. TODO(Task 3): drawn as cloth until these designs have their layouts. */
+const colourPaper = (cover: CoverPaint): PaperPatch => ({ background: 'cloth', paperColor: cover.color ?? DEFAULT_COVER_COLOUR })
+
 /** Back page per cover design (the paper the back of the book uses). */
-export function backFor(cover: StyleDef['cover']): PaperPatch {
+export function backFor(cover: CoverPaint): PaperPatch {
+  if (isColourDesign(cover.design)) return colourPaper(cover)
   switch (cover.design) {
     case 'cloth': return { background: 'cloth', paperColor: cover.clothColor }
     case 'photo': return { background: 'plain', paperColor: CLOTH_COLOURS.charcoal }
@@ -38,7 +46,8 @@ export function backFor(cover: StyleDef['cover']): PaperPatch {
 }
 
 /** The cover page's paper for a design; the photo design shows `photoId` unfaded. (`illustration` is set apart.) */
-export function coverPaper(cover: StyleDef['cover'], photoId?: string): PaperPatch {
+export function coverPaper(cover: CoverPaint, photoId?: string): PaperPatch {
+  if (isColourDesign(cover.design)) return colourPaper(cover)
   switch (cover.design) {
     case 'cloth': return { background: 'cloth', paperColor: cover.clothColor }
     case 'illustrated': return { background: 'plain', paperColor: PAPER }
@@ -88,6 +97,8 @@ export function samePaper(page: Pick<Page, 'background' | 'paperColor' | 'bgPhot
 }
 
 export const currentCover = (book: Book): CoverDesign => book.cover?.design ?? 'kraft'
+/** The front cover's whole choice: Kraft in a book without one. */
+export const coverChoice = (book: Book): CoverChoice => book.cover ?? { design: 'kraft' }
 
 /** FNV-1a hash with a final mix; stable across runs. */
 export function hash(s: string): number {
@@ -114,14 +125,31 @@ export function fadeInk(ink: string, paper: string, t: number): string {
   return '#' + [0, 1, 2].map((i) => Math.round(ch(ink, i) * (1 - t) + ch(paper, i) * t).toString(16).padStart(2, '0')).join('')
 }
 
-/** The font and colour a style gives a text role; `role === null` is text added from the toolbar. */
-export function roleDefault(style: StyleId, cover: CoverDesign, role: TextRole | null, place: PagePlace): { font: FontId; color: string } {
+/** A cover as the text colour rules take it: a choice, or just the name of a design that has no colour to know. */
+export type CoverLike = CoverPaint | 'kraft' | 'cloth' | 'photo' | 'illustrated'
+
+const CLOTH_HEXES = Object.values(CLOTH_COLOURS)
+
+/** The colour of the app's words on a cover. Kraft, photos and the six cloth colours were chosen to carry the cream. */
+function coverInk(cover: CoverLike, styleInk: string): string {
+  const c: CoverPaint = typeof cover === 'string' ? { design: cover } : cover
+  if (c.design === 'illustrated') return styleInk
+  if (isColourDesign(c.design)) return inkOn(c.color ?? DEFAULT_COVER_COLOUR, styleInk)
+  if (c.design === 'cloth' && c.clothColor && !CLOTH_HEXES.includes(c.clothColor.toLowerCase())) return inkOn(c.clothColor, styleInk)
+  return CREAM
+}
+
+/**
+ * The font and colour a style gives a text role; `role === null` is text added from the toolbar. `cover` is what the
+ * words sit on: the front's choice on the cover, and on the back the back's own or what the front implies.
+ */
+export function roleDefault(style: StyleId, cover: CoverLike, role: TextRole | null, place: PagePlace): { font: FontId; color: string } {
   const s = STYLES[style]
   const font = usesBodyFont(role) ? s.bodyFont : s.headingFont
-  const onCream = cover !== 'illustrated' && (place === 'cover'
+  const onCover = place === 'cover'
     ? role === 'title' || role === 'dates' || role === 'copy-name'
-    : place === 'back' && (role === 'back-blurb' || role === 'back-line'))
-  return { font, color: onCream ? CREAM : s.ink }
+    : place === 'back' && (role === 'back-blurb' || role === 'back-line')
+  return { font, color: onCover ? coverInk(cover, s.ink) : s.ink }
 }
 
 /** A book style's polaroid caption: font, colour and size in mm, the same for the page, the inline editor and the PDF. */
@@ -134,7 +162,7 @@ export function captionLook(theme: StyleId): { font: FontId; color: string; size
 export const sizeFactor = (role: TextRole | null, font: FontId): number =>
   FONT_SCALE[font] / FONT_SCALE[usesBodyFont(role) ? 'kalam' : 'caveat']
 
-interface Look { style: StyleId; cover: CoverDesign }
+interface Look { style: StyleId; cover: CoverLike }
 
 /** Move a text element from one style/cover's defaults to another's. Only values still at the old default change. */
 export function restyleText(el: TextEl, from: Look, to: Look, place: PagePlace): TextEl {

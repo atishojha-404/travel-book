@@ -3,7 +3,7 @@
 import { say } from '../lang'
 import type { Book, Box, Page } from '../model'
 import { placeFor } from '../placeText'
-import { currentCover, roleDefault } from '../styles'
+import { coverChoice, roleDefault } from '../styles'
 import { generatedPage, saidText, text } from './diary'
 import { chapterMap } from './dayRoute'
 import type { RoutePoint } from './routeMap'
@@ -59,7 +59,7 @@ const MIN_MAP_MM = 20
  * has points on the chapter's days, a square map of the chapter; the group is centred vertically in `safe`.
  */
 export function chapterOpener(book: Book, chapter: Chapter, safe: Box, route: RoutePoint[], usable: boolean): Page {
-  const { font } = roleDefault(book.theme, currentCover(book), 'chapter-title', 'inside')
+  const { font } = roleDefault(book.theme, coverChoice(book), 'chapter-title', 'inside')
   const place = placeFor(chapter.place, font)
   const textsH = TITLE_H + GAP_MM + DATES_H
   const side = Math.max(0, Math.min(Math.min(safe.w, safe.h) - MAP_INSET_MM, safe.h - textsH - GAP_MM))

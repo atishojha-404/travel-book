@@ -1,4 +1,5 @@
 // Print-shop cover maths: spine width, spine fill and ink, and the one-line spine title.
+import { contrast } from '../coverColour'
 import type { Book, Page, PrintShop } from '../model'
 import { paperSpec } from '../paper'
 import { LINE_HEIGHT, PT_TO_MM } from '../style'
@@ -39,18 +40,6 @@ const INK_LIGHT = '#f6efe0'
 export function spineColor(back: Page, cover: Page, book: Book): string {
   if (back.bgPhotoId) return cover.paperColor ?? DARK_SPINE
   return paperSpec(back, book).base
-}
-
-function luminance(hex: string): number {
-  const ch = [1, 3, 5].map((i) => {
-    const c = parseInt(hex.slice(i, i + 2), 16) / 255
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4
-  })
-  return 0.2126 * ch[0] + 0.7152 * ch[1] + 0.0722 * ch[2]
-}
-const contrast = (a: string, b: string): number => {
-  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x)
-  return (hi + 0.05) / (lo + 0.05)
 }
 
 export function spineInk(fill: string): '#1f1f1f' | '#f6efe0' {

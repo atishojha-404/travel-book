@@ -4,7 +4,7 @@ import { dateRange, type Said } from '../lang'
 import { rendered } from '../language'
 import { CLOTH_COLOURS, LINE_HEIGHT, PT_TO_MM } from '../style'
 import { safeBox } from '../units'
-import { STYLES, coverPaper, currentCover, hash, pickTapeColor, roleDefault, sizeFactor, stylePaper } from '../styles'
+import { STYLES, coverChoice, coverPaper, hash, pickTapeColor, roleDefault, sizeFactor, stylePaper, type CoverLike } from '../styles'
 import { paperOf } from '../ops'
 import { pageSide } from './spreads'
 
@@ -41,11 +41,11 @@ export const tiltFor = (id: string): number => {
 export const formatRange = (range: [string, string]): string => dateRange('en', range)
 
 /**
- * Generated text in the book's style: the font and colour its style (and cover design) give the role, and
- * `diarySizePt` scaled for that font. `role` null is role-less generated text (heading font, ink).
+ * Generated text in the book's style: the font and colour its style (and, for text on the front, the `cover` it sits
+ * on) give the role, and `diarySizePt` scaled for that font. `role` null is role-less generated text (heading font, ink).
  */
-export function text(book: Book, box: Box, t: string, role: TextRole | null, diarySizePt: number, extra: Partial<TextEl> = {}, coverDesign?: CoverDesign): TextEl {
-  const { font, color } = roleDefault(book.theme, coverDesign ?? currentCover(book), role, coverDesign !== undefined ? 'cover' : 'inside')
+export function text(book: Book, box: Box, t: string, role: TextRole | null, diarySizePt: number, extra: Partial<TextEl> = {}, cover?: CoverLike): TextEl {
+  const { font, color } = roleDefault(book.theme, cover ?? coverChoice(book), role, cover !== undefined ? 'cover' : 'inside')
   return {
     id: uid(), type: 'text', box, rotation: 0, text: t, font, sizePt: diarySizePt * sizeFactor(role, font), color, align: 'center',
     ...(role ? { role } : {}), ...extra,
@@ -53,8 +53,8 @@ export function text(book: Book, box: Box, t: string, role: TextRole | null, dia
 }
 
 /** Generated text that says `said` in the book's language, and records it so a language change can rewrite it. */
-export function saidText(book: Book, box: Box, said: Said, role: TextRole | null, diarySizePt: number, extra: Partial<TextEl> = {}, coverDesign?: CoverDesign): TextEl {
-  return text(book, box, rendered(book, said), role, diarySizePt, { ...extra, said }, coverDesign)
+export function saidText(book: Book, box: Box, said: Said, role: TextRole | null, diarySizePt: number, extra: Partial<TextEl> = {}, cover?: CoverLike): TextEl {
+  return text(book, box, rendered(book, said), role, diarySizePt, { ...extra, said }, cover)
 }
 
 /** A generated page with the style's paper for its kind. */
@@ -158,9 +158,10 @@ export function layoutCover(book: Book, hero: MediaItem | undefined, design: Cov
   const s = safeBox(book, 'right')
   const els: Element[] = []
   const spots = coverSpots(book, design, !!book.dateRange)
-  els.push(text(book, spots.title, book.title, 'title', Math.min(48, spots.title.h * 2.2), {}, design))
+  const on = { design, color: book.cover?.color, clothColor: opts.clothColor }
+  els.push(text(book, spots.title, book.title, 'title', Math.min(48, spots.title.h * 2.2), {}, on))
   if (book.dateRange) {
-    els.push(saidText(book, spots.dates, { key: 'range', args: [...book.dateRange] }, 'dates', Math.min(24, spots.dates.h * 2), {}, design))
+    els.push(saidText(book, spots.dates, { key: 'range', args: [...book.dateRange] }, 'dates', Math.min(24, spots.dates.h * 2), {}, on))
   }
   if (hero) {
     const h = coverHero(book, design, hero, !!book.dateRange)
@@ -172,7 +173,7 @@ export function layoutCover(book: Book, hero: MediaItem | undefined, design: Cov
     { id: uid(), type: 'sticker', stickerId: 'tw:1f3d4', rotation: -10, box: { x: s.x + m, y: s.y + s.h - st - m, w: st, h: st } },
     { id: uid(), type: 'sticker', stickerId: 'tw:1f4f7', rotation: 12, box: { x: s.x + s.w - st - m, y: s.y + s.h - st - m, w: st, h: st } },
   )
-  const paper = coverPaper({ design, clothColor: opts.clothColor ?? CLOTH_COLOURS.charcoal }, hero?.id)
+  const paper = coverPaper({ ...on, clothColor: opts.clothColor ?? CLOTH_COLOURS.charcoal }, hero?.id)
   return { id: uid(), kind: 'cover', ...paperOf(paper), elements: els, ...(design === 'illustrated' ? { illustration: opts.illustration ?? 'mountains' } : {}) }
 }
 

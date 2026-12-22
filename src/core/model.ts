@@ -24,7 +24,8 @@ export type FilterId = 'bw' | 'sepia' | 'faded' | 'warm' | 'cool' | 'vivid'
 export const FILTER_IDS: readonly FilterId[] = ['bw', 'sepia', 'faded', 'warm', 'cool', 'vivid']
 /** A doodle's role only marks what made it; 'day-map' and 'chapter-map' are plain doodles in the editor. */
 export type DoodleRole = 'back-barcode' | 'day-map' | 'chapter-map'
-export type PhotoRole = 'crew-face' | 'cover-hero' | 'back-photo'
+/** 'cover-extra': a collage's photos after the first; 'back-hero': a photo the back cover's own design places. */
+export type PhotoRole = 'crew-face' | 'cover-hero' | 'cover-extra' | 'back-photo' | 'back-hero'
 export type PieceKind = 'ticket' | 'boarding' | 'postcard' | 'tag' | 'day'
 export const PIECE_KINDS: readonly PieceKind[] = ['ticket', 'boarding', 'postcard', 'tag', 'day']
 /** One line of a doodle: colour, width as a fraction of max(box.w, box.h), points x0,y0,x1,y1… as fractions of the box. */
@@ -43,13 +44,44 @@ export type QrEl = Extract<Element, { type: 'qr' }>
 export type DoodleEl = Extract<Element, { type: 'doodle' }>
 export type PaperKind = 'lined' | 'dotted' | 'grid' | 'plain' | 'kraft' | 'cloth' | 'watercolour' | 'map' | 'photo'
 export type IllustrationId = 'mountains' | 'beach' | 'city' | 'forest' | 'desert' | 'snow'
-export type CoverDesign = 'kraft' | 'cloth' | 'photo' | 'illustrated'
+export type CoverDesign = 'kraft' | 'cloth' | 'photo' | 'illustrated' | 'plain' | 'split' | 'framed' | 'window' | 'collage' | 'pattern'
+export type PatternId = 'contours' | 'stripes' | 'dots'
+export const PATTERN_IDS: readonly PatternId[] = ['contours', 'stripes', 'dots']
+/** Where on the front the title and dates go. */
+export type TitlePlace = 'top' | 'middle' | 'bottom'
+export const TITLE_PLACES: readonly TitlePlace[] = ['top', 'middle', 'bottom']
+/** What the app puts on the back cover, each with a tick box. */
+export type BackPart = 'blurb' | 'photos' | 'facts' | 'barcode' | 'until' | 'made'
+export const BACK_PARTS: readonly BackPart[] = ['blurb', 'photos', 'facts', 'barcode', 'until', 'made']
+/** How a cover photo was cropped and coloured, remembered while no design shows it. */
+export interface PhotoLook { crop: Box; filter?: FilterId; brighten?: true }
+/** What a cover looks like. Colours are '#rrggbb'. */
+export interface CoverChoice {
+  design: CoverDesign; illustration?: IllustrationId
+  /** The cloth design's colour; `color` is the colour designs'. */
+  clothColor?: string; color?: string
+  pattern?: PatternId
+  /** Absent: the design's usual place. */
+  titleAt?: TitlePlace
+  /** The photos the owner picked, in order; absent while the app picks them. */
+  photoIds?: string[]
+  /** How many photos a collage has. */
+  photoCount?: 2 | 3 | 4
+  /** The cover photo, remembered while the design shows none. */
+  keptPhotoId?: string
+  /** By photo id. */
+  photoLooks?: Record<string, PhotoLook>
+  /** The app took its corner stickers away, so it may put them back. */
+  stickersOff?: true
+}
+/** The back cover's own choice; without a `design` it follows the front. `off`: the parts the owner unticked. */
+export type BackChoice = Partial<Omit<CoverChoice, 'titleAt' | 'stickersOff'>> & { off?: BackPart[] }
 export type StyleId = 'diary' | 'minimal' | 'vintage' | 'scrapbook'
 export interface Page {
   id: string; kind: PageKind; background: PaperKind; elements: Element[]; day?: number
   /** Set on a blank page the app added to keep a panorama pair on one spread, until the person uses it (see `markUsed`); only these are dropped when empty. */
   filler?: true
-  paperColor?: string /* #rrggbb */; bgPhotoId?: string; bgFade?: number /* 0..1 */; illustration?: IllustrationId
+  paperColor?: string /* #rrggbb */; bgPhotoId?: string; bgFade?: number /* 0..1 */; illustration?: IllustrationId; /** A pattern cover's pattern. */ pattern?: PatternId
 }
 export interface CrewMember { id: string; name: string; nickname?: string; facePhotoId?: string; faceCrop?: Box; note?: string; coverPhotoId?: string }
 /** The page kinds whose paper a look carries. */
@@ -64,7 +96,7 @@ export interface PageLook { papers?: Partial<Record<LookKind, PaperPatch>>; fram
 export interface PrintShop { binding: 'softcover' | 'hardcover'; spineMm?: Mm; wrapMm?: Mm; maxPages?: number }
 export interface Book {
   version: 1; title: string; author: string; dateRange: [string, string] | null
-  theme: StyleId; cover?: { design: CoverDesign; illustration?: IllustrationId; clothColor?: string /* #rrggbb */ }; trim: { w: Mm; h: Mm; preset: string }; bleed: Mm; safe: Mm; gutterSafe: Mm
+  theme: StyleId; cover?: CoverChoice; backCover?: BackChoice; trim: { w: Mm; h: Mm; preset: string }; bleed: Mm; safe: Mm; gutterSafe: Mm
   copyNameOnCover?: boolean
   printShop?: PrintShop
   pageLook?: PageLook

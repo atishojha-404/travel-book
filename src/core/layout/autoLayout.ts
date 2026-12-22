@@ -123,7 +123,7 @@ export function autoLayout(book: Book, items: MediaItem[], features?: Map<string
       if (pi === 0 && hero) pages.push(heroPage(next, hero, safeBox(next, pageSide(pages.length)), g.day))
     })
   }
-  pages.push({ id: uid(), kind: 'back', ...paperOf(backFor({ design, clothColor: cover.paperColor })), elements: [] })
+  pages.push({ id: uid(), kind: 'back', ...paperOf(backFor({ design, color: next.cover?.color, clothColor: cover.paperColor })), elements: [] })
   // The back is filled once the pages are padded, so it is laid out for the side it ends up on.
   // Every word written here records what it said, so the built book is marked ready for a language change.
   return applyPageLook(fillBackCover(items)({ ...next, langReady: true, pages: padToMultipleOf4(pages, stylePaper(next.theme, 'notes')) }))

@@ -6,7 +6,7 @@ import { padToMultipleOf4 } from '../layout/spreads'
 import { coverHeroId, setCoverPhoto } from '../look'
 import { BAND_FRACTION } from '../paper'
 import { LINE_HEIGHT, PT_TO_MM } from '../style'
-import { currentCover, stylePaper } from '../styles'
+import { coverChoice, currentCover, stylePaper } from '../styles'
 import { safeBox } from '../units'
 import { uid, type Book, type Box, type CrewMember, type ExportSettings, type Page } from '../model'
 import { volumePages } from './volumes'
@@ -81,7 +81,7 @@ export function coverForCopy(book: Book, member: CrewMember | null): Page | unde
 
   const box = copyNameBox(book, cover)
   const lang = langOf(book)
-  const el = text(book, box, copyNameText(member.name, lang), 'copy-name', 22, {}, currentCover(book))
+  const el = text(book, box, copyNameText(member.name, lang), 'copy-name', 22, {}, coverChoice(book))
   // Step down 1 pt to 10 pt, then on to 7 pt; then cut the name a code point at a time. Never a second line.
   let size = el.sizePt
   while (size > 7 && !fits(el.text, size, box)) size = Math.max(7, size - 1)

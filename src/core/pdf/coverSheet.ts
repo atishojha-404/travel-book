@@ -5,7 +5,7 @@ import { PDFDocument } from 'pdf-lib'
 import type { Book, Box, CrewMember, ExportSettings, Page } from '../model'
 import { paperSpec } from '../paper'
 import { LINE_HEIGHT, PT_TO_MM } from '../style'
-import { currentCover, roleDefault } from '../styles'
+import { coverChoice, roleDefault } from '../styles'
 import { mmToPt } from '../units'
 import { EXPORT_DPI, JPEG_QUALITY, color, drawBackground, drawElement, drawOneLine, newAssetCache, type AssetCache, type ExportDeps } from './draw'
 import { pdfTitle } from './plan'
@@ -91,7 +91,7 @@ export async function buildCoverPdf(
     // Rotated 90° clockwise (the renderers' sign), the line runs down the spine: read top to bottom with the book
     // face up. One line only: the plan's estimate is checked against the real width and cut further if needed.
     const suffix = spineSuffix(volume)
-    const { font } = roleDefault(book.theme, currentCover(book), 'title', 'cover')
+    const { font } = roleDefault(book.theme, coverChoice(book), 'title', 'cover')
     await drawOneLine({ doc, page: sheet, pageIndex: 0, book: { ...book, bleed: g.r }, deps, dpi, quality, cache, embedded: new Map() },
       box, 90, st.text.slice(0, st.text.length - suffix.length), suffix, font, st.sizePt, spineInk(fill))
   }

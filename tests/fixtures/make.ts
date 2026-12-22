@@ -13,6 +13,8 @@ export interface FixtureExif {
   orientation?: number
   gps?: [number, number]
   alt?: number // metres; negative -> GPSAltitudeRef 1
+  speed?: number // GPSSpeed, in the unit of speedRef
+  speedRef?: string // GPSSpeedRef: 'K', 'M' or 'N'; left out when undefined
   gpsStamp?: { date: string /* 'YYYY:MM:DD' */; time: [number, number, number] }
   offset?: string // '+05:45', written as OffsetTimeOriginal
 }
@@ -45,6 +47,8 @@ export function makeJpeg(e: FixtureExif): Uint8Array {
     gps[piexif.GPSIFD.GPSAltitudeRef] = e.alt < 0 ? 1 : 0
     gps[piexif.GPSIFD.GPSAltitude] = [Math.round(Math.abs(e.alt) * 10), 10]
   }
+  if (e.speed !== undefined) gps[piexif.GPSIFD.GPSSpeed] = [Math.round(e.speed * 10), 10]
+  if (e.speedRef) gps[piexif.GPSIFD.GPSSpeedRef] = e.speedRef
   if (e.gpsStamp) {
     gps[piexif.GPSIFD.GPSDateStamp] = e.gpsStamp.date
     gps[piexif.GPSIFD.GPSTimeStamp] = e.gpsStamp.time.map((n) => [n, 1])

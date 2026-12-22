@@ -67,6 +67,22 @@ describe('readExif', () => {
     expect((await readExif(fixtureBlob({ gps: [1, 1], alt: 12000 }))).alt).toBeUndefined()
     expect((await readExif(fixtureBlob({ gps: [1, 1], alt: -500 }))).alt).toBeUndefined()
   })
+  test('altitude is never kept above the top of Everest', async () => {
+    expect((await readExif(fixtureBlob({ gps: [27.988, 86.925], alt: 8849 }))).alt).toBe(8849)
+    expect((await readExif(fixtureBlob({ gps: [27.988, 86.925], alt: 8849.5 }))).alt).toBeUndefined()
+  })
+  test('speed in km/h, from km/h, mph and knots; km/h when the unit is missing', async () => {
+    const speed = async (speed: number, speedRef?: string) => (await readExif(fixtureBlob({ gps: [27.7, 85.3], speed, speedRef }))).speedKmh
+    expect(await speed(300, 'K')).toBeCloseTo(300, 1)
+    expect(await speed(300)).toBeCloseTo(300, 1)
+    expect(await speed(200, 'M')).toBeCloseTo(321.87, 1)
+    expect(await speed(200, 'N')).toBeCloseTo(370.4, 1)
+    expect(await speed(200, 'X')).toBeUndefined()
+  })
+  test('no speed without a place, or when none is recorded', async () => {
+    expect('speedKmh' in (await readExif(fixtureBlob({ speed: 300, speedRef: 'K' })))).toBe(false)
+    expect('speedKmh' in (await readExif(fixtureBlob({ gps: [27.7, 85.3] })))).toBe(false)
+  })
   test('world time from the gps stamp', async () => {
     const r = await readExif(fixtureBlob({ dateTimeOriginal: '2026:10:14 06:00:00', gps: [27.7, 85.3], gpsStamp: { date: '2026:10:14', time: [0, 15, 0] } }))
     expect(r.utc).toBe(Date.UTC(2026, 9, 14, 0, 15, 0))

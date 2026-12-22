@@ -36,7 +36,8 @@ export function haversineKm(a: { lat: number; lon: number }, b: { lat: number; l
   return 2 * EARTH_KM * Math.asin(Math.min(1, Math.sqrt(h)))
 }
 
-const validFix = ([lat, lon]: [number, number]) =>
+/** A real position: 0, 0 is what a camera with no fix writes. */
+export const validFix = ([lat, lon]: [number, number]) =>
   Number.isFinite(lat) && Number.isFinite(lon) && !(lat === 0 && lon === 0) &&
   lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180
 

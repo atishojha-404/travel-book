@@ -299,6 +299,11 @@ export class History {
     if (next === this.cur) return // no-op: nothing to undo
     const at = this.now()
     const merge = opts.mergeKey !== undefined && this.last?.key === opts.mergeKey && (opts.gesture || at - this.last.at <= MERGE_WINDOW_MS) && this.past.length > 0
+    if (merge && next === this.past.at(-1)) { // a gesture back where it began leaves no step
+      this.cur = this.past.pop()!
+      this.last = null
+      return
+    }
     if (!merge) {
       this.past.push(this.cur)
       if (this.past.length > HISTORY_LIMIT) this.past.shift()

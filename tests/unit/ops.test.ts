@@ -160,6 +160,21 @@ describe('History', () => {
     expect(h.current.pages[0].elements[0].box).toMatchObject({ x: 10 })
     expect(h.canUndo).toBe(false)
   })
+
+  it('a gesture that goes back to where it began leaves no step, and one that goes on after that is one step', () => {
+    const start = sample()
+    const h = new History(start)
+    const to = (b: Book) => h.apply(() => b, { mergeKey: 'colour:1', gesture: true })
+    const one = { ...start, title: 'One' }, two = { ...start, title: 'Two' }
+    to(one); to(start)
+    expect(h.current).toBe(start)
+    expect(h.canUndo).toBe(false)
+    to(one); to(two)
+    expect(h.current).toBe(two)
+    expect(h.undo()).toBe(true)
+    expect(h.current).toBe(start)
+    expect(h.canUndo).toBe(false)
+  })
 })
 
 describe('setTrim', () => {

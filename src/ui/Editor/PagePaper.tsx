@@ -71,9 +71,12 @@ export const capitalise = (s: string) => s.charAt(0).toUpperCase() + s.slice(1)
 
 export interface SwatchOption<T> { value: T; label: string; style: CSSProperties; icon?: ReactNode; disabled?: boolean; title?: string }
 
-/** A labelled radiogroup of swatches. `by` says whether a click (or Space/Enter) or an arrow key chose it. */
-export function SwatchGroup<T extends string>({ label, options, value, onSelect, className }: {
-  label: string; options: SwatchOption<T>[]; value: T | null; className?: string
+/**
+ * A labelled radiogroup of swatches. `by` says whether a click (or Space/Enter) or an arrow key chose it. With `again`
+ * a click on the chosen one is passed on too, for a choice that can put things right. `describedBy`: the id of a note.
+ */
+export function SwatchGroup<T extends string>({ label, options, value, onSelect, className, describedBy, again = false }: {
+  label: string; options: SwatchOption<T>[]; value: T | null; className?: string; describedBy?: string; again?: boolean
   onSelect(v: T, el: HTMLElement, by: 'pointer' | 'key'): void
 }) {
   const id = useId()
@@ -99,12 +102,12 @@ export function SwatchGroup<T extends string>({ label, options, value, onSelect,
   return (
     <div className="tb-paper__group">
       <span id={id} className="tb-paper__label">{label}</span>
-      <div role="radiogroup" aria-labelledby={id} className={cx('tb-paper__options', className)}>
+      <div role="radiogroup" aria-labelledby={id} aria-describedby={describedBy} className={cx('tb-paper__options', className)}>
         {options.map((o) => (
           <button key={o.value} type="button" role="radio" aria-checked={o.value === value} aria-disabled={o.disabled || undefined}
             title={o.title} tabIndex={o.value === tabStop ? 0 : -1} className="tb-paper__option"
             ref={(el) => { if (el) refs.current.set(o.value, el); else refs.current.delete(o.value) }}
-            onClick={(e) => { if (!o.disabled && o.value !== value) onSelect(o.value, e.currentTarget, 'pointer') }}
+            onClick={(e) => { if (!o.disabled && (again || o.value !== value)) onSelect(o.value, e.currentTarget, 'pointer') }}
             onKeyDown={(e) => onKeyDown(e, o.value)}>
             <span className="tb-paper__swatch" style={o.style} aria-hidden="true">{o.icon}</span>
             <span className="tb-paper__name">{o.label}</span>

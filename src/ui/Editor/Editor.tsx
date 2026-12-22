@@ -10,6 +10,7 @@ import { PIECE_KINDS, uid, type Element, type Page } from '../../core/model'
 import type { MediaItem } from '../../core/media'
 import { isPanoramaHalf } from '../../core/layout/panorama'
 import { addElement, addUserSticker, canDeletePage, deletePage, insertPageAfter, moveElement, removeElement, setPagePaper, setPhoto, type Op } from '../../core/ops'
+import type { CoverSide } from '../../core/layout/coverLayout'
 import { photoForPage } from '../../core/layout/diary'
 import { SPECIAL_LABEL, insertSpecial, specialDisabled, specialHint, type SpecialKind } from '../../core/layout/specialPages'
 import { PIECE_LABEL, newPiece } from '../../core/pieces'
@@ -81,10 +82,11 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const pickerOpener = useRef<HTMLElement | null>(null)
   const paperPage = useRef<string | null>(null)
   const openPicker = (mode: 'replace' | 'add' | 'paper', opener: HTMLElement) => { pickerOpener.current = opener; setPicker(mode) }
-  // The Book style panel, and the button that opened it (the toolbar's or the Inspector's): focus goes back there.
-  const [bookStyle, setBookStyle] = useState(false)
+  // The Book style panel, the cover it was opened for (from the Inspector, whose page is in view), and the button that
+  // opened it (the toolbar's or the Inspector's): focus goes back there.
+  const [bookStyle, setBookStyle] = useState<{ at: CoverSide | null } | null>(null)
   const bookStyleOpener = useRef<HTMLElement | null>(null)
-  const openBookStyle = (opener: HTMLElement) => { bookStyleOpener.current = opener; setBookStyle(true) }
+  const openBookStyle = (opener: HTMLElement, at: CoverSide | null = null) => { bookStyleOpener.current = opener; setBookStyle({ at }) }
   const [qrForm, setQrForm] = useState(false)
   const qrButton = useRef<HTMLButtonElement>(null)
   const [promptsOpen, setPromptsOpen] = useState(false)
@@ -368,7 +370,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
               drawing={drawing ? { color: penHex(book.theme, penColor), widthMm: PEN_WIDTHS.find((w) => w.id === penWidth)!.mm, onStroke } : null} />
           </div>
           <Inspector selection={selected} onReplacePhoto={(opener) => openPicker('replace', opener)}
-            page={target} pageNumber={targetNo} onOpenBookStyle={openBookStyle} items={items} onFinishAnswer={finishWriting}
+            page={target} pageNumber={targetNo} onOpenBookStyle={(opener) => openBookStyle(opener, target?.kind === 'back' ? 'back' : 'front')} items={items} onFinishAnswer={finishWriting}
             onChoosePaperPhoto={(opener) => { if (target) { paperPage.current = target.id; openPicker('paper', opener) } }} onDelete={() => {
             if (!selected) return
             apply(removeElement(selected.pageId, selected.elId))
@@ -384,7 +386,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
           onAdd={(url, caption) => { setQrForm(false); addCentred((cx, cy) => newQrEl(url, caption, { x: cx, y: cy }, langOf(book))) }} />}
         {promptsOpen && day !== undefined && <PromptDialog prompts={prompts.all} returnFocusTo={writeButton} onCancel={() => setPromptsOpen(false)}
           onChoose={(p) => { setPromptsOpen(false); writePrompt(day, p) }} />}
-        {bookStyle && <BookStylePanel items={items} onClose={() => setBookStyle(false)} returnFocusTo={bookStyleOpener} />}
+        {bookStyle && <BookStylePanel items={items} at={bookStyle.at} onClose={() => setBookStyle(null)} returnFocusTo={bookStyleOpener} />}
         {confirmDelete && (
           <ConfirmDialog title={`Delete page ${confirmDelete.number}?`} confirmLabel="Delete page"
             message={`Page ${confirmDelete.number} and everything on it is removed. The book stays a multiple of 4 pages (blank notes pages are added or dropped at the end). You can undo it.`}

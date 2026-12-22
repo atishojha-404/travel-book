@@ -1,43 +1,36 @@
-// The Book style panel (toolbar "Book style", or "Open Book style" on the cover and back): the four styles as
-// small previews of the cover and a content page, the cover picker (design, cloth colour, illustration and cover
-// photo), and Fill/Refill for the back cover. Every change applies at once, as one undo step, and shows live on the
+// The Book style panel (toolbar "Book style", or "Open Book style" on the cover and back, which opens it at that
+// cover's section): the four styles as small previews of the cover and a content page, a section for each cover
+// (CoverSection), day headings and saved looks. Every change applies at once, as one undo step, and shows live on the
 // spread behind the panel.
-import { ImageIcon, Palette } from 'lucide-react'
-import { useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
+import { Palette } from 'lucide-react'
+import { useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
 import { applyLook, lookOf } from '../../core/bookLook'
 import { headingsToChange, putPlacesInHeadings } from '../../core/dayPlace'
-import { ILLUSTRATIONS, ILLUSTRATION_LABEL } from '../../core/illustrations'
-import { fillBackCover, isBackElement } from '../../core/layout/backCover'
+import { coverSlots } from '../../core/coverPhotos'
+import type { CoverSide } from '../../core/layout/coverLayout'
 import { LANGS, LANG_LABEL, LANG_NAME, langOf, type LangId } from '../../core/lang'
 import { setLanguage } from '../../core/language'
-import { applyStyle, coverHeroId, setCoverDesign, setCoverPhoto } from '../../core/look'
+import { applyStyle, coverHeroId, setBackPhoto, setCoverPhoto } from '../../core/look'
 import type { MediaItem } from '../../core/media'
-import type { Book, CoverDesign, IllustrationId, Page, StyleId } from '../../core/model'
-import { paperBase } from '../../core/paper'
-import { CLOTH_COLOURS } from '../../core/style'
-import { STYLES, coverPaper, currentCover } from '../../core/styles'
+import type { Book, Page, StyleId } from '../../core/model'
+import type { ApplyOptions, Op } from '../../core/ops'
+import { STYLES } from '../../core/styles'
 import { defaultLookName, LOOK_NAME_MAX, LOOKS_FULL, saveLook } from '../../platform/looks'
-import { Button, Modal } from '../kit'
+import { Button, Modal, cx } from '../kit'
 import { chosenLook, FROM_FILE, FROM_FILE_LABEL, LooksDialog, reasonOf, useSavedLooks } from '../LooksDialog'
 import { pageSizeLabel } from '../PageSizeSetting'
-import { PageView, background } from '../render/PageView'
-import { illustrationUrl } from '../render/paperAssets'
-import { usePhotoUrl } from '../assets'
+import { PageView } from '../render/PageView'
 import { useBook } from '../useBook'
+import { CoverSection } from './CoverSection'
 import { MenuButton, type MenuItem } from './MenuButton'
-import { SwatchGroup, capitalise, type SwatchOption } from './PagePaper'
 import { PhotoPicker } from './PhotoPicker'
 
 /** Width (px) of each page in a style preview. */
 const PREVIEW_W = 64
-/** px/mm of the cover design swatches. */
-const SWATCH_SCALE = 1.5
 
 const STYLE_IDS = Object.keys(STYLES) as StyleId[]
 /** At most one "before the style" version this often, so trying styles one after another keeps one. */
 const STYLE_VERSION_MS = 2 * 60 * 1000
-
-const DESIGNS: [CoverDesign, string][] = [['kraft', 'Kraft'], ['cloth', 'Cloth'], ['photo', 'Photo'], ['illustrated', 'Illustrated']]
 
 /** The cover and the first content page (else the first page after the cover) of a book. */
 function previewPages(b: Book): Page[] {
@@ -65,60 +58,50 @@ interface Props {
   returnFocusTo: RefObject<HTMLElement | null>
   /** The trip's photos, for the back cover's facts and strip. */
   items: MediaItem[]
+  /** The cover whose section the panel opens at; left out, it opens at the top. */
+  at?: CoverSide | null
 }
 
-export function BookStylePanel({ onClose, returnFocusTo, items }: Props) {
+export function BookStylePanel({ onClose, returnFocusTo, items, at = null }: Props) {
   const { book, apply, keepVersion } = useBook()
   const titleId = useId()
-  // A style or cover design change keeps the book as a version first, throttled (in the provider, so closing the
-  // panel does not restart it). Choosing what is already in use changes nothing worth keeping.
-  const restyle = (op: Parameters<typeof apply>[0], same: boolean) => {
-    if (!same) void keepVersion('before-style', undefined, { throttleMs: STYLE_VERSION_MS })
-    apply(op)
+  // A style or cover change keeps the book as a version first, throttled (in the provider, so closing the panel does
+  // not restart it). Choosing what is already in use changes nothing worth keeping.
+  const restyle = (op: Op, opts?: ApplyOptions) => {
+    const next = op(book)
+    if (next === book) return
+    void keepVersion('before-style', undefined, { throttleMs: STYLE_VERSION_MS })
+    apply((b) => (b === book ? next : op(b)), opts)
   }
-  const backHintId = useId()
-  const [picking, setPicking] = useState(false)
+  /** The cover photo being picked: its cover, its slot and the button that asked. */
+  const [picking, setPicking] = useState<{ side: CoverSide; slot: number; opener: HTMLElement } | null>(null)
   /** The last "Put place names" click: how many headings it changed and how many were left to change after it. */
   const [renamed, setRenamed] = useState<{ count: number; left: number } | null>(null)
-  const photoButton = useRef<HTMLButtonElement>(null)
   const manageButton = useRef<HTMLButtonElement>(null)
   const saveButton = useRef<HTMLButtonElement>(null)
   const top = usePanelTop()
   const looks = useLooks(items)
   const cancelNaming = () => { looks.setNaming(null); saveButton.current?.focus() }
 
-  // Each style's look of this book, recomputed only when the book changes.
-  const styled = useMemo(() => new Map(STYLE_IDS.map((id) => [id, applyStyle(id)(book)])), [book])
+  // Each style's look of this book, recomputed only when the book changes, and behind the change itself.
+  const later = useDeferredValue(book)
+  const styled = useMemo(() => new Map(STYLE_IDS.map((id) => [id, applyStyle(id)(later)])), [later])
 
-  const coverPage = book.pages.find((p) => p.kind === 'cover')
-  const design = currentCover(book)
-  const heroId = coverHeroId(book)
-  const hero = usePhotoUrl(heroId ?? '')
-  const clothHex = design === 'cloth' && coverPage ? paperBase('cloth', coverPage.paperColor).toLowerCase() : null
-  const clothName = clothHex ? Object.keys(CLOTH_COLOURS).find((k) => CLOTH_COLOURS[k].toLowerCase() === clothHex) ?? null : null
-  const illustration: IllustrationId | null = design === 'illustrated' ? book.cover?.illustration ?? coverPage?.illustration ?? 'mountains' : null
-
-  const swatch = (patch: ReturnType<typeof coverPaper>): CSSProperties =>
-    background({ id: 'swatch', kind: 'cover', elements: [], ...patch }, book, SWATCH_SCALE)
-  const artIcon = (id: IllustrationId) => <img src={illustrationUrl(id)} alt="" className="tb-bookstyle__art" draggable={false} />
-
-  const designOptions: SwatchOption<CoverDesign>[] = DESIGNS.map(([d, label]) => ({
-    value: d, label,
-    // Photo shows the cover photo itself once it has loaded (on the cover's dark ground it would read as a black box).
-    style: d === 'photo' && heroId && hero.state === 'ready'
-      ? { backgroundImage: `url("${hero.value}")`, backgroundSize: 'cover', backgroundPosition: 'center' }
-      : swatch(coverPaper({ design: d, clothColor: d === 'cloth' ? clothHex ?? CLOTH_COLOURS.charcoal : undefined })),
-    icon: d === 'photo' ? (heroId && hero.state === 'ready' ? undefined : <ImageIcon className="tb-paper__icon" />)
-      : d === 'illustrated' ? artIcon(illustration ?? 'mountains') : undefined,
-    ...(d === 'photo' && !heroId ? { disabled: true, title: book.photos.length ? 'Choose a cover photo first' : 'Add a photo to the book first' } : {}),
-  }))
-  const clothOptions: SwatchOption<string>[] = Object.entries(CLOTH_COLOURS).map(([name, hex]) =>
-    ({ value: name, label: capitalise(name), style: swatch({ background: 'cloth', paperColor: hex }) }))
-  const artOptions: SwatchOption<IllustrationId>[] = ILLUSTRATIONS.map((id) =>
-    ({ value: id, label: ILLUSTRATION_LABEL[id], style: swatch(coverPaper({ design: 'illustrated' })), icon: artIcon(id) }))
-
-  const backPage = book.pages.find((p) => p.kind === 'back')
-  const backFilled = !!backPage?.elements.some(isBackElement)
+  const frontId = useId(), backId = useId()
+  // After the dialog has taken focus, the heading of the section it was opened for.
+  useEffect(() => {
+    if (!at) return
+    const heading = document.getElementById(at === 'back' ? backId : frontId)
+    heading?.focus({ preventScroll: true })
+    heading?.scrollIntoView?.({ block: 'start' })
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  // The button that asked for a cover photo goes when the design has no use for it: focus stays in its section.
+  const asked = useRef<string | null>(null)
+  useEffect(() => {
+    if (picking) { asked.current = picking.side === 'back' ? backId : frontId; return }
+    if (asked.current && document.activeElement === document.body) document.getElementById(asked.current)?.focus()
+    asked.current = null
+  }, [picking, frontId, backId])
 
   const headings = headingsToChange(book)
   // An undo (or any edit) that changes what is left to change makes the old count wrong, so drop it.
@@ -134,7 +117,7 @@ export function BookStylePanel({ onClose, returnFocusTo, items }: Props) {
 
   return (
     <>
-      <Modal labelledBy={titleId} className="tb-bookstyle" backdropClassName="tb-dialog-backdrop--clear tb-bookstyle-backdrop"
+      <Modal labelledBy={titleId} className="tb-bookstyle" backdropClassName={cx('tb-dialog-backdrop--clear tb-bookstyle-backdrop', at === 'back' && 'tb-bookstyle-backdrop--end')}
         backdropStyle={{ '--tb-panel-top': `${top}px` } as CSSProperties}
         onClose={onClose} returnFocusTo={returnFocusTo}>
         <div className="tb-bookstyle__head">
@@ -148,7 +131,7 @@ export function BookStylePanel({ onClose, returnFocusTo, items }: Props) {
             const b = styled.get(id)!
             return (
               <button key={id} type="button" aria-pressed={book.theme === id} className="tb-bookstyle__style"
-                onClick={() => restyle(applyStyle(id), id === book.theme)}>
+                onClick={() => restyle(applyStyle(id))}>
                 <span className="tb-bookstyle__preview" aria-hidden="true">
                   {previewPages(b).map((p) => (
                     <PageView key={p.id} page={p} book={b} scale={scale} data-testid="style-preview" className="tb-bookstyle__page" />
@@ -172,29 +155,9 @@ export function BookStylePanel({ onClose, returnFocusTo, items }: Props) {
           <p id={langNoteId} className="tb-hint">Pages built before this version keep their headings. Rebuild layout to write them in {LANG_NAME[lang]}.</p>
         )}
 
-        <h3 className="tb-editor__section">Cover</h3>
-        <SwatchGroup label="Design" options={designOptions} value={design} className="tb-bookstyle__designs"
-          onSelect={(d) => restyle(setCoverDesign(d), d === design)} />
-        {design === 'cloth' && (
-          <SwatchGroup label="Cloth colour" options={clothOptions} value={clothName} className="tb-paper__options--colours"
-            onSelect={(name) => restyle(setCoverDesign('cloth', { clothColor: CLOTH_COLOURS[name] }), name === clothName)} />
-        )}
-        {design === 'illustrated' && (
-          <SwatchGroup label="Illustration" options={artOptions} value={illustration} className="tb-bookstyle__arts"
-            onSelect={(id) => restyle(setCoverDesign('illustrated', { illustration: id }), id === illustration)} />
-        )}
-        <Button ref={photoButton} size="sm" icon={<ImageIcon />} disabled={book.photos.length === 0}
-          title={book.photos.length === 0 ? 'Add a photo to the book first' : undefined}
-          onClick={() => setPicking(true)}>Cover photo</Button>
-
-        {backPage && (
-          <>
-            <h3 className="tb-editor__section">Back cover</h3>
-            <Button size="sm" aria-describedby={backHintId} onClick={() => apply(fillBackCover(items))}>
-              {backFilled ? 'Refill the back cover' : 'Fill the back cover'}
-            </Button>
-            <p id={backHintId} className="tb-hint">Replaces the blurb, photos and marks it made; anything you added stays</p>
-          </>
+        <CoverSection side="front" headingId={frontId} items={items} restyle={restyle} onPickPhoto={(slot, opener) => setPicking({ side: 'front', slot, opener })} />
+        {book.pages.some((p) => p.kind === 'back') && (
+          <CoverSection side="back" headingId={backId} items={items} restyle={restyle} onPickPhoto={(slot, opener) => setPicking({ side: 'back', slot, opener })} />
         )}
 
         <h3 className="tb-editor__section">Day headings</h3>
@@ -230,9 +193,10 @@ export function BookStylePanel({ onClose, returnFocusTo, items }: Props) {
         <LooksDialog looks={looks.saved} reload={looks.reload} onClose={() => looks.setManaging(false)} returnFocusTo={manageButton} />
       )}
       {picking && (
-        <PhotoPicker photos={book.photos} current={heroId ?? undefined} returnFocusTo={photoButton}
-          onCancel={() => setPicking(false)}
-          onPick={(id) => { setPicking(false); apply(setCoverPhoto(id)) }} />
+        <PhotoPicker photos={book.photos} returnFocusTo={picking.opener}
+          current={(coverSlots(book, picking.side).shown[picking.slot] ?? (picking.slot ? null : coverHeroId(book, picking.side))) ?? undefined}
+          onCancel={() => setPicking(null)}
+          onPick={(id) => { setPicking(null); apply((picking.side === 'back' ? setBackPhoto : setCoverPhoto)(id, picking.slot)) }} />
       )}
     </>
   )

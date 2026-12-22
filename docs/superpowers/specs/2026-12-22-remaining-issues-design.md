@@ -26,11 +26,12 @@ places when packing. Only two: Sintra (2262912), listed 36 km south in the sea, 
 (1283617), listed with 0 people, gets 80,000.
 
 Rows of the same name within 1 km are merged: a town beats a section, then the larger known population wins (a
-stand-in never beats a real one).
+stand-in never beats a real one; between two stand-ins the larger wins).
 
 **Rule** (replaces the window-and-tier rule in `nearestPlace`):
 - A place can name a photo within its reach: 7 km below 10,000 people, 12 km below 100,000, 15 km below 3,000,000,
   25 km from there up. *(Call: 25 km because Mumbai's point is 17.5 km from the Gateway of India.)*
+- The reach goes by the packed, rounded population, which is within about 7% of the real one.
 - Among places in reach that are **not** sections, the highest `population / (km + 0.5)²` wins.
 - Only if there is none, the same among sections.
 - Otherwise no name. Saved books keep the names they have.
@@ -54,6 +55,9 @@ A dated photo with GPS counts as **in the air** when
 
 *(Call: comparing with the nearest much lower photo on each side catches a whole run of window photos, whose own
 neighbours are at the same height. Needing both sides keeps Delhi → Leh: nothing much lower follows Leh at speed.)*
+
+A leg's time is world time (`MediaItem.utc`) when both photos have it, else the corrected wall clock: across time zones
+the wall clock makes a flight east look slow.
 
 The day line and "The climb" prompt leave out altitudes of photos in the air. Altitudes over 8,849 m are never kept.
 All photos, picked or not, are used to judge a flight. An unknown speed and too few neighbours means "on the ground".
@@ -94,8 +98,10 @@ layout.` The box stays visible while unticked. One undo step.
 ## 5. Change folder
 
 In browsers with folder write access, **Change folder** opens a small dialog, title `Change folder`, with
-**Open trip folder** and `Can't choose your folder? Open it read-only`, the same two choices as the start card. In other
-browsers it opens the read-only picker straight away, as today.
+**Open trip folder** and `Can't choose your folder? Open it read-only`, the same two choices as the start card, and the
+start card's **Choose travelbook.json** row, since a book saved from a read-only folder is a downloaded file. A file
+chosen there is forgotten when the dialog is closed without opening a folder. In other browsers it opens the read-only
+picker straight away, as today.
 
 ## 6. The blank page mark
 

@@ -21,7 +21,7 @@ const open = () => openPdfRenderer(new Uint8Array([1]), newBook('T', 'A'))
 const opens = (destroy = vi.fn(async () => {})) => { pdfjs.getDocument.mockReturnValue({ promise: Promise.resolve({ numPages: 3 }), destroy }); return destroy }
 
 beforeEach(() => { FakeWorker.made = []; vi.stubGlobal('Worker', FakeWorker) })
-afterEach(() => { pdfjs.getDocument.mockReset() })
+afterEach(() => { vi.unstubAllGlobals(); pdfjs.getDocument.mockReset() })
 
 describe('openPdfRenderer', () => {
   test("uses the legacy build with the app's own worker, with no unknown options, and ends the worker with the renderer", async () => {
@@ -68,5 +68,40 @@ describe('openPdfRenderer', () => {
     FakeWorker.made[0].dispatchEvent(new Event('error'))
     await expect(opening).rejects.toThrow('The PDF reader could not start')
     await vi.waitFor(() => expect(FakeWorker.made[0].terminate).toHaveBeenCalledTimes(1))
+  })
+
+  test("says the worker's own reason when it gives one", async () => {
+    pdfjs.getDocument.mockReturnValue({ promise: new Promise(() => {}), destroy: async () => {} })
+    const opening = open()
+    await vi.waitFor(() => expect(pdfjs.getDocument).toHaveBeenCalled())
+    FakeWorker.made[0].dispatchEvent(Object.assign(new Event('error'), { message: 'SyntaxError: no' }))
+    await expect(opening).rejects.toThrow('The PDF reader could not start: SyntaxError: no')
+  })
+
+  test.each(['getPage', 'render'])('a worker that fails while a page is drawn fails the page (%s)', async (where) => {
+    const never = new Promise(() => {})
+    const cleanup = vi.fn()
+    const render = vi.fn(() => ({ promise: never }))
+    const getPage = vi.fn(async () => ({ getViewport: () => ({}), render, cleanup }))
+    if (where === 'getPage') getPage.mockReturnValue(never as never)
+    vi.stubGlobal('document', { createElement: () => ({}) })
+    pdfjs.getDocument.mockReturnValue({ promise: Promise.resolve({ numPages: 3, getPage }), destroy: () => never })
+    const r = await open()
+    const page = r.render(0, 100)
+    await vi.waitFor(() => expect(where === 'getPage' ? getPage : render).toHaveBeenCalled())
+    FakeWorker.made[0].dispatchEvent(Object.assign(new Event('error'), { message: 'out of memory' }))
+    await expect(page).rejects.toThrow('The PDF reader stopped: out of memory')
+    r.destroy()
+    await vi.waitFor(() => expect(FakeWorker.made[0].terminate).toHaveBeenCalledTimes(1))
+  })
+
+  test('ends the worker when pdf.js throws before it starts reading', async () => {
+    pdfjs.getDocument.mockImplementation(() => { throw new Error('bad options') })
+    await expect(open()).rejects.toThrow('bad options')
+    expect(FakeWorker.made[0].terminate).toHaveBeenCalledTimes(1)
+    const Real = pdfjs.PDFWorker
+    pdfjs.PDFWorker = class { constructor() { throw new Error('bad port') } } as never
+    try { await expect(open()).rejects.toThrow('bad port') } finally { pdfjs.PDFWorker = Real }
+    expect(FakeWorker.made[1].terminate).toHaveBeenCalledTimes(1)
   })
 })

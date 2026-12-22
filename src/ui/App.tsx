@@ -15,7 +15,7 @@ import { cacheThumb, clearAutosave, clearFolderAutosaves, dropLegacyThumbs, find
 import { ThumbnailQueue, type Thumb } from '../platform/thumbs'
 import { addVersion, type NewVersion } from '../platform/versions'
 import { createAssetSource } from './assets'
-import { ChangeFolderDialog } from './ChangeFolderDialog'
+import { ChangeFolderDialog, OPEN_FOLDER, OPEN_READ_ONLY } from './ChangeFolderDialog'
 import { ConfirmDialog } from './ConfirmDialog'
 import type { RelinkInfo } from './RelinkSummary'
 import { ResumePrompt } from './ResumePrompt'
@@ -303,25 +303,6 @@ export function App() {
     )
   }
 
-  if (initial && key && assets) {
-    return (
-      <>
-      <BookProvider key={key} initial={initial.book} folderKey={key} persist={persist} savedProject={initial.savedProject}>
-        <Workspace assets={assets} items={items} videos={videos} features={features.current} phase={phase === 'idle' ? 'scanning' : phase}
-          autoPick={initial.auto} onChangeFolder={changeFolder} status={status} folder={folder} folderKey={key} relink={relinkInfo} />
-      </BookProvider>
-      {changing && (
-        <ChangeFolderDialog error={error} onOpen={(readOnly) => open(readOnly)} returnFocusTo={changeFrom}
-          onClose={() => { setChanging(false); setError(null) }} />
-      )}
-      {ask && (
-        <ConfirmDialog title="Replace travelbook.json?" confirmLabel="Replace travelbook.json"
-          message={ask.message} onCancel={() => { ask.answer(false); setAsk(null) }} onConfirm={() => { ask.answer(true); setAsk(null) }} />
-      )}
-      </>
-    )
-  }
-
   const chooser = (
       <div className="tb-row tb-start__callout-row">
         <label className="tb-btn tb-btn--secondary tb-btn--sm tb-filebtn">
@@ -337,15 +318,34 @@ export function App() {
       </div>
   )
 
+  if (initial && key && assets) {
+    return (
+      <>
+      <BookProvider key={key} initial={initial.book} folderKey={key} persist={persist} savedProject={initial.savedProject}>
+        <Workspace assets={assets} items={items} videos={videos} features={features.current} phase={phase === 'idle' ? 'scanning' : phase}
+          autoPick={initial.auto} onChangeFolder={changeFolder} status={status} folder={folder} folderKey={key} relink={relinkInfo} />
+      </BookProvider>
+      {changing && (
+        <ChangeFolderDialog error={error} onOpen={(readOnly) => open(readOnly)} returnFocusTo={changeFrom} chooser={chooser}
+          onClose={() => { setChanging(false); setError(null); setChosen(null) }} />
+      )}
+      {ask && (
+        <ConfirmDialog title="Replace travelbook.json?" confirmLabel="Replace travelbook.json"
+          message={ask.message} onCancel={() => { ask.answer(false); setAsk(null) }} onConfirm={() => { ask.answer(true); setAsk(null) }} />
+      )}
+      </>
+    )
+  }
+
   return (
     <main className="tb-start">
       {opening ? status : (
         <Card className="tb-start__card">
           <h1 className="tb-wordmark tb-start__wordmark">Travel Book</h1>
           <p className="tb-start__tagline">Turn a trip folder into a printable diary book</p>
-          <Button variant="primary" size="lg" icon={<FolderOpen />} onClick={() => open()} className="tb-start__open">Open trip folder</Button>
+          <Button variant="primary" size="lg" icon={<FolderOpen />} onClick={() => open()} className="tb-start__open">{OPEN_FOLDER}</Button>
           {hasFolderWriteAccess() && (
-            <Button variant="ghost" size="sm" className="tb-start__readonly" onClick={() => open(true)}>Can't choose your folder? Open it read-only</Button>
+            <Button variant="ghost" size="sm" className="tb-start__readonly" onClick={() => open(true)}>{OPEN_READ_ONLY}</Button>
           )}
           {hasFolderWriteAccess() && chooser}
           <ol className="tb-start__steps">

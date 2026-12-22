@@ -56,24 +56,37 @@ export async function openPdfRenderer(bytes: Uint8Array, book: Book): Promise<Pa
   // A worker of our own, so that it too gets oldBrowsers.ts. pdf.js neither ends such a worker nor notices when it
   // cannot start, so both are done here; each renderer has its own.
   const port = new Worker(new URL('./pdfjsWorker.ts', import.meta.url), { type: 'module', name: 'pdfjs' })
+  let opened = false
   const broken = new Promise<never>((_, fail) => {
-    port.addEventListener('error', () => fail(new Error('The PDF reader could not start')), { once: true })
+    port.addEventListener('error', (e) => {
+      const what = opened ? 'The PDF reader stopped' : 'The PDF reader could not start'
+      fail(new Error(e.message ? `${what}: ${e.message}` : what))
+    }, { once: true })
   })
   broken.catch(() => {}) // it may break when nothing is waiting
-  const worker = new pdfjs.PDFWorker({ port: port as unknown as null }) // pdf.js's types wrongly allow only null
-  const task = pdfjs.getDocument({
-    data: bytes, worker, useSystemFonts: false, useWorkerFetch: false, useWasm: false,
-    stopAtErrors: true, verbosity: pdfjs.VerbosityLevel.ERRORS,
-  })
+  const orBroken = <T>(p: Promise<T>): Promise<T> => Promise.race([p, broken])
+  let worker: InstanceType<typeof pdfjs.PDFWorker>
+  let task: ReturnType<typeof pdfjs.getDocument>
+  try {
+    worker = new pdfjs.PDFWorker({ port: port as unknown as null }) // pdf.js's types wrongly allow only null
+    task = pdfjs.getDocument({
+      data: bytes, worker, useSystemFonts: false, useWorkerFetch: false, useWasm: false,
+      stopAtErrors: true, verbosity: pdfjs.VerbosityLevel.ERRORS,
+    })
+  } catch (e) {
+    port.terminate()
+    throw e
+  }
   /** pdf.js's own clean-up waits for an answer from the worker, which a broken one never gives. */
   const end = async () => {
-    await Promise.race([task.destroy(), broken]).catch(() => {})
+    await orBroken(task.destroy()).catch(() => {})
     worker.destroy()
     port.terminate()
   }
   let doc: Awaited<typeof task.promise>
   try {
-    doc = await Promise.race([task.promise, broken])
+    doc = await orBroken(task.promise)
+    opened = true
   } catch (e) {
     void end()
     throw e
@@ -82,7 +95,7 @@ export async function openPdfRenderer(bytes: Uint8Array, book: Book): Promise<Pa
   return {
     pageCount: doc.numPages,
     async render(index, trimPx) {
-      const page = await doc.getPage(index + 1)
+      const page = await orBroken(doc.getPage(index + 1))
       try {
         const scale = trimPx / trimPt
         const bleedPx = bleedPt * scale
@@ -90,7 +103,7 @@ export async function openPdfRenderer(bytes: Uint8Array, book: Book): Promise<Pa
         canvas.width = trimPx
         canvas.height = Math.round((trimPx * book.trim.h) / book.trim.w)
         const viewport = page.getViewport({ scale, offsetX: -bleedPx, offsetY: -bleedPx })
-        await page.render({ canvas, viewport, background: '#ffffff' }).promise
+        await orBroken(page.render({ canvas, viewport, background: '#ffffff' }).promise)
         return canvas
       } finally {
         page.cleanup()

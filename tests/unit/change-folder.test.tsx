@@ -9,6 +9,7 @@ vi.mock('idb-keyval', () => ({
 }))
 const { App } = await import('../../src/ui/App')
 const folder = await import('../../src/platform/folder')
+const project = await import('../../src/platform/project')
 type TripFolder = import('../../src/platform/folder').TripFolder
 
 const LINK = "Can't choose your folder? Open it read-only"
@@ -69,6 +70,25 @@ describe('Change folder', () => {
       expect(change.isConnected).toBe(true) // the same workspace, not a new one
       expect(within(dialog()).queryByRole('alert')).toBeNull()
     }
+  })
+
+  it('offers the travelbook.json row too, and opening a folder uses the chosen file', async () => {
+    const change = await openTrip()
+    const read = vi.spyOn(project, 'readProjectText')
+    fireEvent.click(change)
+    expect(within(dialog()).getByText('Choose travelbook.json')).toBeTruthy()
+    const choose = () => fireEvent.change(within(dialog()).getByTestId('project-input'), { target: { files: [new File(['{"not":"a project"}'], 'travelbook.json')] } })
+    choose()
+    await within(dialog()).findByText('Using travelbook.json.')
+    expect(change.isConnected).toBe(true)
+    // Closing the dialog forgets it: it was chosen for the folder that was not opened.
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }))
+    fireEvent.click(change)
+    expect(within(dialog()).queryByText('Using travelbook.json.')).toBeNull()
+    choose()
+    await within(dialog()).findByText('Using travelbook.json.')
+    fireEvent.click(within(dialog()).getByRole('button', { name: LINK }))
+    await waitFor(() => expect(read).toHaveBeenCalledWith('{"not":"a project"}'))
   })
 
   it('says in the dialog why a picker failed', async () => {

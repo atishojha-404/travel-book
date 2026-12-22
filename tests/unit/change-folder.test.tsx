@@ -91,6 +91,33 @@ describe('Change folder', () => {
     await waitFor(() => expect(read).toHaveBeenCalledWith('{"not":"a project"}'))
   })
 
+  it('a travelbook.json still being read when the dialog is closed is not used later', async () => {
+    const change = await openTrip()
+    fireEvent.click(change)
+    const file = new File(['{}'], 'late.json')
+    let done!: (t: string) => void
+    file.text = () => new Promise<string>((r) => { done = r })
+    fireEvent.change(within(dialog()).getByTestId('project-input'), { target: { files: [file] } })
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Cancel' }))
+    await act(async () => { done('{}') })
+    fireEvent.click(change)
+    expect(within(dialog()).queryByText('Using late.json.')).toBeNull()
+    expect(within(dialog()).getByText('Choose travelbook.json')).toBeTruthy()
+  })
+
+  it('of two files chosen quickly the last one counts, whichever is read first', async () => {
+    fireEvent.click(await openTrip())
+    const done: ((t: string) => void)[] = []
+    for (const name of ['first.json', 'second.json']) {
+      const file = new File(['{}'], name)
+      file.text = () => new Promise<string>((r) => { done.push(r) })
+      fireEvent.change(within(dialog()).getByTestId('project-input'), { target: { files: [file] } })
+    }
+    await act(async () => { done[1]('{}') })
+    await act(async () => { done[0]('{}') })
+    expect(within(dialog()).getByText('Using second.json.')).toBeTruthy()
+  })
+
   it('says in the dialog why a picker failed', async () => {
     const change = await openTrip()
     picker.mockRejectedValue(new DOMException('refused', 'SecurityError'))

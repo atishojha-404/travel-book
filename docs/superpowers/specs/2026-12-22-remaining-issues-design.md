@@ -100,8 +100,8 @@ layout.` The box stays visible while unticked. One undo step.
 In browsers with folder write access, **Change folder** opens a small dialog, title `Change folder`, with
 **Open trip folder** and `Can't choose your folder? Open it read-only`, the same two choices as the start card, and the
 start card's **Choose travelbook.json** row, since a book saved from a read-only folder is a downloaded file. A file
-chosen there is forgotten when the dialog is closed without opening a folder. In other browsers it opens the read-only
-picker straight away, as today.
+chosen there is forgotten when the dialog is closed without opening a folder, also when it is still being read. In
+other browsers it opens the read-only picker straight away, as today.
 
 ## 6. The blank page mark
 

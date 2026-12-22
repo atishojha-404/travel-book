@@ -85,6 +85,14 @@ export function App() {
   const [relinkInfo, setRelinkInfo] = useState<RelinkInfo | null>(null)
   // A travelbook.json picked by hand (read-only browsers cannot find one that is not inside the folder).
   const [chosen, setChosen] = useState<{ name: string; text: string } | null>(null)
+  // Reading it takes a moment: only the last file chosen counts, and none once it was forgotten.
+  const choosing = useRef(0)
+  function forgetChosen() { choosing.current++; setChosen(null) }
+  async function choose(file: File | undefined) {
+    const turn = ++choosing.current
+    const next = file ? { name: file.name, text: await file.text() } : null
+    if (choosing.current === turn) setChosen(next)
+  }
   // Set while saving would replace a travelbook.json the user has not seen or chosen: asked once before the first save.
   const overwriteWarning = useRef<string | null>(null)
   const [ask, setAsk] = useState<{ message: string; answer(ok: boolean): void } | null>(null)
@@ -142,7 +150,7 @@ export function App() {
     setChanging(false)
     overwriteWarning.current = null
     const pickedFile = chosen
-    setChosen(null)
+    forgetChosen()
     counted.current = 0
     // Progress updates are throttled; a value still pending from an older open is dropped.
     const thumbs = (thumbSink.current = throttled<number>((n) => { if (live()) setThumbCount(n) }, 100))
@@ -212,6 +220,7 @@ export function App() {
     if (!hasFolderWriteAccess()) { void open(); return }
     changeFrom.current = document.activeElement instanceof HTMLElement ? document.activeElement : null
     setError(null)
+    forgetChosen()
     setChanging(true)
   }
 
@@ -309,10 +318,7 @@ export function App() {
           <FileUp className="tb-icon" aria-hidden="true" />
           {chosen ? 'Choose another file' : 'Choose travelbook.json'}
           <input type="file" accept=".json,application/json" data-testid="project-input" className="tb-filebtn__input"
-            onChange={async (e) => {
-              const file = e.target.files?.[0]
-              setChosen(file ? { name: file.name, text: await file.text() } : null)
-            }} />
+            onChange={(e) => void choose(e.target.files?.[0])} />
         </label>
         {chosen && <span className="tb-filebtn__name">Using {chosen.name}.</span>}
       </div>
@@ -327,7 +333,7 @@ export function App() {
       </BookProvider>
       {changing && (
         <ChangeFolderDialog error={error} onOpen={(readOnly) => open(readOnly)} returnFocusTo={changeFrom} chooser={chooser}
-          onClose={() => { setChanging(false); setError(null); setChosen(null) }} />
+          onClose={() => { setChanging(false); setError(null); forgetChosen() }} />
       )}
       {ask && (
         <ConfirmDialog title="Replace travelbook.json?" confirmLabel="Replace travelbook.json"

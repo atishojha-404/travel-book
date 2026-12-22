@@ -1,18 +1,21 @@
 // Golden record of the covers as they were before the cover styles project: the four old designs in the four book
-// styles must keep building, switching and printing exactly as recorded in tests/fixtures/cover-golden.json.
+// styles must keep building, switching, restyling and printing exactly as recorded in tests/fixtures/cover-golden.json.
 // The record is hashes, one per book, step and page, so a failure names all three. It is never re-recorded to make
 // a change pass. (It was written by running this file with RECORD_COVER_GOLDEN=1.)
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { PDFArray, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream, type PDFPage } from 'pdf-lib'
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream, type PDFObject } from 'pdf-lib'
 import sharp from 'sharp'
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ILLUSTRATIONS } from '../../src/core/illustrations'
 import { autoLayout } from '../../src/core/layout/autoLayout'
-import { setCoverDesign } from '../../src/core/look'
+import { applyStyle, setCoverDesign } from '../../src/core/look'
 import type { MediaItem } from '../../src/core/media'
 import { newBook, type Book, type CoverDesign, type ExportSettings, type FontId, type Page, type StyleId } from '../../src/core/model'
-import { buildPdf, type ExportDeps } from '../../src/core/pdf/export'
+import { setPagePaper } from '../../src/core/ops'
+import { buildCoverPdf } from '../../src/core/pdf/coverSheet'
+import { buildPdf, pagesForCopy, type ExportDeps } from '../../src/core/pdf/export'
+import { volumePages } from '../../src/core/pdf/volumes'
 
 const FILE = 'tests/fixtures/cover-golden.json'
 const RECORD = process.env.RECORD_COVER_GOLDEN === '1'
@@ -96,39 +99,63 @@ const SCREEN: ExportSettings = { quality: 'screen', coverMode: 'same-pdf', perPe
 const illustrations = Object.fromEntries(ILLUSTRATIONS.map((id) => [id, readFileSync(`public/illustrations/${id}.svg`, 'utf8')]))
 const jpeg = sharp({ create: { width: 4, height: 4, channels: 3, background: '#4a7' } }).jpeg().toBuffer()
 
-/** A page's drawing operators as text, numbers rounded to a thousandth of a point. */
-function operators(doc: PDFDocument, page: PDFPage): string {
-  const contents = page.node.get(PDFName.of('Contents'))
+const rounded = (text: string) => text.replace(/(?<![\w-])-?\d+\.\d+(?![\w-])/g, (x) => String(+(+x).toFixed(3) + 0))
+
+/**
+ * The operators of a page or an embedded page as text, numbers rounded to a thousandth. What an operator only names
+ * is written out in its place: a graphics state's dictionary (that is where opacity is), and an embedded page's box,
+ * matrix and own operators. Images are numbered in the order they are first drawn.
+ */
+function drawing(doc: PDFDocument, contents: PDFObject | undefined, resources: PDFDict, images: Map<string, number>): string {
   const list = contents instanceof PDFArray ? contents.asArray() : [contents]
   const text = list.map((ref) => {
     const s = doc.context.lookup(ref)
-    return s instanceof PDFRawStream ? Buffer.from(decodePDFRawStream(s).decode()).toString('latin1') : ''
+    if (!(s instanceof PDFRawStream)) throw new Error('a page has contents that are not a stream')
+    return Buffer.from(decodePDFRawStream(s).decode()).toString('latin1')
   }).join('\n')
-  expect(text.length).toBeGreaterThan(200)
-  return text.replace(/(?<![\w-])-?\d+\.\d+(?![\w-])/g, (x) => String(+(+x).toFixed(3) + 0))
+  const named = (kind: string, name: string) => resources.lookup(PDFName.of(kind), PDFDict).lookup(PDFName.of(name))
+  return rounded(text)
+    .replace(/\/(\S+) gs\b/g, (_, name: string) => `${rounded(String(named('ExtGState', name) as PDFDict))} gs`)
+    .replace(/\/(\S+) Do\b/g, (_, name: string) => {
+      const x = named('XObject', name)
+      if (!(x instanceof PDFRawStream)) throw new Error(`${name} is not a stream`)
+      if (x.dict.get(PDFName.of('Subtype')) !== PDFName.of('Form')) {
+        if (!images.has(name)) images.set(name, images.size)
+        return `image ${images.get(name)} Do`
+      }
+      const frame = rounded(`${x.dict.lookup(PDFName.of('BBox'))} ${x.dict.lookup(PDFName.of('Matrix'))}`)
+      return `form ${frame} {\n${drawing(doc, x, x.dict.lookup(PDFName.of('Resources'), PDFDict), images)}\n} Do`
+    })
 }
 
-/** The cover's and the back's hashes in the PDF: what is drawn, and which photos were asked for and how. */
-async function pdfHashes(b: Book): Promise<Record<string, string>> {
-  const out: Record<string, string> = {}
-  for (const kind of ['cover', 'back'] as const) {
-    const asked: unknown[] = []
-    const deps: ExportDeps = {
-      fonts,
-      loadImage: async (...args) => { asked.push(args); return new Uint8Array(await jpeg) },
-      loadSticker: async (id) => ({ kind: 'svg', text: readFileSync(`public/stickers/${id.slice(3)}.svg`, 'utf8') }),
-      loadIllustration: async (id) => illustrations[id],
-      onMissing: (id) => { throw new Error(`photo ${id} was not drawn`) },
-      onMissingSticker: (id) => { throw new Error(`sticker ${id} was not drawn`) },
-    }
-    const doc = await PDFDocument.load(await buildPdf(b, SCREEN, deps, null, { pages: [pageOf(b, kind)] }))
-    out[kind] = hashOf(operators(doc, doc.getPage(0)) + JSON.stringify(canonical(asked)))
+/** The hash of a one-page PDF: what is drawn, and which photos were asked for and how. */
+async function pdfHash(make: (deps: ExportDeps) => Promise<Uint8Array>): Promise<string> {
+  const asked: unknown[] = []
+  const deps: ExportDeps = {
+    fonts,
+    loadImage: async (...args) => { asked.push(args); return new Uint8Array(await jpeg) },
+    loadSticker: async (id) => ({ kind: 'svg', text: readFileSync(`public/stickers/${id.slice(3)}.svg`, 'utf8') }),
+    loadIllustration: async (id) => illustrations[id],
+    onMissing: (id) => { throw new Error(`photo ${id} was not drawn`) },
+    onMissingSticker: (id) => { throw new Error(`sticker ${id} was not drawn`) },
   }
-  return out
+  const doc = await PDFDocument.load(await make(deps))
+  expect(doc.getPageCount()).toBe(1)
+  const { node } = doc.getPage(0)
+  const text = drawing(doc, node.get(PDFName.of('Contents')), node.Resources()!, new Map())
+  expect(text.length).toBeGreaterThan(200)
+  return hashOf(text + JSON.stringify(canonical(asked)))
 }
+
+const pagePdf = (b: Book, page: Page) => pdfHash((deps) => buildPdf(b, SCREEN, deps, null, { pages: [page] }))
+const pdfHashes = async (b: Book) => ({ cover: await pagePdf(b, pageOf(b, 'cover')), back: await pagePdf(b, pageOf(b, 'back')) })
+/** Long enough a book for a title on the spine. */
+const INSIDE_PAGES = 120
+const sheetPdf = (b: Book) =>
+  pdfHash((deps) => buildCoverPdf(b, SCREEN, deps, pageOf(b, 'cover'), pageOf(b, 'back'), INSIDE_PAGES, null, null))
 
 describe('covers made before the cover styles', () => {
-  it.each(BOOKS)('$name: builds, switches design and back, and prints as recorded', async ({ name, style, design }) => {
+  it.each(BOOKS)('$name: builds, switches, restyles, copies, splits and prints as recorded', async ({ name, style, design }) => {
     const built = build(style, design)
     const steps: Golden[string] = { built: pageHashes(built), 'built, PDF': await pdfHashes(built) }
     for (const other of OLD_DESIGNS.filter((d) => d !== design)) {
@@ -139,6 +166,38 @@ describe('covers made before the cover styles', () => {
       const again = setCoverDesign(design)(there)
       steps[`to ${other} and back`] = switchedHashes(again, built)
       steps[`to ${other} and back, PDF`] = await pdfHashes(again)
+    }
+    for (const other of STYLE_IDS.filter((x) => x !== style)) {
+      startStep('there')
+      const there = applyStyle(other)(built)
+      steps[`style ${other}`] = pageHashes(there)
+      steps[`style ${other}, PDF`] = await pdfHashes(there)
+      startStep('back')
+      steps[`style ${other} and back`] = pageHashes(applyStyle(style)(there))
+    }
+
+    // Asha's copy, with a cover photo of her own.
+    startStep('copy')
+    const own: Book = { ...built, crew: built.crew.map((c) => (c.name === 'Asha' ? { ...c, coverPhotoId: 'p5' } : c)) }
+    const copy: Book = { ...own, pages: pagesForCopy(own, own.crew[0]) }
+    steps.copy = pageHashes(copy)
+    steps['copy, PDF'] = await pdfHashes(copy)
+
+    startStep('volumes')
+    const volumes = volumePages(built, pagesForCopy(built, null), 2)
+    expect(volumes).toHaveLength(2)
+    for (const [i, pages] of volumes.entries()) {
+      const b: Book = { ...built, pages }
+      steps[`volume ${i + 1}`] = { cover: pageHash(pageOf(b, 'cover')), back: pageHash(pageOf(b, 'back')) }
+      steps[`volume ${i + 1}, PDF`] = { cover: await pagePdf(b, pageOf(b, 'cover')) }
+    }
+
+    steps['print shop, PDF'] = { softcover: await sheetPdf(built), hardcover: await sheetPdf({ ...built, printShop: { binding: 'hardcover' } }) }
+
+    // Photo paper with a white wash: the owner's own on the cover, the usual one on the back.
+    if (design === 'photo') {
+      const washed = setPagePaper(pageOf(built, 'cover').id, { background: 'photo', bgPhotoId: 'p0', bgFade: 0.4 })(built)
+      steps['washed, PDF'] = await pdfHashes(setPagePaper(pageOf(built, 'back').id, { background: 'photo', bgPhotoId: 'p1' })(washed))
     }
     recorded[name] = steps
     if (!RECORD) expect(steps).toEqual(golden[name])

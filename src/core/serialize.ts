@@ -264,7 +264,7 @@ function validate(o: Record<string, unknown>): void {
   need(isStr(o.author), 'author')
   need(o.dateRange === null || (Array.isArray(o.dateRange) && o.dateRange.length === 2 && o.dateRange.every(isStr)), 'dateRange')
   need(inList(STYLES, o.theme), 'theme')
-  need(o.cover === undefined || (isObj(o.cover) && inList(COVER_DESIGNS, o.cover.design) && optIn(ILLUSTRATIONS, o.cover.illustration)), 'cover')
+  need(o.cover === undefined || (isObj(o.cover) && inList(COVER_DESIGNS, o.cover.design)), 'cover')
   need(isObj(o.trim) && isNum(o.trim.w) && isNum(o.trim.h) && isStr(o.trim.preset), 'trim')
   need(isNum(o.bleed), 'bleed')
   need(isNum(o.safe), 'safe')
@@ -383,7 +383,7 @@ function cleanCoverFields(v: Record<string, unknown>, photoIds: Set<string>): Om
   setOrDrop(out, 'clothColor', hexColor(v.clothColor))
   setOrDrop(out, 'color', hexColor(v.color))
   if (inList(PATTERN_IDS, v.pattern)) out.pattern = v.pattern
-  const ids = Array.isArray(v.photoIds) ? v.photoIds.filter((id) => isStr(id) && photoIds.has(id)).slice(0, MAX_COVER_PHOTOS) : []
+  const ids = Array.isArray(v.photoIds) ? [...new Set(v.photoIds)].filter((id) => isStr(id) && photoIds.has(id)).slice(0, MAX_COVER_PHOTOS) : []
   if (ids.length) out.photoIds = ids
   if (v.photoCount === 2 || v.photoCount === 3 || v.photoCount === 4) out.photoCount = v.photoCount
   if (isStr(v.keptPhotoId) && photoIds.has(v.keptPhotoId)) out.keptPhotoId = v.keptPhotoId
@@ -413,7 +413,7 @@ const bookLang = (v: unknown): Exclude<LangId, 'en'> | undefined =>
 
 /** A saved look read back from the browser's store: the same checks and limits as a book, or null when it is damaged. */
 export function cleanLook(v: unknown): Look | null {
-  if (!isObj(v) || !inList(STYLES, v.theme) || !isObj(v.cover) || !inList(COVER_DESIGNS, v.cover.design) || !optIn(ILLUSTRATIONS, v.cover.illustration)) return null
+  if (!isObj(v) || !inList(STYLES, v.theme) || !isObj(v.cover) || !inList(COVER_DESIGNS, v.cover.design)) return null
   if (!(v.cover.clothColor === undefined || (isStr(v.cover.clothColor) && HEX_COLOR.test(v.cover.clothColor)))) return null
   const t = v.trim
   if (!isObj(t) || !isNum(t.w) || !isNum(t.h) || !isStr(t.preset)) return null
@@ -426,7 +426,8 @@ export function cleanLook(v: unknown): Look | null {
   // A look never carries the spine width: it is measured for one book's page count.
   if (printShop) delete printShop.spineMm
   const cover: Look['cover'] = { design: v.cover.design as Look['cover']['design'] }
-  if (v.cover.illustration !== undefined) cover.illustration = v.cover.illustration as Look['cover']['illustration']
+  // An unknown illustration is dropped alone; an illustrated cover without one shows the first.
+  if (inList(ILLUSTRATIONS, v.cover.illustration)) cover.illustration = v.cover.illustration as Look['cover']['illustration']
   if (v.cover.clothColor !== undefined) cover.clothColor = v.cover.clothColor as string
   return {
     theme: v.theme as Look['theme'], cover,

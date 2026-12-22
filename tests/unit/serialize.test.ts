@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { autoLayout } from '../../src/core/layout/autoLayout'
 import type { MediaItem } from '../../src/core/media'
 import { BACK_PARTS, FRAMES, newBook, PATTERN_IDS, PIECE_KINDS, TITLE_PLACES, type BackChoice, type Book, type CoverChoice, type DoodleEl, type PieceEl } from '../../src/core/model'
 import { PIECE_FIELDS } from '../../src/core/pieces'
-import { fromJson, InvalidProject, LIMITS, parseProject, relink, SHARED_PHOTOS_ENOUGH, sharesPhotos, startChoice, toJson, withPhotos } from '../../src/core/serialize'
+import { cleanLook, fromJson, InvalidProject, LIMITS, parseProject, relink, SHARED_PHOTOS_ENOUGH, sharesPhotos, startChoice, toJson, withPhotos } from '../../src/core/serialize'
 
 const item = (relPath: string, size: number, takenAt: string | null): MediaItem => ({
   id: relPath, relPath, size, kind: 'jpg', takenAt, camera: null, orientation: 1, width: 4, height: 3,
@@ -527,7 +528,6 @@ describe('book look fields', () => {
     ['an unknown page illustration', (o: any) => { o.pages[0].illustration = 'moon' }], // eslint-disable-line @typescript-eslint/no-explicit-any
     ['an unknown background', (o: any) => { o.pages[0].background = 'velvet' }], // eslint-disable-line @typescript-eslint/no-explicit-any
     ['an unknown cover design', (o: any) => { o.cover = { design: 'leather' } }], // eslint-disable-line @typescript-eslint/no-explicit-any
-    ['an unknown cover illustration', (o: any) => { o.cover = { design: 'illustrated', illustration: 'moon' } }], // eslint-disable-line @typescript-eslint/no-explicit-any
     ['an unknown theme', (o: any) => { o.theme = 'neon' }], // eslint-disable-line @typescript-eslint/no-explicit-any
   ])('rejects %s', (_n, mutate) => {
     expect(() => fromJson(textOf((o) => { o.pages = JSON.parse(toJson(withPages([{ id: 'p1', kind: 'content', background: 'lined', elements: [] }]))).pages; mutate(o) })))
@@ -860,7 +860,7 @@ describe('cover styles', () => {
     ['photoLooks', 'x'], ['photoLooks', [1, 2]], ['photoLooks', { 'gone.jpg': look }], ['photoLooks', { 'a.jpg': { crop: 'all' }, 'c.jpg': null }],
     ['photoLooks', Object.fromEntries(Array.from({ length: 20_000 }, (_, i) => [`x${i}.jpg`, look]))],
   ]
-  it.each([...damaged, ['titleAt', 'left'], ['titleAt', 1], ['stickersOff', 'yes'], ['stickersOff', false], ['somethingElse', 1]] as [string, unknown][])(
+  it.each([...damaged, ['illustration', 'moon'], ['illustration', 4], ['titleAt', 'left'], ['titleAt', 1], ['stickersOff', 'yes'], ['stickersOff', false], ['somethingElse', 1]] as [string, unknown][])(
     'front: drops a damaged %s alone (case %#)', (key, bad) => {
       expect(fromJson(withCovers({ ...front, [key]: bad }))).toEqual({ ...sample(), cover: without(front, key) })
     })
@@ -868,6 +868,27 @@ describe('cover styles', () => {
     'back: drops a damaged %s alone (case %#)', (key, bad) => {
       expect(fromJson(withCovers(undefined, { ...back, [key]: bad }))).toEqual({ ...sample(), backCover: without(back, key) })
     })
+
+  it('an illustrated cover with a damaged illustration opens, and is built and picked again with the first one', () => {
+    const { cover, ...rest } = fromJson(withCovers({ design: 'illustrated', illustration: 'moon' }))
+    expect(cover).toEqual({ design: 'illustrated' })
+    const page = autoLayout({ ...rest, cover }, []).pages[0]
+    expect([page.kind, page.illustration]).toEqual(['cover', 'mountains'])
+  })
+
+  it('a saved look drops only a damaged illustration, and an unknown design still refuses it', () => {
+    const saved = (cover: unknown) => ({ theme: 'diary', cover, trim: { w: 200, h: 200, preset: '8in' }, bleed: 3, safe: 5, gutterSafe: 15, papers: {} })
+    for (const illustration of ['moon', 4, null]) expect(cleanLook(saved({ design: 'illustrated', illustration }))!.cover).toEqual({ design: 'illustrated' })
+    expect(cleanLook(saved({ design: 'illustrated', illustration: 'snow' }))!.cover).toEqual({ design: 'illustrated', illustration: 'snow' })
+    expect(cleanLook(saved({ design: 'leather', illustration: 'snow' }))).toBeNull()
+  })
+
+  it('counts a repeated photo once', () => {
+    const photoIds = ['a.jpg', 'a.jpg', 'a.jpg', 'a.jpg', 'c.jpg', 'sub/b.jpg', 'c.jpg']
+    const b = fromJson(withCovers({ ...front, photoIds }, { photoIds }))
+    expect(b.cover!.photoIds).toEqual(['a.jpg', 'c.jpg', 'sub/b.jpg'])
+    expect(b.backCover).toEqual({ photoIds: ['a.jpg', 'c.jpg', 'sub/b.jpg'] })
+  })
 
   it('keeps the good entries of a list or of the photo settings', () => {
     const b = fromJson(withCovers(

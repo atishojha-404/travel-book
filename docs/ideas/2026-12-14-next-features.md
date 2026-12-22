@@ -31,8 +31,7 @@ below, with items that share code kept next to each other.
 
 Asked for after the roadmap was done:
 
-- [ ] 18. **Cover styles:** six more cover designs, any colour, and a back cover with a design of its own. Built; not
-  live yet.
+- [x] 18. **Cover styles:** six more cover designs, any colour, and a back cover with a design of its own. Live since 2026-12-22.
 
 The numbers in brackets point to the idea's full description in the sections below.
 

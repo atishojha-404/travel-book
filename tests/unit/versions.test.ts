@@ -111,6 +111,24 @@ describe('planAdd counts per trip, not per folder name', () => {
       expect(planAdd(old, nv({ folderKey: `Ladakh|${after}|2`, book: withShots('new', 'mine', after) }), NOW, 'a').drop).toEqual(['m0'])
     }
   })
+  it('a later book with few photos matches only when all of them are in the old one', () => {
+    const old = { folderKey: 'Ladakh|40|9', photos: photos('other', 40) }
+    const open = (ps: Book['photos']) => ({ folderKey: 'Ladakh|2|1', photos: ps })
+    expect(sameTrip(old, open([...photos('other', 1), ...photos('mine', 1)]))).toBe(false)
+    expect(sameTrip(old, open(photos('other', 2)))).toBe(true)
+    expect(sameTrip(old, open([...photos('other', 4), ...photos('mine', 4)]))).toBe(false)
+    expect(sameTrip(old, open([...photos('other', 5), ...photos('mine', 9)]))).toBe(true)
+  })
+  it('after the clock was set back, the version added just before is not the one dropped', () => {
+    const kept: Version[] = many(30, (i) => ({ book: bookOf(`B${i}`) }))
+    const back = new Date(2025, 0, 1)
+    const first = planAdd(kept, nv({ book: bookOf('first') }), back, 'first')
+    expect(first.drop).toEqual(['m0'])
+    expect(first.add?.savedAt).toBe(back.toISOString()) // the time shown stays the clock's
+    const second = planAdd([...kept.slice(1), first.add!], nv({ book: bookOf('second') }), back, 'second')
+    expect(second.drop).toEqual(['m1'])
+    expect(versionsFor([...kept, first.add!, second.add!], 'Ladakh', () => true).slice(0, 2).map((v) => v.id)).toEqual(['second', 'first'])
+  })
   it('an identical newest version of another trip does not stop this one being kept', () => {
     const v = ver({ folderKey: 'Ladakh|9|9', savedAt: '2026-12-21T08:00:00.000Z' })
     expect(planAdd([v], nv(), NOW, 'a').add).not.toBeNull()

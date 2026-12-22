@@ -97,6 +97,19 @@ describe('Versions dialog', () => {
     await waitFor(() => expect(rows()).toHaveLength(1))
   })
 
+  it("Delete all versions does not reach another trip that has one of this book's two photos", async () => {
+    const other = Array.from({ length: 40 }, (_, i) => ({ id: `z${i}`, relPath: `Z${i}.JPG`, size: 5000 + i, takenAt: null }))
+    const store = fakeStore([
+      version({ id: 'mine', book: withPhotos('Mine', HERE) }),
+      version({ id: 'other', folderKey: 'Ladakh|41|9', book: withPhotos('Other', [...HERE, ...other]) }),
+    ])
+    setup(store, { initial: withPhotos('Now', ITEMS.map(({ id, relPath, size }) => ({ id, relPath, size, takenAt: null }))) })
+    await waitFor(() => expect(rows()).toHaveLength(1))
+    fireEvent.click(screen.getByRole('button', { name: 'Delete all versions' }))
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete all' }))
+    await waitFor(() => expect(store.all().map((v) => v.id)).toEqual(['other']))
+  })
+
   it('shows the empty text when there are none', async () => {
     setup(fakeStore([]))
     expect(await screen.findByText('No earlier versions yet. One is kept before big changes and every 10 minutes while you edit.')).toBeTruthy()

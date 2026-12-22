@@ -17,7 +17,7 @@ type Newest = { at: number; json: string } | null
 /** The newest stored version of this trip (another trip may be in a folder of the same name). */
 export const newestStored = async (folderKey: string, book: Book): Promise<Newest> => {
   const trip = { folderKey, photos: book.photos }
-  const v = (await listVersions(folderNameOf(folderKey), (b, v) => sameTrip(trip, { folderKey: v.folderKey, photos: b.photos })))[0]
+  const v = (await listVersions(folderNameOf(folderKey), (b, v) => sameTrip({ folderKey: v.folderKey, photos: b.photos }, trip)))[0]
   return v ? { at: Date.parse(v.savedAt), json: bookKey(v.book) } : null
 }
 

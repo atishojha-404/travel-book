@@ -80,7 +80,13 @@ layout.` The box stays visible while unticked. One undo step.
   (`travel-book-versions-index` / `versions`) holds `{ savedAt, folderKey, named }` under each version's key. A version
   missing from it is read once and added; an index entry without a version is removed. A failed index never stops a
   version being kept.
-- When storage is full, the oldest unnamed version of this trip goes first, as today, then the oldest of any trip.
+- When storage is full, the oldest unnamed version of this trip goes first, as today, then the oldest of any trip. The
+  floor holds here too: another trip's named versions and its newest 5 unnamed of each folder key never go, and the new
+  version is then not kept. Old versions go in the same transaction that stores the new one, so none is lost when that
+  fails. Chromium does not count deletes in a transaction towards its room, so there a full store keeps the old
+  versions and not the new one.
+- Shared photos are also asked the other way round, for a book that lost most of its photos: then every photo of the
+  open book, or at least 5, must be in the version.
 
 ## 5. Change folder
 

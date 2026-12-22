@@ -7,37 +7,66 @@ type Db = Map<IDBValidKey, unknown>
 const db: Db = new Map()
 const index: Db = new Map()
 const read: IDBValidKey[] = []
-/** What a store does wrong: `full` is how many versions fit; `index` breaks the index store; `hook` runs before each call. */
-const fail: { full: number; index: '' | 'all' | 'set'; hook: ((op: string, on: Db) => void) | null } = { full: Infinity, index: '', hook: null }
-const use = (op: string, on: Db): Db => {
+/**
+ * What a store does wrong: `full` is how many versions fit; `puts` makes a transaction's deletes free nothing for its
+ * own puts, as Chromium does; `index` breaks the index store; `hook` runs before each call.
+ */
+const fail: { full: number; puts: boolean; index: '' | 'all' | 'set'; hook: ((op: string, on: Db) => void) | null } = { full: Infinity, puts: false, index: '', hook: null }
+const quota = () => new DOMException('full', 'QuotaExceededError')
+interface Tx { error: unknown; oncomplete?(): void; onabort?(): void; abort(): void }
+/** A store as idb-keyval's createStore gives it: calling it runs one transaction, all or nothing. */
+const storeOf = (map: Db) => Object.assign(async (_mode: string, run: (s: unknown) => unknown) => {
+  const next = new Map(map)
+  let most = map.size, aborted = false
+  const transaction: Tx = { error: null, abort: () => { aborted = true } }
+  const done = run({
+    transaction,
+    delete: (k: IDBValidKey) => { fail.hook?.('tx-del', map); next.delete(k) },
+    put: (v: unknown, k: IDBValidKey) => { fail.hook?.('tx-put', map); next.set(k, v); most++ },
+  })
+  queueMicrotask(() => {
+    if (!aborted && (fail.puts ? most : next.size) > fail.full) { aborted = true; transaction.error = quota() }
+    if (aborted) return transaction.onabort?.()
+    map.clear()
+    for (const [k, v] of next) map.set(k, v)
+    transaction.oncomplete?.()
+  })
+  return done
+}, { map })
+type Store = ReturnType<typeof storeOf>
+const use = (op: string, { map: on }: Store): Db => {
   fail.hook?.(op, on)
   if (on === index && (fail.index === 'all' || (fail.index === 'set' && op === 'set'))) throw new Error('index broken')
   return on
 }
 vi.mock('idb-keyval', () => ({
-  createStore: (name: string) => (name === 'travel-book-versions-index' ? index : db),
-  keys: async (s: Db) => [...use('keys', s).keys()],
-  get: async (k: IDBValidKey, s: Db) => { if (s === db) read.push(k); return use('get', s).get(k) },
-  getMany: async (ks: IDBValidKey[], s: Db) => { if (s === db) read.push(...ks); return ks.map((k) => use('get', s).get(k)) },
-  set: async (k: IDBValidKey, v: unknown, s: Db) => {
-    use('set', s)
-    if (s === db && !s.has(k) && s.size >= fail.full) throw new DOMException('full', 'QuotaExceededError')
-    s.set(k, v)
+  createStore: (name: string) => storeOf(name === 'travel-book-versions-index' ? index : db),
+  keys: async (s: Store) => [...use('keys', s).keys()],
+  get: async (k: IDBValidKey, s: Store) => { if (s.map === db) read.push(k); return use('get', s).get(k) },
+  getMany: async () => { throw new Error('reads many books at once') },
+  set: async (k: IDBValidKey, v: unknown, s: Store) => {
+    const on = use('set', s)
+    if (on === db && !on.has(k) && on.size >= fail.full) throw quota()
+    on.set(k, v)
   },
-  del: async (k: IDBValidKey, s: Db) => { use('del', s).delete(k) },
-  delMany: async (ks: IDBValidKey[], s: Db) => { use('del', s); for (const k of ks) s.delete(k) },
-  entries: async (s: Db) => { if (s === db) throw new Error('reads every trip'); return [...use('entries', s).entries()] },
+  del: async (k: IDBValidKey, s: Store) => { use('del', s).delete(k) },
+  delMany: async (ks: IDBValidKey[], s: Store) => { const on = use('del', s); for (const k of ks) on.delete(k) },
+  entries: async (s: Store) => { if (s.map === db) throw new Error('reads every trip'); return [...use('entries', s).entries()] },
   values: async () => { throw new Error('reads every trip') },
 }))
-const { VERSION_LIMITS, addVersion, deleteAllVersions, deleteVersion, isVersionKeyOf, listVersions, versionKey } = await import('../../src/platform/versions')
+const { VERSION_LIMITS, addVersion: addOnly, deleteAllVersions, deleteVersion, isVersionKeyOf, listVersions, versionKey } = await import('../../src/platform/versions')
 const { newestStored } = await import('../../src/ui/useBook')
+
+/** The tidying goes on after an add has answered. */
+const tidied = () => new Promise((r) => setTimeout(r))
+const addVersion: typeof addOnly = async (v) => { const r = await addOnly(v); await tidied(); return r }
 
 const bookOf = (title: string): Book => ({ ...newBook(title, 'A'), pages: [] })
 const put = (folderName: string, id: string, title = id) =>
   db.set(versionKey(folderName, id), { id, folderName, folderKey: `${folderName}|1|1`, savedAt: '2026-12-20T10:00:00.000Z', reason: 'auto', pages: 0, book: bookOf(title) })
 const all = () => true
 
-beforeEach(() => { db.clear(); index.clear(); read.length = 0; Object.assign(fail, { full: Infinity, index: '', hook: null }) })
+beforeEach(() => { db.clear(); index.clear(); read.length = 0; Object.assign(fail, { full: Infinity, puts: false, index: '', hook: null }) })
 
 describe('version keys', () => {
   it('match only their own folder name', () => {
@@ -180,43 +209,74 @@ describe('the total across trips', () => {
     expect(index.has(versionKey('T', 'T-2'))).toBe(false)
   })
 
+  it('answers once the version is stored; the tidying follows, and the next add waits for it', async () => {
+    fill('T', 3, 0)
+    const order: string[] = []
+    fail.hook = (op, on) => { order.push(`${on === db ? 'v' : 'i'}-${op}`) }
+    const first = addOnly({ folderKey: 'New|1|1', reason: 'auto', book: bookOf('1') }).then((r) => { order.push('answered'); return r })
+    const second = addOnly({ folderKey: 'New|1|1', reason: 'auto', book: bookOf('2') })
+    expect(await first).toEqual({ stored: true })
+    expect(await second).toEqual({ stored: true })
+    await tidied()
+    const puts = order.flatMap((o, i) => (o === 'v-set' ? [i] : []))
+    expect(puts).toHaveLength(2)
+    expect(order.indexOf('answered')).toBeLessThan(order.indexOf('i-entries'))
+    expect(order.lastIndexOf('i-set', puts[1])).toBeGreaterThan(order.indexOf('i-entries')) // T was indexed before the second
+    expect(index.size).toBe(5)
+  })
+  it('a failed add does not hold up the next one', async () => {
+    fail.hook = () => { throw new Error('broken') }
+    expect(await add()).toEqual({ stored: false })
+    fail.hook = null
+    expect(await add()).toEqual({ stored: true })
+  })
+
   describe('when storage is full', () => {
     it("drops only this trip's oldest unnamed version when that is enough", async () => {
-      fill('Old', 3, 0); fill('New', 3, 100); fill('Kept', 1, 0, 'named')
-      fail.full = 7
+      fill('Old', 9, 0); fill('New', 3, 100); fill('Kept', 1, 0, 'named')
+      fail.full = 13
       expect(await add()).toEqual({ stored: true })
-      expect(ids().slice(0, -1)).toEqual(['Old-0', 'Old-1', 'Old-2', 'New-1', 'New-2', 'Kept-0'])
+      expect(db.size).toBe(13)
+      expect(ids()).not.toContain('New-0')
+      expect(ids()).toEqual(expect.arrayContaining(['Old-0', 'New-1', 'New-2', 'Kept-0']))
       expect([...index.keys()].sort()).toEqual([...db.keys()].sort())
     })
     it('then the oldest of any trip, until it fits', async () => {
-      fill('Mid', 2, 50); fill('Old', 2, 0); fill('New', 2, 100); fill('Kept', 1, 0, 'named')
-      fail.full = 5
+      fill('Mid', 7, 50); fill('Old', 6, 0); fill('New', 2, 100); fill('Kept', 1, 0, 'named')
+      fail.full = 14
       expect(await add()).toEqual({ stored: true })
-      expect(ids().slice(0, -1)).toEqual(['Mid-0', 'Mid-1', 'New-1', 'Kept-0'])
+      expect(db.size).toBe(14)
+      for (const gone of ['New-0', 'Old-0', 'Mid-0']) expect(ids()).not.toContain(gone)
+      expect(ids()).toEqual(expect.arrayContaining(['New-1', 'Old-1', 'Mid-1', 'Kept-0']))
+    })
+    it("never drops another trip's named versions or its newest 5 unnamed, not even as a last resort", async () => {
+      fill('Old', 5, 0); fill('Kept', 3, 0, 'named')
+      const before = ids()
+      fail.full = 8
+      expect(await add()).toEqual({ stored: false })
+      expect(ids()).toEqual(before)
     })
     it('a trip with no versions yet takes the oldest of any trip, also with a broken index', async () => {
-      fill('Mid', 2, 50); fill('Old', 2, 0)
-      fail.full = 4; fail.index = 'all'
+      fill('Mid', 6, 50); fill('Old', 6, 0)
+      fail.full = 12; fail.index = 'all'
       expect(await add()).toEqual({ stored: true })
-      expect(ids().slice(0, -1)).toEqual(['Mid-0', 'Mid-1', 'Old-1'])
+      expect(ids()).not.toContain('Old-0')
+      expect(ids()).toContain('Mid-0')
     })
-    it('when nothing helps, what was dropped is put back', async () => {
+    it('where deleting frees nothing for the same transaction, every old version stays', async () => {
       fill('Old', 10, 0); fill('New', 2, 100)
-      const before = ids().sort()
-      // The new version never fits, whatever is dropped; the old ones do.
-      const set = db.set.bind(db)
-      const put: string[] = []
-      db.set = (k, v) => {
-        const id = String(k).split('\u0000')[1]
-        if (!before.includes(id)) throw new DOMException('full', 'QuotaExceededError')
-        put.push(id)
-        return set(k, v)
-      }
+      const before = ids()
+      fail.full = 12; fail.puts = true
+      fail.hook = (op, on) => { if (on === db && op === 'del') throw new Error('a delete of its own') }
       expect(await add()).toEqual({ stored: false })
-      delete (db as Partial<Db>).set
-      expect(ids().sort()).toEqual(before)
-      expect(put).toContain('New-0')
-      expect(put.length).toBeLessThanOrEqual(5)
+      expect(ids()).toEqual(before)
+    })
+    it('a write that throws halfway leaves every old version', async () => {
+      fill('New', 2, 100)
+      fail.full = 2
+      fail.hook = (op) => { if (op === 'tx-put') throw new DOMException('no copy', 'DataCloneError') }
+      expect(await add()).toEqual({ stored: false })
+      expect(ids()).toEqual(['New-0', 'New-1'])
     })
   })
 })

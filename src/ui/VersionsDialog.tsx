@@ -71,7 +71,7 @@ export function VersionsDialog({ folder, folderKey, items, onClose, onRestored, 
   // no photos never shares photos with the folder; its versions are still this folder's own.
   const { photos } = book
   const belongs = useCallback<Belongs>(
-    (b, v) => sameTrip({ folderKey, photos }, { folderKey: v.folderKey, photos: b.photos }) || sharesPhotos(b, items),
+    (b, v) => sameTrip({ folderKey: v.folderKey, photos: b.photos }, { folderKey, photos }) || sharesPhotos(b, items),
     [folderKey, photos, items])
   const depsRef = useRef(deps)
   depsRef.current = deps

@@ -552,13 +552,20 @@ export function relink(book: Book, items: MediaItem[]): RelinkResult {
  * another trip's, so it is not claimed.
  */
 export function sharesPhotos(book: Pick<Book, 'photos'>, items: readonly { relPath: string; size: number }[]): boolean {
-  if (!book.photos.length) return false
-  const exact = new Set(items.map((i) => `${i.relPath}|${i.size}`))
-  const named = new Set(items.map((i) => `${baseName(i.relPath)}|${i.size}`))
-  const here = book.photos.filter((p) => exact.has(`${p.relPath}|${p.size}`) || named.has(`${baseName(p.relPath)}|${p.size}`)).length
-  return here * 2 >= book.photos.length || here >= SHARED_PHOTOS_ENOUGH
+  const here = photosHere(book, items)
+  return here > 0 && (here * 2 >= book.photos.length || here >= SHARED_PHOTOS_ENOUGH)
 }
 export const SHARED_PHOTOS_ENOUGH = 5
+/** The stricter form: every photo of the book is here, or at least SHARED_PHOTOS_ENOUGH of them. */
+export function photosAllIn(book: Pick<Book, 'photos'>, items: readonly { relPath: string; size: number }[]): boolean {
+  const here = photosHere(book, items)
+  return here > 0 && (here === book.photos.length || here >= SHARED_PHOTOS_ENOUGH)
+}
+function photosHere(book: Pick<Book, 'photos'>, items: readonly { relPath: string; size: number }[]): number {
+  const exact = new Set(items.map((i) => `${i.relPath}|${i.size}`))
+  const named = new Set(items.map((i) => `${baseName(i.relPath)}|${i.size}`))
+  return book.photos.filter((p) => exact.has(`${p.relPath}|${p.size}`) || named.has(`${baseName(p.relPath)}|${p.size}`)).length
+}
 
 /**
  * The book's photo list brought up to date with the folder: photos added since are added (so travelbook.json

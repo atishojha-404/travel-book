@@ -57,7 +57,13 @@ const bars = (b: Book) => back(b).elements.find((e) => e.type === 'doodle' && e.
 const year = (b: Book) => texts(b).find((e) => e.role === 'back-line' && !e.said)!
 const ticks = (b: Book) => { const p = backParts(b, its); return BACK_PARTS.filter((k) => p[k].on) }
 const paper = (b: Book) => { const { background, paperColor, bgPhotoId, pattern, illustration } = back(b); return { background, paperColor, bgPhotoId, pattern, illustration } }
-const anon = (els: Element[]) => els.map(({ id: _id, ...e }) => (e.type === 'tape' ? { ...e, color: '' } : e))
+/** Elements without what differs between two alike: ids, the tape colours that go by them, and which part a line notes it is. */
+const anon = (els: Element[]) => els.map(({ id: _id, ...e }) => {
+  if (e.type === 'tape') return { ...e, color: '' }
+  if (e.type !== 'text') return e
+  const { part: _part, ...rest } = e
+  return rest
+})
 /** What each app-made element is, for messages and for comparing pages. */
 const partName = (e: Element): string => (e.type === 'text' ? e.said?.key ?? 'year' : e.type === 'photo' ? e.role ?? 'photo' : e.type)
 
@@ -292,6 +298,7 @@ describe('changing the back\'s design', () => {
     let b = withMine(built())
     b = patchBack(b, said(b, 'blurb').id, { text: 'Our week by the sea.', font: 'shadows', color: '#ff0000' })
     b = patchBack(b, said(b, 'until').id, { sizePt: 21 })
+    const { box } = said(b, 'until')
     for (const d of [...ALL, ...[...ALL].reverse()]) {
       b = to(d)(b)
       expect(b.backCover!.design).toBe(d)
@@ -299,7 +306,9 @@ describe('changing the back\'s design', () => {
       expect(said(b, 'until').sizePt).toBe(21)
       expect(mineOf(b)).toEqual(mine)
       const fresh = backElements(b, its, backSide(b))
-      for (const key of ['until', 'madeWith']) expect(said(b, key).box, `${d} ${key}`).toEqual((fresh.find((e) => e.type === 'text' && e.said?.key === key) as TextEl).box)
+      expect(said(b, 'madeWith').box, d).toEqual((fresh.find((e) => e.type === 'text' && e.said?.key === 'madeWith') as TextEl).box)
+      // A line the owner sized stays where it is.
+      expect(said(b, 'until').box, d).toEqual(box)
     }
   })
 

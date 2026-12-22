@@ -1,6 +1,6 @@
 // The four whole-book styles as data, plus the pure helpers that cover switching and one-click restyling use.
 import { DEFAULT_COVER_COLOUR, inkOn, inkOnCloth, isColourDesign } from './coverColour'
-import type { Book, CoverChoice, CoverDesign, Element, FontId, IllustrationId, Page, PageKind, PatternId, StyleId, TextRole } from './model'
+import type { BackChoice, Book, CoverChoice, CoverDesign, Element, FontId, IllustrationId, Page, PageKind, PatternId, StyleId, TextRole } from './model'
 import type { PaperPatch } from './ops'
 import { paperBase, withoutDefaultColour } from './paper'
 import { CLOTH_COLOURS, CREAM, CREW_STAMP_RED, DIARY_INK, INK_BLUE, PAPER, PLAIN_PAPER, POLAROID_CAPTION_MM, STAMP_RED, TAPE_YELLOW } from './style'
@@ -111,10 +111,19 @@ export const currentCover = (book: Book): CoverDesign => book.cover?.design ?? '
 /** The front cover's whole choice: Kraft in a book without one. */
 export const coverChoice = (book: Book): CoverChoice => book.cover ?? { design: 'kraft' }
 
+type BackKeeping = Pick<BackChoice, 'off' | 'strip' | 'taken' | 'keptStrip' | 'laid'>
+/** The back's saved choice in two: how it looks, and what it keeps about its parts. */
+export function splitBack(saved: BackChoice): { look: Omit<BackChoice, keyof BackKeeping>; parts: BackKeeping } {
+  const { off, strip, taken, keptStrip, laid, ...look } = saved
+  return {
+    look,
+    parts: { ...(off ? { off } : {}), ...(strip ? { strip } : {}), ...(taken ? { taken } : {}), ...(keptStrip ? { keptStrip } : {}), ...(laid ? { laid } : {}) },
+  }
+}
+
 /** What the back cover shows: its own choice, or what the front implies. */
 export function effectiveBack(book: Book): CoverChoice {
-  const { off: _off, strip: _strip, taken: _taken, design, ...own } = book.backCover ?? {}
-  void _off; void _strip; void _taken
+  const { design, ...own } = splitBack(book.backCover ?? {}).look
   if (design) return { ...own, design }
   const front = coverChoice(book)
   // An older book's cloth colour is only on its cover page.

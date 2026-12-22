@@ -1,3 +1,4 @@
+import { isBackText, partOfText } from './backRoles'
 import { isColourDesign } from './coverColour'
 import { fillForPanoramas, isPanoramaHalf, panoramaPartner, startsPair, repairPanoramas } from './layout/panorama'
 import { pageSide, repad } from './layout/spreads'
@@ -43,6 +44,12 @@ export const updateElement = (pageId: string, elId: string, patch: Partial<Eleme
     const elements = p.elements.slice()
     const next = { ...p.elements[i], ...patch } as Element
     if (next.type === 'text' && 'text' in patch) delete next.noteBy // edited text is the owner's now
+    const old = p.elements[i]
+    if (next.type === 'text' && 'text' in patch && isBackText(old) && !old.said && !old.part) {
+      // Only its words said which line of the back cover this is.
+      const part = partOfText(old)
+      if (part) next.part = part
+    }
     elements[i] = next
     return { ...p, elements }
   })

@@ -2,6 +2,7 @@
 // Each such value records what it said (a `Said`); a value whose text still equals the old language's rendering
 // is rewritten in the new one, any other loses its record so later changes leave it alone. Nothing moves.
 import { langOf, say, type LangId, type Said } from './lang'
+import { isBackText, partOfRecord } from './backRoles'
 import type { BackChoice, Book, Element, Page, PhotoLook } from './model'
 import type { Op } from './ops'
 
@@ -25,7 +26,10 @@ function rewriteElement(e: Element, from: LangId, to: LangId): Element {
     case 'text': {
       if (!e.said) return e
       const r = rewrite(e.text, e.said, from, to)
-      return r ? (r.text === e.text ? e : { ...e, text: r.text }) : without(e, 'said')
+      if (r) return r.text === e.text ? e : { ...e, text: r.text }
+      // A line of the back cover is still known as its part.
+      const part = isBackText(e) ? e.part ?? partOfRecord(e.said) : undefined
+      return { ...without(e, 'said'), ...(part ? { part } : {}) }
     }
     case 'stamp': {
       if (!e.said) return e
@@ -81,6 +85,10 @@ function rewriteLooks<C extends BackChoice>(c: C, from: LangId, to: LangId): C {
   return { ...c, photoLooks: Object.fromEntries(looks) }
 }
 
+/** The back's choice with the captions of a strip that is put away in `to`. */
+const rewriteStrip = (c: BackChoice, from: LangId, to: LangId): BackChoice =>
+  (c.keptStrip ? { ...c, keptStrip: c.keptStrip.map((e) => rewriteElement(e, from, to)) } : c)
+
 /**
  * Change the book language in one Op: recorded values still as the app wrote them are rewritten, edited ones keep
  * their text and lose their record. Only recorded values and `book.lang` change (absent for English); nothing is
@@ -93,7 +101,7 @@ export const setLanguage = (lang: LangId): Op => b => {
   void _old
   return {
     ...rest, ...(lang !== 'en' ? { lang } : {}),
-    ...(b.cover ? { cover: rewriteLooks(b.cover, from, lang) } : {}), ...(b.backCover ? { backCover: rewriteLooks(b.backCover, from, lang) } : {}),
+    ...(b.cover ? { cover: rewriteLooks(b.cover, from, lang) } : {}), ...(b.backCover ? { backCover: rewriteStrip(rewriteLooks(b.backCover, from, lang), from, lang) } : {}),
     pages: b.pages.map((p) => rewritePage(p, from, lang)),
   }
 }

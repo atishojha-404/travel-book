@@ -44,8 +44,14 @@ export function stripPhotos(book: Book, choice: CoverChoice, items: MediaItem[])
   return all.filter((i) => !used.has(i.id)).slice(0, 3)
 }
 
-/** The elements of one part in its place; none when it has no place or nothing to show. */
-export function makePart(book: Book, choice: CoverChoice, part: BackPart, spots: BackSpots, items: MediaItem[]): Element[] {
+/** Notes on the lines among `els`, made for `part`, which part they are. */
+const named = (els: Element[], part: BackPart): Element[] => els.map((e) => (e.type === 'text' ? { ...e, part } : e))
+
+/** The elements of one part in its place, its lines noting which it is; none when it has no place or nothing to show. */
+export const makePart = (book: Book, choice: CoverChoice, part: BackPart, spots: BackSpots, items: MediaItem[]): Element[] =>
+  named(partElements(book, choice, part, spots, items), part)
+
+function partElements(book: Book, choice: CoverChoice, part: BackPart, spots: BackSpots, items: MediaItem[]): Element[] {
   const color = roleDefault(book.theme, choice, 'back-line', 'back').color
   const line = (at: Line, said: Said, role: Extract<TextRole, 'back-blurb' | 'back-line'>, extra: Partial<TextEl> = {}) => [saidText(book, at.box, said, role, at.pt, { color, ...extra })]
   switch (part) {
@@ -73,9 +79,10 @@ export function makePart(book: Book, choice: CoverChoice, part: BackPart, spots:
 export const isWanted = (book: Book, choice: CoverChoice, part: BackPart): boolean =>
   !book.backCover?.off?.includes(part) && (part !== 'photos' || !showsPhoto(choice) || !!book.backCover?.strip)
 
-/** The parts a build or refill puts on a back page on `side`, each in its place. */
+/** The parts a build or refill puts on a back page on `side`, each in its place. On a back that follows the front the lines are as they always were. */
 export function backElements(book: Book, items: MediaItem[], side: Side): Element[] {
   const choice = effectiveBack(book)
   const spots = backSpots(book, choice, side, appWords(book))
-  return ORDER.filter((part) => isWanted(book, choice, part)).flatMap((part) => makePart(book, choice, part, spots, items))
+  const make = book.backCover?.design ? makePart : partElements
+  return ORDER.filter((part) => isWanted(book, choice, part)).flatMap((part) => make(book, choice, part, spots, items))
 }

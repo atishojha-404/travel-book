@@ -6,6 +6,7 @@ import {
   coverHeroId, coverPage, coverPhotoEls, coverPhotoIds, coverSlots, designProblem, hasGaps, isCoverPhoto, laidPhotos, pickedInto, placedPhotos, rememberLooks,
   savedChoice, shownChoice, withLook, type CoverSlots, type PhotoEl,
 } from './coverPhotos'
+import { sameBox } from './layout/backPlaces'
 import { relayBack, restyleBackElement, withBackChoice } from './layout/backCover'
 import {
   collageCount, cornerStickers, coverHero, coverPhotoEl, coverSpots, coverTextPt, hasNoPhoto, hasPolaroid, photoBoxes, titleAtOf, titlePlaces, type CoverSide,
@@ -15,7 +16,7 @@ import type { MediaItem } from './media'
 import type { BackChoice, Book, CoverChoice, CoverDesign, Element, IllustrationId, Page, PatternId, StyleId, TitlePlace } from './model'
 import { FULL_CROP, setPagePaper, withPaper, type Op } from './ops'
 import { CLOTH_COLOURS } from './style'
-import { STYLES, coverChoice, coverPaper, effectiveBack, patternOf, pickTapeColor, placeOf, restyleText, samePaper, sizeFactor, stylePaper } from './styles'
+import { STYLES, coverChoice, coverPaper, effectiveBack, patternOf, pickTapeColor, placeOf, restyleText, samePaper, sizeFactor, splitBack, stylePaper } from './styles'
 
 type TextEl = Extract<Element, { type: 'text' }>
 
@@ -211,7 +212,7 @@ function dressBack(old: Book, b: Book, photos: PhotoEl[] | null, heroId: string 
   const from = effectiveBack(old), now = effectiveBack(b)
   const out = setPagePaper(page.id, coverPaper(now, heroId ?? undefined))(b)
   // A picture on a back that follows the front is not the app's: it is left as it was.
-  const illustration = now.design === 'illustrated' ? now.illustration ?? 'mountains' : from.design === 'illustrated' ? undefined : page.illustration
+  const illustration = now.design === 'illustrated' ? now.illustration ?? 'mountains' : from.design === 'illustrated' || b.backCover?.design ? undefined : page.illustration
   return relayBack(old, setArt(page.id, { illustration, pattern: patternOf(now) })(out), photos, [...items])
 }
 
@@ -289,7 +290,8 @@ function designChoice(was: CoverChoice, page: Page, design: CoverDesign, opts: C
  * Give the back a design of its own, or with 'same' let it follow the front again. Its parts move to the area the
  * design leaves free; edited wording, fonts, colours and sizes and everything the owner added stay, and its photos,
  * colour and pattern are remembered from design to design. What is chosen already returns the same book, unless a photo
- * was deleted from it, whose place is then filled, and so does a design the book has too few photos for.
+ * was deleted from it, whose place is then filled, or the page does not match the choice, and so does a design the book
+ * has too few photos for.
  */
 export const setBackDesign = (design: CoverDesign | 'same', items: readonly MediaItem[], opts: Omit<CoverOpts, 'items'> = {}): Op => b => {
   const page = coverPage(b, 'back')
@@ -300,16 +302,29 @@ export const setBackDesign = (design: CoverDesign | 'same', items: readonly Medi
   // An illustrated back starts with the front's picture, if it has one.
   const illustration = opts.illustration ?? (own !== 'illustrated' && front.design === 'illustrated' ? front.illustration : undefined)
   const { choice, same } = designChoice(own ? effectiveBack(b) : startingBack(b), page, design, { ...opts, illustration })
-  const gaps = !!own && same && hasGaps(b, 'back')
-  if (own && same && !gaps) return b
-  const { off, strip, taken } = saved
-  return changeBack(b, page, { ...choice, ...(off ? { off } : {}), ...(strip ? { strip } : {}), ...(taken ? { taken } : {}) }, items, gaps)
+  const repair = design === own && (!showsChoice(b, page) || (same && hasGaps(b, 'back')))
+  if (own && same && !repair) return b
+  return changeBack(b, page, { ...choice, ...splitBack(saved).parts }, items, repair)
+}
+
+/** The designs with photos in places of their own. */
+const PLACING: readonly CoverDesign[] = ['split', 'framed', 'window', 'collage']
+
+/** Whether the back page has the paper, picture and kind of photos its own design gives it; a damaged or half-saved file may not. */
+function showsChoice(b: Book, page: Page): boolean {
+  const choice = effectiveBack(b), want = coverPaper(choice, page.bgPhotoId), photos = coverPhotoEls(page), onPage = photos.length > 0
+  // A photo the owner moved is fine; one exactly where another design has it is not.
+  const isIn = (design: CoverDesign) => photoBoxes(b, { ...choice, design }, 'back').photos.some((c) => sameBox(c, photos[0].box))
+  if (onPage && !isIn(choice.design) && PLACING.some(isIn)) return false
+  return page.background === want.background && page.pattern === patternOf(choice)
+    && (!want.paperColor || sameColour(page.paperColor ?? '', want.paperColor))
+    && (choice.design === 'photo' ? page.bgPhotoId !== undefined && !onPage : !onPage || !hasNoPhoto(choice.design, 'back'))
+    && (page.illustration !== undefined) === (choice.design === 'illustrated')
 }
 
 /** What a back that follows the front starts its own design from: what it had before, else the front's colour, cloth and pattern. */
 function startingBack(b: Book): CoverChoice {
-  const { off: _off, strip: _strip, taken: _taken, ...saved } = b.backCover ?? {}
-  void _off; void _strip; void _taken
+  const saved = splitBack(b.backCover ?? {}).look
   const { design, clothColor, color, pattern } = effectiveBack(b)
   // The grey behind a photo and the cream behind a picture are not colours anybody chose.
   const chosen = color && isColourDesign(coverChoice(b).design)
@@ -451,7 +466,8 @@ export const applyStyle = (id: StyleId): Op => b => {
     return paperKept ? next : withPaper(next, stylePaper(id, p.kind))
   })
   // The new style's papers win over a look's: its pageLook keeps only the frame and filter.
-  let base: Book = { ...b, theme: id, pages }
+  const away = b.backCover?.keptStrip?.map((e): Element => (e.type === 'tape' && inList(from.tape, e.color) ? { ...e, color: pickTapeColor(id, e.id) } : e))
+  let base: Book = { ...b, theme: id, pages, ...(away ? { backCover: { ...b.backCover, keptStrip: away } } : {}) }
   if (b.pageLook?.papers) {
     const { papers: _drop, ...keep } = b.pageLook
     void _drop

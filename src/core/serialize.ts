@@ -8,7 +8,8 @@ import type { PaperPatch } from './ops'
 import type { Look } from './bookLook'
 import { LANGS, SAY_KEYS, type LangId, type Said, type SayArg, type SayKey } from './lang'
 import { DOODLE_MAX_NUMBERS, DOODLE_MAX_STROKES, DOODLE_PT_MARGIN } from './doodle'
-import { BACK_PARTS, FILTER_IDS, FRAMES, LOOK_KINDS, MAX_PHOTO_LOOKS, PATTERN_IDS, PIECE_KINDS, PLACE_MAX_CHARS, TITLE_PLACES, type BackChoice, type BackPart, type Book, type Box, type CoverChoice, type CrewMember, type PageLook, type PhotoLook, type PhotoRef, type PieceKind, type Stroke } from './model'
+import { isBackPhoto } from './backRoles'
+import { BACK_LINES, BACK_PARTS, FILTER_IDS, FRAMES, LOOK_KINDS, MAX_PHOTO_LOOKS, PATTERN_IDS, PIECE_KINDS, PLACE_MAX_CHARS, TITLE_PLACES, type BackChoice, type BackPart, type Book, type Box, type CoverChoice, type CrewMember, type Element, type PageLook, type PhotoLook, type PhotoRef, type PieceKind, type Stroke } from './model'
 import { QR_CAPTION_MM, QR_MIN_W, cleanQrCaption, cleanQrLink, qrBoxHeight } from './qrCode'
 import { MOOD, PIECE_FIELDS, WEATHER } from './pieces'
 import { MAX_TRIM_MM, MIN_TRIM_MM, PRINT_MARGIN_LIMITS, PRINT_SHOP_LIMITS, SIZE_PT_LIMITS } from './units'
@@ -238,6 +239,7 @@ function readElement(e: unknown): Record<string, unknown> | null {
   if (e.type === 'photo' && isStr(e.caption)) out.caption = clip(e.caption)
   if (e.type === 'text' && !isStr(e.noteBy)) delete out.noteBy
   if (e.type === 'text' && !isStr(e.block)) delete out.block
+  if (e.type === 'text' && !(inList(BACK_PARTS, e.part) && inList(['back-blurb', 'back-line'], e.role))) delete out.part
   if (e.type === 'text') { out.text = clip(e.text as string); out.sizePt = clamp(e.sizePt as number, SIZE_PT_LIMITS[0], SIZE_PT_LIMITS[1]) }
   if (e.type === 'qr') {
     out.url = cleanQrLink(e.url as string)
@@ -410,14 +412,35 @@ function cleanCover(v: CoverChoice, photoIds: Set<string>): CoverChoice {
   }
 }
 
+/** A strip of small photos that was put away: only the back's photos, of the book's own, and their tapes; undefined when none is left. */
+function cleanStrip(v: unknown, photoIds: Set<string>): Element[] | undefined {
+  if (!Array.isArray(v)) return undefined
+  const els = v.slice(0, LIMITS.elementsPerPage).flatMap((e) => (readElement(e) ?? []) as Element[] | Element)
+  const photos = new Set(els.filter((e) => isBackPhoto(e) && photoIds.has(e.photoId)).map((e) => e.id))
+  const tapes = new Set([...photos].map((id) => `${id}.tape`))
+  return photos.size ? els.filter((e) => (e.type === 'photo' ? photos.has(e.id) && isBackPhoto(e) : e.type === 'tape' && tapes.has(e.id))) : undefined
+}
+
+/** The places noted for the back's lines, each kept only when it is usable. */
+function cleanLaid(v: unknown): BackChoice['laid'] {
+  if (!isObj(v)) return undefined
+  const out: NonNullable<BackChoice['laid']> = {}
+  for (const k of BACK_LINES) {
+    const at = v[k]
+    if (isObj(at) && isBox(at.box) && isNum(at.pt) && at.pt > 0) out[k] = { box: clampBox(at.box as Box, -BOX_LIMIT_MM, BOX_LIMIT_MM), pt: at.pt }
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
 /** The back cover's choice, or undefined when it is damaged. One with an unknown design follows the front again. */
 function cleanBackCover(v: unknown, photoIds: Set<string>): BackChoice | undefined {
   if (!isObj(v)) return undefined
   const parts = (list: unknown) => (Array.isArray(list) ? [...new Set(list.filter((p): p is BackPart => inList(BACK_PARTS, p)))] : [])
-  const off = parts(v.off), taken = parts(v.taken)
+  const off = parts(v.off), taken = parts(v.taken), keptStrip = cleanStrip(v.keptStrip, photoIds), laid = cleanLaid(v.laid)
   return {
     ...cleanCoverFields(v, photoIds), ...(off.length ? { off } : {}),
     ...(v.strip === true ? { strip: true } : {}), ...(taken.length ? { taken } : {}),
+    ...(keptStrip ? { keptStrip } : {}), ...(laid ? { laid } : {}),
   }
 }
 
@@ -599,6 +622,8 @@ export function relink(book: Book, items: MediaItem[]): RelinkResult {
   if (!remap.size && photos.every((p, i) => p === book.photos[i])) return { book, ...result }
 
   const re = (id: string) => remap.get(id) ?? id
+  const reElement = (e: Element): Element => (e.type === 'photo' && remap.has(e.photoId) ? { ...e, photoId: re(e.photoId) } : e)
+  const reStrip = (c: BackChoice): BackChoice => (c.keptStrip ? { ...c, keptStrip: c.keptStrip.map(reElement) } : c)
   /** A cover's choice with the photos it remembers under their new ids. */
   const reCover = <C extends BackChoice>(c: C): C => ({
     ...c,
@@ -613,7 +638,7 @@ export function relink(book: Book, items: MediaItem[]): RelinkResult {
       ...book,
       photos,
       ...(book.cover ? { cover: reCover(book.cover) } : {}),
-      ...(book.backCover ? { backCover: reCover(book.backCover) } : {}),
+      ...(book.backCover ? { backCover: reStrip(reCover(book.backCover)) } : {}),
       picks: book.picks.map(re),
       crew: book.crew.map((c) => {
         const face = c.facePhotoId && remap.has(c.facePhotoId), cover = c.coverPhotoId && remap.has(c.coverPhotoId)
@@ -622,7 +647,7 @@ export function relink(book: Book, items: MediaItem[]): RelinkResult {
       pages: book.pages.map((pg) => ({
         ...pg,
         ...(pg.bgPhotoId && remap.has(pg.bgPhotoId) ? { bgPhotoId: re(pg.bgPhotoId) } : {}),
-        elements: pg.elements.map((e) => (e.type === 'photo' && remap.has(e.photoId) ? { ...e, photoId: re(e.photoId) } : e)),
+        elements: pg.elements.map(reElement),
       })),
     },
   }

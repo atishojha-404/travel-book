@@ -131,10 +131,19 @@ Photos marked *to the bleed* run off the page by the book's bleed on the outer e
 - The parts are laid out in the design's free area, with a place kept for every part whether ticked or not, so parts
   never overlap when one comes back. A part that has no room or no content (no facts known, no photos) is greyed out
   with the reason: "No room with this design" or "Nothing to show yet".
-- The small photo strip starts unticked when the back's own design shows a photo; choosing the design by hand never
-  removes a strip the owner has changed.
+- The small photo strip starts unticked when the back's own design shows a photo. A strip the owner edited (a photo
+  swapped, captioned, cropped, coloured, turned or moved) is kept where the design has room for it. Where there is none
+  it is put away whole, as the owner left it, and comes back with a design that has room, or when ticked; it is never
+  drawn over a photo. Filters, frames and brightening set for the whole book, fewer or more photos, and photos whose
+  size isn't known are not edits of the strip.
 - Changing the back's design moves the parts the app made to the new free area and recolours them. Wording, fonts and
-  colours the owner changed are kept. Things the owner added stay where they are.
+  colours the owner changed are kept. A line the owner moved, turned or resized stays where it is, and so do things the
+  owner added. An untouched line the new design has no room for goes, and comes back with a design that has room.
+- A change of only the front, the book style, the language or a colour never moves or removes anything on the back.
+- A line stays known as its part whatever its words, language, size or place. The Barcode and year box is ticked while
+  either is there; ticking adds what is missing of the bars and keeps a year the owner re-worded.
+- Choosing the design a back already has puts right a page that does not match it (from a damaged file), and otherwise
+  changes nothing.
 - **Refill the back cover** stays, now under the tick boxes, and leaves out only the unticked parts.
 - The spine keeps today's rule: the back's colour, or the front's when the back is a photo.
 

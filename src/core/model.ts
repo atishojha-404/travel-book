@@ -32,7 +32,7 @@ export const PIECE_KINDS: readonly PieceKind[] = ['ticket', 'boarding', 'postcar
 export interface Stroke { color: string /* #rrggbb */; width: number; pts: number[] }
 export type Element =
   | { id: string; type: 'photo'; box: Box; rotation: number; photoId: string; crop: Box /* 0..1 fractions */; frame: FrameId; filter?: FilterId; brighten?: true; caption?: string; /** What the app wrote as the caption, so a language change can rewrite it. */ captionSaid?: Said; role?: PhotoRole; panorama?: { id: string; half: 'left' | 'right' } }
-  | { id: string; type: 'text'; box: Box; rotation: number; text: string; font: FontId; sizePt: number; color: string; align: 'left' | 'center' | 'right'; role?: TextRole; /** Id of the crew member whose note this is; removed when the owner edits the text. */ noteBy?: string; /** Joins a writing prompt to its answer, so they move and are removed together. */ block?: string; /** What the app wrote, so a language change can rewrite it. */ said?: Said }
+  | { id: string; type: 'text'; box: Box; rotation: number; text: string; font: FontId; sizePt: number; color: string; align: 'left' | 'center' | 'right'; role?: TextRole; /** Id of the crew member whose note this is; removed when the owner edits the text. */ noteBy?: string; /** Joins a writing prompt to its answer, so they move and are removed together. */ block?: string; /** What the app wrote, so a language change can rewrite it. */ said?: Said; /** Which part of the back cover this line is, once neither its record nor its words say so. */ part?: BackPart }
   | { id: string; type: 'sticker'; box: Box; rotation: number; stickerId: string /* 'tw:1f3d4' or 'user:<id>' */ }
   | { id: string; type: 'tape'; box: Box; rotation: number; color: string }
   | { id: string; type: 'stamp'; box: Box; rotation: number; lines: string[]; color: string; /** What the app wrote (the lines joined by '\n'). */ said?: Said }
@@ -53,6 +53,9 @@ export const TITLE_PLACES: readonly TitlePlace[] = ['top', 'middle', 'bottom']
 /** What the app puts on the back cover, each with a tick box. */
 export type BackPart = 'blurb' | 'photos' | 'facts' | 'barcode' | 'until' | 'made'
 export const BACK_PARTS: readonly BackPart[] = ['blurb', 'photos', 'facts', 'barcode', 'until', 'made']
+/** The parts of the back cover that are words. */
+export type BackLine = 'blurb' | 'facts' | 'until' | 'made'
+export const BACK_LINES: readonly BackLine[] = ['blurb', 'facts', 'until', 'made']
 /** How a cover photo was cropped and coloured, and its caption, remembered while no design shows it. */
 export interface PhotoLook { crop: Box; filter?: FilterId; brighten?: true; caption?: string; captionSaid?: Said }
 /** The most photo looks a cover remembers: the latest ones. */
@@ -88,6 +91,10 @@ export type BackChoice = Partial<Omit<CoverChoice, 'titleAt' | 'stickersOff' | '
   strip?: true
   /** The parts the app left out for the design's sake, so it may put them back with another. */
   taken?: BackPart[]
+  /** The small photos and their tapes, put away as the owner left them while the design has no room for them. */
+  keptStrip?: Element[]
+  /** Where the app last put a line that no longer says the app's words, by which it knows the place and size (pt, in Diary's fonts) as its own. */
+  laid?: Partial<Record<BackLine, { box: Box; pt: number }>>
 }
 export type StyleId = 'diary' | 'minimal' | 'vintage' | 'scrapbook'
 export interface Page {

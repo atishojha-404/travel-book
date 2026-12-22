@@ -1,12 +1,12 @@
 // Where the back cover's parts go: the area each design leaves free, and in it a place for the blurb, the strip of up to
 // three polaroids, the facts line and the closing row ("Until the next trip", a decorative barcode with the year under
 // it, "Made with Travel Book"). Also what the parts say.
-import { WORDS, say, type Said } from '../lang'
+import { LANGS, WORDS, say, type Said } from '../lang'
 import { rendered } from '../language'
-import type { BackPart, Book, Box, CoverChoice } from '../model'
+import type { BackChoice, BackLine, BackPart, Book, Box, CoverChoice, CoverDesign, DoodleEl, Element, StyleId } from '../model'
 import { BACK_BAND_FRACTION } from '../paper'
 import { PT_TO_MM } from '../style'
-import { STYLES, sizeFactor } from '../styles'
+import { STYLES, roleDefault, sizeFactor } from '../styles'
 import { safeBox } from '../units'
 import { evenBox, hasNoPhoto, photoBoxes, rows } from './coverLayout'
 import { POLAROID_ASPECT, TAPE_H, estimateTextHeightMm } from './diary'
@@ -73,6 +73,8 @@ const ROW_GAP = 2
 const EM = 0.55
 const PT = { blurb: 14, facts: 12, until: 12, year: 9, made: 8 }
 const MIN_BLURB_PT = 6
+/** "Made with Travel Book" may shrink to this between longer words than it was placed for. */
+const MIN_MADE_PT = 5
 const FACTS_H = PT.facts * PT_TO_MM * 1.6
 
 /** How much bigger than its base size everything on the back is: the safe box width over 150 mm, from 1 to 1.5. */
@@ -87,6 +89,8 @@ export interface Strip { y: number; h: number; cx: number; cw: number; w: number
 /** The places of the back's parts; null where the design has no room for one. The year goes with the barcode. */
 export interface BackSpots {
   blurb: Line; photos: Strip | null; facts: Line | null; until: Line; barcode: Box; year: Line | null; made: Line | null
+  /** For "Made with" already on the page when its usual place is too short for the words around it: the middle of what they leave. */
+  tightMade: Line | null
 }
 /** One thing on the back: a part, or the year, which comes and goes with the barcode. */
 export type Piece = BackPart | 'year'
@@ -94,7 +98,7 @@ export const partOfPiece = (p: Piece): BackPart => (p === 'year' ? 'barcode' : p
 /** The parts in the order they are made and stacked. */
 export const ORDER: readonly BackPart[] = ['blurb', 'photos', 'facts', 'until', 'barcode', 'made']
 
-export type Words = Record<'blurb' | 'facts' | 'until' | 'made', string>
+export type Words = Record<BackLine, string>
 const saidOf = (book: Book): Record<keyof Words, Said> =>
   ({ blurb: blurbSaid(book), facts: factsSaid(book), until: { key: 'until' }, made: { key: 'madeWith' } })
 /** The parts' words as the app writes them in the book's language. */
@@ -104,7 +108,7 @@ export function appWords(book: Book): Words {
 }
 
 /** The closing row, its bottom on `s`'s: the barcode (and the year under it) on the right, the texts either side centred on the bars. */
-function closingRow(book: Book, s: Box, k: number, words: Words): Pick<BackSpots, 'until' | 'barcode' | 'year' | 'made'> & { rowTop: number } {
+function closingRow(book: Book, s: Box, k: number, words: Words): Pick<BackSpots, 'until' | 'barcode' | 'year' | 'made' | 'tightMade'> & { rowTop: number } {
   const bar = { w: BAR.w * k, h: BAR.h * k }
   const yearH = book.dateRange ? YEAR_H * k : 0
   const rowTop = s.y + s.h - (bar.h + yearH)
@@ -116,7 +120,11 @@ function closingRow(book: Book, s: Box, k: number, words: Words): Pick<BackSpots
   const madeW = widthAt(words.made, madePt)
   const made = { x: s.x + (s.w - madeW) / 2, y: rowTop, w: madeW, h: bar.h }
   const madeFits = made.x >= until.x + until.w + ROW_GAP && made.x + made.w <= barX - ROW_GAP
+  const gapX = until.x + until.w + ROW_GAP, gapW = barX - ROW_GAP - gapX
+  const tightPt = gapW > 0 ? Math.min(madePt, fitWidth(words.made, gapW, EM)) : 0
+  const tightW = widthAt(words.made, tightPt)
   return {
+    tightMade: tightPt >= MIN_MADE_PT ? { box: { ...made, x: gapX + (gapW - tightW) / 2, w: tightW }, pt: tightPt } : null,
     rowTop, until: { box: until, pt: untilPt }, barcode: { x: barX, y: rowTop, ...bar },
     year: yearH ? { box: { x: barX, y: rowTop + bar.h, w: bar.w, h: yearH }, pt: PT.year * k } : null,
     made: madeFits ? { box: made, pt: madePt } : null,
@@ -183,9 +191,10 @@ function ownSpots(book: Book, choice: CoverChoice, side: Side, words: Words, fac
   }
 }
 
+const blurbFactor = (style: StyleId): number => sizeFactor('back-blurb', STYLES[style].bodyFont)
+
 /** Where the parts saying `words` go for `choice` on a back page on `side`, top to bottom, all inside the safe box. */
-export function backSpots(book: Book, choice: CoverChoice, side: Side, words: Words): BackSpots {
-  const factor = sizeFactor('back-blurb', STYLES[book.theme].bodyFont)
+export function backSpots(book: Book, choice: CoverChoice, side: Side, words: Words, factor = blurbFactor(book.theme)): BackSpots {
   if (hasOwnArea(choice)) return ownSpots(book, choice, side, words, factor)
   const s = safeBox(book, side)
   const k = scaleOf(s)
@@ -207,4 +216,60 @@ export function backSpots(book: Book, choice: CoverChoice, side: Side, words: Wo
     photos: stripIn(s, space - (factsOn ? factsH + GAP : 0) - 2 * GAP, blurbBottom, factsOn ? factsTop : rowTop),
     facts: factsOn ? { box: { x: s.x, y: factsTop, w: s.w, h: factsH }, pt: factsPt(words.facts, s.w, k) } : null,
   }
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Knowing the app's own places
+
+export const near = (a: number, b: number) => Math.abs(a - b) < 1e-6
+export const sameBox = (a: Box, b: Box) => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h)
+
+/** The place of a piece; for "Made with" the tight one when it has no usual one. */
+export const spotOf = (spots: BackSpots, piece: Exclude<Piece, 'photos'>): { box: Box; pt?: number } | null =>
+  (piece === 'barcode' ? { box: spots.barcode } : piece === 'made' ? spots.made ?? spots.tightMade : spots[piece])
+
+/** One design for each of the different areas (a collage has the split's). */
+const AREAS: readonly CoverDesign[] = ['kraft', 'photo', 'illustrated', 'split', 'framed', 'window']
+const STYLE_IDS = Object.keys(STYLES) as StyleId[]
+
+/** What the app says, or said, in a line in any language: by its own record and by the trip as it is now. */
+export function appTexts(book: Book, line: BackLine, said: Said | undefined): string[] {
+  const now = saidOf(book)[line]
+  return [...new Set((said ? [said, now] : [now]).flatMap((s) => LANGS.map((l) => say(l, s))))]
+}
+
+/**
+ * Whether a line, the year or the barcode is still where and as big as the app put it, in any design, language or
+ * style, or where it `laid` the owner's words: its size over the diary size of that place, or null when the owner
+ * moved, turned or resized it. The design `first` and the page's side are the likeliest.
+ */
+export function appFactor(book: Book, e: Extract<Element, { type: 'text' }> | DoodleEl, piece: Exclude<Piece, 'photos'>, first: CoverChoice, side: Side, laid: BackChoice['laid']): number | null {
+  if (!near(e.rotation, 0)) return null
+  const factors = [1]
+  if (e.type === 'text') {
+    // A font the owner chose keeps the size the line had in whichever style it was chosen, until a crew change fits the blurb to it.
+    const usual = (style: StyleId) => roleDefault(style, first, e.role ?? null, 'back').font
+    const fonts = e.font === usual(book.theme) ? [e.font] : [...new Set([...STYLE_IDS.map(usual), e.font])]
+    factors.splice(0, 1, ...fonts.map((f) => sizeFactor(e.role ?? null, f)))
+  }
+  const match = (at: { box: Box; pt?: number } | null | undefined): number | undefined =>
+    (at && sameBox(at.box, e.box) ? factors.find((f) => e.type !== 'text' || at.pt === undefined || near(e.sizePt, at.pt * f)) : undefined)
+
+  const line = piece === 'barcode' || piece === 'year' ? null : piece
+  const noted = line && match(laid?.[line])
+  if (noted) return noted
+  const says = line && e.type === 'text' ? [...new Set([e.text, ...appTexts(book, line, e.said)])] : ['']
+  // Every line has its place whatever the others say, so they are left out here.
+  const words = (t: string): Words => ({ blurb: '', facts: '-', until: '', made: '', ...(line ? { [line]: t } : {}) })
+  const blurbFactors = new Set([...[book.theme, ...STYLE_IDS].map(blurbFactor), ...(e.type === 'text' ? [sizeFactor('back-blurb', e.font)] : [])])
+  for (const s of [side, side === 'left' ? 'right' : 'left'] as const) for (const choice of [first, ...AREAS.map((design) => ({ design }))]) {
+    if (piece !== 'blurb') {
+      for (const t of says) { const f = match(spotOf(backSpots(book, choice, s, words(t)), piece)); if (f) return f }
+      continue
+    }
+    const { box } = backSpots(book, choice, s, words('')).blurb
+    if (!near(box.x, e.box.x) || !near(box.y, e.box.y) || !near(box.w, e.box.w)) continue
+    for (const t of says) for (const b of blurbFactors) { const f = match(backSpots(book, choice, s, words(t), b).blurb); if (f) return f }
+  }
+  return null
 }

@@ -6,7 +6,7 @@ import { bestMoments } from './layout/specialPages'
 import type { MediaItem } from './media'
 import { MAX_PHOTO_LOOKS, type BackChoice, type Book, type Box, type CoverChoice, type CoverDesign, type Element, type Page, type PhotoLook } from './model'
 import { FULL_CROP } from './ops'
-import { coverChoice, effectiveBack } from './styles'
+import { coverChoice, effectiveBack, splitBack } from './styles'
 
 export type PhotoEl = Extract<Element, { type: 'photo' }>
 
@@ -255,7 +255,7 @@ export function placedPhotos(old: CoverSlots['els'], ids: readonly (string | und
 // ---- A photo's own crop, filter and brightening ----------------------------------------------------
 
 /** Whether a crop is one the app makes: the whole photo, or its middle at full width or full height. */
-const isUsualCrop = (c: Box): boolean =>
+export const isUsualCrop = (c: Box): boolean =>
   (near(c.w, 1) || near(c.h, 1)) && near(c.x, (1 - c.w) / 2) && near(c.y, (1 - c.h) / 2)
 
 /** The crop for another window: the owner's own, else the whole photo, as the app's middle square would cut too much off a wide one. */
@@ -356,9 +356,13 @@ export function coverForBuild(b: Book, items: readonly MediaItem[], autoId: stri
  */
 export function backForBuild(b: Book, items: readonly MediaItem[]): { choice: BackChoice | undefined; photoIds: string[] } {
   if (!b.backCover) return { choice: undefined, photoIds: [] }
-  const { photoIds: _ids, placedIds: _placed, keptPhotoId: _kept, off, strip, taken, ...saved } = b.backCover
-  void _ids; void _placed; void _kept
-  const parts: BackChoice = { ...(off ? { off } : {}), ...(strip ? { strip } : {}), ...(taken ? { taken } : {}) }
+  const { look, parts: { laid: _laid, keptStrip, ...kept } } = splitBack(b.backCover)
+  const { photoIds: _ids, placedIds: _placed, keptPhotoId: _kept, ...saved } = look
+  void _ids; void _placed; void _kept; void _laid
+  // A photo no longer in the book leaves a strip that is put away, with its tape.
+  const known = new Set(b.photos.map((p) => p.id)), lost = new Set(keptStrip?.flatMap((e) => (e.type === 'photo' && !known.has(e.photoId) ? [e.id, `${e.id}.tape`] : [])))
+  const away = keptStrip?.filter((e) => !lost.has(e.id))
+  const parts: BackChoice = { ...kept, ...(away?.length ? { keptStrip: away } : {}) }
   const { ids: [hero], picks } = coverSlots(b, 'back')
   const leftOut = hero !== undefined && !b.picks.includes(hero)
     && b.pages.some((p) => p.kind === 'content' && p.elements.some((e) => e.type === 'photo' && e.photoId === hero))

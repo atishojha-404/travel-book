@@ -21,8 +21,12 @@ account to make, and your photos are never uploaded.
   stickers, stamps and washi tape; add or delete pages; undo and redo.
 - **Gives the book its own look.**
   - Four whole-book styles: Diary, Minimal, Vintage and Scrapbook.
-  - Covers in kraft, cloth (six colours), a full-bleed trip photo, or an illustrated travel scene
-    (mountains, beach, city, forest, desert, snow).
+  - Ten cover designs: kraft, cloth, a plain colour, a full-page photo, colour and photo, a framed or
+    round photo, a collage of two to four photos, a pattern, or an illustrated travel scene (mountains,
+    beach, city, forest, desert, snow). The front and the back each have their own.
+  - Any cover colour: 16 ready-made ones, colours taken from your cover photo, or your own. The words
+    stay readable on all of them.
+  - A back cover with a blurb, small photos, trip facts and a barcode, each of which you can leave out.
   - Page papers: lined, dotted, grid, plain, kraft, cloth, watercolour, old map, or one of your
     own photos faded behind the page; plain papers come in six tints.
   - Eight fonts, from handwriting to typewriter to clean serif, including Devanagari.
@@ -62,8 +66,8 @@ saved as `travelbook.json` in your trip folder (and, as a backup, in your browse
    dedication note. Each person gets their own dedication page in their copy.
 4. **Build book**, then edit: drag, resize and rotate photos; edit captions and text; add stickers,
    stamps and tape; undo/redo. Save with the Save button or Ctrl+S (autosave also runs).
-   - **Book style** (toolbar) changes the whole book's style and its cover. Text and colours you
-     changed by hand are kept.
+   - **Book style** (toolbar) changes the whole book's style, and the design, colours and photos of
+     the front and back covers. Text and colours you changed by hand are kept.
    - To change one page's paper, click an empty part of the page: the paper choices appear in
      the panel on the right, with a button to use the same paper on every page of that kind.
 5. **Export**: choose the quality and whether to make one PDF per person and/or a plain copy.

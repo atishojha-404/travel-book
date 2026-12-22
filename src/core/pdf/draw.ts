@@ -12,7 +12,7 @@ import type { Book, Box, DoodleEl, Element, FilterId, FontId, IllustrationId, Pa
 import { langOf, photoMissing } from '../lang'
 import { icon, pieceParts } from '../pieces'
 import { fitSlot } from '../pieceText'
-import { BAND_OPACITY, DOT_DIAMETER_MM, WEAVE_PITCH_MM, WEAVE_WIDTH_MM, paperSpec, type PaperSpec } from '../paper'
+import { DOT_DIAMETER_MM, WEAVE_PITCH_MM, WEAVE_WIDTH_MM, paperSpec, type PaperSpec } from '../paper'
 import { patternShapes } from '../pattern'
 import {
   CREW_FACE_RING_MM, FILM, LINE_HEIGHT, LINE_PITCH_MM, LINE_WIDTH_MM, PHOTO_MISSING_BG, PHOTO_MISSING_INK,
@@ -192,7 +192,7 @@ async function drawPhotoPaper(ctx: DrawContext, photo: { photoId: string; fade: 
   if (photo.fade > 0) page.drawRectangle({ x: 0, y: 0, width, height, color: rgb(1, 1, 1), opacity: photo.fade })
   if (band) {
     const h = mmToPt(band.h)
-    page.drawRectangle({ x: 0, y: height - mmToPt(book.bleed + band.y) - h, width, height: h, color: rgb(0, 0, 0), opacity: BAND_OPACITY })
+    page.drawRectangle({ x: 0, y: height - mmToPt(book.bleed + band.y) - h, width, height: h, color: rgb(0, 0, 0), opacity: band.opacity })
   }
 }
 

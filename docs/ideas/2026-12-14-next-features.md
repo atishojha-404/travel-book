@@ -29,6 +29,11 @@ below, with items that share code kept next to each other.
 - [x] 16. **Reuse a book's look for the next trip.** (#10)
 - [x] 17. **Dates and headings in other languages.** (#9)
 
+Asked for after the roadmap was done:
+
+- [ ] 18. **Cover styles:** six more cover designs, any colour, and a back cover with a design of its own. Built; not
+  live yet.
+
 The numbers in brackets point to the idea's full description in the sections below.
 
 Written 2026-12-14, after the 7-project customisation roadmap, the polish fixes and the back cover went live. These

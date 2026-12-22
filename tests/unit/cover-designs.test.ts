@@ -95,7 +95,7 @@ describe('coverSpots', () => {
         if (design === 'photo') {
           const page: Page = { id: 'c', kind: 'cover', background: 'photo', bgPhotoId: 'p0', elements: [] }
           const band = paperSpec(page, { ...b, cover: choice }).band!
-          for (const w of words) expect(inside(w, { x: 0, w: b.trim.w, ...band })).toBe(true)
+          for (const w of words) expect(inside(w, { x: 0, w: b.trim.w, y: band.y + 3, h: band.h - 6 })).toBe(true)
         }
       }
     })
@@ -130,7 +130,12 @@ describe('coverSpots', () => {
         const last = ps[count - 1], beside = ps[count - 2]
         expect(last.x - (beside.x + beside.w)).toBeCloseTo(3)
         if (count > 2) expect(last.y - (ps[0].y + ps[0].h)).toBeCloseTo(3)
-        if (count === 3) expect(ps[0].w).toBeCloseTo(W + 2 * bl)
+        if (count === 3) {
+          // The wide one is the taller, so that less is cut off a usual photo's top and foot.
+          expect(ps[0].w).toBeCloseTo(W + 2 * bl)
+          const wide = ps[0].h - (titleAt === 'bottom' ? bl : 0), low = last.h - (titleAt === 'top' ? bl : 0)
+          expect(wide / (wide + low)).toBeCloseTo(0.58)
+        }
       }
     }
   })
@@ -141,7 +146,7 @@ const FONT_FILES: Partial<Record<FontId, string>> = { caveat: 'Caveat-VariableFo
 const fonts = Object.fromEntries(Object.entries(FONT_FILES).map(([id, f]) => [id, buf(`public/fonts/${f}.ttf`)])) as Record<FontId, ArrayBuffer>
 
 describe('long titles', () => {
-  const TITLES = ['Monsoon weeks in Rajasthan and the long road to Jaisalmer', 'Llanfairpwllgwyngyllgogerychwyrndrobwll', 'WINTER IN HIMACHAL AND LADAKH 2024']
+  const TITLES = ['Monsoon weeks in Rajasthan and the long road to Jaisalmer', 'Llanfairpwllgwyngyllgogerychwyrndrobwll', 'WINTER IN HIMACHAL AND LADAKH 2024', 'हिमालय की गोद में तीन सप्ताह की लंबी यात्रा']
   it('fit their box whole, no word broken, in every style and size, measured with the real fonts', () => {
     const bad: string[] = []
     for (const theme of Object.keys(STYLES) as StyleId[]) for (const preset of ['8in', 'A4', 'A4-landscape', 'A5-landscape']) for (const title of TITLES) {
@@ -160,6 +165,33 @@ describe('long titles', () => {
     }
     expect(bad).toEqual([])
   }, 60_000)
+
+  it('leave no short last line, and some air above the dates', () => {
+    const bad: string[] = []
+    const titles = ['Three Weeks Across the Himalayas and Back', 'A Long Weekend in Goa with the Whole Family', 'From Kathmandu to Pokhara by Bus and Bike', 'Our Winter in Rajasthan and Gujarat', 'Summer in the Mountains of Western Nepal', 'Nos vacances en Bretagne et en Normandie', 'Unvergessliche Abenteuer im Donaudampfschifffahrtsgebiet', 'WINTER IN HIMACHAL AND LADAKH']
+    for (const theme of Object.keys(STYLES) as StyleId[]) for (const preset of ['8in', 'A4', 'A4-landscape', 'A5']) for (const title of titles) {
+      const b0 = built(8, { theme, title, trim: trimOf(preset) })
+      for (const d of NEW) {
+        const t = textOf(to(d)(b0), 'title')
+        const lines = layoutText(t.text, { primary: fonts[t.font], fallback: fonts.kalam }, t.sizePt, mmToPt(t.box.w), t.align).lines.map((l) => l.text.trim())
+        const at = `${theme} ${preset} ${d}: ${lines.join(' / ')}`
+        if (lines.length > 1 && lines.at(-1)!.length < 0.4 * Math.max(...lines.map((l) => l.length))) bad.push(at)
+        expect(t.box.x + t.box.w / 2).toBeCloseTo(coverSpots(b0, { design: d }, true).title.x + coverSpots(b0, { design: d }, true).title.w / 2)
+        // The dates stay near the title's size at most, however long its words are.
+        expect(t.sizePt, at).toBeGreaterThan(0.8 * textOf(to(d)(b0), 'dates').sizePt)
+        if (lines.length > 1 && lines.length * t.sizePt * 1.15 * 25.4 / 72 > 0.9 * t.box.h + 0.01) bad.push(`${at}, tight`)
+      }
+    }
+    expect(bad).toEqual([])
+  }, 60_000)
+
+  it('are as big beside a photo as without one where the page has room', () => {
+    const pt = (preset: string, d: CoverDesign) => textOf(to(d)(built(8, { trim: trimOf(preset) })), 'title').sizePt
+    for (const d of WITH_PHOTOS) {
+      expect(pt('A4', d), d).toBeCloseTo(pt('A4', 'plain'))
+      expect(pt('8in', d), d).toBeGreaterThanOrEqual(48)
+    }
+  })
 
   it('goes back to its full size with a design that does not shrink it, and keeps a size the owner set', () => {
     const b = built(8, { title: TITLES[0] })

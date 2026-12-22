@@ -54,12 +54,15 @@ Photos marked *to the bleed* run off the page by the book's bleed on the outer e
 | Colour and photo (`split`) | Photo over 62% of `H`, to the bleed; the colour and text block in the rest | Top, Bottom |
 | Framed photo (`framed`) | Photo, frame `none`, centred across, 76% of `W` wide and 58% of `H` high, colour all round | Top, Bottom |
 | Round photo (`window`) | Photo, frame `round`, a circle as wide as the smaller of 66% of `W` and 56% of `H` | Top, Bottom |
-| Photo collage (`collage`) | 2 to 4 photos with 3 mm gaps of colour over 62% of `H`, to the bleed. 2: side by side. 3: one wide above two. 4: two by two | Top, Bottom |
+| Photo collage (`collage`) | 2 to 4 photos with 3 mm gaps of colour over 62% of `H`, to the bleed. 2: side by side. 3: one wide above two, the wide one 58% of the height. 4: two by two | Top, Bottom |
 | Pattern (`pattern`) | The colour with a pattern, text block, no photo | Top, Middle, Bottom |
 
 - **Title place** says where the text block goes; the photo takes the other end. The default is Top, except Middle for
   Plain colour and Pattern, and Bottom for Colour and photo, Framed, Round and Collage. Each design remembers nothing:
   changing design keeps the title place if the new design has it, else uses its default.
+- **Title size:** alone on the page the title is 1.4 times its usual size; beside a photo it grows as far as the page has
+  room, to the same size on A4 portrait. The dates grow a quarter as much. A title that would end in a short last line
+  gets a narrower box in the six new designs, so that its lines are more even.
 - **Photo band:** the dark band keeps today's opacity and height. At Bottom it covers the same share at the foot; at
   Middle it is centred.
 - **Old designs with a new title place:** at Top, Kraft, Cloth and Photo are exactly as today. Kraft and Cloth at Bottom
@@ -122,7 +125,8 @@ Photos marked *to the bleed* run off the page by the book's bleed on the outer e
 - Choosing a design gives the back its own design, colour, pattern and photos. Later changes to the front or the book
   style leave that choice alone. Choosing Same as front again goes back to following.
 - The back's photos sit at the top and its words below: Colour and photo and Collage take 50% of `H`; Framed is 76% of
-  `W` by 42% of `H`; Round is 44% of the smaller side. Photo has the dark band over the lower 45%. Illustrated draws the
+  `W` by 42% of `H`; Round is 44% of the smaller side. Photo has the dark band over the lower 45%, at 60% so that small words
+  read over a white photo. Illustrated draws the
   picture at the foot, and the words sit in the top third. The back has no title and no title place.
 - **What's on it:** a tick box each for Blurb, Photos, Trip facts, Barcode and year, "Until the next trip" and
   "Made with Travel Book". A box is ticked when that part is on the page. Unticking removes that part; ticking adds it
@@ -130,7 +134,7 @@ Photos marked *to the bleed* run off the page by the book's bleed on the outer e
   rebuild, Fill and Refill make every part that was not unticked, so a part deleted by hand comes back then, as today,
   and Fill works on an empty back.
 - The parts are laid out in the design's free area, with a place kept for every part whether ticked or not, so parts
-  never overlap when one comes back. A part that has no room or no content (no facts known, no photos) is greyed out
+  never overlap when one comes back: the blurb, the photo strip, the trip facts, then the closing row. A part that has no room or no content (no facts known, no photos) is greyed out
   with the reason: "No room with this design", "All your photos are already on the covers" (Photos, when the book has
   photos but none is left for the strip) or "Nothing to show yet".
 - The small photo strip starts unticked when the back's own design shows a photo. A strip the owner edited (a photo
@@ -188,7 +192,7 @@ minutes).
 - A part is unticked in a look when the owner unticked it or deleted it from the page. The strip beside a photo of the
   back's own is carried as a tick of its own. A look that leaves a part out takes only what is as the app made it: a line
   the owner re-worded, moved or coloured stays and stays ticked, and an edited strip is put away, to come back when ticked.
-- Using a look whose cover design and title place the book has already lays nothing out again: a title or photo the owner
+- Using a look whose cover design and title place the book has already lays nothing out again (a collage with another number of photos is laid out again): a title or photo the owner
   moved stays where it is, and only the colours, pattern and ticks change.
 - A look in another language changes the language first, so the parts are ticked by the words the book gets.
 - New saved fields: on `book.cover`, `color`, `pattern`, `titleAt`, `photoIds`; and `book.backCover` with the same fields

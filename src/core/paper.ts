@@ -16,16 +16,17 @@ export interface PaperSpec {
   ink: string
   texture: 'watercolour' | 'map' | null
   photo: { photoId: string; fade: number } | null
-  /** Dark band behind the words of a photo cover, the full width of the page (trim mm; it runs into the bleed at the edge it touches). */
-  band: { y: number; h: number } | null
+  /** Dark band behind the words of a photo cover, the full width of the page (trim mm; it runs into the bleed at the edge it touches), black at `opacity`. */
+  band: { y: number; h: number; opacity: number } | null
   illustration: IllustrationId | null
 }
 
 /** Pitch and line width of the weave's crosshatch (mm). */
 export const WEAVE_PITCH_MM = 1
 export const WEAVE_WIDTH_MM = 0.2
-/** The cover band: black at this opacity, this fraction of the trim height tall on the front, and on a back with a photo of its own. */
-export const BAND_OPACITY = 0.35
+/** The cover band: its opacity and the fraction of the trim height it takes on the front, and on a back with a photo of its own, whose small words need a darker one over a light photo. */
+const BAND_OPACITY = 0.35
+const BACK_BAND_OPACITY = 0.6
 export const BAND_FRACTION = 0.32
 export const BACK_BAND_FRACTION = 0.45
 /** Dot diameter (mm), and the dots' own alpha of the line colour: stronger than ruled lines, so dotted paper reads at editor zoom. */
@@ -61,13 +62,13 @@ export function withoutDefaultColour(p: PaperPatch): PaperPatch {
 function bandOf(page: Page, book: Book): PaperSpec['band'] {
   if (page.background !== 'photo') return null
   const { bleed, trim: { h } } = book
-  const foot = (fraction: number) => ({ y: (1 - fraction) * h, h: fraction * h + bleed })
-  if (page.kind === 'back') return book.backCover?.design === 'photo' ? foot(BACK_BAND_FRACTION) : null
+  const foot = (fraction: number, opacity: number) => ({ y: (1 - fraction) * h, h: fraction * h + bleed, opacity })
+  if (page.kind === 'back') return book.backCover?.design === 'photo' ? foot(BACK_BAND_FRACTION, BACK_BAND_OPACITY) : null
   if (page.kind !== 'cover') return null
   switch (book.cover?.titleAt) {
-    case 'middle': return { y: ((1 - BAND_FRACTION) / 2) * h, h: BAND_FRACTION * h }
-    case 'bottom': return foot(BAND_FRACTION)
-    default: return { y: -bleed, h: bleed + BAND_FRACTION * h }
+    case 'middle': return { y: ((1 - BAND_FRACTION) / 2) * h, h: BAND_FRACTION * h, opacity: BAND_OPACITY }
+    case 'bottom': return foot(BAND_FRACTION, BAND_OPACITY)
+    default: return { y: -bleed, h: bleed + BAND_FRACTION * h, opacity: BAND_OPACITY }
   }
 }
 

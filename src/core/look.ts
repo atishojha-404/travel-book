@@ -9,7 +9,7 @@ import {
 import { sameBox } from './layout/backPlaces'
 import { isBackStale, relayBack, restyleBackElement, withBackChoice } from './layout/backCover'
 import {
-  collageCount, cornerStickers, coverHero, coverPhotoEl, coverSpots, coverTextPt, hasNoPhoto, hasPolaroid, photoBoxes, titleAtOf, titlePlaces, type CoverSide,
+  collageCount, cornerStickers, coverHero, coverPhotoEl, coverSpots, coverTextPt, hasNoPhoto, hasPolaroid, photoBoxes, titleAtOf, titleBox, titlePlaces, type CoverSide,
 } from './layout/coverLayout'
 import { rotatedBounds } from './layout/diary'
 import type { MediaItem } from './media'
@@ -61,8 +61,9 @@ function relaidText(b: Book, e: TextEl & { role: 'title' | 'dates' }, from: Cove
   const note = from.fitted?.[e.role]
   if (![...was, ...(note === undefined ? [] : [note])].some((pt) => near(pt * factor, e.sizePt))) return { e: { ...restyled, box } }
   const now = coverTextPt(b, to, hasDates, e.role, e.text)
+  const at = e.role === 'title' ? titleBox(b, to, hasDates, e.text) : box
   return {
-    e: { ...restyled, box, ...(near(now * factor, e.sizePt) ? {} : { sizePt: now * factor }) },
+    e: { ...restyled, box: at, ...(near(now * factor, e.sizePt) ? {} : { sizePt: now * factor }) },
     ...(near(now, coverTextPt(b, to, hasDates, e.role, '')) ? {} : { fitted: now }),
   }
 }

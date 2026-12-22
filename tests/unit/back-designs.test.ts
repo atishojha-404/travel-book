@@ -179,6 +179,18 @@ describe('where the parts go', () => {
     })
   }
 
+  it('the facts are above the closing row in every design, with the strip over them and the blurb clear of the photo', () => {
+    for (const preset of ['8in', 'A4', 'A4-landscape']) for (const d of ALL) {
+      const b = setBackPart('photos', true, its)(to(d)(built(12, { trim: trimOf(preset) }))), at = `${preset} ${d}`
+      const facts = said(b, 'facts').box, bar = bars(b).box, blurb = said(b, 'blurb').box
+      expect(bar.y - (facts.y + facts.h), at).toBeCloseTo(4)
+      for (const e of back(b).elements) if (e.type === 'photo' && e.role === 'back-photo') {
+        expect(bounds(e).y, at).toBeGreaterThan(blurb.y + blurb.h)
+        expect(bounds(e).y + bounds(e).h, at).toBeLessThan(facts.y)
+      }
+    }
+  })
+
   it('gives the photos the back\'s sizes, at the top', () => {
     for (const preset of ['8in', 'A4', 'A4-landscape']) {
       const b0 = built(12, { trim: trimOf(preset) })

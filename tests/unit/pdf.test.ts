@@ -577,7 +577,7 @@ describe('pdf paper backgrounds', () => {
     test('the band moves with the title to the middle or the foot, and lies over the lower 45% of a back with its own photo', async () => {
       const at = async (kind: Page['kind'], covers: Pick<Book, 'cover' | 'backCover'>) => {
         const { rects, W, H, book } = await draw(ph({ kind }), {}, covers)
-        const band = rects.find((r) => r.opacity === 0.35)!
+        const band = rects.find((r) => r.opacity === (kind === 'back' ? 0.6 : 0.35))!
         expect([band.x, band.width]).toEqual([0, W])
         // The band's top and bottom, from the top of the trim in shares of its height.
         const share = (y: number) => ((H - y) / mmToPt(1) - book.bleed) / book.trim.h

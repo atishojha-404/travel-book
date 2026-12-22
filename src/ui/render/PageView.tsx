@@ -4,7 +4,7 @@ import { langOf } from '../../core/lang'
 import { pageSide } from '../../core/layout/spreads'
 import { bleedBox, safeBox } from '../../core/units'
 import { ILLUSTRATION_MAX_FRACTION } from '../../core/illustrations'
-import { BAND_OPACITY, DOT_DIAMETER_MM, WEAVE_PITCH_MM, WEAVE_WIDTH_MM, paperSpec, type PaperSpec } from '../../core/paper'
+import { DOT_DIAMETER_MM, WEAVE_PITCH_MM, WEAVE_WIDTH_MM, paperSpec, type PaperSpec } from '../../core/paper'
 import { patternSvg } from '../../core/pattern'
 import { LINE_ALPHA, LINE_PITCH_MM, LINE_RGB, LINE_WIDTH_MM } from '../../core/style'
 import { usePhotoUrl } from '../assets'
@@ -140,7 +140,7 @@ function PhotoPaper({ book, scale, photo, band }: { book: Book; scale: number; p
           style={{ ...box, objectFit: 'cover', userSelect: 'none' }} />}
       </BleedLayer>
       {photo.fade > 0 && <div data-testid="paper-fade" style={{ ...layer, inset: 0, background: '#ffffff', opacity: photo.fade }} />}
-      {band && <div data-testid="paper-band" style={{ ...layer, left: 0, top: bandTop && `${bandTop * 100}%`, width: '100%', height: `${(bandBottom - bandTop) * 100}%`, background: '#000000', opacity: BAND_OPACITY }} />}
+      {band && <div data-testid="paper-band" style={{ ...layer, left: 0, top: bandTop && `${bandTop * 100}%`, width: '100%', height: `${(bandBottom - bandTop) * 100}%`, background: '#000000', opacity: band.opacity }} />}
     </>
   )
 }

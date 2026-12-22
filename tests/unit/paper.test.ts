@@ -2,7 +2,7 @@ import { readFileSync, readdirSync, statSync } from 'node:fs'
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
 import { newBook, type Page, type PaperKind, type TitlePlace } from '../../src/core/model'
-import { inkOn, patternInk } from '../../src/core/coverColour'
+import { contrast, inkOn, patternInk } from '../../src/core/coverColour'
 import { withPaper } from '../../src/core/ops'
 import { STYLES } from '../../src/core/styles'
 import { PAPER_SIZE, ROSE } from '../../scripts/paper-constants'
@@ -10,7 +10,7 @@ import { PAGE_PRESETS } from '../../src/core/units'
 import { DOT_ALPHA, DOT_DIAMETER_MM, paperSpec } from '../../src/core/paper'
 import { ILLUSTRATIONS, ILLUSTRATION_LABEL, illustrationBox } from '../../src/core/illustrations'
 import { parseSvg } from '../../src/core/pdf/svg'
-import { KRAFT, LINE_ALPHA, LINE_RGB, PAPER, PLAIN_PAPER, blend } from '../../src/core/style'
+import { CREAM, KRAFT, LINE_ALPHA, LINE_RGB, PAPER, PLAIN_PAPER, blend } from '../../src/core/style'
 
 const book = newBook('T', 'A')
 const pg = (background: PaperKind, extra: Partial<Page> = {}): Page => ({ id: 'p', kind: 'content', background, elements: [], ...extra })
@@ -63,7 +63,7 @@ describe('paper', () => {
     expect(paperSpec(pg('photo', { bgPhotoId: 'x', bgFade: 0.5 }), book).photo?.fade).toBe(0.5)
     const cover = paperSpec(pg('photo', { kind: 'cover', bgPhotoId: 'x' }), book)
     expect(cover.photo?.fade).toBe(0)
-    expect(cover.band).toEqual({ y: -book.bleed, h: book.bleed + 0.32 * book.trim.h })
+    expect(cover.band).toEqual({ y: -book.bleed, h: book.bleed + 0.32 * book.trim.h, opacity: 0.35 })
     expect(paperSpec(pg('photo', { bgPhotoId: 'x' }), book).band).toBeNull()
     expect(paperSpec(pg('map'), book)).toMatchObject({ base: PAPER, texture: 'map' })
     expect(paperSpec(pg('watercolour'), book).texture).toBe('watercolour')
@@ -73,7 +73,7 @@ describe('paper', () => {
   it('the dark band follows the front title, and lies over the foot of a back with a photo design of its own', () => {
     const { trim: { h }, bleed } = book
     const front = (titleAt?: TitlePlace) => paperSpec(pg('photo', { kind: 'cover', bgPhotoId: 'x' }), { ...book, cover: { design: 'photo', ...(titleAt ? { titleAt } : {}) } }).band!
-    expect(front()).toEqual({ y: -bleed, h: bleed + 0.32 * h })
+    expect(front()).toEqual({ y: -bleed, h: bleed + 0.32 * h, opacity: 0.35 })
     expect(front('top')).toEqual(front())
     expect(front('middle').y).toBeCloseTo(0.34 * h)
     expect(front('middle').h).toBeCloseTo(0.32 * h)
@@ -85,6 +85,9 @@ describe('paper', () => {
     const s = paperSpec(back, own)
     expect(s.band!.y).toBeCloseTo(0.55 * h)
     expect(s.band!.y + s.band!.h).toBeCloseTo(h + bleed)
+    // Dark enough for the back's small cream words over a white photo.
+    const grey = Math.round(255 * (1 - s.band!.opacity)).toString(16).padStart(2, '0')
+    expect(contrast(CREAM, `#${grey.repeat(3)}`)).toBeGreaterThanOrEqual(4.5)
     expect(s.photo).toEqual({ photoId: 'x', fade: 0 }) // unfaded, like the front
     expect(s.base).toBe('#3a3a3c') // its light words stay readable without the photo
     // A back given photo paper by hand, and an inside page, are as they were.

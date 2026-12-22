@@ -171,23 +171,27 @@ export function ownArea(book: Book, choice: CoverChoice, side: Side): Box {
 
 /**
  * The places in a design's own area. They depend on the page and the design only, never on how long the words are,
- * so a part that comes back always finds its place free. The strip, where it has room, goes between the facts and
- * the row; without room for one, the facts sit just above the row and the blurb has the rest.
+ * so a part that comes back always finds its place free. As on a whole page the facts sit just above the row, and the
+ * strip, where it has room, goes between the blurb and the facts; without room for one the blurb has the rest.
  */
 function ownSpots(book: Book, choice: CoverChoice, side: Side, words: Words, factor: number): BackSpots {
   const a = ownArea(book, choice, side)
   const k = Math.max(LEAST_SCALE, Math.min(scaleOf(a), a.h / PARTS_H))
   const { rowTop, ...row } = closingRow(book, a, k, words)
   const factsH = FACTS_H * k, room = rowTop - GAP - a.y
-  const underBlurb = a.y + BLURB_H * k + GAP + factsH
-  const strip = stripIn(a, rowTop - underBlurb - 2 * GAP, underBlurb, rowTop)
+  const factsTop = rowTop - GAP - factsH
+  const stripRoom = factsTop - (a.y + BLURB_H * k) - 2 * GAP
+  // Half of what the strip leaves over goes to the blurb, which so stands clear of the photo.
+  const most = stripIn(a, stripRoom, 0, 0)
+  const blurbTall = BLURB_H * k + (most ? (stripRoom - most.h) / 2 : 0)
+  const strip = most && stripIn(a, stripRoom, a.y + blurbTall, factsTop)
   const factsOn = strip !== null || room >= BLURB_LEAST * k + GAP + factsH
-  const blurbH = strip ? BLURB_H * k : Math.max(1, room - (factsOn ? GAP + factsH : 0))
+  const blurbH = strip ? blurbTall : Math.max(1, room - (factsOn ? GAP + factsH : 0))
   const blurbW = 0.8 * a.w
   return {
     ...row, photos: strip,
     blurb: { box: { x: a.x + 0.1 * a.w, y: a.y, w: blurbW, h: blurbH }, pt: blurbPt(words.blurb, factor, blurbW, blurbH, k) },
-    facts: factsOn ? { box: { x: a.x, y: a.y + blurbH + GAP, w: a.w, h: factsH }, pt: factsPt(words.facts, a.w, k) } : null,
+    facts: factsOn ? { box: { x: a.x, y: factsTop, w: a.w, h: factsH }, pt: factsPt(words.facts, a.w, k) } : null,
   }
 }
 

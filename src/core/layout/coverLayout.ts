@@ -2,7 +2,7 @@
 // dates, the lines an export adds and the app's corner stickers, and the cover page a build makes from them.
 // (The back's words are in backPlaces.ts.)
 import type { MediaItem } from '../media'
-import { uid, type Book, type Box, type CoverChoice, type CoverDesign, type Element, type FontId, type FrameId, type Page, type TitlePlace } from '../model'
+import { uid, type Book, type Box, type CoverChoice, type CoverDesign, type Element, type FontId, type FrameId, type Page, type StyleId, type TitlePlace } from '../model'
 import { paperOf } from '../ops'
 import { rendered } from '../language'
 import type { Said } from '../lang'
@@ -67,8 +67,12 @@ const SIZES: Record<CoverSide, { share: number; framed: { w: number; h: number }
   back: { share: 0.5, framed: { w: 0.76, h: 0.42 }, round: ({ w, h }) => 0.44 * Math.min(w, h) },
 }
 const COLLAGE_GAP = 3
+/** The share of a collage of three its wide photo takes: more than half, as a wide photo loses most of its top and foot. */
+const WIDE_SHARE = 0.58
 /** Least colour outside a framed or round photo, as a share of the trim height. */
 const EDGE_SHARE = 0.08
+/** Least dark band (mm) above and below the words of a photo cover. */
+const BAND_INSET = 3
 /** Gap (mm) between the photos and the words. */
 const TEXT_GAP = 4
 
@@ -81,11 +85,11 @@ function toBleed(b: Box, { trim, bleed }: Book): Box {
 
 /** A collage's cells over `a`: two side by side, one wide above two, or two by two. */
 function collageCells(n: 2 | 3 | 4, a: Box): Box[] {
-  const w = (a.w - COLLAGE_GAP) / 2, h = n === 2 ? a.h : (a.h - COLLAGE_GAP) / 2
-  const x2 = a.x + w + COLLAGE_GAP, y2 = a.y + h + COLLAGE_GAP
+  const w = (a.w - COLLAGE_GAP) / 2, x2 = a.x + w + COLLAGE_GAP
   if (n === 2) return [{ ...a, w }, { ...a, x: x2, w }]
+  const top = (a.h - COLLAGE_GAP) * (n === 3 ? WIDE_SHARE : 0.5), y2 = a.y + top + COLLAGE_GAP, h = a.y + a.h - y2
   const low = [{ x: a.x, y: y2, w, h }, { x: x2, y: y2, w, h }]
-  return n === 3 ? [{ ...a, h }, ...low] : [{ x: a.x, y: a.y, w, h }, { x: x2, y: a.y, w, h }, ...low]
+  return n === 3 ? [{ ...a, h: top }, ...low] : [{ x: a.x, y: a.y, w, h: top }, { x: x2, y: a.y, w, h: top }, ...low]
 }
 
 /**
@@ -129,13 +133,24 @@ export interface CoverSpots {
 /** One line's drawn height at `pt` (both renderers centre a LINE_HEIGHT-em line in its box). */
 const lineMm = (pt: number) => pt * PT_TO_MM * LINE_HEIGHT
 
-/** How much bigger the title and the dates are on a cover with nothing else on it. */
+/** How much bigger the title is on a cover with nothing else on it. */
 const ALONE = 1.4
-const textScale = (design: CoverDesign): number => (hasNoPhoto(design) ? ALONE : 1)
+/** The dates grow by this share of what the title does, so that a long title still leads. */
+const DATES_GROWTH = 0.25
+const datesScale = (scale: number): number => 1 + DATES_GROWTH * (scale - 1)
+/** The share of the room beside a photo that the words fill at the most when they are made bigger. */
+const WORDS_SHARE = 0.9
+/** How many times its usual size the title is, and the dates with it: bigger alone, and beside a photo as far as a tall page has room. */
+function textScale(book: Book, choice: CoverChoice, hasDates: boolean): number {
+  if (hasNoPhoto(choice.design)) return ALONE
+  if (!isColourDesign(choice.design)) return 1
+  const s = safeBox(book, 'right'), { from, to } = photoBoxes(book, choice, 'front'), h = textHeights(s.h, hasDates)
+  return Math.min(ALONE, Math.max(1, (WORDS_SHARE * rows(s, from, to).h - h.all) / (h.title + DATES_GROWTH * h.dates) + 1))
+}
 
-/** The heights of the title, the dates (both `scale` times their usual) and the two lines an export may add, at their full size. */
+/** The heights of the title, the dates (the title `scale` times its usual) and the two lines an export may add, at their full size. */
 function textHeights(sh: number, hasDates: boolean, scale = 1) {
-  const title = scale * Math.min(30, sh * 0.16), dates = hasDates ? scale * Math.min(12, sh * 0.07) : 0
+  const title = scale * Math.min(30, sh * 0.16), dates = hasDates ? datesScale(scale) * Math.min(12, sh * 0.07) : 0
   const copyName = Math.min(9, sh * 0.06), volume = Math.min(7, sh * 0.045)
   return { title, dates, copyName, volume, all: title + dates + copyName + volume }
 }
@@ -216,13 +231,14 @@ export function coverSpots(book: Book, choice: CoverChoice, hasDates: boolean): 
       const inset = 0.05 * s.h
       return { ...textBlock(rows(even, s.y + inset, s.y + s.h - inset), s.h, hasDates, at, ALONE), hero: null, photos: [] }
     }
-    const { photos, from, to } = photoBoxes(book, choice, 'front', textHeights(s.h, hasDates).all)
-    return { ...textBlock(rows(even, from, to), s.h, hasDates, 'middle'), hero: null, photos }
+    const scale = textScale(book, choice, hasDates)
+    const { photos, from, to } = photoBoxes(book, choice, 'front', textHeights(s.h, hasDates, scale).all)
+    return { ...textBlock(rows(even, from, to), s.h, hasDates, 'middle', scale), hero: null, photos }
   }
   if (at === 'top') return oldTopSpots(book, design, hasDates)
   if (design === 'photo') {
     const top = at === 'bottom' ? (1 - BAND_FRACTION) * H : ((1 - BAND_FRACTION) / 2) * H
-    return { ...textBlock(rows(s, top + 1, top + BAND_FRACTION * H - 1), s.h, hasDates, 'middle'), hero: null, photos: [] }
+    return { ...textBlock(rows(s, top + BAND_INSET, top + BAND_FRACTION * H - BAND_INSET), s.h, hasDates, 'middle'), hero: null, photos: [] }
   }
   const block = textBlock(s, s.h, hasDates, 'bottom')
   return { ...block, hero: { cell: { ...s, h: Math.max(0, block.title.y - 2 - s.y) }, maxW: heroMaxW(design) }, photos: [] }
@@ -236,19 +252,76 @@ const EM = 0.55
 const TALLEST = Math.max(...Object.values(FONT_SCALE))
 const MIN_PT = 4
 
+/** The share of its box a text of more lines than one may fill, so that the next line stands apart from it. */
+const LINES_SHARE = 0.9
 /** The diary pt at which `t` fits `box` with no word broken: as large as its lines allow, at most `max`. */
 function fitPt(t: string, box: Box, max: number): number {
-  const longest = Math.max(1, ...t.split(/\s+/).map((w) => w.length))
-  const fits = (pt: number) => longest * EM * pt * PT_TO_MM <= box.w
-    && estimateTextHeightMm(t, pt, box.w, EM) / estimateTextHeightMm('x', pt, box.w, EM) * TALLEST * lineMm(pt) <= box.h + 1e-9
+  const longest = longestWord(t)
+  const fits = (pt: number) => {
+    const lines = estimateTextHeightMm(t, pt, box.w, EM) / estimateTextHeightMm('x', pt, box.w, EM)
+    return longest * EM * pt * PT_TO_MM <= box.w && lines * TALLEST * lineMm(pt) <= (lines > 1.5 ? LINES_SHARE : 1) * box.h + 1e-9
+  }
   let pt = max
   while (pt > MIN_PT && !fits(pt)) pt = Math.max(MIN_PT, pt - 0.5)
   return pt
 }
+const longestWord = (t: string): number => Math.max(1, ...t.split(/\s+/).map((w) => w.length))
+
+/** The widths (em, at its Diary size) of the usual small letters in a style's title font, then of f r t, i j l and stops, m w, capitals, M W and figures. */
+const DRAWN_EM: Record<StyleId, readonly [small: number, frt: number, thin: number, mw: number, capital: number, MW: number, figure: number]> = {
+  diary: [0.37, 0.33, 0.19, 0.56, 0.49, 0.72, 0.45],
+  scrapbook: [0.4, 0.33, 0.31, 0.62, 0.4, 0.59, 0.38],
+  minimal: [0.43, 0.3, 0.23, 0.66, 0.51, 0.67, 0.38],
+  vintage: [0.47, 0.42, 0.41, 0.54, 0.47, 0.53, 0.46],
+}
+const SPACE_EM = 0.23
+/** How far a line may be from what those give: a little narrower, a little wider. */
+const DRAWN_SPREAD = [0.93, 1, 1.07]
+/** A last line shorter than this share of the longest looks left behind. */
+const SHORT_LINE = 0.4
+
+/** About how wide (em) a word of a title is drawn in a style. */
+function wordEm(word: string, style: StyleId): number {
+  const [small, frt, thin, mw, capital, MW, figure] = DRAWN_EM[style]
+  return [...word].reduce((sum, ch) => sum + (/[\p{Mn}\p{Cf}]/u.test(ch) ? 0 : /[frt]/.test(ch) ? frt : /[ijl.,;:·'’!()]/.test(ch) ? thin : /[mw]/.test(ch) ? mw
+    : /[MW]/.test(ch) ? MW : /\p{Lu}/u.test(ch) ? capital : /\d/.test(ch) ? figure : small), 0)
+}
+
+/** The lines words of these widths make in `width`: how many, and the last one's share of the longest. */
+function lineShape(words: readonly number[], width: number): { count: number; last: number } {
+  const lines: number[] = []
+  for (const w of words) {
+    const line = lines.at(-1)
+    if (line !== undefined && line + SPACE_EM + w <= width) lines[lines.length - 1] = line + SPACE_EM + w
+    else lines.push(w)
+  }
+  return { count: lines.length, last: lines.length ? lines.at(-1)! / Math.max(...lines) : 1 }
+}
+
+/**
+ * A new design's title box for `t` at diary `pt` in `style`: `box`, or a narrower one about the same middle when that spares the
+ * title a short last line and gives it no line more than there is room for.
+ */
+function balancedBox(t: string, box: Box, pt: number, style: StyleId): Box {
+  // Other scripts are drawn in another font, whose widths these are not.
+  if (/(?!\p{Script=Latin})\p{L}/u.test(t)) return box
+  const em = pt * PT_TO_MM
+  const most = Math.max(1, Math.floor((LINES_SHARE * box.h) / (TALLEST * lineMm(pt)) + 1e-9))
+  const words = t.split(/\s+/).filter(Boolean).map((w) => wordEm(w, style))
+  const shapes = (w: number) => DRAWN_SPREAD.map((x) => lineShape(words, w / (em * x)))
+  const isGood = (w: number) => shapes(w).every(({ count, last }) => count <= most && last >= SHORT_LINE)
+  if (shapes(box.w).every(({ last }) => last >= SHORT_LINE)) return box
+  const good: number[] = []
+  for (let w = box.w - 1; w >= longestWord(t) * EM * em; w--) if (isGood(w)) good.push(w)
+  if (!good.length) return box
+  // The middle one, so that the lines break there in a title drawn a little wider or narrower as well.
+  const w = good[Math.floor(good.length / 2)]
+  return { ...box, x: box.x + (box.w - w) / 2, w }
+}
 
 /** The diary size of the title or the dates before any fitting. */
 const fullPt = (box: Box, role: 'title' | 'dates', scale: number): number =>
-  (role === 'title' ? Math.min(scale * 48, box.h * 2.2) : Math.min(scale * 24, box.h * 2))
+  (role === 'title' ? Math.min(scale * 48, box.h * 2.2) : Math.min(datesScale(scale) * 24, box.h * 2))
 
 /**
  * The diary size the app gives a cover's title or dates saying `t`. The old designs with the title at the top never
@@ -256,8 +329,14 @@ const fullPt = (box: Box, role: 'title' | 'dates', scale: number): number =>
  */
 export function coverTextPt(book: Book, choice: CoverChoice, hasDates: boolean, role: 'title' | 'dates', t: string): number {
   const box = coverSpots(book, choice, hasDates)[role]
-  const full = fullPt(box, role, textScale(choice.design))
+  const full = fullPt(box, role, textScale(book, choice, hasDates))
   return !isColourDesign(choice.design) && titleAtOf(choice) === 'top' ? full : fitPt(t, box, full)
+}
+
+/** Where the title saying `t` goes when it has the size the app gives it (coverTextPt). */
+export function titleBox(book: Book, choice: CoverChoice, hasDates: boolean, t: string): Box {
+  const { title } = coverSpots(book, choice, hasDates)
+  return isColourDesign(choice.design) ? balancedBox(t, title, coverTextPt(book, choice, hasDates, 'title', t), book.theme) : title
 }
 
 /** Whether a cover keeps a place for the lines an export adds. The old designs with the title at the top never did. */
@@ -316,7 +395,7 @@ export function layoutCover(book: Book, choice: CoverChoice, photos: readonly Co
   const { design } = choice
   const hasDates = !!book.dateRange
   const spots = coverSpots(book, choice, hasDates)
-  const els: Element[] = [text(book, spots.title, book.title, 'title', coverTextPt(book, choice, hasDates, 'title', book.title), {}, choice)]
+  const els: Element[] = [text(book, titleBox(book, choice, hasDates, book.title), book.title, 'title', coverTextPt(book, choice, hasDates, 'title', book.title), {}, choice)]
   if (book.dateRange) {
     const said: Said = { key: 'range', args: [...book.dateRange] }
     els.push(saidText(book, spots.dates, said, 'dates', coverTextPt(book, choice, hasDates, 'dates', rendered(book, said)), {}, choice))

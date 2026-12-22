@@ -359,13 +359,15 @@ test("cancelling the browser's colour box lets the panel off the page at once", 
   await expect.poll(() => isClear(page, 'cover')).toBe(true)
 })
 
-/** The title and the dates as drawn on the cover: their lines, in screen pixels. */
+/** The title and the dates as drawn on the cover: how big, and from the top of their first line to the foot of the last, in screen pixels. */
 async function coverWords(page: Page) {
   return spreadPage(page, 'cover').locator('[data-type="text"]').evaluateAll((els) => els.slice(0, 2).map((el) => {
-    const range = document.createRange()
-    range.selectNodeContents(el)
-    const lines = Array.from(range.getClientRects()).filter((r) => r.width > 0)
-    return { text: el.textContent, top: Math.min(...lines.map((r) => r.top)), bottom: Math.max(...lines.map((r) => r.bottom)), size: Math.max(...lines.map((r) => r.height)) }
+    const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT).nextNode()!, range = document.createRange()
+    range.selectNodeContents(words)
+    // A letter's box may be taller than its line, about the same middle.
+    const { fontSize, lineHeight } = getComputedStyle(words.parentElement!), half = parseFloat(lineHeight) / 2
+    const middles = Array.from(range.getClientRects()).map((r) => (r.top + r.bottom) / 2)
+    return { text: el.textContent, top: Math.min(...middles) - half, bottom: Math.max(...middles) + half, size: parseFloat(fontSize) }
   }))
 }
 const LONG_TITLE = 'Three Weeks Across the Himalayas and Back'

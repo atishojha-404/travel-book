@@ -91,6 +91,12 @@ describe('Versions dialog', () => {
     expect(rows()[0].textContent).toContain('Before starting fresh')
   })
 
+  it('lists the versions that count towards the limits, also when most of their photos are gone from the folder', async () => {
+    const many = Array.from({ length: 40 }, (_, i) => ({ id: `m${i}`, relPath: `m${i}.JPG`, size: 1000 + i, takenAt: null }))
+    setup(fakeStore([version({ folderKey: 'Ladakh|41|9', book: withPhotos('Before', [...HERE, ...many]) })]))
+    await waitFor(() => expect(rows()).toHaveLength(1))
+  })
+
   it('shows the empty text when there are none', async () => {
     setup(fakeStore([]))
     expect(await screen.findByText('No earlier versions yet. One is kept before big changes and every 10 minutes while you edit.')).toBeTruthy()

@@ -8,7 +8,7 @@ import { relink, sharesPhotos, withPhotos } from '../core/serialize'
 import type { TripFolder } from '../platform/folder'
 import { readProjectText } from '../platform/project'
 import {
-  deleteAllVersions, deleteVersion, folderNameOf, listVersions, pagesText, reasonText, VERSION_LIMITS, versionTime,
+  deleteAllVersions, deleteVersion, folderNameOf, listVersions, pagesText, reasonText, sameTrip, VERSION_LIMITS, versionTime,
   type Belongs, type Version,
 } from '../platform/versions'
 import { ConfirmDialog } from './ConfirmDialog'
@@ -65,10 +65,14 @@ const reasonOf = (e: unknown): string =>
   e && typeof e === 'object' && 'message' in e && typeof e.message === 'string' && e.message ? e.message : String(e)
 
 export function VersionsDialog({ folder, folderKey, items, onClose, onRestored, deps = DEFAULT_DEPS }: Props) {
-  const { apply, keepVersion } = useBook()
+  const { apply, keepVersion, book } = useBook()
   const folderName = folderNameOf(folderKey)
-  // A book with no photos never shares photos with the folder; its versions are still this folder's own.
-  const belongs = useCallback<Belongs>((b, v) => v.folderKey === folderKey || sharesPhotos(b, items), [folderKey, items])
+  // The rule the limits count by (sameTrip), so every version that counts can be seen and deleted here. A book with
+  // no photos never shares photos with the folder; its versions are still this folder's own.
+  const { photos } = book
+  const belongs = useCallback<Belongs>(
+    (b, v) => sameTrip({ folderKey, photos }, { folderKey: v.folderKey, photos: b.photos }) || sharesPhotos(b, items),
+    [folderKey, photos, items])
   const depsRef = useRef(deps)
   depsRef.current = deps
   const live = useRef(true)

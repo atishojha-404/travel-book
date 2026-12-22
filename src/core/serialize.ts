@@ -551,7 +551,7 @@ export function relink(book: Book, items: MediaItem[]): RelinkResult {
  * a name like IMG_0001.JPG, but not its size, let alone several. A book with no photos cannot be told apart from
  * another trip's, so it is not claimed.
  */
-export function sharesPhotos(book: Book, items: MediaItem[]): boolean {
+export function sharesPhotos(book: Pick<Book, 'photos'>, items: readonly { relPath: string; size: number }[]): boolean {
   if (!book.photos.length) return false
   const exact = new Set(items.map((i) => `${i.relPath}|${i.size}`))
   const named = new Set(items.map((i) => `${baseName(i.relPath)}|${i.size}`))

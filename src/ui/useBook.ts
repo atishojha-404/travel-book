@@ -5,7 +5,7 @@ import type { Book } from '../core/model'
 import { History, type ApplyOptions, type Op } from '../core/ops'
 import { bookKey } from '../core/serialize'
 import { autosave } from '../platform/store'
-import { addVersion, folderNameOf, listVersions, type NewVersion, type VersionReason } from '../platform/versions'
+import { addVersion, folderNameOf, listVersions, sameTrip, type NewVersion, type VersionReason } from '../platform/versions'
 
 export const AUTOSAVE_DELAY_MS = 1000
 /** An automatic version is kept at an autosave at least this long after the newest version. */
@@ -14,8 +14,10 @@ export const AUTO_VERSION_MS = 10 * 60 * 1000
 type KeepResult = { stored: boolean; refused?: string }
 type Newest = { at: number; json: string } | null
 
-const newestStored = async (folderKey: string): Promise<Newest> => {
-  const v = (await listVersions(folderNameOf(folderKey), () => true))[0]
+/** The newest stored version of this trip (another trip may be in a folder of the same name). */
+export const newestStored = async (folderKey: string, book: Book): Promise<Newest> => {
+  const trip = { folderKey, photos: book.photos }
+  const v = (await listVersions(folderNameOf(folderKey), (b, v) => sameTrip(trip, { folderKey: v.folderKey, photos: b.photos })))[0]
   return v ? { at: Date.parse(v.savedAt), json: bookKey(v.book) } : null
 }
 
@@ -74,7 +76,7 @@ interface Props {
   savedProject?: Book | null
   /** Stores an earlier version. */
   keep?: (v: NewVersion) => Promise<KeepResult>
-  /** When the newest stored version of this folder was kept, and its book's canonical text (bookKey); null when there is none. */
+  /** When the newest stored version of this trip was kept, and its book's canonical text (bookKey); null when there is none. */
   newestVersionAt?: () => Promise<Newest>
   children?: ReactNode
 }
@@ -141,7 +143,7 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
   useEffect(() => {
     if (!folderKey) return
     let p: Promise<Newest>
-    try { p = (newestRef.current ?? (() => newestStored(folderKey)))() } catch (e) { p = Promise.reject(e) }
+    try { p = (newestRef.current ?? (() => newestStored(folderKey, initial)))() } catch (e) { p = Promise.reject(e) }
     // A version kept meanwhile is newer than anything read.
     p.then((n) => { if (newest.current === undefined) newest.current = n }, () => { if (newest.current === undefined) newest.current = null })
   }, []) // eslint-disable-line react-hooks/exhaustive-deps

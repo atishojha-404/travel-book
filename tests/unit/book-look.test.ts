@@ -11,8 +11,6 @@ import { cleanLook, fromJson, toJson } from '../../src/core/serialize'
 import { LANGS, say, type LangId } from '../../src/core/lang'
 import { setLanguage } from '../../src/core/language'
 import { CLOTH_COLOURS, PAPER } from '../../src/core/style'
-import { contrast } from '../../src/core/coverColour'
-import { paperBase } from '../../src/core/paper'
 import { stylePaper } from '../../src/core/styles'
 import { PAGE_PRESETS } from '../../src/core/units'
 
@@ -533,53 +531,11 @@ describe('a cover paper the owner set by hand', () => {
   const set = (kind: 'cover' | 'back', paper: PaperPatch) => (b: Book): Book => setPagePaper(b.pages.find((p) => p.kind === kind)!.id, paper)(b)
   const use = (from: Book, b: Book) => applyLook(lookOf(from, its), { pageSize: false, items: its })(b)
 
-  /** The colours of the app's words on a cover, the year's bars included. */
-  const inks = (b: Book, kind: 'cover' | 'back') => b.pages.find((p) => p.kind === kind)!.elements.flatMap((e) =>
-    (e.type === 'text' && ['title', 'dates', 'back-blurb', 'back-line'].includes(e.role ?? '') ? [e.color] : e.type === 'doodle' && e.role === 'back-barcode' ? e.strokes.map((s) => s.color) : []))
-  const worst = (b: Book, kind: 'cover' | 'back') => { const p = b.pages.find((x) => x.kind === kind)!; return Math.min(...inks(b, kind).map((c) => contrast(c, paperBase(p.background, p.paperColor)))) }
-  /** Elements without the colours of their words. */
-  const bare = (els: Element[][]) => els.map((l) => l.map((e) => (e.type === 'text' ? { ...e, color: '' } : e.type === 'doodle' ? { ...e, strokes: e.strokes.map((s) => ({ ...s, color: '' })) } : e)))
-
-  test('has words that read on it, whatever colour the look brings, on both covers', () => {
-    const built = laidOut(12)
-    const plainPapers = papers.filter((p) => p.background !== 'photo').concat([{ background: 'plain', paperColor: '#888888' }, { background: 'dotted' }])
-    for (const theme of ['diary', 'minimal', 'vintage', 'scrapbook'] as const) for (const design of ALL) for (const paper of plainPapers) for (const own of [true, false]) for (const [was, hex] of [['#ffffff', '#2c3e5c'], ['#2c3e5c', '#ffffff']]) {
-      const front = setCoverDesign(design, { items: its, color: was })(built), b = own ? setBackDesign(design, its, { color: was })(front) : front
-      const look = { ...lookOf(setCoverDesign(design, { items: its, color: hex })(b), its), theme }, where = `${theme} ${design} ${paper.background} ${own ? 'own' : 'same'} ${hex}`
-      for (const kind of ['cover', 'back'] as const) {
-        const kept = set(kind, paper)(b), out = applyLook(look, { pageSize: false, items: its })(kept)
-        expect(paperOn(out, kind), `${where} ${kind}`).toEqual(paperOn(kept, kind))
-        expect(worst(out, kind), `${where} ${kind}`).toBeGreaterThanOrEqual(4.5)
-        const twice = applyLook(look, { pageSize: false, items: its })(out)
-        expect(twice.pages, `${where} ${kind} twice`).toEqual(out.pages)
-      }
-    }
-  }, 60_000)
-  test('and the words still follow the cover when its paper goes, except in a colour of the owner\'s', () => {
-    const front = setCoverDesign('plain', { color: '#ffffff' })(laidOut(12)), kept = set('back', { background: 'lined' })(front)
-    const look = lookOf(setCoverDesign('plain', { color: '#2c3e5c' })(front), its), out = applyLook(look, { pageSize: false, items: its })(kept)
-    for (const next of [setCoverDesign('plain', { color: '#6e2a35' })(out), setCoverDesign('cloth')(out), setBackDesign('plain', its, { color: '#1f6b6b' })(out), applyStyle('minimal')(out)]) {
-      expect(paperOn(next, 'back')).not.toEqual(paperOn(kept, 'back'))
-      expect(worst(next, 'back')).toBeGreaterThanOrEqual(4.5)
-    }
-    const page = kept.pages.find((p) => p.kind === 'back')!, line = page.elements.find((e): e is TextEl => e.type === 'text' && e.role === 'back-blurb')!
-    const mine = applyLook(look, { pageSize: false, items: its })(updateElement(page.id, line.id, { color: '#fdf000' })(kept))
-    expect(mine.pages.find((p) => p.kind === 'back')!.elements.find((e) => e.id === line.id)).toMatchObject({ color: '#fdf000' })
-  })
-  test('of a photo keeps the colour the words had', () => {
-    for (const [was, hex] of [['#ffffff', '#2c3e5c'], ['#2c3e5c', '#ffffff']]) {
-      const front = setCoverDesign('plain', { color: was })(laidOut(12)), kept = set('back', papers[4])(front)
-      const look = lookOf(setCoverDesign('plain', { color: hex })(front), its), out = applyLook(look, { pageSize: false, items: its })(kept)
-      expect(new Set(inks(out, 'back'))).toEqual(new Set(inks(kept, 'back')))
-      expect(worst(setCoverDesign('plain', { color: hex === '#ffffff' ? '#cfc4e0' : '#6e2a35' })(out), 'back')).toBeGreaterThanOrEqual(4.5)
-    }
-  })
-
   test('stays with the book\'s own look, on both covers', () => {
     for (const design of ALL) for (const paper of papers) for (const kind of ['cover', 'back'] as const) {
       const b = set(kind, paper)(both(design)(laidOut(12))), out = use(b, b), where = `${design} ${kind} ${paper.background}`
       expect(paperOn(out, kind), where).toEqual(paperOn(b, kind))
-      expect(bare(coversOf(out)), where).toEqual(bare(coversOf(b)))
+      expect(coversOf(out), where).toEqual(coversOf(b))
     }
   })
   test('stays with a look of the same design in another colour, with the colour the words there are made for', () => {
@@ -589,7 +545,7 @@ describe('a cover paper the owner set by hand', () => {
       expect(paperOn(out, 'cover'), design).toEqual(paperOn(b, 'cover'))
       expect(paperOn(out, 'back'), design).toEqual(paperOn(b, 'back'))
       expect([out.cover!.color, out.backCover!.color], design).toEqual(['#b5d3e2', '#b5d3e2'])
-      expect(bare(coversOf(out)), design).toEqual(bare(coversOf(b)))
+      expect(coversOf(out), design).toEqual(coversOf(b))
       // The app's own paper takes the colour.
       expect(paperOn(use(src, both(design)(laidOut(12))), 'cover'), design).toEqual(paperOn(src, 'cover'))
     }

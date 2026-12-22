@@ -13,7 +13,7 @@ export const COVER_COLOURS: Record<string, string> = {
 export const DEFAULT_COVER_COLOUR = COVER_COLOURS.navy
 
 /** The least contrast between an app-coloured word and what is behind it. */
-export const MIN_CONTRAST = 4.5
+const MIN_CONTRAST = 4.5
 /** Below this luminance a large area can print streaky. */
 const VERY_DARK = 0.06
 /** How far (per cent) a pattern is blended towards its text colour, and the least that still shows as a pattern. */

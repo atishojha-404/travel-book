@@ -170,7 +170,7 @@ describe('rowsFromGeonames', () => {
     expect(out.map((r) => r.weight)).toEqual([placeWeight(2_100_000), placeWeight(600)])
   })
   it.each([
-    ['PPLC', 200_000], ['PPLA', 50_000], ['PPLA2', 20_000], ['PPLA3', 20_000], ['PPLA4', 2_000],
+    ['PPLC', 200_000], ['PPLA', 50_000], ['PPLA2', 5_000], ['PPLA3', 5_000], ['PPLA4', 2_000],
     ['PPL', 300], ['PPLX', 300], ['', 300],
   ])('takes an unknown population from the feature code (%s: %i)', (code, people) => {
     expect(rowsFromGeonames(line('Somewhere', code, 0))[0].weight).toBe(placeWeight(people))
@@ -190,6 +190,16 @@ describe('rowsFromGeonames', () => {
     for (const lines of [pair, [...pair].reverse()]) {
       expect(rowsFromGeonames(lines.join('\n')).map((r) => r.weight)).toEqual([placeWeight(11_520)])
     }
+  })
+  it('corrects the rows GeoNames has wrong, by their id', () => {
+    const row = (id: number, name: string, lat: number, lon: number) =>
+      [id, name, name, '', lat, lon, 'P', 'PPLA3', '', '', '', '', '', '', 0].join('\t')
+    const out = rowsFromGeonames([
+      row(2262912, 'Sintra', 38.4757, -9.38833), row(1283617, 'Bhaktapur', 27.67298, 85.43005), row(5, 'Bhaktapur', 10, 10),
+    ].join('\n'))
+    expect(out[0]).toEqual({ name: 'Sintra', lat: 38.801, lon: -9.3783, weight: placeWeight(5_000), section: false })
+    expect(out[1]).toEqual({ name: 'Bhaktapur', lat: 27.67298, lon: 85.43005, weight: placeWeight(80_000), section: false })
+    expect(out[2]).toEqual({ name: 'Bhaktapur', lat: 10, lon: 10, weight: placeWeight(5_000), section: false })
   })
   it('drops historical capitals', () => {
     expect(rowsFromGeonames(line('Old Capital', 'PPLCH', 5_000))).toEqual([])

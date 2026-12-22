@@ -170,9 +170,14 @@ const DEDUPE_KM = 1
 // "Paris 04 Hôtel-de-Ville", "Lyon 03": arrondissements would beat the city's own name in the centre
 const DISTRICT = /^\p{L}+ (0[1-9]|1\d|20)( |$)/u
 const GONE = new Set(['PPLH', 'PPLCH', 'PPLQ', 'PPLW']) // historical (also capitals), abandoned, destroyed
-// GeoNames lists some places, Bhaktapur among them, with a population of 0: what their feature code suggests instead
-const STAND_IN: Record<string, number> = { PPLC: 200_000, PPLA: 50_000, PPLA2: 20_000, PPLA3: 20_000, PPLA4: 2_000 }
+// GeoNames lists some places with a population of 0: what their feature code suggests instead
+const STAND_IN: Record<string, number> = { PPLC: 200_000, PPLA: 50_000, PPLA2: 5_000, PPLA3: 5_000, PPLA4: 2_000 }
 const STAND_IN_OTHER = 300
+/** Rows GeoNames has wrong at well-known places, by geonameid. Only what is wrong is given. */
+const CORRECTIONS: Record<string, { lat?: number; lon?: number; pop?: number }> = {
+  2262912: { lat: 38.801, lon: -9.3783 }, // Sintra: listed 36 km south, in the sea
+  1283617: { pop: 80_000 }, // Bhaktapur: listed with nobody, so Kathmandu took photos 1 km from its centre
+}
 
 /**
  * Populated places (feature class P) from a GeoNames dump, one row per name and spot: a town rather than a section of
@@ -185,11 +190,12 @@ export function rowsFromGeonames(tsv: string): PlaceRow[] {
     const f = line.split('\t')
     if (f.length < 15 || f[6] !== 'P') continue
     if (GONE.has(f[7]) || (f[7] === 'PPLX' && /\d/.test(f[1])) || DISTRICT.test(f[1])) continue // history, numbered districts
-    const lat = Number(f[4])
-    const lon = Number(f[5])
+    const fix = CORRECTIONS[f[0]]
+    const lat = fix?.lat ?? Number(f[4])
+    const lon = fix?.lon ?? Number(f[5])
     const name = [...f[1]].every((ch) => ch >= ' ' && ch <= 'ſ') ? f[1] : f[2]
     if (!name || !Number.isFinite(lat) || !Number.isFinite(lon)) continue
-    const pop = Number(f[14]) || 0
+    const pop = fix?.pop ?? (Number(f[14]) || 0)
     const row: Kept = { name, lat, lon, pop, code: f[7], section: f[7] === 'PPLX' }
     const group = byName.get(name) ?? []
     const twin = group.find((k) => haversineKm(k, { lat, lon }) < DEDUPE_KM)

@@ -18,8 +18,15 @@ Bhaktapur's population in GeoNames is 0.
 - high bit: set for a section of a city (GeoNames feature code `PPLX`).
 
 `parsePlaces` refuses other versions, as today. A population of 0 is replaced when packing by what the feature code
-suggests: `PPLC` 200,000; `PPLA` 50,000; `PPLA2` and `PPLA3` 20,000; `PPLA4` 2,000; anything else 300. Rows dropped
+suggests: `PPLC` 200,000; `PPLA` 50,000; `PPLA2` and `PPLA3` 5,000; `PPLA4` 2,000; anything else 300. Rows dropped
 today (historical, abandoned, destroyed, numbered districts) stay dropped; `PPLCH` (historical capital) is dropped too.
+
+**Corrections.** A small table in `places.ts`, keyed by geonameid, puts right rows GeoNames has wrong at well-known
+places when packing. Only two: Sintra (2262912), listed 36 km south in the sea, goes back to 38.8010, -9.3783; Bhaktapur
+(1283617), listed with 0 people, gets 80,000.
+
+Rows of the same name within 1 km are merged: a town beats a section, then the larger known population wins (a
+stand-in never beats a real one).
 
 **Rule** (replaces the window-and-tier rule in `nearestPlace`):
 - A place can name a photo within its reach: 7 km below 10,000 people, 12 km below 100,000, 15 km below 3,000,000,
@@ -28,8 +35,12 @@ today (historical, abandoned, destroyed, numbered districts) stay dropped; `PPLC
 - Only if there is none, the same among sections.
 - Otherwise no name. Saved books keep the names they have.
 
-**Tried on 61 spots:** right or acceptable at all but four: Kochi's fort (Kanayannur) and Sintra (Algueirão) are
-oddities of the data; Lumbini and Lukla are not in cities500 at all and get no name.
+**Tried on 61 spots:** right or acceptable at all but three: Kochi's fort (Kanayannur) is an oddity of the data;
+Lumbini and Lukla are not in cities500 at all and get no name.
+
+**Tried on 70 more, not tuned on:** right or acceptable at 64. Changu Narayan gives Kathmandu, Hallstatt its neighbour
+Obertraun, and the Bund the district across the river, Pudong. Bandipur, Gorkha and Mont-Saint-Michel are not in
+cities500 and get no name.
 
 ## 2. Altitude from a plane window
 

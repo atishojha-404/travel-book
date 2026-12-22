@@ -20,6 +20,7 @@ const SPOTS: [string, number, number, RegExp][] = [
   ['Swayambhu', 27.7149, 85.2904, /^(Kathmandu)$/],
   ['Pashupati', 27.7105, 85.3487, /^(Kathmandu)$/],
   ['Bhaktapur', 27.672, 85.428, /^(Bhaktapur)$/],
+  ['Bhaktapur, 1 km west of the centre', 27.673, 85.4199, /^(Bhaktapur)$/],
   ['Patan Durbar', 27.6727, 85.325, /^(Pātan|Lalitpur)$/],
   ['Nagarkot', 27.7154, 85.5204, /^(Nagarkot)$/],
   ['Dhulikhel', 27.622, 85.5428, /^(Dhulikhel)$/],
@@ -62,6 +63,7 @@ const SPOTS: [string, number, number, RegExp][] = [
   ['Zurich', 47.3717, 8.5423, /^(Zürich)$/],
   ['Ubud', -8.5069, 115.2625, /^(Ubud)$/],
   ['Burj', 25.1972, 55.2744, /^(Dubai)$/],
+  ['Sintra', 38.7876, -9.3907, /^(Sintra)$/],
   ['Table Mt', -33.9628, 18.4098, /^(Cape Town)$/],
   ['Potsdam', 52.4042, 13.0385, /^(Potsdam)$/],
   ['Brandenburg', 52.5163, 13.3777, /^(Berlin)$/],
@@ -72,7 +74,6 @@ const KNOWN_MISSES: [string, number, number, string | null][] = [
   ['Lumbini', 27.4696, 83.2758, null], // not in cities500
   ['Lukla', 27.6869, 86.7298, null], // not in cities500
   ['Fort Kochi', 9.9658, 76.2421, 'Kanayannur'], // the district's own row outweighs Kochi
-  ['Sintra', 38.7876, -9.3907, 'Algueirão'], // GeoNames puts Sintra 36 km south, in the sea
 ]
 
 describe('the shipped place list', () => {

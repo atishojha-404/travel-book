@@ -2,6 +2,7 @@
 // from one book and applied to another, so the next trip's book can come out like the last one.
 import type { LangId } from './lang'
 import { setLanguage } from './language'
+import { withPageNoted } from './layout/backCover'
 import { repairPanoramas } from './layout/panorama'
 import { fallbackDesign, usablePhotos } from './coverPhotos'
 import { applyStyle, setCoverDesign } from './look'
@@ -168,7 +169,7 @@ export const applyLook = (look: Look, opts: { pageSize: boolean }): Op => b => {
   out = { ...out, cover: { ...choice, design, ...(illustration ? { illustration } : {}), ...(clothColor ? { clothColor } : {}) } }
 
   if (opts.pageSize) {
-    out = repairPanoramas({ ...out, trim: { ...look.trim }, bleed: look.bleed, safe: look.safe, gutterSafe: look.gutterSafe }, true)
+    out = repairPanoramas({ ...withPageNoted(out), trim: { ...look.trim }, bleed: look.bleed, safe: look.safe, gutterSafe: look.gutterSafe }, true)
   }
 
   const { printShop: _ps, copyNameOnCover: _cn, ...rest } = out

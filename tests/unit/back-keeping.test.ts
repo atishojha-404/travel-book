@@ -2,13 +2,14 @@
 // photo strip with no room; and that a page not matching its saved choice is put right.
 import { describe, expect, it } from 'vitest'
 import { contrast } from '../../src/core/coverColour'
+import { applyLook, lookOf as captureLook, type Look } from '../../src/core/bookLook'
 import { applyCrew } from '../../src/core/crew'
 import { setLanguage } from '../../src/core/language'
 import type { LangId } from '../../src/core/lang'
 import { autoLayout } from '../../src/core/layout/autoLayout'
 import { backParts, fillBackCover, setBackPart } from '../../src/core/layout/backCover'
 import { photoBoxes } from '../../src/core/layout/coverLayout'
-import { rotatedBounds } from '../../src/core/layout/diary'
+import { rotatedBounds, tapeFit } from '../../src/core/layout/diary'
 import { pageSide } from '../../src/core/layout/spreads'
 import { applyStyle, coverPhotoIds, setBackColor, setBackDesign, setCoverColor, setCoverDesign } from '../../src/core/look'
 import type { MediaItem } from '../../src/core/media'
@@ -392,6 +393,51 @@ describe('the page the back was laid out for', () => {
     }
   })
 
+  it('a margin or size change notes the page it leaves, whatever was moved or deleted before it', () => {
+    const page = (b: Book) => ({ w: b.trim.w, h: b.trim.h, bleed: b.bleed, safe: b.safe, gutterSafe: b.gutterSafe })
+    for (const size of [...SIZES, 'A5', 'narrow']) for (const key of ['bars', 'blurb'] as const) for (const how of ['deleted', 'moved'] as const) {
+      const b0 = built(size), e = key === 'bars' ? bars(b0)! : line(b0, 'blurb')
+      const b = how === 'deleted' ? drop(b0, e.id) : patch(b0, e.id, { box: { ...e.box, x: e.box.x + 6, y: e.box.y - 9 } }), mine = new Set([e.id])
+      for (const m of [{ safe: 10 }, { gutterSafe: 20 }, { bleed: 5 }]) {
+        const x = setPrintMargins(m)(b), at = `${size} ${key} ${how} ${JSON.stringify(m)}`
+        expect(x.backCover, at).toEqual({ laidOn: page(b0) })
+        for (const y of [x, setPrintMargins({ safe: 7 })(x), fromJson(toJson(x)), front('plain')(x), applyStyle('minimal')(x)]) {
+          expect(y.backCover?.laidOn, at).toEqual(page(b0))
+          for (const d of (['split', 'framed', 'plain', 'illustrated'] as const).filter((q) => q !== effectiveBack(y).design)) expect(wrong(to(d)(y), mine), `${at} ${d}`).toEqual([])
+        }
+      }
+    }
+    // The back still follows the front, and a rebuild with nothing else to say leaves no note.
+    const b = setPrintMargins({ safe: 10 })(built()), plain = (x: Book) => [back(x).background, back(x).paperColor, effectiveBack(x)]
+    for (const op of [front('illustrated'), front('cloth'), applyStyle('minimal')]) expect(plain(op(b))).toEqual(plain(op(built())))
+    expect(autoLayout(b, its).backCover).toBeUndefined()
+    expect(to('same')(to('framed')(b)).backCover!.laidOn).toEqual(page(b))
+    const big = setTrim(trimOf('A4'))(built())
+    expect(big.backCover).toEqual({ laidOn: page(built()) })
+    const own = built('8in'), look = applyLook({ ...captureLook(own), safe: 9 } as Look, { pageSize: true })(own)
+    expect(look.backCover).toEqual({ laidOn: page(own) })
+    // A change the old app made and did not note is still told by the lines first.
+    const { backCover: _none, ...old } = setPrintMargins({ safe: 10 })(built())
+    void _none
+    expect(setPrintMargins({ safe: 7 })(old).backCover!.laidOn).toEqual(page(built()))
+  })
+
+  it('a part ticked between two margin changes is known by the page it was ticked on', () => {
+    for (const size of [...SIZES, 'A5']) for (const base of [(b: Book) => b, to('kraft')]) for (const part of BACK_PARTS) for (const [m1, m2] of [[{ safe: 10 }, { gutterSafe: 20 }], [{ gutterSafe: 20 }, { safe: 10 }], [{ safe: 8, gutterSafe: 12 }, { bleed: 5 }]]) {
+      const off = setPrintMargins(m1)(setBackPart(part, false, its)(base(built(size)))), on = setBackPart(part, true, its)(off)
+      if (backParts(off, its)[part].problem) continue
+      expect(ticks(on)).toContain(part)
+      const x = setPrintMargins(m2)(on)
+      for (const y of [x, fromJson(toJson(x))]) for (const d of ['split', 'framed', 'plain'] as const) expect(wrong(to(d)(y)), `${size} ${part} ${JSON.stringify([m1, m2])} ${d}`).toEqual([])
+      if (part === 'photos') expect(to('split')(x).backCover!.strip, `${size} strip`).toBeUndefined()
+      expect(to('plain')(x).backCover!.partsOn).toBeUndefined()
+    }
+    const b = setBackPart('until', true, its)(setPrintMargins({ safe: 10 })(setBackPart('until', false, its)(built())))
+    const read = (v: unknown) => { const o = JSON.parse(toJson(b)); o.backCover.partsOn = v; return fromJson(JSON.stringify(o)).backCover!.partsOn }
+    expect(read({ ...b.backCover!.partsOn, made: 7, hat: b.backCover!.laidOn })).toEqual(b.backCover!.partsOn)
+    for (const bad of [7, {}, { until: { w: 0 } }]) expect(read(bad)).toBeUndefined()
+  })
+
   it('is noted by the back\'s own ops and rebuilds only, and read back cleaned', () => {
     const b0 = built(), page = { w: b0.trim.w, h: b0.trim.h, bleed: b0.bleed, safe: b0.safe, gutterSafe: b0.gutterSafe }
     expect(b0.backCover).toBeUndefined()
@@ -499,6 +545,40 @@ describe('a photo moved within the strip', () => {
   }, 60_000)
 })
 
+describe('a strip the design shows in a row', () => {
+  const arranged = (size: string) => { const b0 = built(size), p = strip(b0)[1]; return patch(b0, p.id, { box: { ...p.box, y: p.box.y + 6 }, caption: 'Us' }) }
+
+  it('does not come back with another design once the owner deleted it, but does with a tick', () => {
+    for (const size of ['A4', 'A5']) for (const d of ['split', 'framed', 'window'] as const) {
+      const b = arranged(size), shown = to(d)(b)
+      expect(strip(shown)).toHaveLength(3)
+      const gone = strip(shown).reduce((x, e) => drop(x, e.id), shown)
+      expect(stripAll(setBackPart('photos', true, its)(gone))).toEqual(stripAll(shown))
+      for (const e of [...ALL, 'same'] as const) for (const f of ['kraft', 'plain', 'illustrated', 'framed', 'same'] as const) expect(strip(to(f)(to(e)(fromJson(toJson(gone))))), `${size} ${d} ${e} ${f}`).toEqual([])
+      expect(stripAll(setBackPart('photos', true, its)(to('kraft')(gone)))).toEqual(stripAll(b))
+    }
+    // Put away for want of room is not deleted.
+    const away = to('illustrated')(to('split')(arranged('8in')))
+    expect(stripAll(to('kraft')(away))).toHaveLength(6)
+  })
+
+  it('keeps the owner\'s arrangement through a refill and a rebuild when one of its photos was nudged there', () => {
+    for (const size of ['A4', 'A5']) for (const d of ['split', 'framed'] as const) for (const turn of [0, 7]) {
+      const b = arranged(size), shown = to(d)(b), q = strip(shown)[2]
+      const nudged = patch(shown, q.id, { box: { ...q.box, x: q.box.x + 1 }, rotation: q.rotation + turn, caption: 'later' })
+      for (const x of [fillBackCover(its)(nudged), autoLayout(nudged, its)]) {
+        expect(wrong(x), size).toEqual([])
+        const y = strip(to('kraft')(x))
+        expect(y.map((e) => [e.id, e.box]), `${size} ${d}`).toEqual(strip(b).map((e) => [e.id, e.box]))
+        expect(y.map((e) => e.caption)).toEqual(['', 'Us', 'later'])
+        const tape = stripAll(to('kraft')(x)).find((e) => e.id === `${q.id}.tape`)!, at = tapeFit(y[2].box.x + y[2].box.w / 2, y[2].box.y + y[2].box.h / 2, y[2].box.w, y[2].box.h, y[2].rotation)
+        expect(tape.rotation).toBeCloseTo(at.rotation, 6)
+        expect(tape.box.x).toBeCloseTo(at.box.x, 6)
+      }
+    }
+  })
+})
+
 describe('a strip with a photo deleted', () => {
   it('comes back as it was left, gap included', () => {
     const b0 = built(), [one, , three] = strip(b0), b = drop(b0, one.id)
@@ -569,13 +649,12 @@ describe('any order of changes', () => {
       let b = pick(bases)
       const log: string[] = [], known = new Map<string, BackPart>(), edits = new Map<string, Partial<TextEl>>(), sized = new Set<string>(), moved = new Set<string>(), placedBy = new Map<string, unknown>()
       // A translated or re-worded line keeps its box until the next design: "Until" may then be too wide, or narrow, for "Made with" beside it.
-      // An older back that notes no page tells it by its blurb and its bars only, so without them it can't be known.
-      let stale = false, spoken = false, lost = false
-      const tells = (x: Book) => !!x.backCover?.laidOn || (['blurb', 'barcode'] as const).every((p) => back(x).elements.some((e) => NAME(e) === p && (p === 'blurb' || e.type === 'doodle') && !moved.has(e.id)))
+      let stale = false, spoken = false, wiped = false
       const learn = () => { for (const e of back(b).elements) { const n = NAME(e); if (n && !known.has(e.id)) known.set(e.id, n) } }
       learn()
       for (let i = 0; i < 25; i++) {
-        const k = r(), was = b, before = ticks(b)
+        // Half of them start with changes by hand and of the margins, on a back that follows the front.
+        const k = seed % 2 && i < 3 ? 0.66 + 0.16 * r() : r(), was = b, before = ticks(b)
         let off: BackPart | null = null, fresh = false, gone: string | null = null
         if (k < 0.3) { const d = pick([...ALL, 'same'] as const); log.push(d); b = to(d)(b); expect(to(d)(b), log.join(' > ')).toBe(b) }
         else if (k < 0.4) { const d = pick(ALL); log.push(`front ${d}`); b = front(d)(b) }
@@ -583,26 +662,33 @@ describe('any order of changes', () => {
         else if (k < 0.52) { const s = pick(['diary', 'minimal', 'vintage', 'scrapbook'] as const); log.push(s); b = applyStyle(s)(b); if (b !== was) for (const e of edits.values()) delete e.sizePt /* it is scaled to the new font */ }
         else if (k < 0.62) { const l = pick(LANGS); log.push(l); b = setLanguage(l)(b); spoken ||= b !== was }
         else if (k < 0.66) { const n = pick([1, 3, 7]); log.push(`crew ${n}`); b = applyCrew(names(n))(b); for (const [id, e] of edits) if (known.get(id) === 'blurb') delete e.sizePt /* fitted anew, as ever */ }
-        else if (k < 0.68) { const m = pick([{ safe: 8 }, { gutterSafe: 14 }, { safe: 5, gutterSafe: 15 }]); log.push(JSON.stringify(m)); b = setPrintMargins(m)(b); stale ||= b !== was }
+        else if (k < 0.68) { const m = pick([{ safe: 10 }, { gutterSafe: 20 }, { safe: 5, gutterSafe: 15 }]); log.push(JSON.stringify(m)); b = setPrintMargins(m)(b); stale ||= b !== was }
         else if (k < 0.7) { const s = pick([...SIZES, 'A5', 'narrow']); log.push(s); b = autoLayout(setTrim(trimOf(s))(b), its); fresh = true }
         else if (k < 0.72) {
           log.push('move all')
           for (const e of movable(b)) { b = patch(b, e.id, { box: { ...e.box, x: e.box.x + 3, y: e.box.y - 4 } }); sized.add(e.id); moved.add(e.id); placedBy.set(e.id, byId(b, e.id)!.box) }
+        } else if (k < 0.74 && movable(b).length) {
+          const e = pick(movable(b))
+          log.push(`move ${known.get(e.id)}`); b = patch(b, e.id, { box: { ...e.box, x: e.box.x + 6, y: e.box.y - 9 } }); sized.add(e.id); moved.add(e.id); placedBy.set(e.id, byId(b, e.id)!.box)
         } else if (k < 0.78 && texts(b).length) {
           const e = pick(texts(b)), change: Partial<TextEl> = pick([{ text: `Words ${i}` }, { color: `#ff00${10 + i}` }, { font: 'shadows' as const }, { sizePt: 10.013 + i / 7 }])
           log.push(`edit ${known.get(e.id)} ${Object.keys(change)[0]}`); b = patch(b, e.id, change); spoken ||= !!change.text; if (change.sizePt) { sized.add(e.id); placedBy.set(e.id, e.box) } edits.set(e.id, { ...edits.get(e.id), ...change })
-        } else if (k < 0.82 && texts(b).length) { const e = pick(texts(b)); gone = e.id; log.push(`delete ${known.get(e.id)}`); b = drop(b, e.id); edits.delete(e.id) }
-        else if (k < 0.92) { const p = pick(BACK_PARTS), tick = r() < 0.5; log.push(`${tick ? '+' : '-'}${p}`); b = setBackPart(p, tick, its)(b); if (!tick) off = p }
+        } else if (k < 0.79 && strip(b).length) { log.push('delete strip'); b = strip(b).reduce((x, e) => drop(x, e.id), b); wiped = true }
+        else if (k < 0.82 && movable(b).length) { const e = pick(movable(b)); gone = e.id; log.push(`delete ${known.get(e.id)}`); b = drop(b, e.id); edits.delete(e.id) }
+        else if (k < 0.92) { const p = pick(BACK_PARTS), tick = r() < 0.5; log.push(`${tick ? '+' : '-'}${p}`); b = setBackPart(p, tick, its)(b); if (!tick) off = p; if (p === 'photos') wiped = false }
         else if (k < 0.95) { log.push('refill'); b = fillBackCover(its)(b); fresh = true }
         else { log.push('open'); b = fromJson(toJson(b)); expect(b, log.join(' > ')).toEqual(was) }
         learn()
+        if (fresh) wiped = false
         const at = `seed ${seed}: ${was.trim.preset} ${log.join(' > ')}`, els = back(b).elements, now = ticks(b)
         const onPage = new Set(els.flatMap((e) => known.get(e.id) ?? []))
         if (!els.some((e) => e.type === 'doodle') && !els.some((e) => e.type === 'text' && e.text === '2024' && known.get(e.id) === 'barcode')) onPage.delete('barcode')
         expect(now, at).toEqual(BACK_PARTS.filter((p) => onPage.has(p)))
+        // A strip the owner deleted comes back with a tick or a refill only.
+        if (wiped) expect(strip(b), at).toEqual([])
         for (const p of b.backCover?.off ?? []) expect(now, at).not.toContain(p)
         // Only an untouched line with no room in the new design may go, and it is noted.
-        if (!fresh) for (const p of before) if (!now.includes(p) && p !== off && p !== 'photos' && !(gone && known.get(gone) === p)) expect(b.backCover?.taken, `${p} gone ${at}`).toContain(p)
+        if (!fresh) for (const p of before) if (!now.includes(p) && p !== off && p !== 'photos' && !(p === 'barcode' && log.at(-1) === 'edit barcode text') && !(gone && known.get(gone) === p)) expect(b.backCover?.taken, `${p} gone ${at}`).toContain(p)
         if (!b.backCover?.design && !was.backCover?.taken) expect(b.backCover?.taken, at).toBeUndefined()
         const ids = new Set(els.map((e) => e.id))
         for (const [id, change] of edits) {
@@ -623,10 +709,11 @@ describe('any order of changes', () => {
         expect(new Set(els.map((e) => e.id)).size, at).toBe(els.length)
         // What the owner did not size is over no photo of the design and over nothing else the app placed.
         const placed = els.filter((e) => known.has(e.id) && !sized.has(e.id)), covers = photoBoxes(b, effectiveBack(b), 'back').photos
-        if (stale && !tells(was)) lost = true
-        if (fresh) lost = false
         if (fresh || effectiveBack(b).design !== effectiveBack(was).design && b.pages.at(-1) !== was.pages.at(-1) && !log.at(-1)!.startsWith('front') && !['diary', 'minimal', 'vintage', 'scrapbook'].includes(log.at(-1)!)) stale = spoken = false
-        if (!stale && !lost) placed.forEach((e, j) => {
+        const s = safeBox(b, pageSide(b.pages.length - 1))
+        if (!stale) placed.forEach((e, j) => {
+          const q = bounds(e)
+          expect(q.x >= s.x - 1e-6 && q.y >= s.y - 1e-6 && q.x + q.w <= s.x + s.w + 1e-6 && q.y + q.h <= s.y + s.h + 1e-6, `${known.get(e.id)} outside ${at}`).toBe(true)
           for (const c of covers) expect(overlap(bounds(e), c), `${known.get(e.id)} over the photo ${at}`).toBe(false)
           for (const o of placed.slice(j + 1)) if (known.get(o.id) !== known.get(e.id) && !(spoken && known.get(e.id) === 'until' && known.get(o.id) === 'made')) expect(overlap(bounds(e), bounds(o)), `${known.get(e.id)} over ${known.get(o.id)} ${at}`).toBe(false)
         })

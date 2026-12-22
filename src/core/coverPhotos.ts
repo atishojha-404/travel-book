@@ -349,9 +349,9 @@ export function coverForBuild(b: Book, items: readonly MediaItem[], autoId: stri
  */
 export function backForBuild(b: Book, items: readonly MediaItem[]): { choice: BackChoice | undefined; photoIds: string[] } {
   if (!b.backCover) return { choice: undefined, photoIds: [] }
-  const { look, parts: { laid: _laid, laidOn: _page, keptStrip, keptOn, ...kept } } = splitBack(b.backCover)
+  const { look, parts: { laid: _laid, laidOn: _page, partsOn: _pages, keptStrip, keptOn, ...kept } } = splitBack(b.backCover)
   const { photoIds: _ids, placedIds: _placed, placedOn: _on, keptPhotoId: _kept, ...saved } = look
-  void _ids; void _placed; void _on; void _kept; void _laid; void _page
+  void _ids; void _placed; void _on; void _kept; void _laid; void _page; void _pages
   // A photo no longer in the book leaves a strip that is put away, with its tape.
   const known = new Set(b.photos.map((p) => p.id)), lost = new Set(keptStrip?.flatMap((e) => (e.type === 'photo' && !known.has(e.photoId) ? [e.id, `${e.id}.tape`] : [])))
   const away = keptStrip?.filter((e) => !lost.has(e.id))

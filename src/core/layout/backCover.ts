@@ -76,12 +76,12 @@ function withPart(els: readonly Element[], pieces: Map<Element, Piece>, part: Ba
 // ---------------------------------------------------------------------------------------------------------------
 // The parts as the owner sees them
 
-/** The book with its back's saved choice changed; one that says nothing but its page is left out altogether. */
+/** The book with its back's saved choice changed; one that says nothing is left out altogether. */
 export function withBackChoice(b: Book, choice: BackChoice): Book {
   const kept = Object.fromEntries(Object.entries(choice).filter(([, v]) => v !== undefined && !(Array.isArray(v) && !v.length))) as BackChoice
   const { backCover: _old, ...rest } = b
   void _old
-  return Object.keys(kept).some((k) => k !== 'laidOn') ? { ...rest, backCover: kept } : rest
+  return Object.keys(kept).length ? { ...rest, backCover: kept } : rest
 }
 
 const without = (list: readonly BackPart[] | undefined, part: BackPart): BackPart[] => (list ?? []).filter((p) => p !== part)
@@ -108,21 +108,26 @@ function firstLines(els: readonly Element[], pieces: ReadonlyMap<Element, Piece>
 
 /**
  * The page the back was laid out for: as it notes, else, in an older book, the page as it is now when a line still has the
- * app's place on it, or the one the lines give away; undefined when that can't be told. `pages` are the book with the
- * pages a part may have its place on.
+ * app's place on it, or the one the lines give away; undefined when that can't be told.
  */
-function laidPage(b: Book, { els, pieces, side }: Laid): { on: BackPage | undefined; pages: Book[] } {
+function laidPage(b: Book, { els, pieces, side }: Laid): BackPage | undefined {
   const on = b.backCover?.laidOn, now = pageOf(b)
-  // A part ticked after the page changed is on the page as it is now.
-  if (on) return { on, pages: samePage(on, now) ? [b] : [onPage(b, on), b] }
+  if (on) return on
   const lines = firstLines(els, pieces), first = effectiveBack(b)
   const isHere = ([e, p]: [Element, Exclude<Piece, 'photos'>]) => (e.type === 'text' || e.type === 'doodle') && appFactor([b], e, p, first, side, b.backCover?.laid) !== null
   const here = [...lines].filter(isHere).length
-  if (here === lines.size) return { on: now, pages: [b] }
+  if (here === lines.size) return now
   // One line in place does not tell: a wider margin on one side leaves those on the other side where they were.
   const page = guessedPage(b, lines, side)
-  if (page) return { on: pageOf(page), pages: [page] }
-  return { on: here ? now : undefined, pages: [b] }
+  return page ? pageOf(page) : here ? now : undefined
+}
+/** The book with the page `part` was laid out for, `on` being that of the back. */
+const onPartPage = (b: Book, on: BackPage | undefined, part: BackPart): Book => onPage(b, b.backCover?.partsOn?.[part] ?? on)
+
+/** The book with the page its back was laid out for noted, before a change of the page that does not lay it out again. */
+export function withPageNoted(b: Book): Book {
+  const page = !b.backCover?.laidOn && backPage(b)
+  return page ? withBackChoice(b, { ...b.backCover, laidOn: laidPage(b, page) ?? pageOf(b) }) : b
 }
 const withElements = (b: Book, i: number, elements: Element[]): Book => ({ ...b, pages: b.pages.map((p, j) => (j === i ? { ...p, elements } : p)) })
 
@@ -154,7 +159,12 @@ export const setBackPart = (part: BackPart, on: boolean, items: MediaItem[]): Op
   const { i, els, side, pieces } = page
   if (now.on === on || (on && now.problem)) return b
   const isPart = (e: Element) => { const p = pieces.get(e); return p !== undefined && partOfPiece(p) === part }
-  const choice = effectiveBack(b), saved: BackChoice = { ...b.backCover, laidOn: laidPage(b, page).on }
+  const choice = effectiveBack(b), saved: BackChoice = { ...b.backCover, laidOn: laidPage(b, page) }
+  // A part ticked after the page changed is on the page as it is now.
+  const here = pageOf(b), { [part]: _on, ...otherPages } = saved.partsOn ?? {}
+  void _on
+  const isNow = saved.laidOn && samePage(saved.laidOn, here), pages = { ...otherPages, ...(on && !isNow ? { [part]: here } : {}) }
+  saved.partsOn = Object.keys(pages).length ? pages : undefined
   if (!on) {
     const next = withBackChoice(b, { ...saved, off: [...without(saved.off, part), part], taken: without(saved.taken, part), ...(part === 'photos' ? { strip: undefined, keptStrip: undefined, keptOn: undefined } : {}) })
     return withElements(next, i, els.filter((e) => !isPart(e)))
@@ -167,7 +177,10 @@ export const setBackPart = (part: BackPart, on: boolean, items: MediaItem[]): Op
     ...saved, off: without(saved.off, part), taken: without(saved.taken, part),
     ...(part === 'photos' ? { ...(back?.keep ? {} : { keptStrip: undefined, keptOn: undefined }), ...(showsPhoto(choice) ? { strip: true as const } : {}) } : {}),
   })
-  return withElements(next, i, withPart(els, pieces, part, made))
+  // The tapes of photos the owner deleted may still be there.
+  const ids = new Set(made.map((e) => e.id)), out = withElements(next, i, withPart(els.filter((e) => !ids.has(e.id)), pieces, part, made))
+  // With nothing else to say, a note of the page as it is now says nothing either.
+  return isNow && Object.keys(out.backCover ?? {}).length === 1 ? withBackChoice(out, {}) : out
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -215,12 +228,12 @@ export function relayBack(old: Book, b: Book, photos: Element[] | null, items: M
   const recoloured = (e: Element) => restyleBackElement(e, { style: b.theme, cover: from }, { style: b.theme, cover: to })
   if (!photos) {
     const els = page.els.map(recoloured)
-    const laidOn = own && !b.backCover?.laidOn ? laidPage(old, page).on : undefined
+    const laidOn = own && !b.backCover?.laidOn ? laidPage(old, page) : undefined
     const next = laidOn ? withBackChoice(b, { ...b.backCover, laidOn }) : b
     return els.every((e, j) => e === page.els[j]) ? next : withElements(next, i, els)
   }
 
-  const { on, pages } = laidPage(old, page), here = pageOf(b)
+  const on = laidPage(old, page), here = pageOf(b)
   const words = pageWords(b, pieces)
   const now = backSpots(b, to, side, words)
   const saved = b.backCover ?? {}
@@ -236,8 +249,11 @@ export function relayBack(old: Book, b: Book, photos: Element[] | null, items: M
   // both stay as they are then, unless the page itself has changed.
   const strip = els.filter((e) => pieces.get(e) === 'photos')
   const cramped = strip.length > 0 && !hasOwnArea(from) && !hasOwnArea(to) && !now.photos && !!on && samePage(on, here)
+  // One the owner deleted from a design that showed it stays away until it is ticked.
+  const deleted = !!keptStrip && !strip.length && !!old.backCover?.design && !taken.has('photos')
+  if (deleted && !own) keptStrip = keptOn = undefined
   if (strip.length && !cramped) {
-    let row = findRow(strip, pages, side), home = strip, homeOn = row?.on ?? on ?? here
+    let row = findRow(strip, [onPartPage(old, on, 'photos')], side), home = strip, homeOn = row?.on ?? saved.partsOn?.photos ?? on ?? here
     const edited = !!keptStrip || isEditedStrip(strip, row)
     // In a row for the design's sake, it has the owner's places in what is kept.
     if (keptStrip && row?.all) { home = withPlaces(strip, keptStrip); homeOn = keptOn ?? homeOn; row = findRow(home, [onPage(b, homeOn)], side) }
@@ -256,7 +272,7 @@ export function relayBack(old: Book, b: Book, photos: Element[] | null, items: M
     }
   }
 
-  const firsts = new Map([...firstLines(els, pieces)].map(([e, piece]) => [e, e.type === 'text' || e.type === 'doodle' ? appFactor(pages, e, piece, from, side, saved.laid) : null]))
+  const firsts = new Map([...firstLines(els, pieces)].map(([e, piece]) => [e, e.type === 'text' || e.type === 'doodle' ? appFactor([onPartPage(old, on, partOfPiece(piece))], e, piece, from, side, saved.laid) : null]))
   els = els.flatMap((e): Element[] => {
     const piece = pieces.get(e), factor = firsts.get(e)
     let out = own && e.type === 'text' && piece && !e.part ? { ...e, part: partOfPiece(piece) } : e
@@ -280,7 +296,7 @@ export function relayBack(old: Book, b: Book, photos: Element[] | null, items: M
   const isThere = (part: BackPart) => els.some((e) => { const p = pieces.get(e); return p && partOfPiece(p) === part })
   const settled = withBackChoice(b, { ...saved, strip: hasStrip })
   for (const part of ORDER) {
-    const away = part === 'photos' ? keptStrip : undefined
+    const away = part === 'photos' && !deleted ? keptStrip : undefined
     if ((!taken.has(part) && !away) || !now[part] || !isWanted(settled, to, part) || isThere(part)) continue
     const back = away ? broughtBack(b, away, keptOn, to, now.photos!, side) : null
     if (back && !back.keep) keptStrip = keptOn = undefined
@@ -291,8 +307,9 @@ export function relayBack(old: Book, b: Book, photos: Element[] | null, items: M
     for (const e of made) pieces.set(e, part === 'barcode' && e.type === 'text' ? 'year' : part)
   }
   for (const part of ORDER) if (isThere(part)) taken.delete(part)
+  if (own && keptStrip && !deleted && !isThere('photos')) taken.add('photos')
   for (const line of BACK_LINES) if (!isThere(line)) delete laid[line]
-  const next = withBackChoice(b, { ...saved, strip: hasStrip, keptStrip, keptOn, laidOn: here, taken: ORDER.filter((p) => taken.has(p)), laid: Object.keys(laid).length ? laid : undefined })
+  const next = withBackChoice(b, { ...saved, strip: hasStrip, keptStrip, keptOn, laidOn: here, partsOn: undefined, taken: ORDER.filter((p) => taken.has(p)), laid: Object.keys(laid).length ? laid : undefined })
   return els.length === page.els.length && els.every((e, j) => e === page.els[j]) ? next : withElements(next, i, els)
 }
 
@@ -316,9 +333,7 @@ export function refreshBackBlurb(before: Book, after: Book): Book {
   if (!page.elements.some(stale)) return after
   const side = pageSide(i), choice = effectiveBack(after)
   // Fitted for the page the blurb has its place on, so that it is still known as the app's.
-  const { on: laidOn, pages } = laidPage(before, backPage(before)!), blurb = page.elements.find(stale) as TextEl
-  const home = pages.find((p) => appFactor([p], blurb, 'blurb', effectiveBack(before), side, before.backCover?.laid) !== null)
-  const on = onPage(after, home ? pageOf(home) : laidOn)
+  const on = onPartPage(after, laidPage(before, backPage(before)!), 'blurb')
   const own = hasOwnArea(choice)
   const s = own ? ownArea(on, choice, side) : safeBox(on, side)
   const k = own ? Math.max(LEAST_SCALE, Math.min(scaleOf(s), s.h / PARTS_H)) : scaleOf(s)
@@ -335,13 +350,12 @@ export function refreshBackBlurb(before: Book, after: Book): Book {
 
 /**
  * The book ready for its back to be made anew. A strip the design shows in a row while the owner's arrangement is kept is
- * kept as it is now, in the owner's places; what was kept is dropped when the owner has moved the strip on the page since.
+ * kept as it is now, in the owner's places.
  */
 export function withKeptStrip(b: Book): Book {
   const page = b.backCover?.keptStrip && backPage(b), strip = page ? page.els.filter((e) => page.pieces.get(e) === 'photos') : []
   if (!page || !strip.length) return b
-  const isRow = findRow(strip, laidPage(b, page).pages, page.side)?.all
-  return withBackChoice(b, { ...b.backCover, ...(isRow ? { keptStrip: withPlaces(strip, b.backCover!.keptStrip!) } : { keptStrip: undefined, keptOn: undefined }) })
+  return withBackChoice(b, { ...b.backCover, keptStrip: withPlaces(strip, b.backCover!.keptStrip!) })
 }
 
 /**
@@ -365,8 +379,8 @@ export const fillBackCover = (items: MediaItem[]): Op => b => {
   const { ids, notes } = laidPhotos(b, 'back', choice, items, true)
   const photos = placedPhotos(coverSlots(b, 'back').els, ids, boxes, choice.design, choice.design, 'back', b.backCover?.photoLooks)
   const withPhotos = withElements(b, i, [...photos, ...kept])
-  const { keptStrip, keptOn, laid: _laid, ...saved } = withKeptStrip(b).backCover ?? {}
-  void _laid
+  const { keptStrip, keptOn, laid: _laid, partsOn: _pages, ...saved } = withKeptStrip(b).backCover ?? {}
+  void _laid; void _pages
   const side = pageSide(i)
   const room = keptStrip && isWanted(b, choice, 'photos') ? backSpots(b, choice, side, appWords(b)).photos : null
   const back = keptStrip && room ? broughtBack(b, keptStrip, keptOn, choice, room, side) : null

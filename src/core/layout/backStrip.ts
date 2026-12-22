@@ -145,5 +145,11 @@ export function broughtBack(book: Book, strip: readonly Element[], on: BackPage 
 /** The strip on the page with the places it has in `kept`, the owner's arrangement, for as long as the page shows it in a row. */
 export function withPlaces(strip: readonly Element[], kept: readonly Element[]): Element[] {
   const places = new Map(kept.map((e) => [e.id, e]))
-  return strip.map((e) => { const k = places.get(e.id); return k ? { ...e, box: k.box, ...(e.type === 'tape' ? { rotation: k.rotation } : {}) } : e })
+  const turned = new Map(photosOf(strip).filter((e) => places.has(e.id) && !near(places.get(e.id)!.rotation, e.rotation)).map((e) => [`${e.id}.tape`, e]))
+  return strip.map((e): Element => {
+    const k = places.get(e.id), photo = turned.get(e.id)
+    // The tape of a photo turned since goes with it.
+    if (photo) { const { box } = places.get(photo.id)!, { x, y } = middle(box); return { ...e, ...tapeFit(x, y, box.w, box.h, photo.rotation) } as Element }
+    return k ? { ...e, box: k.box, ...(e.type === 'tape' ? { rotation: k.rotation } : {}) } as Element : e
+  })
 }

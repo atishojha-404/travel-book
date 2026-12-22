@@ -1,5 +1,6 @@
 import { isBackText, partOfText } from './backRoles'
 import { isColourDesign } from './coverColour'
+import { withPageNoted } from './layout/backCover'
 import { fillForPanoramas, isPanoramaHalf, panoramaPartner, startsPair, repairPanoramas } from './layout/panorama'
 import { pageSide, repad } from './layout/spreads'
 import type { Book, Box, Element, FilterId, FrameId, Page, PageKind, PrintShop } from './model'
@@ -278,7 +279,7 @@ export const addUserSticker = (s: { id: string; relPath: string }): Op => b =>
 
 /** Page (trim) size. Does not touch the layout; re-run autoLayout for pages already built. */
 export const setTrim = (trim: Book['trim']): Op => b =>
-  b.trim.w === trim.w && b.trim.h === trim.h && b.trim.preset === trim.preset ? b : repairPanoramas({ ...b, trim: { ...trim } }, true)
+  b.trim.w === trim.w && b.trim.h === trim.h && b.trim.preset === trim.preset ? b : repairPanoramas({ ...withPageNoted(b), trim: { ...trim } }, true)
 
 export class History {
   private past: Book[] = []
@@ -355,7 +356,7 @@ type Margins = { bleed: number; safe: number; gutterSafe: number }
 
 /** Bleed and safe-zone sizes (mm), clamped to PRINT_MARGIN_LIMITS; unchanged values keep the same book. */
 export const setPrintMargins = (m: Partial<Margins>): Op => b => {
-  const next = { ...b }
+  const next = { ...withPageNoted(b) }
   let changed = false
   for (const k of Object.keys(PRINT_MARGIN_LIMITS) as (keyof Margins)[]) {
     const v = m[k]

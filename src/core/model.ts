@@ -103,6 +103,8 @@ export type BackChoice = Partial<Omit<CoverChoice, 'titleAt' | 'stickersOff' | '
   keptOn?: BackPage
   /** The page the parts were laid out for. */
   laidOn?: BackPage
+  /** The pages of the parts ticked since, when the page had changed. */
+  partsOn?: Partial<Record<BackPart, BackPage>>
   /** Where the app last put a line that no longer says the app's words, by which it knows the place and size (pt, in Diary's fonts) as its own. */
   laid?: Partial<Record<BackLine, { box: Box; pt: number }>>
 }

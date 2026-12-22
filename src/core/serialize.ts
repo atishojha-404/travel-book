@@ -387,6 +387,11 @@ function cleanBackPage(v: unknown): BackPage | undefined {
   return page && isObj(v) && isNum(v.safe) && isNum(v.gutterSafe) && v.safe >= 0 && v.gutterSafe >= 0 ? { ...page, safe: v.safe, gutterSafe: v.gutterSafe } : undefined
 }
 
+function cleanPartsOn(v: unknown): BackChoice['partsOn'] {
+  const out = isObj(v) ? BACK_PARTS.flatMap((p) => { const page = cleanBackPage(v[p]); return page ? [[p, page]] : [] }) : []
+  return out.length ? Object.fromEntries(out) : undefined
+}
+
 /** The fields the front and the back cover share, each kept only when it is usable. */
 function cleanCoverFields(v: Record<string, unknown>, photoIds: Set<string>): Omit<BackChoice, 'off'> {
   const out: Record<string, unknown> = {}
@@ -444,11 +449,11 @@ function cleanBackCover(v: unknown, photoIds: Set<string>): BackChoice | undefin
   if (!isObj(v)) return undefined
   const parts = (list: unknown) => (Array.isArray(list) ? [...new Set(list.filter((p): p is BackPart => inList(BACK_PARTS, p)))] : [])
   const off = parts(v.off), taken = parts(v.taken), keptStrip = cleanStrip(v.keptStrip, photoIds), laid = cleanLaid(v.laid)
-  const keptOn = keptStrip && cleanBackPage(v.keptOn), laidOn = cleanBackPage(v.laidOn)
+  const keptOn = keptStrip && cleanBackPage(v.keptOn), laidOn = cleanBackPage(v.laidOn), partsOn = cleanPartsOn(v.partsOn)
   return {
     ...cleanCoverFields(v, photoIds), ...(off.length ? { off } : {}),
     ...(v.strip === true ? { strip: true } : {}), ...(taken.length ? { taken } : {}),
-    ...(keptStrip ? { keptStrip } : {}), ...(keptOn ? { keptOn } : {}), ...(laid ? { laid } : {}), ...(laidOn ? { laidOn } : {}),
+    ...(keptStrip ? { keptStrip } : {}), ...(keptOn ? { keptOn } : {}), ...(laid ? { laid } : {}), ...(laidOn ? { laidOn } : {}), ...(partsOn ? { partsOn } : {}),
   }
 }
 

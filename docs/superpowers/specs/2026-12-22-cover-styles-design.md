@@ -138,13 +138,17 @@ Photos marked *to the bleed* run off the page by the book's bleed on the outer e
   size isn't known are not edits of the strip. Whole-book frames and filters reach a strip that is put away too.
 - Under a photo the strip is shown in an even row. A photo the owner moved within it gets its place back with a design
   that leaves the whole page.
+- Photos the owner deletes from a design that shows the strip do not return with another design; ticking Photos brings
+  them back.
 - A strip that is put away survives a change of the page size and its rebuild. On the new page it comes back inside the
   safe area, moved as a group, and made smaller if the page is, with the owner's arrangement within it kept.
 - Changing the back's design moves the parts the app made to the new free area and recolours them. Wording, fonts and
   colours the owner changed are kept. A line the owner moved, turned or resized stays where it is, and so do things the
   owner added. An untouched line the new design has no room for goes, and comes back with a design that has room.
-  The book notes the page size and margins the back was laid out for, so after a change of these the app's lines are
-  still told from the owner's.
+  When the page size or a margin changes without laying the back out again, the book notes the page the back was laid
+  out for, also for a back that follows the front, and a part ticked after that notes its own. So the app's lines are
+  still told from the owner's. A book whose page was changed by an older version has no such note, and there the page is
+  worked out from the lines as far as they show it.
 - A change of only the front, the book style, the language or a colour never moves or removes anything on the back.
 - A line stays known as its part whatever its words, language, size or place. The Barcode and year box is ticked while
   the bars or the year the app made are there. With only a year the owner re-worded it is not ticked, and ticking puts

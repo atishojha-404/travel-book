@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest'
-import { COVER_COLOURS, DEFAULT_COVER_COLOUR, contrast, inkOn, isColourDesign, isVeryDark, luminance, patternInk } from '../../src/core/coverColour'
+import { COVER_COLOURS, DEFAULT_COVER_COLOUR, contrast, inkOn, inkOnCloth, isColourDesign, isVeryDark, luminance, patternInk } from '../../src/core/coverColour'
 import { autoLayout } from '../../src/core/layout/autoLayout'
 import { text } from '../../src/core/layout/diary'
 import { applyStyle, setCoverDesign } from '../../src/core/look'
 import { newBook, type Book, type CoverChoice, type CoverDesign, type Element, type StyleId, type TextRole } from '../../src/core/model'
 import { paperSpec } from '../../src/core/paper'
-import { CLOTH_COLOURS, CREAM } from '../../src/core/style'
+import { CLOTH_COLOURS, CREAM, blend } from '../../src/core/style'
 import { STYLES, backFor, coverChoice, coverPaper, restyleText, roleDefault } from '../../src/core/styles'
 
 const STYLE_IDS = Object.keys(STYLES) as StyleId[]
@@ -93,7 +93,12 @@ describe('patternInk', () => {
         if (!HEX.test(got) || got === base) bad.push(`${id} ${base} ${got}: no pattern`)
         if (contrast(got, ink) < 4.5) bad.push(`${id} ${base} ${got}: words too faint`)
         if (contrast(got, ink) > contrast(base, ink)) away++
-        else if (contrast(got, base) < 1.05) less++
+        else {
+          const step = (pct: number) => blend([1, 3, 5].map((i) => parseInt(ink.slice(i, i + 2), 16)) as [number, number, number], pct / 100, base)
+          if (got !== step(14)) less++
+          // Never so little that it would not show: at least 10%.
+          if (![10, 11, 12, 13, 14].some((pct) => step(pct) === got)) bad.push(`${id} ${base} ${got}: too faint a pattern`)
+        }
       }
     }
     expect(bad).toEqual([])
@@ -146,6 +151,22 @@ describe('words on a colour design', () => {
     expect(titleOn({ design: 'cloth', clothColor: '#101010' })).toBe(CREAM)
   })
 
+  it('on any cloth colour the words read at 4.5:1, and on its weave with the best ink there is', () => {
+    const bad: string[] = []
+    let dim = 0
+    for (const id of STYLE_IDS) for (const base of SWEEP) {
+      const weave = blend([0, 0, 0], 0.12, base)
+      const worst = (c: string) => Math.min(contrast(c, base), contrast(c, weave))
+      const ink = inkOnCloth(base, STYLES[id].ink)
+      if (contrast(ink, base) < 4.5) bad.push(`${id} ${base} ${ink}: faint on the cloth`)
+      if (worst(ink) >= 4.5) continue
+      dim++
+      for (const other of [STYLES[id].ink, CREAM, '#000000', '#ffffff']) if (contrast(other, base) >= 4.5 && worst(other) > worst(ink)) bad.push(`${id} ${base}: ${other} reads better than ${ink}`)
+    }
+    expect(bad).toEqual([])
+    expect(dim).toBeGreaterThan(0)
+  })
+
   it('restyleText moves only words still in the app\'s colour', () => {
     const el: Extract<Element, { type: 'text' }> = {
       id: 't', type: 'text', box: { x: 0, y: 0, w: 50, h: 10 }, rotation: 0, text: 'Goa', font: 'caveat', sizePt: 40, color: CREAM, align: 'center', role: 'title',
@@ -164,10 +185,10 @@ describe('words on a colour design', () => {
     expect(text(book, { x: 0, y: 0, w: 50, h: 10 }, 'Goa', 'title', 40, {}, coverChoice(book)).color).toBe(STYLES.diary.ink)
   })
 
-  it('the paper of a design without a layout yet is the colour its words are made for', () => {
+  it('the paper of a colour design is its colour, flat', () => {
     for (const design of COLOUR_DESIGNS as readonly CoverDesign[]) {
-      expect(coverPaper({ design, color: '#b5d3e2' })).toEqual({ background: 'cloth', paperColor: '#b5d3e2' })
-      expect(backFor({ design })).toEqual({ background: 'cloth', paperColor: DEFAULT_COVER_COLOUR })
+      expect(coverPaper({ design, color: '#b5d3e2' })).toEqual({ background: 'plain', paperColor: '#b5d3e2' })
+      expect(backFor({ design })).toEqual({ background: 'plain', paperColor: DEFAULT_COVER_COLOUR })
     }
   })
 

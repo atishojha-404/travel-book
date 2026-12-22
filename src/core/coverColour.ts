@@ -18,7 +18,9 @@ const MIN_CONTRAST = 4.5
 const VERY_DARK = 0.06
 /** How far (per cent) a pattern is blended towards its text colour, and the least that still shows as a pattern. */
 const PATTERN_BLEND = 14
-const PATTERN_MIN_BLEND = 6
+const PATTERN_MIN_BLEND = 10
+/** Cloth's weave: black at this alpha over the cloth. */
+export const WEAVE_ALPHA = 0.12
 
 const channels = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number]
 
@@ -48,6 +50,20 @@ const better = (base: string, a: string, b: string): string => (contrast(base, b
 export function inkOn(base: string, styleInk: string): string {
   const ink = better(base, styleInk, CREAM)
   return contrast(base, ink) >= MIN_CONTRAST ? ink : better(base, '#000000', '#ffffff')
+}
+
+/**
+ * The colour of words on a cloth of colour `base`: the ink that reads best where it reads worst, on the cloth or on
+ * the darker lines of its weave. It always reads on the cloth itself; on the weave's lines no ink can on some mid
+ * colours. The style's ink and the cream come before black and white, as in inkOn.
+ */
+export function inkOnCloth(base: string, styleInk: string): string {
+  const weave = blend([0, 0, 0], WEAVE_ALPHA, base)
+  const worst = (ink: string) => Math.min(contrast(base, ink), contrast(weave, ink))
+  const best = (inks: string[]) => inks.reduce((a, b) => (worst(b) > worst(a) ? b : a))
+  const own = best([styleInk, CREAM])
+  if (worst(own) >= MIN_CONTRAST) return own
+  return best([styleInk, CREAM, '#000000', '#ffffff'].filter((ink) => contrast(base, ink) >= MIN_CONTRAST))
 }
 
 /**

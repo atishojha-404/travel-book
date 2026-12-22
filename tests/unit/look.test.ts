@@ -46,12 +46,12 @@ describe('look', () => {
     expect([hero(b2)!.frame, hero(b2)!.filter]).toEqual(['round', 'sepia'])
   })
 
-  it('going through the photo cover resets them', () => {
+  it('going through the photo cover gives the frame of the design again, and brings the filter back', () => {
     const b0 = laidOut()
     const b1 = updateElement(cover(b0).id, hero(b0)!.id, { frame: 'round', filter: 'sepia' })(b0)
     const b2 = setCoverDesign('kraft')(setCoverDesign('photo')(b1))
     expect(hero(b2)!.frame).toBe('polaroid')
-    expect(hero(b2)!.filter).toBeUndefined()
+    expect(hero(b2)!.filter).toBe('sepia')
   })
 
   it('kraft → photo → kraft keeps the hero photo, the title wording and a hand-picked title colour', () => {

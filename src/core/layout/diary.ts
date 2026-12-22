@@ -1,11 +1,10 @@
 import type { MediaItem } from '../media'
-import { uid, type Book, type Box, type CoverDesign, type CrewMember, type Element, type IllustrationId, type Page, type TextRole } from '../model'
+import { uid, type Book, type Box, type CrewMember, type Element, type Page, type TextRole } from '../model'
 import { dateRange, type Said } from '../lang'
 import { rendered } from '../language'
-import { CLOTH_COLOURS, LINE_HEIGHT, PT_TO_MM } from '../style'
+import { LINE_HEIGHT, PT_TO_MM } from '../style'
 import { safeBox } from '../units'
-import { STYLES, coverChoice, coverPaper, hash, pickTapeColor, roleDefault, sizeFactor, stylePaper, type CoverLike } from '../styles'
-import { paperOf } from '../ops'
+import { STYLES, coverChoice, hash, pickTapeColor, roleDefault, sizeFactor, stylePaper, type CoverLike } from '../styles'
 import { pageSide } from './spreads'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
@@ -17,9 +16,6 @@ type PhotoItem = Pick<MediaItem, 'id'> & Partial<Pick<MediaItem, 'width' | 'heig
 // Card height / width. With the polaroid insets (3 mm sides and top, 12 mm caption strip) the picture window is
 // a little taller than wide (84 x 93 mm on a 90 mm card); the photo is cover-fitted into it.
 export const POLAROID_ASPECT = 1.2
-/** Size of the cover's corner stickers, and their inset from the safe box's corners (mm). */
-export const COVER_STICKER_MM = 18
-export const COVER_STICKER_MARGIN_MM = 3
 export const MAX_CREW = 16
 
 /** Axis-aligned bounding box of a box rotated (degrees, clockwise) about its centre. */
@@ -120,61 +116,6 @@ export function cellsFor(n: 1 | 2 | 3, a: Box): Box[] {
   const top = { ...a, h: a.h / 2 }
   const hw = a.w / 2, y = a.y + a.h / 2
   return [top, { x: a.x, y, w: hw, h: a.h / 2 }, { x: a.x + hw, y, w: hw, h: a.h / 2 }]
-}
-
-export interface CoverOptions { clothColor?: string; illustration?: IllustrationId }
-
-/** Where a cover design puts the title, the dates and the hero polaroid (null: the design has no polaroid). */
-export function coverSpots(book: Book, design: CoverDesign, hasDates: boolean): { title: Box; dates: Box; hero: { cell: Box; maxW: number } | null } {
-  const s = safeBox(book, 'right')
-  const titleH = Math.min(30, s.h * 0.16)
-  const dh = hasDates ? Math.min(12, s.h * 0.07) : 0
-  const block = titleH + dh
-  // The block's top: kraft as today; cloth near the top; photo centred in the band; illustrated centred in the top third.
-  let y = s.y + 2
-  if (design === 'cloth') y = s.y + Math.max(2, s.h * 0.06)
-  else if (design === 'photo' || design === 'illustrated') {
-    const bottom = Math.max(s.y + block, Math.min(s.y + s.h, book.trim.h * (design === 'photo' ? 0.32 : 1 / 3)) - 2)
-    y = s.y + Math.max(0, (bottom - s.y - block) / 2)
-  }
-  const title = { x: s.x, y, w: s.w, h: titleH }
-  const dates = { x: s.x, y: y + titleH, w: s.w, h: Math.min(12, s.h * 0.07) }
-  const top = y + block
-  if (design === 'photo') return { title, dates, hero: null }
-  const gap = design === 'kraft' ? 2 : 4
-  const maxW = design === 'kraft' ? Infinity : design === 'cloth' ? 70 : 60
-  return { title, dates, hero: { cell: { x: s.x, y: top + gap, w: s.w, h: s.y + s.h - top - gap }, maxW } }
-}
-
-/** The hero polaroid (role 'cover-hero') and its tape in a design's spot; null when the design has no polaroid. */
-export function coverHero(book: Book, design: CoverDesign, item: PhotoItem, hasDates: boolean): [PhotoEl, TapeEl] | null {
-  const spot = coverSpots(book, design, hasDates).hero
-  if (!spot) return null
-  const [p, tape] = polaroid(book, spot.cell, item, spot.maxW)
-  return [{ ...p, role: 'cover-hero' }, tape]
-}
-
-export function layoutCover(book: Book, hero: MediaItem | undefined, design: CoverDesign, opts: CoverOptions = {}): Page {
-  const s = safeBox(book, 'right')
-  const els: Element[] = []
-  const spots = coverSpots(book, design, !!book.dateRange)
-  const on = { design, color: book.cover?.color, clothColor: opts.clothColor }
-  els.push(text(book, spots.title, book.title, 'title', Math.min(48, spots.title.h * 2.2), {}, on))
-  if (book.dateRange) {
-    els.push(saidText(book, spots.dates, { key: 'range', args: [...book.dateRange] }, 'dates', Math.min(24, spots.dates.h * 2), {}, on))
-  }
-  if (hero) {
-    const h = coverHero(book, design, hero, !!book.dateRange)
-    if (h) els.push(...h)
-  }
-  // A couple of stickers in the bottom corners, stuck over the hero's edge.
-  const st = COVER_STICKER_MM, m = COVER_STICKER_MARGIN_MM
-  els.push(
-    { id: uid(), type: 'sticker', stickerId: 'tw:1f3d4', rotation: -10, box: { x: s.x + m, y: s.y + s.h - st - m, w: st, h: st } },
-    { id: uid(), type: 'sticker', stickerId: 'tw:1f4f7', rotation: 12, box: { x: s.x + s.w - st - m, y: s.y + s.h - st - m, w: st, h: st } },
-  )
-  const paper = coverPaper({ ...on, clothColor: opts.clothColor ?? CLOTH_COLOURS.charcoal }, hero?.id)
-  return { id: uid(), kind: 'cover', ...paperOf(paper), elements: els, ...(design === 'illustrated' ? { illustration: opts.illustration ?? 'mountains' } : {}) }
 }
 
 /**

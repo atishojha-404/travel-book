@@ -1,3 +1,4 @@
+import { isColourDesign } from './coverColour'
 import { fillForPanoramas, isPanoramaHalf, panoramaPartner, startsPair, repairPanoramas } from './layout/panorama'
 import { pageSide, repad } from './layout/spreads'
 import type { Book, Box, Element, FilterId, FrameId, Page, PageKind, PrintShop } from './model'
@@ -411,9 +412,13 @@ function mapPhotos(b: Book, fn: (e: PhotoEl, p: Page) => PhotoEl): Book {
   return changed ? { ...b, pages } : b
 }
 
-/** "Use on all photos": one frame for every photo except crew faces. One undo step. */
+/** Whether one of the six colour designs placed this photo on a cover: its frame is part of the design. */
+const inColourDesign = (b: Book, e: PhotoEl): boolean =>
+  e.role === 'cover-extra' || e.role === 'back-hero' || (e.role === 'cover-hero' && !!b.cover && isColourDesign(b.cover.design))
+
+/** "Use on all photos": one frame for every photo except crew faces and those a colour design of a cover places. One undo step. */
 export const setAllPhotoFrames = (frame: FrameId): Op => b =>
-  mapPhotos(b, e => (e.panorama || e.frame === frame ? e : { ...e, frame }))
+  mapPhotos(b, e => (e.panorama || e.frame === frame || inColourDesign(b, e) ? e : { ...e, frame }))
 
 /** "Use on all photos": one filter (or none) for every photo except crew faces. One undo step. */
 export const setAllPhotoFilters = (filter: FilterId | null): Op => b =>

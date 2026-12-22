@@ -10,11 +10,13 @@ import { highestAlt } from '../dayLine'
 import { inTheAir } from '../flight'
 import { sunLabel } from '../sun'
 import { safeBox } from '../units'
-import { backFor, currentCover, stylePaper } from '../styles'
+import { coverForBuild } from '../coverPhotos'
+import { backFor, patternOf, stylePaper } from '../styles'
 import { paperOf } from '../ops'
 import { applyPageLook } from '../bookLook'
 import { fillBackCover } from './backCover'
-import { cellsFor, generatedPage, layoutCover, layoutCrewPage, layoutDedicationPage, polaroid, saidText, type CoverOptions } from './diary'
+import { layoutCover } from './coverLayout'
+import { cellsFor, generatedPage, layoutCrewPage, layoutDedicationPage, polaroid, saidText } from './diary'
 import { heroPage, HERO_MIN_PHOTOS, pickHero } from './hero'
 import type { Features } from '../score'
 import { dayMap } from './dayRoute'
@@ -71,16 +73,13 @@ export function autoLayout(book: Book, items: MediaItem[], features?: Map<string
   const days = groupByDay(items.filter((i) => picked.has(i.id)), offsets).filter((g) => g.date !== 'undated' && g.items.length)
   const coverPhoto = days[0]?.items[0]
 
-  // The cover design and its options are book-level and survive a re-layout; the cloth colour is on the book's cover, or else (older books) on the cover page.
-  let design = currentCover(book)
-  // A photo cover needs a photo: with no cover photo, fall back to kraft so there is never a photo background without one.
-  if (design === 'photo' && !coverPhoto) { design = 'kraft'; next = { ...next, cover: { design: 'kraft' } } }
+  // The cover's choices are book-level and survive a re-layout, and so do the photos the owner picked for it.
+  const { choice, photoIds } = coverForBuild(next, items, coverPhoto?.id)
+  if (book.cover || choice.design !== 'kraft') next = { ...next, cover: choice }
+  // An older book's cloth colour is only on its cover page.
   const oldCover = book.pages.find((p) => p.kind === 'cover')
-  const opts: CoverOptions = {
-    clothColor: book.cover?.clothColor ?? (oldCover?.background === 'cloth' ? oldCover.paperColor : undefined),
-    illustration: book.cover?.illustration,
-  }
-  const cover = layoutCover(next, coverPhoto, design, opts)
+  const clothColor = choice.clothColor ?? (oldCover?.background === 'cloth' ? oldCover.paperColor : undefined)
+  const cover = layoutCover(next, { ...choice, clothColor }, photoIds.map((id) => byId.get(id) ?? { id }))
   const pages: Page[] = [cover, layoutCrewPage(next), layoutDedicationPage(next, null)]
   const placeOf = new Map(book.photos.map((p) => [p.id, p.place]))
   const route = routePoints(next, items)
@@ -94,7 +93,7 @@ export function autoLayout(book: Book, items: MediaItem[], features?: Map<string
     const chapter = chapters.find((c) => c.days[0] === g.day)
     if (chapter) pages.push(chapterOpener(next, chapter, safeBox(next, pageSide(pages.length)), route, usable))
     // The hero follows the day's first page, so its safe box is for the side of the page after that one.
-    const hero = features && g.items.length >= HERO_MIN_PHOTOS ? pickHero(g.items, features, coverPhoto?.id, safeBox(next, pageSide(pages.length + 1))) : null
+    const hero = features && g.items.length >= HERO_MIN_PHOTOS ? pickHero(g.items, features, photoIds[0] ?? coverPhoto?.id, safeBox(next, pageSide(pages.length + 1))) : null
     const grid = hero ? g.items.filter((i) => i.id !== hero.id) : g.items
     chunk(grid).forEach((group, pi) => {
       const side = pageSide(pages.length)
@@ -123,7 +122,8 @@ export function autoLayout(book: Book, items: MediaItem[], features?: Map<string
       if (pi === 0 && hero) pages.push(heroPage(next, hero, safeBox(next, pageSide(pages.length)), g.day))
     })
   }
-  pages.push({ id: uid(), kind: 'back', ...paperOf(backFor({ design, color: next.cover?.color, clothColor: cover.paperColor })), elements: [] })
+  const pattern = patternOf(choice)
+  pages.push({ id: uid(), kind: 'back', ...paperOf(backFor({ ...choice, clothColor: cover.paperColor })), elements: [], ...(pattern ? { pattern } : {}) })
   // The back is filled once the pages are padded, so it is laid out for the side it ends up on.
   // Every word written here records what it said, so the built book is marked ready for a language change.
   return applyPageLook(fillBackCover(items)({ ...next, langReady: true, pages: padToMultipleOf4(pages, stylePaper(next.theme, 'notes')) }))

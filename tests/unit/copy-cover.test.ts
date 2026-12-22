@@ -3,7 +3,8 @@ import { newBook, type Book, type CrewMember, type Element, type Page } from '..
 import type { MediaItem } from '../../src/core/media'
 import { PAGE_PRESETS, safeBox } from '../../src/core/units'
 import { autoLayout } from '../../src/core/layout/autoLayout'
-import { COVER_STICKER_MARGIN_MM, COVER_STICKER_MM, coverSpots, estimateTextHeightMm } from '../../src/core/layout/diary'
+import { COVER_STICKER_MARGIN_MM, COVER_STICKER_MM, coverSpots } from '../../src/core/layout/coverLayout'
+import { estimateTextHeightMm } from '../../src/core/layout/diary'
 import { coverHeroId, setCoverDesign } from '../../src/core/look'
 import { updateElement } from '../../src/core/ops'
 import { copyNameText, coverForCopy, pagesForCopy } from '../../src/core/pdf/plan'
@@ -135,12 +136,12 @@ describe('coverForCopy', () => {
     const b = setCoverDesign('photo')(laidOut())
     const s = safeBox(b, 'right')
     const band = BAND_FRACTION * b.trim.h
-    const d = coverSpots(b, 'photo', true).dates
+    const d = coverSpots(b, { design: 'photo' }, true).dates
     const el = nameOf(coverForCopy(b, asha())!)!
     expect(el.box).toEqual({ x: s.x, y: d.y + d.h, w: s.w, h: Math.min(10, band - 1 - (d.y + d.h)) })
 
     const noDates = { ...b, pages: b.pages.map((p) => (p.kind === 'cover' ? { ...p, elements: p.elements.filter((e) => !(e.type === 'text' && e.role === 'dates')) } : p)) }
-    const t = coverSpots(noDates, 'photo', false).title
+    const t = coverSpots(noDates, { design: 'photo' }, false).title
     expect(nameOf(coverForCopy(noDates, asha())!)!.box).toEqual({ x: s.x, y: t.y + t.h, w: s.w, h: Math.min(10, band - 1 - (t.y + t.h)) })
   })
 

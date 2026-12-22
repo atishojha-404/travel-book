@@ -2,7 +2,7 @@ import { describe, expect, test } from 'vitest'
 import { newBook, uid, type Book, type CoverDesign, type Element, type Page, type StyleId } from '../../src/core/model'
 import type { MediaItem } from '../../src/core/media'
 import { PAGE_PRESETS } from '../../src/core/units'
-import { layoutCover } from '../../src/core/layout/diary'
+import { layoutCover } from '../../src/core/layout/coverLayout'
 import { pageSide } from '../../src/core/layout/spreads'
 import { isPanoramaHalf } from '../../src/core/layout/panorama'
 import { STYLES, roleDefault } from '../../src/core/styles'
@@ -125,7 +125,7 @@ describe('the volume line on the cover', () => {
   for (const dates of [false, true]) for (const design of ['kraft', 'cloth', 'photo', 'illustrated'] as CoverDesign[]) {
     test(`${design}${dates ? ' with dates' : ''}: under the title or dates, overlapping nothing`, () => {
       const base = { ...bookOf([], design), dateRange: dates ? ['2024-11-05', '2024-11-20'] as [string, string] : null }
-      const cover = layoutCover(base, hero, design)
+      const cover = layoutCover(base, { design }, [hero])
       const pages = [cover, page('crew'), page('dedication'), ...Array.from({ length: 36 }, (_, i) => page('content', Math.floor(i / 4) + 1)), page('back')]
       const vol = volumePages({ ...base, pages }, pages, 2)[1]
       const line = vol[0].elements.find((e): e is TextEl => e.type === 'text' && e.text.startsWith('Volume 2'))!
@@ -142,7 +142,7 @@ describe('the volume line on the cover', () => {
   for (const theme of Object.keys(STYLES) as StyleId[]) for (const design of ['kraft', 'cloth', 'photo', 'illustrated'] as CoverDesign[]) {
     test(`${theme} ${design}: the volume line is in the cover title's colour`, () => {
       const base = { ...bookOf([], design), theme }
-      const cover = layoutCover(base, hero, design)
+      const cover = layoutCover(base, { design }, [hero])
       const pages = [cover, page('crew'), ...Array.from({ length: 36 }, (_, i) => page('content', Math.floor(i / 4) + 1)), page('back')]
       const vol = volumePages({ ...base, pages }, pages, 2)[1]
       const line = vol[0].elements.find((e): e is TextEl => e.type === 'text' && e.text.startsWith('Volume 2'))!
@@ -153,7 +153,7 @@ describe('the volume line on the cover', () => {
 
   test('a restyled title lends the line its colour; with no title, the style\'s cover title colour', () => {
     const base = { ...bookOf([], 'cloth') }
-    const cover = layoutCover(base, hero, 'cloth')
+    const cover = layoutCover(base, { design: 'cloth' }, [hero])
     const body = Array.from({ length: 36 }, (_, i) => page('content', Math.floor(i / 4) + 1))
     const recoloured = { ...cover, elements: cover.elements.map(e => (e.type === 'text' && e.role === 'title' ? { ...e, color: '#ff0000' } : e)) }
     const lineOf = (c: Page) => {

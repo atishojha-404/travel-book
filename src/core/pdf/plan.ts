@@ -1,6 +1,7 @@
 // What an export makes: which copies, their file names and pages. Kept free of the PDF and font
 // code so the Export screen can show the plan without loading HarfBuzz.
-import { COVER_STICKER_MARGIN_MM, COVER_STICKER_MM, coverSpots, estimateTextHeightMm, layoutDedicationPage, text } from '../layout/diary'
+import { COVER_STICKER_MARGIN_MM, COVER_STICKER_MM, coverSpots } from '../layout/coverLayout'
+import { estimateTextHeightMm, layoutDedicationPage, text } from '../layout/diary'
 import { copyLine, langOf, type LangId } from '../lang'
 import { padToMultipleOf4 } from '../layout/spreads'
 import { coverHeroId, setCoverPhoto } from '../look'
@@ -47,7 +48,7 @@ function copyNameBox(book: Book, cover: Page): Box {
   const design = currentCover(book)
   if (design === 'photo') {
     const hasDates = cover.elements.some((e) => e.type === 'text' && e.role === 'dates')
-    const spots = coverSpots(book, 'photo', hasDates)
+    const spots = coverSpots(book, { design: 'photo' }, hasDates)
     const above = hasDates ? spots.dates : spots.title
     // Under the spot, at most 10 mm, ending 1 mm above the darkened band's bottom so the name stays readable.
     const y = above.y + above.h, bottom = Math.min(y + 10, BAND_FRACTION * book.trim.h - 1)

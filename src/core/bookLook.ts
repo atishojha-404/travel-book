@@ -3,10 +3,11 @@
 import type { LangId } from './lang'
 import { setLanguage } from './language'
 import { repairPanoramas } from './layout/panorama'
-import { applyStyle, coverHeroId, setCoverDesign } from './look'
+import { fallbackDesign, usablePhotos } from './coverPhotos'
+import { applyStyle, setCoverDesign } from './look'
 import {
   FILTER_IDS, FRAMES, LOOK_KINDS,
-  type Book, type PageKind, type CoverDesign, type Element, type FilterId, type FrameId, type IllustrationId, type LookKind, type Mm, type Page, type PageLook, type PrintShop, type StyleId,
+  type Book, type PageKind, type CoverDesign, type Element, type FilterId, type FrameId, type IllustrationId, type LookKind, type Mm, type Page, type PageLook, type PhotoRole, type PrintShop, type StyleId,
 } from './model'
 import { setAllPhotoFilters, setAllPhotoFrames, setPaperForKind, withPaper, type Op, type PaperPatch } from './ops'
 import { currentCover, samePaper, stylePaper } from './styles'
@@ -30,10 +31,13 @@ export interface Look {
 
 const isLookKind = (k: Page['kind']): k is LookKind => (LOOK_KINDS as readonly string[]).includes(k)
 
-/** The photos a look's frame and filter are about: not crew faces, the cover hero, the back photo or panorama halves. */
+/** Photos the app places for people and covers, which a look's frame and filter leave alone. */
+const APART: readonly (PhotoRole | undefined)[] = ['crew-face', 'cover-hero', 'cover-extra', 'back-photo', 'back-hero']
+
+/** The photos a look's frame and filter are about: not crew faces, the photos on the covers the app placed, or panorama halves. */
 export function lookPhotos(book: Book): PhotoEl[] {
   return book.pages.flatMap((p) => p.elements.filter((e): e is PhotoEl =>
-    e.type === 'photo' && e.role !== 'crew-face' && e.role !== 'cover-hero' && e.role !== 'back-photo' && !e.panorama))
+    e.type === 'photo' && !APART.includes(e.role) && !e.panorama))
 }
 
 /** A page's paper as a look carries it: background, colour and fade, never its photo. */
@@ -153,13 +157,15 @@ export const applyLook = (look: Look, opts: { pageSize: boolean }): Op => b => {
   let out = applyStyle(look.theme)(b)
 
   const hasCoverPage = out.pages.some((p) => p.kind === 'cover')
-  // A photo cover needs a photo: with none, kraft, as building does. Before the build it is kept as chosen.
-  const design: CoverDesign = look.cover.design === 'photo' && hasCoverPage && !coverHeroId(out) ? 'kraft' : look.cover.design
+  // A design that shows photos needs them: with too few, the one building falls back to. Before the build it is kept as chosen.
+  const design: CoverDesign = hasCoverPage ? fallbackDesign(look.cover.design, usablePhotos(out)) : look.cover.design
   if (hasCoverPage) out = setCoverDesign(design, { clothColor: look.cover.clothColor, illustration: look.cover.illustration })(out)
   const coverPage = out.pages.find((p) => p.kind === 'cover')
   const clothColor = design === 'cloth' ? look.cover.clothColor ?? coverPage?.paperColor : undefined
   const illustration = design === 'illustrated' ? look.cover.illustration ?? out.cover?.illustration ?? coverPage?.illustration : undefined
-  out = { ...out, cover: { design, ...(illustration ? { illustration } : {}), ...(clothColor ? { clothColor } : {}) } }
+  const { illustration: _il, clothColor: _cc, ...choice } = out.cover ?? {}
+  void _il; void _cc
+  out = { ...out, cover: { ...choice, design, ...(illustration ? { illustration } : {}), ...(clothColor ? { clothColor } : {}) } }
 
   if (opts.pageSize) {
     out = repairPanoramas({ ...out, trim: { ...look.trim }, bleed: look.bleed, safe: look.safe, gutterSafe: look.gutterSafe }, true)

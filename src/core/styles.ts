@@ -1,6 +1,6 @@
 // The four whole-book styles as data, plus the pure helpers that cover switching and one-click restyling use.
-import { DEFAULT_COVER_COLOUR, inkOn, isColourDesign } from './coverColour'
-import type { Book, CoverChoice, CoverDesign, Element, FontId, IllustrationId, Page, PageKind, StyleId, TextRole } from './model'
+import { DEFAULT_COVER_COLOUR, inkOn, inkOnCloth, isColourDesign } from './coverColour'
+import type { Book, CoverChoice, CoverDesign, Element, FontId, IllustrationId, Page, PageKind, PatternId, StyleId, TextRole } from './model'
 import type { PaperPatch } from './ops'
 import { paperBase, withoutDefaultColour } from './paper'
 import { CLOTH_COLOURS, CREAM, CREW_STAMP_RED, DIARY_INK, INK_BLUE, PAPER, PLAIN_PAPER, POLAROID_CAPTION_MM, STAMP_RED, TAPE_YELLOW } from './style'
@@ -31,8 +31,12 @@ const MINIMAL_CLOTH = CLOTH_COLOURS.charcoal
 /** What says which colour a cover is: its design, and its colour or cloth colour. */
 type CoverPaint = Pick<CoverChoice, 'design' | 'color' | 'clothColor'>
 
-/** The colour designs' paper. TODO(Task 3): drawn as cloth until these designs have their layouts. */
-const colourPaper = (cover: CoverPaint): PaperPatch => ({ background: 'cloth', paperColor: cover.color ?? DEFAULT_COVER_COLOUR })
+/** The colour designs' paper: their colour, flat. (A pattern on it is set apart: see patternOf.) */
+const colourPaper = (cover: CoverPaint): PaperPatch => ({ background: 'plain', paperColor: cover.color ?? DEFAULT_COVER_COLOUR })
+
+/** The pattern a cover's page carries, for the Pattern design only. */
+export const patternOf = (cover: Pick<CoverChoice, 'design' | 'pattern'>): PatternId | undefined =>
+  cover.design === 'pattern' ? cover.pattern ?? 'contours' : undefined
 
 /** Back page per cover design (the paper the back of the book uses). */
 export function backFor(cover: CoverPaint): PaperPatch {
@@ -135,7 +139,7 @@ function coverInk(cover: CoverLike, styleInk: string): string {
   const c: CoverPaint = typeof cover === 'string' ? { design: cover } : cover
   if (c.design === 'illustrated') return styleInk
   if (isColourDesign(c.design)) return inkOn(c.color ?? DEFAULT_COVER_COLOUR, styleInk)
-  if (c.design === 'cloth' && c.clothColor && !CLOTH_HEXES.includes(c.clothColor.toLowerCase())) return inkOn(c.clothColor, styleInk)
+  if (c.design === 'cloth' && c.clothColor && !CLOTH_HEXES.includes(c.clothColor.toLowerCase())) return inkOnCloth(c.clothColor, styleInk)
   return CREAM
 }
 

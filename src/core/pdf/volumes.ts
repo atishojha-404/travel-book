@@ -1,11 +1,12 @@
 // Splitting a long book into volumes at export: where the cuts go, what a volume is called and the pages each holds.
 // Pure functions over a copy's pages (see pagesForCopy), so the export run and its tests need no PDF code.
-import { coverSpots, text } from '../layout/diary'
+import { coverSpots } from '../layout/coverLayout'
+import { text } from '../layout/diary'
 import { isPanoramaHalf } from '../layout/panorama'
 import { langOf, volumeLine, type LangId } from '../lang'
 import { padToMultipleOf4 } from '../layout/spreads'
 import { LINE_HEIGHT, PT_TO_MM } from '../style'
-import { coverChoice, currentCover, roleDefault, stylePaper } from '../styles'
+import { coverChoice, roleDefault, stylePaper } from '../styles'
 import type { Book, Box, Page } from '../model'
 
 /** How far from the ideal point a day start may be and still win over a nearer point mid-day. */
@@ -71,9 +72,8 @@ const overlaps = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w
 
 /** The cover with the volume line under the title (under the dates when there are some). */
 function coverWithVolume(book: Book, cover: Page, label: string): Page {
-  const design = currentCover(book)
   const hasDates = !!book.dateRange
-  const spots = coverSpots(book, design, hasDates)
+  const spots = coverSpots(book, coverChoice(book), hasDates)
   const titleSize = Math.min(48, spots.title.h * 2.2)
   const above = hasDates ? spots.dates : spots.title
   const top = above.y + above.h

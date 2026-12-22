@@ -1,6 +1,6 @@
 // The paper of a page described once, for both renderers: the on-screen PageView and the PDF's
 // drawBackground read the same PaperSpec, so a printed page matches what the editor shows.
-import { inkOn, patternInk } from './coverColour'
+import { WEAVE_ALPHA, inkOn, patternInk } from './coverColour'
 import type { Book, IllustrationId, Page, PatternId } from './model'
 import type { PaperPatch } from './ops'
 import { CLOTH_COLOURS, KRAFT, LINE_ALPHA, LINE_RGB, PAPER, PLAIN_PAPER, blend } from './style'
@@ -21,8 +21,6 @@ export interface PaperSpec {
   illustration: IllustrationId | null
 }
 
-/** Weave: black at this alpha over the base. */
-export const WEAVE_ALPHA = 0.12
 /** Pitch and line width of the weave's crosshatch (mm). */
 export const WEAVE_PITCH_MM = 1
 export const WEAVE_WIDTH_MM = 0.2

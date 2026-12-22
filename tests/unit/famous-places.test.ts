@@ -35,6 +35,7 @@ const SPOTS: [string, number, number, RegExp][] = [
   ['Big Ben', 51.5007, -0.1246, /^(London)$/],
   ['Tower Bridge', 51.5055, -0.0754, /^(London)$/],
   ['Greenwich', 51.4769, -0.0005, /^(London|Greenwich)$/],
+  ['Stonehenge', 51.1789, -1.8262, /^(Amesbury)$/],
   ['Windsor', 51.4839, -0.6044, /^(Windsor)$/],
   ['Times Sq', 40.758, -73.9855, /^(New York City|Manhattan)$/],
   ['Brooklyn Br', 40.7061, -73.9969, /^(New York City|Brooklyn|Manhattan)$/],

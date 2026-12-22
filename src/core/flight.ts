@@ -13,7 +13,11 @@ const LEG_KMH = 300
 /** Past this gap no leg can be fast enough: half way round the world is about 20,000 km. */
 const MAX_GAP_MS = (20_100 / LEG_KMH) * 3_600_000
 
-interface Fix { id: string; t: number; lat: number; lon: number; alt: number }
+interface Fix { id: string; /** Corrected wall clock. */ t: number; utc?: number; lat: number; lon: number; alt: number }
+
+/** World time where both photos have it: wall clocks also move with the time zone, which hides a flight east. */
+const gapMs = (a: Fix, b: Fix): number =>
+  Math.abs(a.utc !== undefined && b.utc !== undefined ? a.utc - b.utc : a.t - b.t)
 
 /**
  * The ids of the dated photos with GPS that were taken in the air: their own speed says so, or on each side in time
@@ -27,7 +31,7 @@ export function inTheAir(items: MediaItem[], offsets: Record<string, number>): S
     const t = correctedTime(i, offsets)?.getTime()
     if (t === undefined || !i.gps) continue
     if (i.speedKmh !== undefined && i.speedKmh > AIR_KMH) air.add(i.id)
-    else if (i.alt !== undefined && validFix(i.gps)) fixes.push({ id: i.id, t, lat: i.gps[0], lon: i.gps[1], alt: i.alt })
+    else if (i.alt !== undefined && validFix(i.gps)) fixes.push({ id: i.id, t, utc: i.utc, lat: i.gps[0], lon: i.gps[1], alt: i.alt })
   }
   fixes.sort((a, b) => a.t - b.t)
 
@@ -35,7 +39,7 @@ export function inTheAir(items: MediaItem[], offsets: Record<string, number>): S
     const p = fixes[at]
     for (let k = at + step; k >= 0 && k < fixes.length; k += step) {
       const q = fixes[k]
-      const gap = Math.abs(q.t - p.t)
+      const gap = gapMs(p, q)
       if (gap > MAX_GAP_MS) return false
       if (gap >= MIN_GAP_MS && p.alt - q.alt > DROP_M) return haversineKm(p, q) / (gap / 3_600_000) > LEG_KMH
     }

@@ -80,6 +80,25 @@ describe('inTheAir', () => {
     expect(air([shot('x', 0, [0, 0], 0), shot('hill', 60, LEH, 3500), shot('y', 120, [0, 0], 0)])).toEqual([])
   })
 
+  test('uses world time for a leg when both photos have it, so a time zone does not slow a flight down', () => {
+    // Delhi to Tokyo (about 5,850 km) in seven and a half hours; the clock there is three and a half hours ahead.
+    const TOKYO: LatLon = [35.55, 139.78]
+    const t0 = Date.UTC(2024, 10, 5, 2, 30)
+    const at = (id: string, min: number, zone: number, gps: LatLon, alt: number) => shot(id, min + zone, gps, alt, { utc: t0 + min * 60_000 })
+    const items = [at('del', 0, 0, DELHI, 230), at('win', 390, 0, between(DELHI, TOKYO, 0.87), 10_000), at('hnd', 450, 210, TOKYO, 6)]
+    expect(air(items)).toEqual(['win'])
+    // Without it on one side only the clocks are left.
+    expect(air([items[0], items[1], { ...items[2], utc: undefined }])).toEqual([])
+  })
+
+  test('Kathmandu to Lukla, up to Everest base camp and back stays on the ground', () => {
+    const KTM: LatLon = [27.6966, 85.3591], LUKLA: LatLon = [27.6869, 86.7298], DAY = 1440
+    expect(air([
+      shot('ktm', 0, KTM, 1338), shot('lukla', 40, LUKLA, 2846), shot('namche', DAY, [27.8069, 86.714], 3440),
+      shot('ebc', 7 * DAY, [28.0043, 86.8571], 5364), shot('lukla2', 10 * DAY, LUKLA, 2846), shot('ktm2', 10 * DAY + 40, KTM, 1338),
+    ])).toEqual([])
+  })
+
   test('uses the corrected time of each camera', () => {
     const [del, win, bom] = flight()
     const late = { ...win, camera: 'Cam', takenAt: '2024-11-05T13:00:00' } // four hours fast

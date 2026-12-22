@@ -101,6 +101,16 @@ describe('nearestPlace', () => {
   })
 })
 
+describe('far north', () => {
+  it('finds a very large city 24 km away at 80 degrees, two longitude cells over on either side', () => {
+    const dLon = 24 / (111.195 * Math.cos(80 * Math.PI / 180)) // about 1.24 degrees
+    const idx = index([{ name: 'Metropolis', lat: 80, lon: 11.5, weight: placeWeight(5_000_000) }])
+    for (const lon of [11.5 - dLon, 11.5 + dLon]) expect(nearestPlace(idx, 80, lon)).toBe('Metropolis')
+    const edge = index([{ name: 'Metropolis', lat: 80, lon: 10.9, weight: placeWeight(5_000_000) }])
+    expect(nearestPlace(edge, 80, 10.9 + dLon)).toBe('Metropolis') // from cell 12 to cell 10
+  })
+})
+
 describe('choosing among nearby places', () => {
   // 1 degree of latitude is about 111.2 km, so these sit due north of the fix at the given distances
   const north = (km: number) => km / 111.195
@@ -189,6 +199,12 @@ describe('rowsFromGeonames', () => {
     const pair = [line('Twin', 'PPLA', 0, 10.001), line('Twin', 'PPL', 11_520)]
     for (const lines of [pair, [...pair].reverse()]) {
       expect(rowsFromGeonames(lines.join('\n')).map((r) => r.weight)).toEqual([placeWeight(11_520)])
+    }
+  })
+  it('keeps the larger stand-in when neither population is known, whichever comes first', () => {
+    const pair = [line('Twin', 'PPLA', 0, 10.001), line('Twin', 'PPL', 0)]
+    for (const lines of [pair, [...pair].reverse()]) {
+      expect(rowsFromGeonames(lines.join('\n'))).toEqual([{ name: 'Twin', lat: 10.001, lon: 10, weight: placeWeight(50_000), section: false }])
     }
   })
   it('corrects the rows GeoNames has wrong, by their id', () => {

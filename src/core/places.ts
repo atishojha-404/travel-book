@@ -173,6 +173,7 @@ const GONE = new Set(['PPLH', 'PPLCH', 'PPLQ', 'PPLW']) // historical (also capi
 // GeoNames lists some places with a population of 0: what their feature code suggests instead
 const STAND_IN: Record<string, number> = { PPLC: 200_000, PPLA: 50_000, PPLA2: 5_000, PPLA3: 5_000, PPLA4: 2_000 }
 const STAND_IN_OTHER = 300
+const standIn = (code: string): number => STAND_IN[code] ?? STAND_IN_OTHER
 /** Rows GeoNames has wrong at well-known places, by geonameid. Only what is wrong is given. */
 const CORRECTIONS: Record<string, { lat?: number; lon?: number; pop?: number }> = {
   2262912: { lat: 38.801, lon: -9.3783 }, // Sintra: listed 36 km south, in the sea
@@ -181,7 +182,7 @@ const CORRECTIONS: Record<string, { lat?: number; lon?: number; pop?: number }> 
 
 /**
  * Populated places (feature class P) from a GeoNames dump, one row per name and spot: a town rather than a section of
- * a city, then the one with the larger known population.
+ * a city, then the one with the larger known population, then (neither known) the larger stand-in.
  */
 export function rowsFromGeonames(tsv: string): PlaceRow[] {
   type Kept = { name: string; lat: number; lon: number; pop: number; code: string; section: boolean }
@@ -200,8 +201,8 @@ export function rowsFromGeonames(tsv: string): PlaceRow[] {
     const group = byName.get(name) ?? []
     const twin = group.find((k) => haversineKm(k, { lat, lon }) < DEDUPE_KM)
     if (!twin) { group.push(row); byName.set(name, group) }
-    else if (row.section === twin.section ? pop > twin.pop : twin.section) Object.assign(twin, row)
+    else if (row.section === twin.section ? pop > twin.pop || (!pop && !twin.pop && standIn(row.code) > standIn(twin.code)) : twin.section) Object.assign(twin, row)
   }
   return [...byName.values()].flat().map(({ name, lat, lon, pop, code, section }) =>
-    ({ name, lat, lon, weight: placeWeight(pop || (STAND_IN[code] ?? STAND_IN_OTHER)), section }))
+    ({ name, lat, lon, weight: placeWeight(pop || standIn(code)), section }))
 }

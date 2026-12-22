@@ -1,7 +1,10 @@
 import { readFileSync, readdirSync, statSync } from 'node:fs'
 import sharp from 'sharp'
 import { describe, expect, it } from 'vitest'
-import { newBook, type Page, type PaperKind } from '../../src/core/model'
+import { newBook, type Page, type PaperKind, type TitlePlace } from '../../src/core/model'
+import { inkOn, patternInk } from '../../src/core/coverColour'
+import { withPaper } from '../../src/core/ops'
+import { STYLES } from '../../src/core/styles'
 import { PAPER_SIZE, ROSE } from '../../scripts/paper-constants'
 import { PAGE_PRESETS } from '../../src/core/units'
 import { DOT_ALPHA, DOT_DIAMETER_MM, paperSpec } from '../../src/core/paper'
@@ -48,7 +51,7 @@ describe('paper', () => {
   })
 
   it('a photo cover with no photo falls back to charcoal, so its cream title stays readable', () => {
-    expect(paperSpec(pg('photo', { kind: 'cover' }), book)).toMatchObject({ base: '#3a3a3c', photo: null, band: true })
+    expect(paperSpec(pg('photo', { kind: 'cover' }), book)).toMatchObject({ base: '#3a3a3c', photo: null, band: { y: -book.bleed } })
     expect(paperSpec(pg('photo', { kind: 'cover', bgPhotoId: 'x' }), book).base).toBe('#3a3a3c')
     expect(paperSpec(pg('photo'), book).base).toBe(PLAIN_PAPER) // a content page keeps its tint fallback
     expect(paperSpec(pg('photo', { paperColor: '#e6edf5' }), book).base).toBe('#e6edf5')
@@ -60,11 +63,51 @@ describe('paper', () => {
     expect(paperSpec(pg('photo', { bgPhotoId: 'x', bgFade: 0.5 }), book).photo?.fade).toBe(0.5)
     const cover = paperSpec(pg('photo', { kind: 'cover', bgPhotoId: 'x' }), book)
     expect(cover.photo?.fade).toBe(0)
-    expect(cover.band).toBe(true)
-    expect(paperSpec(pg('photo', { bgPhotoId: 'x' }), book).band).toBe(false)
+    expect(cover.band).toEqual({ y: -book.bleed, h: book.bleed + 0.32 * book.trim.h })
+    expect(paperSpec(pg('photo', { bgPhotoId: 'x' }), book).band).toBeNull()
     expect(paperSpec(pg('map'), book)).toMatchObject({ base: PAPER, texture: 'map' })
     expect(paperSpec(pg('watercolour'), book).texture).toBe('watercolour')
     expect(paperSpec(pg('plain', { illustration: 'beach' }), book).illustration).toBe('beach')
+  })
+
+  it('the dark band follows the front title, and lies over the foot of a back with a photo design of its own', () => {
+    const { trim: { h }, bleed } = book
+    const front = (titleAt?: TitlePlace) => paperSpec(pg('photo', { kind: 'cover', bgPhotoId: 'x' }), { ...book, cover: { design: 'photo', ...(titleAt ? { titleAt } : {}) } }).band!
+    expect(front()).toEqual({ y: -bleed, h: bleed + 0.32 * h })
+    expect(front('top')).toEqual(front())
+    expect(front('middle').y).toBeCloseTo(0.34 * h)
+    expect(front('middle').h).toBeCloseTo(0.32 * h)
+    expect(front('bottom').y).toBeCloseTo(0.68 * h)
+    expect(front('bottom').y + front('bottom').h).toBeCloseTo(h + bleed)
+
+    const back = pg('photo', { kind: 'back', bgPhotoId: 'x' })
+    const own = { ...book, backCover: { design: 'photo' as const } }
+    const s = paperSpec(back, own)
+    expect(s.band!.y).toBeCloseTo(0.55 * h)
+    expect(s.band!.y + s.band!.h).toBeCloseTo(h + bleed)
+    expect(s.photo).toEqual({ photoId: 'x', fade: 0 }) // unfaded, like the front
+    expect(s.base).toBe('#3a3a3c') // its light words stay readable without the photo
+    // A back given photo paper by hand, and an inside page, are as they were.
+    expect(paperSpec(back, book)).toMatchObject({ band: null, base: PLAIN_PAPER, photo: { fade: 0.35 } })
+    expect(paperSpec(pg('photo', { bgPhotoId: 'x' }), { ...own, cover: { design: 'photo', titleAt: 'bottom' } }).band).toBeNull()
+    expect(paperSpec({ ...back, background: 'plain' }, own).band).toBeNull()
+  })
+
+  it('a cover pattern shows on plain paper, in an ink made for the words of the book style', () => {
+    const page = pg('plain', { kind: 'cover', paperColor: '#e3d3b4', pattern: 'dots' })
+    const s = paperSpec(page, book)
+    expect(s).toMatchObject({ base: '#e3d3b4', cover: 'dots', pattern: null, ink: patternInk('#e3d3b4', inkOn('#e3d3b4', STYLES.diary.ink)) })
+    const vintage = paperSpec(page, { ...book, theme: 'vintage' })
+    expect(vintage.ink).toBe(patternInk('#e3d3b4', inkOn('#e3d3b4', STYLES.vintage.ink)))
+    expect(vintage.ink).not.toBe(s.ink)
+    expect(paperSpec(pg('plain'), book).cover).toBeNull()
+    for (const kind of ['kraft', 'cloth', 'lined', 'photo'] as const) expect(paperSpec({ ...page, background: kind }, book).cover).toBeNull()
+  })
+
+  it('changing the paper leaves the pattern on the page, as it does the illustration', () => {
+    const page = pg('plain', { kind: 'cover', paperColor: '#e3d3b4', pattern: 'dots', illustration: 'beach' })
+    expect(withPaper(page, { background: 'plain', paperColor: '#ffffff' })).toEqual({ ...page, paperColor: '#ffffff' })
+    expect(withPaper(page, { background: 'kraft' })).toMatchObject({ background: 'kraft', pattern: 'dots', illustration: 'beach' })
   })
 
   it('texture files exist, are 2400x2400 JPEG and under 600 KB', async () => {

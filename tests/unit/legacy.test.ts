@@ -29,14 +29,14 @@ describe('a pre-book-look project', () => {
     const spec = (id: string) => paperSpec(book.pages.find((p) => p.id === id)!, book)
     const css = (id: string) => background(book.pages.find((p) => p.id === id)!, book, 3)
     for (const id of ['cover', 'back']) {
-      expect(spec(id)).toEqual({ base: '#6b4a2b', pattern: null, ink: spec(id).ink, texture: null, photo: null, band: false, illustration: null })
+      expect(spec(id)).toEqual({ base: '#6b4a2b', pattern: null, ink: spec(id).ink, texture: null, cover: null, photo: null, band: null, illustration: null })
       expect(css(id)).toEqual({ background: '#6b4a2b' })
     }
     expect(spec('n1')).toMatchObject({ base: '#fffdf8', pattern: null, texture: null, photo: null, illustration: null })
     expect(css('n1')).toEqual({ background: '#fffdf8' })
     for (const id of ['crew', 'ded', 'd1']) {
       // LINE_RGB (70, 100, 150) at 0.16 over #f3ead8, pre-blended for the PDF.
-      expect(spec(id)).toEqual({ base: '#f3ead8', pattern: 'lines', ink: '#d7d5cd', texture: null, photo: null, band: false, illustration: null })
+      expect(spec(id)).toEqual({ base: '#f3ead8', pattern: 'lines', ink: '#d7d5cd', texture: null, cover: null, photo: null, band: null, illustration: null })
       expect(css(id)).toEqual({
         backgroundColor: '#f3ead8',
         backgroundImage: 'repeating-linear-gradient(to bottom, transparent 0, transparent 23px, rgba(70, 100, 150, 0.16) 23px, rgba(70, 100, 150, 0.16) 24px)',

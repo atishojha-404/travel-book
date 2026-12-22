@@ -6,7 +6,8 @@ import { newBook } from '../../src/core/model'
 import { AssetContext, type AssetSource } from '../../src/ui/assets'
 import { spreadCount, spreadPages } from '../../src/ui/Editor/SpreadView'
 import { BORDER_MM, coverFit, filmHoles, FILM, INK_BLUE, POLAROID_CAPTION_MM, PT_TO_MM, roundedRadius } from '../../src/core/style'
-import { FILTER_IDS, type FrameId, type FilterId, type StyleId } from '../../src/core/model'
+import { patternShapes } from '../../src/core/pattern'
+import { FILTER_IDS, PATTERN_IDS, type FrameId, type FilterId, type StyleId } from '../../src/core/model'
 import { FILTERS, matrixValues } from '../../src/core/filters'
 import { FONT_SCALE } from '../../src/core/styles'
 import { FilterDefs, filterCss } from '../../src/ui/render/FilterDefs'
@@ -113,6 +114,63 @@ describe('PageView', () => {
     expect(clip.style.overflow).toBe('hidden')
     // Swatches and previews still get the texture straight from background().
     expect(background_(page, b, 1.5).backgroundImage).toMatch(/papers\/map\.jpg/)
+  })
+
+  it('a cover pattern is an SVG of the bleed box with the shapes and ink of the PDF, on the page and in swatches', () => {
+    const b = bookWith([])
+    const { bleed, trim } = b
+    for (const pattern of PATTERN_IDS) {
+      const page: Page = { ...b.pages[0], kind: 'cover', background: 'plain', paperColor: '#e3d3b4', pattern }
+      const css = background_(page, b, 2)
+      expect(css.backgroundColor).toBe('#e3d3b4')
+      expect(css.backgroundSize).toBe(`${(trim.w + 2 * bleed) * 2}px ${(trim.h + 2 * bleed) * 2}px`)
+      expect(css.backgroundPosition).toBe(`${-bleed * 2}px ${-bleed * 2}px`)
+      const url = /^url\("data:image\/svg\+xml,([^"#<> ]+)"\)$/.exec(String(css.backgroundImage))!
+      const svg = decodeURIComponent(url[1])
+      expect(new DOMParser().parseFromString(svg, 'image/svg+xml').querySelector('parsererror')).toBeNull()
+      expect(svg).toContain(`fill="${paperSpec(page, b).ink}"`)
+      // Every shape, in its own numbers; the lines of one width share a path, in order.
+      const shapes = patternShapes(pattern, trim, bleed)
+      const drawn = pattern === 'stripes' ? [...svg.matchAll(/<rect x="(.+?)" y="(.+?)" width="(.+?)" height="(.+?)"/g)].map((m) => m.slice(1).map(Number))
+        : pattern === 'dots' ? [...svg.matchAll(/<circle cx="(.+?)" cy="(.+?)" r="(.+?)"/g)].map((m) => m.slice(1).map(Number))
+        : [...svg.matchAll(/<path d="M(.+?)" fill="none" stroke="(.+?)" stroke-width="(.+?)"/g)].flatMap((m) => {
+          expect(m[2]).toBe(paperSpec(page, b).ink)
+          return m[1].split('M').map((d) => [+m[3], ...d.split(',').map(Number)])
+        })
+      const wanted = shapes.map((s) => (s.kind === 'rect' ? [s.box.x, s.box.y, s.box.w, s.box.h] : s.kind === 'dot' ? [s.x, s.y, s.r] : [s.width, ...s.pts]))
+      const sorted = (v: number[][]) => v.map((x) => x.join(' ')).sort()
+      expect(sorted(drawn)).toEqual(sorted(wanted))
+
+      const { container } = render(<PageView page={page} book={b} scale={2} />)
+      const p = container.querySelector('[data-testid="page"]') as HTMLElement
+      expect(p.style.backgroundImage).toContain('data:image/svg+xml')
+      cleanup()
+    }
+  })
+
+  it('a thumbnail thickens the lines of a pattern to half a pixel', () => {
+    const b = bookWith([])
+    const css = background_({ ...b.pages[0], background: 'plain', pattern: 'contours' }, b, 0.25)
+    expect(decodeURIComponent(String(css.backgroundImage))).toContain('stroke-width="2"')
+  })
+
+  it('the dark band of a photo cover lies behind the title, and over the foot of a back with its own photo', async () => {
+    const photo = { background: 'photo' as const, bgPhotoId: 'x', elements: [] }
+    const base: Book = { ...bookWith([]), photos: [{ id: 'x', relPath: 'x.jpg', size: 1, takenAt: null }], pages: [{ id: 'c', kind: 'cover', ...photo }, { id: 'b', kind: 'back', ...photo }] }
+    const band = async (book: Book, i: number) => {
+      const { findByTestId } = render(<AssetContext.Provider value={assets({ x: 'blob:x' })}><PageView page={book.pages[i]} book={book} scale={2} /></AssetContext.Provider>)
+      const { top, height } = (await findByTestId('paper-band')).style
+      cleanup()
+      return [parseFloat(top), parseFloat(height)]
+    }
+    for (const [titleAt, top] of [[undefined, 0], ['top', 0], ['middle', 34], ['bottom', 68]] as const) {
+      const [t, h] = await band({ ...base, cover: { design: 'photo', ...(titleAt ? { titleAt } : {}) } }, 0)
+      expect(t).toBeCloseTo(top)
+      expect(h).toBeCloseTo(32)
+    }
+    const [t, h] = await band({ ...base, backCover: { design: 'photo' } }, 1)
+    expect(t).toBeCloseTo(55)
+    expect(h).toBeCloseTo(45)
   })
 
   it('a tinted page and a cloth page use their base colour', () => {

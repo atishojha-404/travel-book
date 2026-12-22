@@ -8,10 +8,11 @@ import { layoutDedicationPage } from '../../src/core/layout/diary'
 import { routeMapPage } from '../../src/core/layout/routeMap'
 import type { MediaItem } from '../../src/core/media'
 import { strokePath } from '../../src/core/doodle'
-import { newBook, type Book, type DoodleEl, type Element, type ExportSettings, type FontId, type Page, type PieceEl } from '../../src/core/model'
+import { PATTERN_IDS, newBook, type Book, type DoodleEl, type Element, type ExportSettings, type FontId, type Page, type PieceEl } from '../../src/core/model'
 import { drawBackground, drawElement, newAssetCache, type DrawContext } from '../../src/core/pdf/draw'
 import { buildPdf, exportAll, fileNameFor, plannedCopies, type ExportDeps, type TraceEvent } from '../../src/core/pdf/export'
 import { paperSpec } from '../../src/core/paper'
+import { patternShapes } from '../../src/core/pattern'
 import { PIECE_SIZE, pieceParts, type Part } from '../../src/core/pieces'
 import { fitSlot } from '../../src/core/pieceText'
 import { parseProject } from '../../src/core/serialize'
@@ -458,6 +459,42 @@ describe('pdf paper backgrounds', () => {
     }
   })
 
+  test('a cover pattern is drawn as the shapes the screen shows, in trim mm and the same ink', async () => {
+    for (const pattern of PATTERN_IDS) {
+      const book = sampleBook()
+      const W = mmToPt(book.trim.w + 2 * book.bleed), H = mmToPt(book.trim.h + 2 * book.bleed)
+      const doc = await PDFDocument.create()
+      const page = doc.addPage([W, H])
+      const p: Page = { ...pageOf('plain', '#e3d3b4'), kind: 'cover', pattern }
+      await drawBackground({ doc, page, pageIndex: 0, book, deps: {} as ExportDeps, dpi: 100, quality: 0.8, cache: newAssetCache(), embedded: new Map() }, p)
+      const contents = page.node.normalizedEntries().Contents
+      const text = contents.asArray().map((ref) => Buffer.from((doc.context.lookup(ref) as PDFContentStream).getUnencodedContents()).toString('latin1')).join('\n')
+      const [before, after] = text.split(/(?<=\bcm)\n(?=[\d.]+ [\d.]+ [\d.]+ rg\n[\d.]+ [\d.]+ [\d.]+ RG)/)
+      expect(before).toMatch(/re\nW\nn\n[^\n]+cm$/) // cut off at the page box
+      // The frame: trim mm with y down, from the trim's top-left corner.
+      const m = before.split('\n').pop()!.split(' ').slice(0, 6).map(Number)
+      const s = mmToPt(1)
+      ;[s, 0, 0, -s, mmToPt(book.bleed), H - mmToPt(book.bleed)].forEach((v, i) => expect(m[i]).toBeCloseTo(v, 6))
+      const ink = rg(paperSpec(p, book).ink)
+      expect(after.startsWith(`${ink}\n${ink.replace('rg', 'RG')}\n`)).toBe(true)
+      expect(colours(text)).toEqual(new Set([rg('#e3d3b4'), ink]))
+      const nums = (l: string) => l.split(' ').slice(0, -1).map(Number)
+      const drawn: number[][] = []
+      let width = 0, path: number[] = []
+      for (const line of after.split('\n')) {
+        if (line.endsWith(' re')) drawn.push(nums(line))
+        else if (line.endsWith(' w')) width = nums(line)[0]
+        else if (line.endsWith(' m')) path = nums(line)
+        else if (line.endsWith(' l') || line.endsWith(' c')) path.push(...nums(line))
+        else if (line === 'S') drawn.push([width, ...path])
+        else if (line === 'f' && path.length) { drawn.push([path[6], path[1], path[0] - path[6]].map((v) => +v.toFixed(6))); path = [] }
+      }
+      expect(drawn).toEqual(patternShapes(pattern, book.trim, book.bleed)
+        .map((sh) => (sh.kind === 'rect' ? [sh.box.x, sh.box.y, sh.box.w, sh.box.h] : sh.kind === 'dot' ? [sh.x, sh.y, sh.r] : [sh.width, ...sh.pts])))
+      expect((await doc.save()).length, pattern).toBeLessThan(60_000)
+    }
+  })
+
   describe('textures', () => {
     const loadPaper = () => readFileSync('public/papers/watercolour.jpg')
     async function build(deps: Partial<ExportDeps>, pages: Page[]) {
@@ -503,8 +540,8 @@ describe('pdf paper backgrounds', () => {
 
   describe('photo paper', () => {
     const ph = (extra: Partial<Page> = {}, bgPhotoId = 'p1'): Page => ({ id: 'a', kind: 'content', background: 'photo', bgPhotoId, elements: [], ...extra })
-    async function draw(page: Page, deps: Partial<ExportDeps>) {
-      const book = sampleBook()
+    async function draw(page: Page, deps: Partial<ExportDeps>, covers: Pick<Book, 'cover' | 'backCover'> = {}) {
+      const book = { ...sampleBook(), ...covers }
       const W = mmToPt(book.trim.w + 2 * book.bleed), H = mmToPt(book.trim.h + 2 * book.bleed)
       const doc = await PDFDocument.create()
       const pg = doc.addPage([W, H])
@@ -535,6 +572,26 @@ describe('pdf paper backgrounds', () => {
       expect(band.y + band.height).toBeCloseTo(H, 6)
       expect(band.color!.red).toBe(0)
       expect(rects.filter((r) => r.opacity === 1 || (r.opacity !== undefined && r.opacity !== 0.35)).length).toBe(0)
+    })
+
+    test('the band moves with the title to the middle or the foot, and lies over the lower 45% of a back with its own photo', async () => {
+      const at = async (kind: Page['kind'], covers: Pick<Book, 'cover' | 'backCover'>) => {
+        const { rects, W, H, book } = await draw(ph({ kind }), {}, covers)
+        const band = rects.find((r) => r.opacity === 0.35)!
+        expect([band.x, band.width]).toEqual([0, W])
+        // The band's top and bottom, from the top of the trim in shares of its height.
+        const share = (y: number) => ((H - y) / mmToPt(1) - book.bleed) / book.trim.h
+        return { top: share(band.y + band.height), bottom: share(band.y), foot: band.y }
+      }
+      const middle = await at('cover', { cover: { design: 'photo', titleAt: 'middle' } })
+      expect(middle.top).toBeCloseTo(0.34)
+      expect(middle.bottom).toBeCloseTo(0.66)
+      const bottom = await at('cover', { cover: { design: 'photo', titleAt: 'bottom' } })
+      expect(bottom.top).toBeCloseTo(0.68)
+      expect(bottom.foot).toBeCloseTo(0, 6) // to the bleed's edge
+      const back = await at('back', { backCover: { design: 'photo' } })
+      expect(back.top).toBeCloseTo(0.55)
+      expect(back.foot).toBeCloseTo(0, 6)
     })
 
     test('a photo cover whose photo is missing falls back to charcoal', async () => {

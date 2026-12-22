@@ -1,10 +1,11 @@
 import { Fragment, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react'
-import type { Book, Box, Element, Page } from '../../core/model'
+import type { Book, Box, Element, Page, PatternId } from '../../core/model'
 import { langOf } from '../../core/lang'
 import { pageSide } from '../../core/layout/spreads'
 import { bleedBox, safeBox } from '../../core/units'
 import { ILLUSTRATION_MAX_FRACTION } from '../../core/illustrations'
-import { BAND_FRACTION, BAND_OPACITY, DOT_DIAMETER_MM, WEAVE_PITCH_MM, WEAVE_WIDTH_MM, paperSpec } from '../../core/paper'
+import { BAND_OPACITY, DOT_DIAMETER_MM, WEAVE_PITCH_MM, WEAVE_WIDTH_MM, paperSpec, type PaperSpec } from '../../core/paper'
+import { patternSvg } from '../../core/pattern'
 import { LINE_ALPHA, LINE_PITCH_MM, LINE_RGB, LINE_WIDTH_MM } from '../../core/style'
 import { usePhotoUrl } from '../assets'
 import { boxStyle, trimClipPath } from './common'
@@ -24,9 +25,38 @@ export const WEAVE_MIN_SCALE = 2
 /** The editor's "How it will print" view: paper looks a little darker and less saturated than a screen. Screen only. */
 export const PRINT_PREVIEW_FILTER = 'brightness(0.88) saturate(0.9)'
 
+/** A cover pattern's lines are drawn at least this wide (px), so a thumbnail still shows them. */
+const PATTERN_MIN_PX = 0.5
+const patternUrls = new Map<string, string>()
+const PATTERN_URLS_MAX = 24
+
+/** The pattern as an image of the bleed box. Kept, as a page asks for it again on every change in the editor. */
+function patternUrl(id: PatternId, book: Book, ink: string, scale: number): string {
+  const { trim, bleed } = book
+  const minWidth = Math.round((PATTERN_MIN_PX / scale) * 10) / 10
+  const key = `${id} ${trim.w} ${trim.h} ${bleed} ${ink} ${minWidth}`
+  let url = patternUrls.get(key)
+  if (!url) {
+    url = `url("data:image/svg+xml,${patternSvg(id, trim, bleed, ink, minWidth).replace(/[%#<>" ]/g, encodeURIComponent)}")`
+    if (patternUrls.size >= PATTERN_URLS_MAX) patternUrls.clear()
+    patternUrls.set(key, url)
+  }
+  return url
+}
+
 export function background(page: Page, book: Book, scale: number): CSSProperties {
   const spec = paperSpec(page, book)
   const kind = page.background
+  if (spec.cover) {
+    const b = book.bleed * scale
+    return {
+      backgroundColor: spec.base,
+      backgroundImage: patternUrl(spec.cover, book, spec.ink, scale),
+      backgroundSize: `${book.trim.w * scale + 2 * b}px ${book.trim.h * scale + 2 * b}px`,
+      backgroundPosition: `${-b}px ${-b}px`,
+      backgroundRepeat: 'no-repeat',
+    }
+  }
   if (kind === 'kraft' || kind === 'plain') return { background: spec.base }
   const p = LINE_PITCH_MM * scale
   const lw = Math.max(1, LINE_WIDTH_MM * scale)
@@ -95,10 +125,13 @@ function BleedLayer({ book, scale, name, children }: { book: Book; scale: number
 }
 
 /** A trip photo as paper: the photo cover-fitted over the page, the white wash, then a cover's dark band. */
-function PhotoPaper({ book, scale, photo, band }: { book: Book; scale: number; photo: { photoId: string; fade: number }; band: boolean }) {
+function PhotoPaper({ book, scale, photo, band }: { book: Book; scale: number; photo: { photoId: string; fade: number }; band: PaperSpec['band'] }) {
   const src = usePhotoUrl(photo.photoId)
   const [failed, setFailed] = useState<string | null>(null)
   const url = src.state === 'ready' && book.photos.some((p) => p.id === photo.photoId) && failed !== src.value ? src.value : null
+  // Of the band, the part on the trim, as shares of the page's height.
+  const bandTop = band ? Math.max(0, band.y / book.trim.h) : 0
+  const bandBottom = band ? Math.min(1, (band.y + band.h) / book.trim.h) : 0
   if (!url) return null // the base tint shows through; no "Photo missing" box
   return (
     <>
@@ -107,7 +140,7 @@ function PhotoPaper({ book, scale, photo, band }: { book: Book; scale: number; p
           style={{ ...box, objectFit: 'cover', userSelect: 'none' }} />}
       </BleedLayer>
       {photo.fade > 0 && <div data-testid="paper-fade" style={{ ...layer, inset: 0, background: '#ffffff', opacity: photo.fade }} />}
-      {band && <div data-testid="paper-band" style={{ ...layer, left: 0, top: 0, width: '100%', height: `${BAND_FRACTION * 100}%`, background: '#000000', opacity: BAND_OPACITY }} />}
+      {band && <div data-testid="paper-band" style={{ ...layer, left: 0, top: bandTop && `${bandTop * 100}%`, width: '100%', height: `${(bandBottom - bandTop) * 100}%`, background: '#000000', opacity: BAND_OPACITY }} />}
     </>
   )
 }

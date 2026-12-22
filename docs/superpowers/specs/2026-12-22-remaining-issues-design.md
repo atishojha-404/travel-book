@@ -81,10 +81,13 @@ layout.` The box stays visible while unticked. One undo step.
   missing from it is read once and added; an index entry without a version is removed. A failed index never stops a
   version being kept.
 - When storage is full, the oldest unnamed version of this trip goes first, as today, then the oldest of any trip. The
-  floor holds here too: another trip's named versions and its newest 5 unnamed of each folder key never go, and the new
-  version is then not kept. Old versions go in the same transaction that stores the new one, so none is lost when that
-  fails. Chromium does not count deletes in a transaction towards its room, so there a full store keeps the old
-  versions and not the new one.
+  floor holds here too: another trip's named versions and its newest 5 unnamed of each folder key never go.
+  Old versions go in the same transaction that stores the new one, so none is lost when that fails. Chromium does not
+  count deletes in a transaction towards its room, so when that fails for lack of space, this trip's own oldest unnamed
+  versions beyond its newest 5 are deleted one at a time, with a retry after each. If it still does not fit, the new
+  version is not kept.
+- When the last version could not be kept because storage is full, the Versions dialog says `The browser's storage is
+  full, so new versions can't be kept. Delete some versions to make room.` until a version is stored.
 - Shared photos are also asked the other way round, for a book that lost most of its photos: then every photo of the
   open book, or at least 5, must be in the version.
 

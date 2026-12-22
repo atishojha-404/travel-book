@@ -36,6 +36,7 @@ interface Props {
 type FolderCopy = { name: string; when: string } & ({ ok: true; book: Book; skipped: string[] } | { ok: false })
 type Restoring = { when: string; book: Book; skipped?: string[] }
 
+const FULL = "The browser's storage is full, so new versions can't be kept. Delete some versions to make room."
 const EMPTY = 'No earlier versions yet. One is kept before big changes and every 10 minutes while you edit.'
 
 /** `travelbook 2026-12-21 094100.json` → its local time as `21 Dec, 09:41`. */
@@ -65,7 +66,7 @@ const reasonOf = (e: unknown): string =>
   e && typeof e === 'object' && 'message' in e && typeof e.message === 'string' && e.message ? e.message : String(e)
 
 export function VersionsDialog({ folder, folderKey, items, onClose, onRestored, deps = DEFAULT_DEPS }: Props) {
-  const { apply, keepVersion, book } = useBook()
+  const { apply, keepVersion, versionsFull, book } = useBook()
   const folderName = folderNameOf(folderKey)
   // The rule the limits count by (sameTrip), so every version that counts can be seen and deleted here. A book with
   // no photos never shares photos with the folder; its versions are still this folder's own.
@@ -145,8 +146,8 @@ export function VersionsDialog({ folder, folderKey, items, onClose, onRestored, 
     if (!live.current) return
     setSaving(false)
     if (r.refused) setMessage(r.refused)
-    else if (!r.stored) setMessage('The version could not be saved.')
-    else setName('')
+    else if (r.stored) setName('')
+    else if (!r.full) setMessage('The version could not be saved.') // when full, FULL says so
     await reload()
   }
 
@@ -180,6 +181,7 @@ export function VersionsDialog({ folder, folderKey, items, onClose, onRestored, 
           </label>
           <Button onClick={() => void saveNamed()} disabled={saving}>Save a version now</Button>
         </div>
+        {versionsFull && <p role="alert" className="tb-versions__message">{FULL}</p>}
         {message && <p role="alert" className="tb-versions__message">{message}</p>}
 
         {copies && copies.length > 0 && (

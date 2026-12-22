@@ -253,7 +253,7 @@ describe('the total across trips', () => {
       fill('Old', 5, 0); fill('Kept', 3, 0, 'named')
       const before = ids()
       fail.full = 8
-      expect(await add()).toEqual({ stored: false })
+      expect(await add()).toEqual({ stored: false, full: true })
       expect(ids()).toEqual(before)
     })
     it('a trip with no versions yet takes the oldest of any trip, also with a broken index', async () => {
@@ -263,11 +263,36 @@ describe('the total across trips', () => {
       expect(ids()).not.toContain('Old-0')
       expect(ids()).toContain('Mid-0')
     })
-    it('where deleting frees nothing for the same transaction, every old version stays', async () => {
-      fill('Old', 10, 0); fill('New', 2, 100)
+    describe('and deleting frees nothing for the same transaction (Chromium)', () => {
+      const full = () => { fail.full = db.size; fail.puts = true }
+      it("this trip's oldest goes first, only as many as needed", async () => {
+        fill('Old', 10, 0); fill('New', 9, 100); fill('Kept', 1, 0, 'named')
+        full()
+        fail.full -= 1 // two must go
+        expect(await add()).toEqual({ stored: true })
+        expect(ids().slice(0, -1)).toEqual([...Array.from({ length: 10 }, (_, i) => `Old-${i}`), ...[2, 3, 4, 5, 6, 7, 8].map((i) => `New-${i}`), 'Kept-0'])
+        expect([...index.keys()].sort()).toEqual([...db.keys()].sort())
+      })
+      it('this trip keeps its newest 5 and its named ones, other trips all of theirs, and the answer says full', async () => {
+        fill('Old', 10, 0); fill('New', 8, 100)
+        put('New', 'mine-named'); (db.get(versionKey('New', 'mine-named')) as { reason: string }).reason = 'named'
+        full()
+        fail.full = 3 // nothing helps
+        expect(await add()).toEqual({ stored: false, full: true })
+        expect(ids()).toEqual([...Array.from({ length: 10 }, (_, i) => `Old-${i}`), ...[3, 4, 5, 6, 7].map((i) => `New-${i}`), 'mine-named'])
+      })
+      it('a trip with 5 or fewer loses none', async () => {
+        fill('Old', 10, 0); fill('New', 5, 100)
+        const before = ids()
+        full()
+        expect(await add()).toEqual({ stored: false, full: true })
+        expect(ids()).toEqual(before)
+      })
+    })
+    it('nothing is deleted for a failure that is not about space', async () => {
+      fill('New', 9, 100)
       const before = ids()
-      fail.full = 12; fail.puts = true
-      fail.hook = (op, on) => { if (on === db && op === 'del') throw new Error('a delete of its own') }
+      fail.hook = (op, on) => { if (on === db && op === 'set') throw new Error('broken') }
       expect(await add()).toEqual({ stored: false })
       expect(ids()).toEqual(before)
     })

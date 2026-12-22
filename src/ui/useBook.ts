@@ -5,13 +5,12 @@ import type { Book } from '../core/model'
 import { History, type ApplyOptions, type Op } from '../core/ops'
 import { bookKey } from '../core/serialize'
 import { autosave } from '../platform/store'
-import { addVersion, folderNameOf, listVersions, sameTrip, type NewVersion, type VersionReason } from '../platform/versions'
+import { addVersion, folderNameOf, listVersions, sameTrip, type AddResult as KeepResult, type NewVersion, type VersionReason } from '../platform/versions'
 
 export const AUTOSAVE_DELAY_MS = 1000
 /** An automatic version is kept at an autosave at least this long after the newest version. */
 export const AUTO_VERSION_MS = 10 * 60 * 1000
 
-type KeepResult = { stored: boolean; refused?: string }
 type Newest = { at: number; json: string } | null
 
 /** The newest stored version of this trip (another trip may be in a folder of the same name). */
@@ -56,6 +55,8 @@ export interface BookApi {
    * a call within that long of the last call of the same reason that was let through keeps nothing.
    */
   keepVersion(reason: VersionReason, label?: string, opts?: { throttleMs?: number }): Promise<KeepResult>
+  /** The last earlier version could not be kept because the browser's storage is full; false once one is stored. */
+  versionsFull: boolean
 }
 
 const BookContext = createContext<BookApi | null>(null)
@@ -100,6 +101,7 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
   // and no automatic version is kept before then (so opening never writes one).
   const keepRef = useRef(keep)
   keepRef.current = keep
+  const [versionsFull, setVersionsFull] = useState(false)
   const queue = useRef<Promise<unknown>>(Promise.resolve())
   const newest = useRef<Newest | undefined>(undefined)
   // An automatic version that was not stored (a broken store, or nothing new) is not tried again for 10 minutes.
@@ -124,6 +126,8 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
       } catch (e) {
         console.warn('Could not keep an earlier version', e)
       }
+      if (r.full) setVersionsFull(true)
+      else if (r.stored) setVersionsFull(false)
       if (r.stored) newest.current = { at: Date.now(), json: bookKey(b) }
       else if (reason === 'auto') autoPausedUntil.current = Date.now() + AUTO_VERSION_MS
       return r
@@ -236,9 +240,9 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
   const api = useMemo<BookApi>(
     () => ({
       book, apply, rewriteQuiet, undo, redo, canUndo: h.canUndo, canRedo: h.canRedo, saveState,
-      projectState, projectError, projectWarning, projectTarget, canSaveProject: !!persist, saveProject, keepVersion,
+      projectState, projectError, projectWarning, projectTarget, canSaveProject: !!persist, saveProject, keepVersion, versionsFull,
     }),
-    [book, apply, rewriteQuiet, undo, redo, h.canUndo, h.canRedo, saveState, projectState, projectError, projectWarning, projectTarget, persist, saveProject, keepVersion],
+    [book, apply, rewriteQuiet, undo, redo, h.canUndo, h.canRedo, saveState, projectState, projectError, projectWarning, projectTarget, persist, saveProject, keepVersion, versionsFull],
   )
   return createElement(BookContext.Provider, { value: api }, children)
 }

@@ -59,11 +59,11 @@ export const sameTrip = (stored: Trip, open: Trip): boolean =>
   stored.folderKey === open.folderKey || sharesPhotos(stored, open.photos) || photosAllIn(open, stored.photos)
 
 /**
- * What adding a version does: the record to store (or none), the ids to drop, the trip's `oldest` unnamed one (the
- * first to go when storage is full), a refusal, or — when a before-*
+ * What adding a version does: the record to store (or none), the ids to drop, the trip's `own` unnamed ones
+ * oldest first (what may go when storage is full), a refusal, or — when a before-*
  * version is skipped because the newest is an auto version of the identical book — that record's new reason.
  */
-export interface AddPlan { add: Version | null; drop: string[]; oldest?: string; refused?: string; relabel?: { id: string; reason: VersionReason } }
+export interface AddPlan { add: Version | null; drop: string[]; own?: string[]; refused?: string; relabel?: { id: string; reason: VersionReason } }
 
 export function planAdd(existing: StoredVersion[], v: NewVersion, now: Date, newId: string): AddPlan {
   const folderName = folderNameOf(v.folderKey)
@@ -84,7 +84,7 @@ export function planAdd(existing: StoredVersion[], v: NewVersion, now: Date, new
   }
   const unnamed = mine.filter((e) => e.reason !== 'named').sort(byAge).map((e) => e.id)
   const over = named ? 0 : Math.max(0, unnamed.length + 1 - VERSION_LIMITS.unnamed)
-  return { add, drop: unnamed.slice(0, over), ...(unnamed.length ? { oldest: unnamed[0] } : {}) }
+  return { add, drop: unnamed.slice(0, over), own: unnamed }
 }
 
 /** What the index holds under a version's key. None of it ever changes, so an entry is missing or right, never outdated. */
@@ -245,14 +245,15 @@ const swap = (doomed: string[], key: string, v: Version): Promise<void> =>
 const MAKE_ROOM_MAX = 5
 
 /**
- * Stores a version when storage is full, in place of as few old ones as will do: this trip's oldest unnamed first
- * (`own`), then the oldest of any trip that the total could drop too, never another trip's last few. Returns the
- * keys that went; when it never fits it throws, and every old version is still there.
- * Chromium counts a transaction's writes against the quota but not its deletes, so there the version is not kept.
- * Deleting first would make room, but a tab closed in between, or a write that fails again, would lose old versions
- * for nothing.
+ * Stores a version when storage is full, in place of as few old ones as will do. Returns the keys that went.
+ *
+ * First in one transaction, so that every old version is still there when it fails: this trip's oldest unnamed ones
+ * go (`first`), then the oldest of any trip that the total could drop too, never another trip's last few. Chromium
+ * counts a transaction's writes against the quota but not its deletes, so there this never fits. Only then this
+ * trip's own oldest are deleted on their own, one at a time until it fits, down to its newest few (`spare` are those
+ * beyond them): they are what its limit would drop next. Other trips' versions never go that way.
  */
-async function storeInPlace(key: string, add: Version, own: string[], full: unknown): Promise<string[]> {
+async function storeInPlace(key: string, add: Version, first: string[], spare: string[], full: unknown): Promise<string[]> {
   const doomed: string[] = []
   let error = full
   const attempt = async (k: string): Promise<boolean> => {
@@ -266,13 +267,28 @@ async function storeInPlace(key: string, add: Version, own: string[], full: unkn
       return false
     }
   }
-  for (const k of own.slice(0, MAKE_ROOM_MAX)) if (await attempt(k)) return doomed
+  for (const k of first.slice(0, MAKE_ROOM_MAX)) if (await attempt(k)) return doomed
   const others = droppable(await readIndex(false)).filter((k) => !doomed.includes(k))
   for (const k of others.slice(0, MAKE_ROOM_MAX - doomed.length)) if (await attempt(k)) return doomed
+
+  const gone: string[] = []
+  for (const k of spare) {
+    await del(k, versionStore())
+    gone.push(k)
+    try {
+      await set(key, add, versionStore())
+      return gone
+    } catch (e) {
+      if (!isQuota(e)) throw e
+      error = e
+    }
+  }
+  await dropEntries(gone)
   throw error
 }
 
-type AddResult = { stored: boolean; refused?: string }
+/** `full`: not stored because the browser's storage is full. */
+export type AddResult = { stored: boolean; refused?: string; full?: boolean }
 
 /** Stores a version; `tidy` is what is left to do once it is kept. */
 async function storeOne(v: NewVersion): Promise<{ result: AddResult; tidy?: () => Promise<void> }> {
@@ -295,7 +311,8 @@ async function storeOne(v: NewVersion): Promise<{ result: AddResult; tidy?: () =
       await set(key, add, versionStore())
     } catch (e) {
       if (!isQuota(e)) throw e
-      gone = await storeInPlace(key, add, over.length ? over : plan.oldest ? [keyOf(plan.oldest)] : [], e)
+      const own = (plan.own ?? []).map(keyOf)
+      gone = await storeInPlace(key, add, over.length ? over : own.slice(0, 1), own.slice(0, -VERSION_LIMITS.floor), e)
     }
     const tidy = async () => {
       if (over.length) await delMany(over, versionStore())
@@ -303,8 +320,8 @@ async function storeOne(v: NewVersion): Promise<{ result: AddResult; tidy?: () =
       await capTotal(key, add)
     }
     return { result: { stored: true }, tidy }
-  } catch {
-    return { result: { stored: false } }
+  } catch (e) {
+    return { result: { stored: false, ...(isQuota(e) ? { full: true } : {}) } }
   }
 }
 

@@ -125,6 +125,7 @@ function cropBox(c: Box): Box {
   const w = clamp(c.w, MIN_CROP, 1), h = clamp(c.h, MIN_CROP, 1)
   return { x: clamp(c.x, 0, 1 - w), y: clamp(c.y, 0, 1 - h), w, h }
 }
+const clampMargin = (k: keyof typeof PRINT_MARGIN_LIMITS, v: number): number => clamp(v, PRINT_MARGIN_LIMITS[k][0], PRINT_MARGIN_LIMITS[k][1])
 const clip = (v: string) => (v.length > LIMITS.stringChars ? v.slice(0, LIMITS.stringChars) : v)
 
 /** The piece's known string fields only, clipped; a weather or mood that is not in its list is dropped. */
@@ -363,7 +364,7 @@ function cleanPhotoLook(v: unknown): PhotoLook | undefined {
     crop: cropBox(v.crop as Box),
     ...(inList(FILTER_IDS, v.filter) ? { filter: v.filter as PhotoLook['filter'] } : {}),
     ...(v.brighten === true ? { brighten: true } : {}),
-    ...(isStr(v.caption) && v.caption ? { caption: v.caption, ...(captionSaid ? { captionSaid } : {}) } : {}),
+    ...(isStr(v.caption) && v.caption ? { caption: clip(v.caption), ...(captionSaid ? { captionSaid } : {}) } : {}),
   }
 }
 
@@ -379,12 +380,14 @@ function cleanPhotoLooks(v: unknown, photoIds: Set<string>): Record<string, Phot
   return out.length ? Object.fromEntries(out.reverse()) : undefined
 }
 
-/** The page something was laid out for, or undefined when it is not one. */
+/** The page something was laid out for, kept within what the app accepts, or undefined when it is not one. */
 const cleanLaidPage = (v: unknown): LaidPage | undefined =>
-  (isObj(v) && isNum(v.w) && isNum(v.h) && isNum(v.bleed) && v.w > 0 && v.h > 0 && v.bleed >= 0 ? { w: v.w, h: v.h, bleed: v.bleed } : undefined)
+  (isObj(v) && isNum(v.w) && isNum(v.h) && isNum(v.bleed) && v.w > 0 && v.h > 0 && v.bleed >= 0
+    ? { w: clamp(v.w, MIN_TRIM_MM, MAX_TRIM_MM), h: clamp(v.h, MIN_TRIM_MM, MAX_TRIM_MM), bleed: clampMargin('bleed', v.bleed) } : undefined)
 function cleanBackPage(v: unknown): BackPage | undefined {
   const page = cleanLaidPage(v)
-  return page && isObj(v) && isNum(v.safe) && isNum(v.gutterSafe) && v.safe >= 0 && v.gutterSafe >= 0 ? { ...page, safe: v.safe, gutterSafe: v.gutterSafe } : undefined
+  return page && isObj(v) && isNum(v.safe) && isNum(v.gutterSafe) && v.safe >= 0 && v.gutterSafe >= 0 
+    ? { ...page, safe: clampMargin('safe', v.safe), gutterSafe: clampMargin('gutterSafe', v.gutterSafe) } : undefined
 }
 
 function cleanPartsOn(v: unknown): BackChoice['partsOn'] {
@@ -416,11 +419,13 @@ function cleanCoverFields(v: Record<string, unknown>, photoIds: Set<string>): Om
 /** The front cover's choice; validate() has already refused an unknown design. */
 function cleanCover(v: CoverChoice, photoIds: Set<string>): CoverChoice {
   const raw: unknown = v.fitted
-  const fitted = isObj(raw) ? (['title', 'dates'] as const).flatMap((role) => { const pt = raw[role]; return isNum(pt) && pt > 0 ? [[role, pt]] : [] }) : []
+  const fitted = isObj(raw) ? (['title', 'dates'] as const).flatMap((role) => { const pt = raw[role]; return isNum(pt) && pt > 0 ? [[role, clamp(pt, SIZE_PT_LIMITS[0], SIZE_PT_LIMITS[1])]] : [] }) : []
+  const wordsOn = cleanBackPage(v.wordsOn)
   return {
     ...cleanCoverFields({ ...v }, photoIds), design: v.design,
     ...(inList(TITLE_PLACES, v.titleAt) ? { titleAt: v.titleAt } : {}),
     ...(fitted.length ? { fitted: Object.fromEntries(fitted) } : {}),
+    ...(wordsOn ? { wordsOn } : {}),
     ...(v.stickersOff === true ? { stickersOff: true } : {}),
   }
 }
@@ -440,7 +445,7 @@ function cleanLaid(v: unknown): BackChoice['laid'] {
   const out: NonNullable<BackChoice['laid']> = {}
   for (const k of BACK_LINES) {
     const at = v[k]
-    if (isObj(at) && isBox(at.box) && isNum(at.pt) && at.pt > 0) out[k] = { box: clampBox(at.box as Box, -BOX_LIMIT_MM, BOX_LIMIT_MM), pt: at.pt }
+    if (isObj(at) && isBox(at.box) && isNum(at.pt) && at.pt > 0) out[k] = { box: clampBox(at.box as Box, -BOX_LIMIT_MM, BOX_LIMIT_MM), pt: Math.min(at.pt, SIZE_PT_LIMITS[1]) }
   }
   return Object.keys(out).length ? out : undefined
 }
@@ -497,9 +502,7 @@ export function cleanLook(v: unknown): Look | null {
     theme: v.theme as Look['theme'], cover,
     ...(isBack ? { back: { ...cleanLookCover(v.back as Record<string, unknown>), ...(off ? { off } : {}), ...(strip ? { strip } : {}) } } : {}),
     trim: { w: clamp(t.w, MIN_TRIM_MM, MAX_TRIM_MM), h: clamp(t.h, MIN_TRIM_MM, MAX_TRIM_MM), preset: t.preset.length <= 40 ? t.preset : 'custom' },
-    bleed: clamp(v.bleed, PRINT_MARGIN_LIMITS.bleed[0], PRINT_MARGIN_LIMITS.bleed[1]),
-    safe: clamp(v.safe, PRINT_MARGIN_LIMITS.safe[0], PRINT_MARGIN_LIMITS.safe[1]),
-    gutterSafe: clamp(v.gutterSafe, PRINT_MARGIN_LIMITS.gutterSafe[0], PRINT_MARGIN_LIMITS.gutterSafe[1]),
+    bleed: clampMargin('bleed', v.bleed), safe: clampMargin('safe', v.safe), gutterSafe: clampMargin('gutterSafe', v.gutterSafe),
     papers,
     ...(v.frame !== undefined ? { frame: v.frame as Look['frame'] } : {}),
     ...(v.filter !== undefined ? { filter: v.filter as Look['filter'] } : {}),
@@ -570,7 +573,7 @@ export function parseProject(text: string): Project {
   // Geometry within what the editor allows (a crafted trim of 1e9 mm would hang the export).
   const t = book.trim
   book.trim = { w: clamp(t.w, MIN_TRIM_MM, MAX_TRIM_MM), h: clamp(t.h, MIN_TRIM_MM, MAX_TRIM_MM), preset: t.preset }
-  for (const k of ['bleed', 'safe', 'gutterSafe'] as const) book[k] = clamp(book[k], PRINT_MARGIN_LIMITS[k][0], PRINT_MARGIN_LIMITS[k][1])
+  for (const k of ['bleed', 'safe', 'gutterSafe'] as const) book[k] = clampMargin(k, book[k])
   book.userStickers = cleanStickers(book.userStickers, data)
   const repaired = repairPanoramas(book)
   return { book: repaired, savedAt: isStr(raw.savedAt) ? raw.savedAt : null, userStickerData: data, skipped }

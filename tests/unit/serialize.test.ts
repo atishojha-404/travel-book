@@ -915,6 +915,24 @@ describe('cover styles', () => {
     expect([c.x, c.y, c.h]).toEqual([0, 0, 1])
   })
 
+  it('limits a remembered caption as one on a page is', () => {
+    const caption = 'x'.repeat(LIMITS.stringChars + 5)
+    const b = fromJson(withCovers({ ...front, photoLooks: { 'a.jpg': { crop, caption } } }, { ...back, photoLooks: { 'a.jpg': { crop, caption } } }))
+    for (const c of [b.cover, b.backCover]) expect(c!.photoLooks!['a.jpg'].caption).toHaveLength(LIMITS.stringChars)
+  })
+
+  it('keeps the recorded pages and sizes within what the app accepts', () => {
+    const wild = { w: 1e9, h: 0.001, bleed: 500, safe: 1e6, gutterSafe: 1e6 }, tame = { w: 600, h: 60, bleed: 10, safe: 30, gutterSafe: 40 }
+    const { w, h, bleed } = tame
+    const b = fromJson(withCovers(
+      { ...front, placedOn: { ...wild, count: 2 }, wordsOn: wild, fitted: { title: 1e7, dates: 0.01 } },
+      { ...back, placedOn: wild, laidOn: wild, partsOn: { facts: wild }, laid: { facts: { box: { x: 1, y: 2, w: 30, h: 4 }, pt: 1e7 } } },
+    ))
+    expect(b.cover).toMatchObject({ placedOn: { w, h, bleed, count: 2 }, wordsOn: tame, fitted: { title: 200, dates: 4 } })
+    expect(b.backCover).toMatchObject({ placedOn: { w, h, bleed }, laidOn: tame, partsOn: { facts: tame }, laid: { facts: { pt: 200 } } })
+    expect(fromJson(withCovers({ ...front, wordsOn: { ...wild, safe: 'x' } })).cover).toEqual(front)
+  })
+
   it('an unknown front design still refuses the file; an unknown back design falls back to Same as front', () => {
     for (const design of ['leather', 5, null]) {
       expect(() => fromJson(withCovers({ ...front, design }))).toThrow(InvalidProject)

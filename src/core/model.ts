@@ -86,11 +86,13 @@ export interface CoverChoice {
   photoLooks?: Record<string, PhotoLook>
   /** The sizes (pt, in Diary's fonts) the app shrank the title and the dates to, by which it knows them as its own once they are worded anew. */
   fitted?: { title?: number; dates?: number }
+  /** The page the title and the dates were laid out for, noted once the book's page changes. */
+  wordsOn?: BackPage
   /** The app took its corner stickers away, so it may put them back. */
   stickersOff?: true
 }
 /** The back cover's own choice; without a `design` it follows the front. */
-export type BackChoice = Partial<Omit<CoverChoice, 'titleAt' | 'stickersOff' | 'fitted'>> & {
+export type BackChoice = Partial<Omit<CoverChoice, 'titleAt' | 'stickersOff' | 'fitted' | 'wordsOn'>> & {
   /** The parts the owner unticked. */
   off?: BackPart[]
   /** The owner has the small photos on a design that shows a photo of its own, where they start unticked. */

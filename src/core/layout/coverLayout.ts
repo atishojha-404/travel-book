@@ -1,6 +1,6 @@
 // The covers' geometry: the photos a design places on the front or the back, and on the front also the title, the
 // dates, the lines an export adds and the app's corner stickers, and the cover page a build makes from them.
-// (The back's words are in backCover.ts.)
+// (The back's words are in backPlaces.ts.)
 import type { MediaItem } from '../media'
 import { uid, type Book, type Box, type CoverChoice, type CoverDesign, type Element, type FrameId, type Page, type TitlePlace } from '../model'
 import { paperOf } from '../ops'

@@ -1480,6 +1480,10 @@ input[type='radio'] {
   font-size: var(--tb-fs-sm);
 }
 
+.tb-pick__home > .tb-hint {
+  margin: var(--tb-space-1) 0 0;
+}
+
 .tb-pick__short {
   width: 80px;
 }

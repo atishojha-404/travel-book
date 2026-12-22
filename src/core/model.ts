@@ -72,6 +72,8 @@ export interface Book {
   lang?: Exclude<LangId, 'en'>
   /** Set by a build: the book's app-written words record what they said (see the book-language design). */
   langReady?: true
+  /** The maps keep the start and end of the trip near the first photo; absent leaves home off them. */
+  keepHome?: true
   photos: PhotoRef[]; picks: string[]; crew: CrewMember[]; pages: Page[]
   cameraOffsetsMin: Record<string, number>; userStickers: { id: string; relPath: string }[]
 }

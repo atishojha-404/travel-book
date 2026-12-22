@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { haversineKm, routePoints, trimHome, type RoutePoint } from '../../src/core/layout/routeMap'
+import { autoLayout } from '../../src/core/layout/autoLayout'
+import { haversineKm, homeTrimmed, routePoints, trimHome, type RoutePoint } from '../../src/core/layout/routeMap'
 import type { MediaItem } from '../../src/core/media'
 import { newBook, type Book } from '../../src/core/model'
+import { setKeepHome } from '../../src/core/ops'
 
 const PUNE: [number, number] = [18.52, 73.86]
 const GOA: [number, number] = [15.5, 73.83]
@@ -153,5 +155,62 @@ describe('home trim', () => {
     const p = (d: number, c: [number, number]): RoutePoint => ({ lat: c[0], lon: c[1], t: t(d), day: d })
     const cleaned = [p(1, PUNE), p(2, GOA)]
     expect(trimHome(cleaned)).toBe(cleaned)
+  })
+})
+
+describe('keeping home on the maps', () => {
+  const placed = (items: MediaItem[], place: (i: MediaItem) => string | undefined, over: Partial<Book> = {}): Book => ({
+    ...bookOf(items), ...over,
+    photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt, ...(place(i) ? { place: place(i) } : {}) })),
+  })
+  const byLat = (i: MediaItem) => (i.gps![0] > 18 ? 'Pune' : 'Goa')
+
+  it('keepHome keeps every point', () => {
+    const items = roadTrip()
+    expect(run(items)).toHaveLength(6)
+    expect(routePoints({ ...bookOf(items), keepHome: true }, items)).toEqual(runUntrimmed(items))
+    expect(runUntrimmed(items)).toHaveLength(10)
+  })
+
+  it('setKeepHome sets the flag, removes it, and leaves the book alone when nothing changes', () => {
+    const b = newBook('T', 'A')
+    const on = setKeepHome(true)(b)
+    expect(on.keepHome).toBe(true)
+    expect('keepHome' in setKeepHome(false)(on)).toBe(false)
+    expect(setKeepHome(false)(b)).toBe(b)
+    expect(setKeepHome(true)(on)).toBe(on)
+  })
+
+  it('homeTrimmed names the most common place of the photos left off, whatever keepHome says', () => {
+    const items = roadTrip()
+    expect(homeTrimmed(placed(items, byLat), items)).toEqual({ place: 'Pune' })
+    expect(homeTrimmed(placed(items, byLat, { keepHome: true }), items)).toEqual({ place: 'Pune' })
+    expect(homeTrimmed(placed(items, (i) => (byLat(i) === 'Goa' ? 'Goa' : undefined)), items)).toEqual({ place: null })
+  })
+
+  it('homeTrimmed is null when trimming changes nothing', () => {
+    const oneWay = [item(at(1, 8), PUNE), item(at(2, 14), [16.5, 73.9]), item(at(3, 12), GOA)]
+    expect(homeTrimmed(bookOf(oneWay), oneWay)).toBeNull()
+    expect(homeTrimmed(bookOf([]), [])).toBeNull()
+    // The photos at home are dropped, but the flights already left them off the drawn route.
+    const flown = [
+      item(at(1, 8), DELHI), item(at(1, 12), GOA), item(at(2, 12), near(GOA, 2)), item(at(3, 12), near(GOA, 4)), item(at(3, 16), DELHI),
+    ]
+    expect(run(flown)).toEqual(runUntrimmed(flown))
+    expect(homeTrimmed(bookOf(flown), flown)).toBeNull()
+    // Too little left to draw: the route falls back to the whole of it.
+    const little = [
+      item(at(1, 8), PUNE), item(at(1, 9), GOA), item(at(1, 10), near(GOA, 0.05)),
+      item(at(1, 11), near(GOA, 0.05)), item(at(2, 8), near(GOA, 0.02)), item(at(3, 8), PUNE),
+    ]
+    expect(homeTrimmed(bookOf(little), little)).toBeNull()
+  })
+
+  it('a rebuild draws the maps with home on them', () => {
+    const items = roadTrip()
+    const book = bookOf(items)
+    const mapDays = (b: Book) => autoLayout(b, items).pages.filter((p) => p.elements.some((e) => e.type === 'doodle' && e.role === 'day-map')).map((p) => p.day)
+    expect(mapDays(book)).not.toContain(1)
+    expect(mapDays({ ...book, keepHome: true })).toContain(1)
   })
 })

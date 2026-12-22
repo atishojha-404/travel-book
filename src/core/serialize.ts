@@ -31,7 +31,7 @@ export interface ToJsonOptions { savedAt?: string; userStickerData?: Record<stri
 // ---- writing ---------------------------------------------------------------------------------------
 
 const TOP_ORDER = [
-  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'cover', 'trim', 'bleed', 'safe', 'gutterSafe', 'copyNameOnCover', 'printShop', 'pageLook', 'lang', 'langReady',
+  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'cover', 'trim', 'bleed', 'safe', 'gutterSafe', 'copyNameOnCover', 'printShop', 'pageLook', 'lang', 'langReady', 'keepHome',
   'photos', 'picks', 'crew', 'pages', 'cameraOffsetsMin', 'userStickers', 'userStickerData',
 ]
 const FIRST = ['id', 'type', 'kind']
@@ -422,11 +422,12 @@ export function parseProject(text: string): Project {
   const pageLook = cleanPageLook(raw.pageLook)
   if (pageLook) book.pageLook = pageLook
   else delete book.pageLook
-  // An unknown language loads as English; langReady is only ever true.
+  // An unknown language loads as English; langReady and keepHome are only ever true.
   const lang = bookLang(raw.lang)
   if (lang) book.lang = lang
   else delete book.lang
   if (raw.langReady !== true) delete book.langReady
+  if (raw.keepHome !== true) delete book.keepHome
   // A cloth colour that is not #rrggbb is dropped; the cover keeps its design.
   if (book.cover) {
     const { clothColor, ...cover } = book.cover

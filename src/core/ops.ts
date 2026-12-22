@@ -335,6 +335,14 @@ export const setCameraOffset = (camera: string, minutes: number): Op => b => {
   return { ...b, cameraOffsetsMin: minutes ? { ...rest, [camera]: minutes } : rest }
 }
 
+/** Whether the maps keep the start and end of the trip near home; off removes the key. */
+export const setKeepHome = (on: boolean): Op => b => {
+  if ((b.keepHome === true) === on) return b
+  if (on) return { ...b, keepHome: true }
+  const { keepHome: _drop, ...rest } = b
+  return rest
+}
+
 type Margins = { bleed: number; safe: number; gutterSafe: number }
 
 /** Bleed and safe-zone sizes (mm), clamped to PRINT_MARGIN_LIMITS; unchanged values keep the same book. */

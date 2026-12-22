@@ -7,7 +7,8 @@ import { shortDate } from '../core/dates'
 import { applyLook } from '../core/bookLook'
 import { formatOffset, groupByDay, parseOffset, type MediaItem } from '../core/media'
 import type { Book } from '../core/model'
-import { setCameraOffset, setPicks } from '../core/ops'
+import { homeTrimmed } from '../core/layout/routeMap'
+import { setCameraOffset, setKeepHome, setPicks } from '../core/ops'
 import { Badge, Button } from './kit'
 import { chosenLook, FROM_FILE, FROM_FILE_LABEL, useSavedLooks } from './LooksDialog'
 import { PageSizeSetting } from './PageSizeSetting'
@@ -114,6 +115,7 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
           <summary>Book settings<ChevronDown className="tb-icon tb-pick__chevron" aria-hidden="true" /></summary>
           <PageSizeSetting trim={book.trim} onChange={onTrim} disabled={busy} />
           {hasPages && <p className="tb-hint">Changing the page size lays the pages out again (you are asked first).</p>}
+          <HomeSetting items={items} disabled={busy} />
         </details>
         {cameras.length > 0 && (
           <details className="tb-card tb-pick__panel">
@@ -124,6 +126,25 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
         )}
       </div>
       <PhotoGrid label="Trip photos" sections={sections} itemKey={(c) => c.id} renderItem={renderCell} />
+    </div>
+  )
+}
+
+/** Whether the maps leave home off; shown only when that changes this trip's route, ticked or not. */
+function HomeSetting({ items, disabled }: { items: MediaItem[]; disabled: boolean }) {
+  const { book, apply } = useBook()
+  // homeTrimmed reads only the picks, the camera clocks and the photos' places.
+  const home = useMemo(() => homeTrimmed(book, items), [book.picks, book.cameraOffsetsMin, book.photos, items]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (!home) return null
+  const place = home.place ?? 'home'
+  return (
+    <div className="tb-pick__home">
+      <label className="tb-pick__field">
+        <input type="checkbox" aria-describedby="tb-home-hint" checked={!book.keepHome} disabled={disabled} onChange={(e) => apply(setKeepHome(!e.target.checked))} />
+        <span>Leave {place} off the maps at the start and end</span>
+      </label>
+      <p id="tb-home-hint" className="tb-hint">For when {place} is where you live. Untick it if you stayed there on the trip.</p>
+      {book.pages.length > 0 && <p className="tb-hint">Maps already in the book change when you rebuild the layout.</p>}
     </div>
   )
 }

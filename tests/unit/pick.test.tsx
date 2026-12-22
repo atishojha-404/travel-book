@@ -144,3 +144,51 @@ describe('PickScreen', () => {
     expect(screen.getByRole('alert').textContent).toMatch(/\+1:30/)
   })
 })
+
+describe('home left off the maps', () => {
+  const PUNE: [number, number] = [18.52, 73.86]
+  const GOA: [number, number] = [15.5, 73.83]
+  const at = (i: number, day: number, gps: [number, number]) => item(i, { takenAt: `2024-11-0${day}T12:00:00`, gps })
+  /** Pune to Goa by road and back. */
+  const roundTrip = () => [at(0, 1, PUNE), at(1, 2, [16.5, 73.9]), at(2, 3, GOA), at(3, 4, [15.6, 73.9]), at(4, 5, [16.7, 73.9]), at(5, 6, PUNE)]
+  const ids = (n: number) => Array.from({ length: n }, (_, i) => `p${i}.jpg`)
+  const box = (name: RegExp | string = /off the maps/) => screen.queryByRole('checkbox', { name }) as HTMLInputElement | null
+  const place = (api: ReturnType<typeof setup>['api'], name: string) => act(() => api().apply((b) => ({
+    ...b, photos: roundTrip().map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt, ...(i.gps![0] === PUNE[0] ? { place: name } : {}) })),
+  })))
+
+  it('is offered only when it changes the route, with the place name or "home"', () => {
+    const { api } = setup(roundTrip(), { picks: ids(6) })
+    expect(box('Leave home off the maps at the start and end')!.checked).toBe(true)
+    expect(screen.getByText('For when home is where you live. Untick it if you stayed there on the trip.')).toBeTruthy()
+    place(api, 'Pune')
+    expect(box('Leave Pune off the maps at the start and end')!.checked).toBe(true)
+    expect(screen.getByText('For when Pune is where you live. Untick it if you stayed there on the trip.')).toBeTruthy()
+    cleanup()
+    setup(roundTrip(), { picks: ids(3) }) // one way
+    expect(box()).toBeNull()
+  })
+
+  it('stays while unticked, and each change is one undo step', () => {
+    const { api } = setup(roundTrip(), { picks: ids(6) })
+    fireEvent.click(box()!)
+    expect(api().book.keepHome).toBe(true)
+    expect(box()!.checked).toBe(false)
+    fireEvent.click(box()!)
+    expect('keepHome' in api().book).toBe(false)
+    act(() => api().undo())
+    expect(api().book.keepHome).toBe(true)
+    act(() => api().undo())
+    expect('keepHome' in api().book).toBe(false)
+    expect(api().book.picks).toEqual(ids(6))
+  })
+
+  it('says maps already in the book wait for a rebuild, once there are pages', () => {
+    const note = 'Maps already in the book change when you rebuild the layout.'
+    setup(roundTrip(), { picks: ids(6) })
+    expect(screen.queryByText(note)).toBeNull()
+    cleanup()
+    setup(roundTrip(), { picks: ids(6), pages: true })
+    expect(screen.getByText(note)).toBeTruthy()
+  })
+})

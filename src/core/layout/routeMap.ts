@@ -1,3 +1,4 @@
+import { mostCommonPlace } from '../dayPlace'
 import { doodleFromStrokes } from '../doodle'
 import { correctedTime, groupByDay, type MediaItem } from '../media'
 import { uid, type Book, type Box, type Element, type Page } from '../model'
@@ -41,17 +42,20 @@ export const validFix = ([lat, lon]: [number, number]) =>
   Number.isFinite(lat) && Number.isFinite(lon) && !(lat === 0 && lon === 0) &&
   lat >= -90 && lat <= 90 && lon >= -180 && lon <= 180
 
-/** Picked photos with gps and a time, cleaned, as the one segment the map draws (in time order). `trim: false` keeps the journey from and to home (for comparing). */
-export function routePoints(book: Book, items: MediaItem[], trim = true): RoutePoint[] {
+/** A route point that knows its photo. */
+interface PhotoPoint extends RoutePoint { id: string }
+
+/** Picked photos with gps and a time, in time order, without bad fixes, bursts at one spot and spikes. */
+function cleanedPoints(book: Book, items: MediaItem[]): PhotoPoint[] {
   const picks = new Set(book.picks)
   // Day numbers come from every dated pick, with or without gps, so they match the book's day pages.
   const picked = items.filter((i) => picks.has(i.id) && i.takenAt)
-  const raw: RoutePoint[] = []
+  const raw: PhotoPoint[] = []
   for (const { day, items: dayItems } of groupByDay(picked, book.cameraOffsetsMin)) {
     for (const i of dayItems) {
       if (!i.gps) continue
       const t = correctedTime(i, book.cameraOffsetsMin)
-      if (t) raw.push({ lat: i.gps[0], lon: i.gps[1], t: t.getTime(), day })
+      if (t) raw.push({ id: i.id, lat: i.gps[0], lon: i.gps[1], t: t.getTime(), day })
     }
   }
   raw.sort((a, b) => a.t - b.t) // already ordered; keeps the contract explicit
@@ -60,14 +64,14 @@ export function routePoints(book: Book, items: MediaItem[], trim = true): RouteP
   const valid = raw.filter((p) => validFix([p.lat, p.lon]))
 
   // 2. Bursts at one spot: keep the first.
-  const merged: RoutePoint[] = []
+  const merged: PhotoPoint[] = []
   for (const p of valid) {
     const last = merged[merged.length - 1]
     if (!last || haversineKm(last, p) >= MERGE_KM) merged.push(p)
   }
 
   // 3. Spikes, one pass, judged against the merged neighbours.
-  const unspiked = merged.filter((p, i) => {
+  return merged.filter((p, i) => {
     if (i === 0 || i === merged.length - 1) return true
     const a = merged[i - 1]
     const c = merged[i + 1]
@@ -76,21 +80,41 @@ export function routePoints(book: Book, items: MediaItem[], trim = true): RouteP
     return !(ap > SPIKE_KM && pc > SPIKE_KM && haversineKm(a, c) < SPIKE_RATIO * Math.min(ap, pc))
   })
 
-  // 4-5. Home is left off first, then the route is split and the biggest part drawn. If that leaves too little to
-  // draw, the route is worked out as before, with the journey from home still on it.
-  if (trim) {
-    const trimmed = trimHome(unspiked)
-    if (trimmed !== unspiked) {
-      const best = biggestSegment(trimmed)
-      if (routeUsable(best)) return best
-    }
+}
+
+/**
+ * The one segment the map draws, in time order. Home is left off first, then the route is split and the biggest part
+ * drawn; if that leaves too little to draw, the journey from home stays on it. A book with `keepHome`, or
+ * `trim: false` (for comparing), keeps that journey anyway.
+ */
+export function routePoints(book: Book, items: MediaItem[], trim = true): RoutePoint[] {
+  const cleaned = cleanedPoints(book, items)
+  if (trim && !book.keepHome) {
+    const best = biggestSegment(trimHome(cleaned))
+    if (routeUsable(best)) return best
   }
-  return biggestSegment(unspiked)
+  return biggestSegment(cleaned)
+}
+
+/**
+ * What leaving home off does to this trip's route, whether or not the book does so (`keepHome`): the most common
+ * place among the photos left off (null when none is named), or null when the route would be the same either way.
+ */
+export function homeTrimmed(book: Book, items: MediaItem[]): { place: string | null } | null {
+  const cleaned = cleanedPoints(book, items)
+  const trimmed = trimHome(cleaned)
+  if (trimmed === cleaned) return null
+  const without = biggestSegment(trimmed)
+  const whole = biggestSegment(cleaned)
+  if (!routeUsable(without) || (without.length === whole.length && without.every((p, i) => p === whole[i]))) return null
+  const kept = new Set(trimmed)
+  const placeOf = new Map(book.photos.map((p) => [p.id, p.place]))
+  return { place: mostCommonPlace(cleaned.filter((p) => !kept.has(p)).map((p) => placeOf.get(p.id))) }
 }
 
 /** Splits at legs too fast for the ground and returns the biggest part; a tie goes to the later one. */
-function biggestSegment(points: RoutePoint[]): RoutePoint[] {
-  const segments: RoutePoint[][] = []
+function biggestSegment<P extends RoutePoint>(points: P[]): P[] {
+  const segments: P[][] = []
   for (const p of points) {
     const seg = segments[segments.length - 1]
     const prev = seg?.[seg.length - 1]
@@ -100,7 +124,7 @@ function biggestSegment(points: RoutePoint[]): RoutePoint[] {
     }
     segments.push([p])
   }
-  let best: RoutePoint[] = []
+  let best: P[] = []
   for (const s of segments) if (s.length >= best.length) best = s
   return best
 }
@@ -111,7 +135,7 @@ function biggestSegment(points: RoutePoint[]): RoutePoint[] {
  * half) over HOME_KM from it. Then every point within HOME_KM of home that falls within 48 h of the first or last
  * point is dropped. Returns `cleaned` itself when there is no home.
  */
-export function trimHome(cleaned: RoutePoint[]): RoutePoint[] {
+export function trimHome<P extends RoutePoint>(cleaned: P[]): P[] {
   if (cleaned.length < 2) return cleaned
   const home = cleaned[0]
   const last = cleaned[cleaned.length - 1]

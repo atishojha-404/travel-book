@@ -781,3 +781,14 @@ describe('qr elements', () => {
   })
 })
 
+
+describe('keepHome', () => {
+  it('survives save and load, and any value but true is dropped', () => {
+    const b: Book = { ...newBook('T', 'A'), keepHome: true }
+    expect(fromJson(toJson(b))).toEqual(b)
+    for (const bad of [false, 'yes', 1, null]) {
+      const raw = { ...JSON.parse(toJson(newBook('T', 'A'))), keepHome: bad }
+      expect('keepHome' in fromJson(JSON.stringify(raw))).toBe(false)
+    }
+  })
+})

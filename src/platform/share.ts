@@ -1,6 +1,7 @@
 // The book for friends who won't print: the plain copy's screen-quality PDF, drawn page by page with pdf.js
 // (loaded only here), cropped to the trim and joined into spreads, then written as one flipbook HTML file or a zip
 // of spread JPEGs. Everything stays on this machine; pdf.js and its worker come from the app's own files.
+import './oldBrowsers'
 import type { Book } from '../core/model'
 import { mmToPt } from '../core/units'
 import { buildPdf, fileNameFor, pagesForCopy, zipWriter, type ExportDeps } from '../core/pdf/export'
@@ -49,21 +50,32 @@ const abortError = () => new DOMException('Export cancelled', 'AbortError')
 
 /** Opens the PDF with pdf.js, loaded on first use. Text is drawn as paths, so no fonts, CMaps or WASM are fetched. */
 export async function openPdfRenderer(bytes: Uint8Array, book: Book): Promise<PageRenderer> {
-  // The legacy build (and its worker) runs in the older Firefox and Safari the app supports; the modern one needs
+  // The legacy build runs in the older Firefox and Safari the app supports, given oldBrowsers.ts; the modern one needs
   // the newest JavaScript built-ins.
-  const [pdfjs, worker] = await Promise.all([
-    import('pdfjs-dist/legacy/build/pdf.mjs'), import('pdfjs-dist/legacy/build/pdf.worker.min.mjs?url'),
-  ])
-  pdfjs.GlobalWorkerOptions.workerSrc = worker.default
+  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  // A worker of our own, so that it too gets oldBrowsers.ts. pdf.js neither ends such a worker nor notices when it
+  // cannot start, so both are done here; each renderer has its own.
+  const port = new Worker(new URL('./pdfjsWorker.ts', import.meta.url), { type: 'module', name: 'pdfjs' })
+  const broken = new Promise<never>((_, fail) => {
+    port.addEventListener('error', () => fail(new Error('The PDF reader could not start')), { once: true })
+  })
+  broken.catch(() => {}) // it may break when nothing is waiting
+  const worker = new pdfjs.PDFWorker({ port: port as unknown as null }) // pdf.js's types wrongly allow only null
   const task = pdfjs.getDocument({
-    data: bytes, useSystemFonts: false, useWorkerFetch: false, useWasm: false,
+    data: bytes, worker, useSystemFonts: false, useWorkerFetch: false, useWasm: false,
     stopAtErrors: true, verbosity: pdfjs.VerbosityLevel.ERRORS,
   })
+  /** pdf.js's own clean-up waits for an answer from the worker, which a broken one never gives. */
+  const end = async () => {
+    await Promise.race([task.destroy(), broken]).catch(() => {})
+    worker.destroy()
+    port.terminate()
+  }
   let doc: Awaited<typeof task.promise>
   try {
-    doc = await task.promise
+    doc = await Promise.race([task.promise, broken])
   } catch (e) {
-    void task.destroy() // frees the worker
+    void end()
     throw e
   }
   const trimPt = mmToPt(book.trim.w), bleedPt = mmToPt(book.bleed)
@@ -84,7 +96,7 @@ export async function openPdfRenderer(bytes: Uint8Array, book: Book): Promise<Pa
         page.cleanup()
       }
     },
-    destroy() { void task.destroy() },
+    destroy() { void end() },
   }
 }
 

@@ -141,7 +141,11 @@ is written.
   pass the first set whose flipbook is at most 20 MB is used and the others are dropped. The progress bar counts the
   single pass; there are no later passes.
 - **Older browsers.** The app uses pdf.js's legacy build (`pdfjs-dist/legacy/…`) and its legacy worker, so making a
-  flipbook works in the Firefox and Safari versions the README supports, not only the newest Chrome.
+  flipbook works in older Firefox and Safari, not only the newest Chrome. That build still calls
+  `Promise.withResolvers`, which Firefox before 121 and Safari before 17.4 lack, so the app adds a stand-in where it is
+  missing (`src/platform/oldBrowsers.ts`), in the page and, through the app's own worker file
+  (`src/platform/pdfjsWorker.ts`), in pdf.js's worker. The app starts that worker itself and ends it when the renderer
+  is destroyed or the PDF does not open. Checked in Firefox 115 ESR (2026-12-22); older Safari has not been tried.
 - **Messages in the card.** A share's errors and its cancel notice show inside the Share card: `Making the flipbook
   failed: <reason>` / `Making the spread images failed: <reason>`, and `Cancelled. Nothing was made.`
 - **Over-size note** becomes: `It's over 20 MB, so some chat apps won't send it; send the spread images a few at a

@@ -102,3 +102,26 @@ test('make a flipbook and spread images from the sample book; open the flipbook 
   expect((await sharp(Buffer.from(files['01 Cover.jpg'])).metadata()).width).toBe(1000)
   expect(errors).toEqual([])
 })
+
+test('without Promise.withResolvers, as in an older Firefox or Safari, two flipbooks in a row can be made', async ({ page }) => {
+  test.setTimeout(240_000)
+  const dir = mkdtempSync(join(tmpdir(), 'tb-flipbook-old-'))
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  // This takes it from the page only. The pdf.js worker has its own Promise, which an init script cannot reach, so the
+  // worker's stand-in is not exercised here: only a real old browser does that (checked by hand in Firefox 115).
+  await page.addInitScript(() => {
+    delete (Promise as { withResolvers?: unknown }).withResolvers
+    ;(window as unknown as { hadNone: boolean }).hadNone = !('withResolvers' in Promise)
+  })
+  await buildSampleBook(page)
+  expect(await page.evaluate(() => (window as unknown as { hadNone: boolean }).hadNone)).toBe(true)
+  for (let i = 0; i < 2; i++) {
+    const flip = await share(page, 'Make flipbook', dir)
+    expect(readFileSync(flip.path, 'utf8')).toContain('data:image/jpeg')
+    await expect(page.getByTestId('share-result')).toContainText('Flipbook made: trip - flipbook.html (')
+    // Each flipbook's pdf.js worker is ended.
+    await expect.poll(() => page.workers().filter((w) => w.url().includes('pdfjsWorker')).length).toBe(0)
+  }
+  expect(errors).toEqual([])
+})

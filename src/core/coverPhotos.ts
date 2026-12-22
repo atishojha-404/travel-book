@@ -7,7 +7,7 @@ import type { MediaItem } from './media'
 import { MAX_PHOTO_LOOKS, type BackChoice, type Book, type Box, type CoverChoice, type CoverDesign, type Element, type Page, type PhotoLook } from './model'
 import { FULL_CROP } from './ops'
 import { coverChoice, effectiveBack, splitBack } from './styles'
-import { onPage } from './units'
+import { near, onPage, sameBox } from './units'
 
 export type PhotoEl = Extract<Element, { type: 'photo' }>
 
@@ -42,8 +42,6 @@ export interface CoverSlots {
   picks: string[]
 }
 
-const near = (a: number, b: number) => Math.abs(a - b) < 1e-6
-const sameBox = (a: Box, b: Box): boolean => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h)
 
 /**
  * The photos of a collage in the cells they are in, or nearest to when the owner moved them: the closest pair first,
@@ -78,7 +76,7 @@ function collageCellsOf(b: Book, choice: CoverChoice, side: CoverSide, els: read
 }
 
 /** `list` with `id` at `slot`; where `id` was already, the photo it takes the place of. */
-export function putAt(list: readonly (string | undefined)[], slot: number, id: string): (string | undefined)[] {
+function putAt(list: readonly (string | undefined)[], slot: number, id: string): (string | undefined)[] {
   const out = [...list]
   if (out[slot] === id) return out
   const at = out.indexOf(id)
@@ -139,7 +137,7 @@ export function hasGaps(b: Book, side: CoverSide): boolean {
 }
 
 /** The photo the app gives the back: the best moment that is not on the front, else another photo picked for the book, else the front's. */
-export function autoBackPhoto(b: Book, items: readonly MediaItem[]): string | null {
+function autoBackPhoto(b: Book, items: readonly MediaItem[]): string | null {
   const known = new Set(b.photos.map((p) => p.id)), front = frontPhotos(b)
   const best = bestMoments(b, [...items]).map((m) => m.item.id)
   return [...best, ...b.picks].find((id) => known.has(id) && !front.has(id)) ?? coverHeroId(b)
@@ -267,7 +265,7 @@ export const isUsualCrop = (c: Box): boolean =>
   (near(c.w, 1) || near(c.h, 1)) && near(c.x, (1 - c.w) / 2) && near(c.y, (1 - c.h) / 2)
 
 /** The crop for another window: the owner's own, else the whole photo, as the app's middle square would cut too much off a wide one. */
-export const movedCrop = (c: Box): Box => (isUsualCrop(c) ? { ...FULL_CROP } : c)
+const movedCrop = (c: Box): Box => (isUsualCrop(c) ? { ...FULL_CROP } : c)
 
 /** `e` as it was remembered: its crop, filter, brightening and caption from `look`. */
 export function withLook(e: PhotoEl, look: PhotoLook | undefined): PhotoEl {

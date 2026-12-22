@@ -5,14 +5,15 @@ import { isBackElement, isBackPhoto, isBackText, partOfText, partOfWords } from 
 import { coverPhotoIds, coverSlots, isCoverPhoto, laidPhotos, placedPhotos } from '../coverPhotos'
 import { rendered } from '../language'
 import type { MediaItem } from '../media'
+import { sameColour } from '../coverColour'
 import { BACK_LINES, type BackChoice, type BackPage, type BackPart, type Book, type Box, type CoverChoice, type Element, type Stroke } from '../model'
 import type { Op } from '../ops'
 import { coverChoice, effectiveBack, restyleText, roleDefault, sizeFactor, type StyledCover } from '../styles'
-import { onPage, pageOf, safeBox, samePage } from '../units'
+import { middle, near, onPage, pageOf, safeBox, sameBox, samePage } from '../units'
 import { backElements, barStrokes, isWanted, makePart, showsPhoto, stripPhotos } from './backMake'
 import {
   LEAST_SCALE, ORDER, PARTS_H, appFactor, appTexts, appWords, backBlurb, backFacts, backSpots, blurbPt, blurbSaid, fitBlurb, guessedPage, hasOwnArea, ownArea, partOfPiece,
-  near, sameBox, scaleOf, spotOf, type Piece, type Side, type Words,
+  scaleOf, spotOf, type Piece, type Side, type Words,
 } from './backPlaces'
 import { broughtBack, findRow, isEditedStrip, isPlainStrip, withPlaces } from './backStrip'
 import { photoBoxes } from './coverLayout'
@@ -26,7 +27,6 @@ type TextEl = Extract<Element, { type: 'text' }>
 // ---------------------------------------------------------------------------------------------------------------
 // Finding the parts on a page
 
-const middle = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 })
 
 /**
  * What each app-made element of the back is. A line that nothing names any more, re-worded and translated before lines
@@ -140,7 +140,7 @@ const withElements = (b: Book, i: number, elements: Element[]): Book => ({ ...b,
 /** Why a part has nothing to show, which is not the owner having taken it off. */
 const NO_CONTENT = 'Nothing to show yet', ALL_USED = 'All your photos are already on the covers'
 
-export type BackParts = Record<BackPart, { on: boolean; problem: string | null }>
+type BackParts = Record<BackPart, { on: boolean; problem: string | null }>
 
 /** For each part, whether it is on the back page and, when it isn't, why it can't be. */
 export function backParts(book: Book, items: MediaItem[]): BackParts {
@@ -256,7 +256,6 @@ export function setBackParts(b: Book, look: Pick<BackChoice, 'off' | 'strip'>, i
 // ---------------------------------------------------------------------------------------------------------------
 // Another design
 
-const sameColour = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
 /** An app-made text or barcode of the back moved from one style's and cover's colours and fonts to another's; the owner's own stay. */
 export function restyleBackElement(e: Element, from: StyledCover, to: StyledCover): Element {

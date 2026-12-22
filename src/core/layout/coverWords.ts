@@ -3,12 +3,11 @@
 import { isColourDesign } from '../coverColour'
 import type { Book, Box, CoverChoice, Element, FontId } from '../model'
 import { STYLES, coverChoice, restyleText, sizeFactor } from '../styles'
-import { onPage } from '../units'
-import { near, sameBox } from './backPlaces'
+import { near, onPage, sameBox } from '../units'
 import { coverSpots, coverTextPt, hasLinePlaces, isNarrowed, titleBox } from './coverLayout'
 
 type TextEl = Extract<Element, { type: 'text' }>
-export type CoverText = TextEl & { role: 'title' | 'dates' }
+type CoverText = TextEl & { role: 'title' | 'dates' }
 export const isCoverText = (e: Element): e is CoverText => e.type === 'text' && (e.role === 'title' || e.role === 'dates')
 
 /** How much bigger than its Diary size a style draws the title and the dates. */

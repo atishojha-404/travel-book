@@ -42,7 +42,7 @@ export const patternOf = (cover: Pick<CoverChoice, 'design' | 'pattern'>): Patte
  * What a back without a design of its own shows behind the front `cover`: the same kraft, cloth, colour or pattern,
  * dark grey behind a photo and the paper's cream behind an illustration.
  */
-export function followingBack(cover: CoverPaint & Pick<CoverChoice, 'pattern'>): CoverChoice {
+function followingBack(cover: CoverPaint & Pick<CoverChoice, 'pattern'>): CoverChoice {
   const pattern = patternOf(cover)
   switch (cover.design) {
     case 'kraft': return { design: 'kraft' }

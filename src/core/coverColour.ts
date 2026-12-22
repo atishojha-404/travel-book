@@ -22,6 +22,9 @@ const PATTERN_MIN_BLEND = 10
 /** Cloth's weave: black at this alpha over the cloth. */
 export const WEAVE_ALPHA = 0.12
 
+/** Whether two '#rrggbb' are the same colour. */
+export const sameColour = (a: string, b: string): boolean => a.toLowerCase() === b.toLowerCase()
+
 const channels = (hex: string): [number, number, number] => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)) as [number, number, number]
 
 /** Relative luminance (WCAG) of a '#rrggbb', 0 for black to 1 for white. */

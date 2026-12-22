@@ -1,12 +1,11 @@
 // Book-level look: switching the design, colour, pattern, title place and photos of the front and back covers, and
 // applying a whole-book style, while keeping the user's work.
 import { isBackElement } from './backRoles'
-import { DEFAULT_COVER_COLOUR, isColourDesign } from './coverColour'
+import { DEFAULT_COVER_COLOUR, isColourDesign, sameColour } from './coverColour'
 import {
   asLaid, asMoved, coverHeroId, coverPage, coverPhotoEls, coverPhotoIds, coverSlots, designProblem, hasGaps, isCoverPhoto, laidPhotos, pickedInto, placedPhotos, rememberLooks,
   savedChoice, shownChoice, withLook, type CoverSlots, type PhotoEl,
 } from './coverPhotos'
-import { sameBox } from './layout/backPlaces'
 import { isBackStale, relayBack, restyleBackElement, withBackChoice } from './layout/backCover'
 import {
   collageCount, cornerStickers, coverHero, coverPhotoEl, coverSpots, hasNoPhoto, hasPolaroid, photoBoxes, titleAtOf, titlePlaces, type CoverSide,
@@ -18,7 +17,7 @@ import type { BackChoice, Book, Box, CoverChoice, CoverDesign, Element, Illustra
 import { FULL_CROP, setPagePaper, withPaper, type Op } from './ops'
 import { CLOTH_COLOURS } from './style'
 import { STYLES, coverChoice, coverPaper, effectiveBack, patternOf, pickTapeColor, placeOf, restyleText, samePaper, splitBack, stylePaper } from './styles'
-import { onPage } from './units'
+import { near, onPage, sameBox } from './units'
 
 
 export { coverHeroId, coverPhotoIds, designProblem }
@@ -43,7 +42,6 @@ function aboveTexts(els: Element[]): number {
   return at
 }
 
-const near = (a: number, b: number) => Math.abs(a - b) < 1e-6
 
 /** The corner stickers still exactly where the app put them on this cover: per corner, the sticker or undefined. */
 function untouchedStickers(b: Book, els: Element[], cover: CoverChoice): (Element | undefined)[] {
@@ -450,7 +448,6 @@ function putPhoto(b: Book, side: CoverSide, photoId: string, slot: number): Book
 /** A side's remembered looks, as part of a choice. */
 const sameLooks = (b: Book, side: CoverSide): BackChoice => { const { photoLooks } = savedChoice(b, side); return photoLooks ? { photoLooks } : {} }
 
-const sameColour = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 const inList = (list: string[], c: string) => list.some((x) => sameColour(x, c))
 
 /**

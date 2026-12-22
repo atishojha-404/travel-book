@@ -10,8 +10,7 @@ import { BAND_FRACTION } from '../paper'
 import { isColourDesign } from '../coverColour'
 import { CLOTH_COLOURS, LINE_HEIGHT, PT_TO_MM } from '../style'
 import { FONT_SCALE, STYLES, coverPaper, patternOf, sizeFactor } from '../styles'
-import { safeBox } from '../units'
-import { sameBox } from './backPlaces'
+import { near, safeBox, sameBox } from '../units'
 import { estimateTextHeightMm, polaroid, saidText, text } from './diary'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
@@ -20,7 +19,7 @@ export type CoverSide = 'front' | 'back'
 type StickerEl = Extract<Element, { type: 'sticker' }>
 type TapeEl = Extract<Element, { type: 'tape' }>
 /** What a cover needs of a photo: its id, and its size when known (for a polaroid's centre-square crop). */
-export type CoverPhoto = Pick<MediaItem, 'id'> & Partial<Pick<MediaItem, 'width' | 'height' | 'orientation'>>
+type CoverPhoto = Pick<MediaItem, 'id'> & Partial<Pick<MediaItem, 'width' | 'height' | 'orientation'>>
 
 /** Size of the cover's corner stickers, and their inset from the safe box's corners (mm). */
 export const COVER_STICKER_MM = 18
@@ -56,7 +55,7 @@ export const hasPolaroid = (design: CoverDesign): boolean => design === 'kraft' 
 export const hasNoPhoto = (design: CoverDesign, side: CoverSide = 'front'): boolean =>
   design === 'plain' || design === 'pattern' || (side === 'back' && hasPolaroid(design))
 /** The frame of the photos a colour design places. */
-export const coverFrame = (design: CoverDesign): FrameId => (design === 'window' ? 'round' : 'none')
+const coverFrame = (design: CoverDesign): FrameId => (design === 'window' ? 'round' : 'none')
 
 /** How many photos a collage has: the owner's number, else three, and never more than the book has. */
 export const collageCount = (book: Book, choice: CoverChoice): 2 | 3 | 4 =>
@@ -119,7 +118,7 @@ export function photoBoxes(book: Book, choice: CoverChoice, side: CoverSide, tex
 
 // ---- Where everything goes -----------------------------------------------------------------------
 
-export interface CoverSpots {
+interface CoverSpots {
   title: Box
   dates: Box
   /** The lines an export may add: a friend's name on a personal copy, and which volume this is. */
@@ -323,7 +322,7 @@ function balancedBox(t: string, box: Box, pt: number, style: StyleId): Box {
 /** Whether `box` may be one balancedBox made narrower from `full`: about the same middle, by whole millimetres. */
 export function isNarrowed(box: Box, full: Box): boolean {
   const by = full.w - box.w
-  return by > 0.5 && Math.abs(by - Math.round(by)) < 1e-6 && sameBox({ ...full, x: full.x + by / 2, w: box.w }, box)
+  return by > 0.5 && near(by, Math.round(by)) && sameBox({ ...full, x: full.x + by / 2, w: box.w }, box)
 }
 
 /** The diary size of the title or the dates before any fitting. */

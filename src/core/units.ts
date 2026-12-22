@@ -51,3 +51,9 @@ export function onPage(book: Book, on: LaidPage | BackPage | undefined): Book {
   const { w, h, ...margins } = on
   return { ...book, trim: { ...book.trim, w, h }, ...margins }
 }
+
+/** Whether two lengths (mm) or sizes (pt) are the same but for rounding. */
+export const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6
+export const sameBox = (a: Box, b: Box): boolean => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h)
+/** The middle of a box. */
+export const middle = (b: Box): { x: number; y: number } => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 })

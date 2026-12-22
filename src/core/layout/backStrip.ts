@@ -3,11 +3,10 @@
 import { isBackPhoto } from '../backRoles'
 import { isUsualCrop, type PhotoEl } from '../coverPhotos'
 import type { BackPage, Book, Box, CoverChoice, Element } from '../model'
-import { onPage, pageOf, safeBox, samePage } from '../units'
-import { AREAS, BODY_FACTORS, LINES, appWords, backSpots, hasOwnArea, near, otherSide, sameBox, stripCell, type Side, type Strip } from './backPlaces'
+import { middle, near, onPage, pageOf, safeBox, sameBox, samePage } from '../units'
+import { AREAS, BODY_FACTORS, LINES, appWords, backSpots, hasOwnArea, otherSide, stripCell, type Side, type Strip } from './backPlaces'
 import { polaroidFit, rotatedBounds, tapeFit, tiltFor } from './diary'
 
-const middle = (b: Box) => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 })
 const photosOf = (strip: readonly Element[]): PhotoEl[] => strip.filter(isBackPhoto)
 
 /** The place of photo `i` of `n`, turned by `rotation`, in the strip's row `z`. */
@@ -20,7 +19,7 @@ function rowPlace(z: Strip, n: number, i: number, rotation: number) {
 const sameRow = (a: Strip, b: Strip) => near(a.cx, b.cx) && near(a.y, b.y) && near(a.h, b.h) && near(a.w, b.w)
 
 /** A row the app may have put a strip in, the page it is a row of, and how many of the strip's photos are still in it. */
-export interface Row { z: Strip; on: BackPage; there: number; all: boolean }
+interface Row { z: Strip; on: BackPage; there: number; all: boolean }
 
 /** Which of `photos` are in cells of `z`, in their order. One that was deleted leaves its cell empty. */
 function inCells(z: Strip, photos: readonly PhotoEl[]): PhotoEl[] {

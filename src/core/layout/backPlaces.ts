@@ -7,7 +7,7 @@ import type { BackChoice, BackLine, BackPart, Book, Box, CoverChoice, CoverDesig
 import { BACK_BAND_FRACTION } from '../paper'
 import { PT_TO_MM } from '../style'
 import { STYLES, roleDefault, sizeFactor } from '../styles'
-import { PAGE_PRESETS, safeBox } from '../units'
+import { PAGE_PRESETS, near, safeBox, sameBox } from '../units'
 import { evenBox, hasNoPhoto, photoBoxes, rows } from './coverLayout'
 import { POLAROID_ASPECT, TAPE_H, estimateTextHeightMm } from './diary'
 import { fitWidth } from './specialCommon'
@@ -224,9 +224,6 @@ export function backSpots(book: Book, choice: CoverChoice, side: Side, words: Wo
 
 // ---------------------------------------------------------------------------------------------------------------
 // Knowing the app's own places
-
-export const near = (a: number, b: number) => Math.abs(a - b) < 1e-6
-export const sameBox = (a: Box, b: Box) => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h)
 
 /** The place of a piece; for "Made with" the tight one when it has no usual one. */
 export const spotOf = (spots: BackSpots, piece: Exclude<Piece, 'photos'>): { box: Box; pt?: number } | null =>

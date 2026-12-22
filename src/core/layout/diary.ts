@@ -197,6 +197,10 @@ export function estimateTextHeightMm(text: string, sizePt: number, widthMm: numb
   return lines * em * ESTIMATE_LINE_HEIGHT
 }
 
+/** Whether `t` takes one line across the box, and that line, as drawn, is no taller than the box. */
+export const fitsLine = (t: string, sizePt: number, box: Box): boolean =>
+  sizePt * PT_TO_MM * LINE_HEIGHT <= box.h && estimateTextHeightMm(t, sizePt, box.w) <= estimateTextHeightMm('x', sizePt, box.w)
+
 export function layoutDedicationPage(book: Book, member: CrewMember | null): Page {
   const s = safeBox(book, 'right')
   const els: Element[] = []

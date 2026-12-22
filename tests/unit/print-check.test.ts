@@ -8,6 +8,8 @@ import { PAGE_PRESETS } from '../../src/core/units'
 import { isBackText } from '../../src/core/backRoles'
 import { autoLayout } from '../../src/core/layout/autoLayout'
 import { fillBackCover } from '../../src/core/layout/backCover'
+import { titlePlaces } from '../../src/core/layout/coverLayout'
+import { setBackDesign, setCoverDesign, setTitlePlace } from '../../src/core/look'
 import { applyLayout } from '../../src/core/layout/pageLayouts'
 import { makePanorama } from '../../src/core/layout/panorama'
 
@@ -445,3 +447,23 @@ describe('QR codes', () => {
   })
 })
 
+describe('the covers\' designs', () => {
+  const its = Array.from({ length: 12 }, (_, i): MediaItem =>
+    ({ id: `i${i}`, relPath: `trip/i${i}.jpg`, size: 1, kind: 'jpg', takenAt: `2024-11-05T09:${10 + i}:00`, camera: null, orientation: 1, width: 6000, height: 4500 }))
+  test('none gives a warning or a note, on any page size, in any style, for friends too', () => {
+    for (const [preset, { w, h }] of Object.entries(PAGE_PRESETS)) for (const theme of ['diary', 'minimal'] as const) {
+      const made = autoLayout({ ...newBook('Trip to Goa', 'A'), theme, trim: { w, h, preset }, photos: its.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: its.map((i) => i.id) }, its)
+      for (const design of ['plain', 'split', 'framed', 'window', 'collage', 'pattern'] as const) for (const at of titlePlaces(design)) {
+        const b = { ...setBackDesign(design, its)(setTitlePlace(at)(setCoverDesign(design, { items: its })(made))), crew: [{ id: 'm', name: 'Maya', coverPhotoId: 'i9' }] }
+        const covers = b.pages.filter((p) => p.kind === 'cover' || p.kind === 'back').map((p) => p.id)
+        expect(printCheck(b, its, { copies: true }).filter((i) => i.pageId === null || covers.includes(i.pageId)).map((i) => `${i.label}: ${i.message}`), `${preset} ${theme} ${design} ${at}`).toEqual([])
+      }
+    }
+  })
+  test('a small photo is still told of on them, and on a friend\'s', () => {
+    const made = autoLayout({ ...newBook('Trip', 'A'), photos: its.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: its.map((i) => i.id) }, its)
+    const small = its.map((i) => (i.id === 'i9' ? { ...i, width: 400, height: 300 } : i))
+    const b = { ...setCoverDesign('collage', { items: its })(made), crew: [{ id: 'm', name: 'Maya', coverPhotoId: 'i9' }] }
+    expect(printCheck(b, small, { copies: true }).filter((i) => i.pageId === null).map((i) => [i.label, i.check])).toEqual([["Maya's cover", 'blurry']])
+  })
+})

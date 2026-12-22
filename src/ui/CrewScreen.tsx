@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, FileDown, FileUp, ImagePlus, Trash2, UserPlus } from 'lucide-react'
 import { applyCrew, setBookInfo, setCopyNameOnCover } from '../core/crew'
+import { hasNoPhoto } from '../core/layout/coverLayout'
 import { coverHeroId } from '../core/look'
 import { coverForCopy } from '../core/pdf/plan'
 import { addFriendNotes, EMPTY_NOTES_FILE, friendNotesEmpty, friendNotesProblem, MAX_NOTES_FILE_BYTES, friendNotesSummary, NOT_A_NOTES_FILE, notesFileDays, notesFileHtml, notesFileName, readNotesFile } from '../core/friendNotes'
@@ -17,6 +18,7 @@ import { Button, Card, IconButton } from './kit'
 import { PhotoGrid, PhotoThumb } from './PhotoGrid'
 import { PageView } from './render/PageView'
 import { coverFit } from '../core/style'
+import { coverChoice } from '../core/styles'
 import { installFonts } from './render/fonts'
 import { useBook } from './useBook'
 
@@ -42,7 +44,9 @@ export function CrewScreen({ items }: { items: MediaItem[] }) {
     const ids = new Set(book.photos.map((p) => p.id))
     return [{ key: 'all', items: items.filter((it) => ids.has(it.id)) }]
   }, [items, book.photos])
-  const bookCoverId = coverHeroId(book)
+  const noCoverPhoto = hasNoPhoto(coverChoice(book).design)
+  // A design without photos only remembers one.
+  const bookCoverId = noCoverPhoto ? null : coverHeroId(book)
   const faceSections = useMemo(() => [{ key: 'all', items }], [items])
   const active = crew.find((c) => c.id === activeId) ?? crew[0] ?? null
 
@@ -164,7 +168,7 @@ export function CrewScreen({ items }: { items: MediaItem[] }) {
                   <div className="tb-row">
                     <span className="tb-crew__label">Cover photo</span>
                     {(m.coverPhotoId ?? bookCoverId) && <div data-testid="cover-thumb" className="tb-crew__covthumb" aria-hidden><PhotoThumb id={(m.coverPhotoId ?? bookCoverId)!} alt="" /></div>}
-                    {!m.coverPhotoId && <span className="tb-hint">Same as the book</span>}
+                    {noCoverPhoto ? <span className="tb-hint">This cover has no photo.</span> : !m.coverPhotoId && <span className="tb-hint">Same as the book</span>}
                     <Button size="sm" ref={(el) => { coverBtn.current[m.id] = el }} icon={<ImagePlus size={14} />} onClick={() => { setChoosing(null); setCoverOpen(coverOpen === m.id ? null : m.id) }}>Choose cover photo</Button>
                     {m.coverPhotoId && <Button size="sm" variant="ghost" onClick={() => { update(m.id, { coverPhotoId: undefined }); coverBtn.current[m.id]?.focus() }}>Use the book&apos;s cover</Button>}
                   </div>

@@ -1,12 +1,14 @@
 import { describe, expect, test } from 'vitest'
-import { newBook, type Book, type CrewMember, type Element, type Page } from '../../src/core/model'
+import { newBook, type Book, type Box, type CoverDesign, type CrewMember, type Element, type Page, type TitlePlace } from '../../src/core/model'
 import type { MediaItem } from '../../src/core/media'
 import { PAGE_PRESETS, safeBox } from '../../src/core/units'
 import { autoLayout } from '../../src/core/layout/autoLayout'
-import { COVER_STICKER_MARGIN_MM, COVER_STICKER_MM, coverSpots } from '../../src/core/layout/coverLayout'
-import { estimateTextHeightMm } from '../../src/core/layout/diary'
-import { coverHeroId, setCoverDesign } from '../../src/core/look'
-import { updateElement } from '../../src/core/ops'
+import { COVER_STICKER_MARGIN_MM, COVER_STICKER_MM, coverSpots, titlePlaces } from '../../src/core/layout/coverLayout'
+import { contrast } from '../../src/core/coverColour'
+import { volumePages } from '../../src/core/pdf/volumes'
+import { estimateTextHeightMm, rotatedBounds } from '../../src/core/layout/diary'
+import { coverHeroId, coverPhotoIds, setCollageCount, setCoverColor, setCoverDesign, setTitlePlace } from '../../src/core/look'
+import { setTrim, updateElement } from '../../src/core/ops'
 import { copyNameText, coverForCopy, pagesForCopy } from '../../src/core/pdf/plan'
 import { BAND_FRACTION } from '../../src/core/paper'
 import { LINE_HEIGHT, PT_TO_MM } from '../../src/core/style'
@@ -253,3 +255,104 @@ describe('pagesForCopy', () => {
     expect(nameOf(mine)?.text).toBe("Asha's copy")
   })
 })
+
+// ---- the new designs, and the old ones with the title elsewhere ------------------------------------
+
+const ALL: CoverDesign[] = ['kraft', 'cloth', 'photo', 'illustrated', 'plain', 'split', 'framed', 'window', 'collage', 'pattern']
+const isNew = (d: CoverDesign) => !['kraft', 'cloth', 'photo', 'illustrated'].includes(d)
+const PLACES = ALL.flatMap((design) => titlePlaces(design).map((at) => ({ design, at })))
+/** Enough pages to split into volumes. */
+const laidPages = (b: Book): Page[] => {
+  const back = b.pages.find((p) => p.kind === 'back')!
+  return [coverOf(b), ...Array.from({ length: 38 }, (_, i): Page => ({ id: `c${i}`, kind: 'content', day: 1 + Math.floor(i / 4), background: 'lined', elements: [] })), back]
+}
+const cover = (b: Book, design: CoverDesign, at: TitlePlace) => setTitlePlace(at)(setCoverDesign(design, { items: items(8) })(b))
+const within = (a: Box, b: Box) => a.x >= b.x - 1e-6 && a.y >= b.y - 1e-6 && a.x + a.w <= b.x + b.w + 1e-6 && a.y + a.h <= b.y + b.h + 1e-6
+const meet = (a: Box, b: Box) => a.x < b.x + b.w - 1e-6 && b.x < a.x + a.w - 1e-6 && a.y < b.y + b.h - 1e-6 && b.y < a.y + a.h - 1e-6
+const drawn = (e: TextEl): Box => ({ ...e.box, y: e.box.y + (e.box.h - lineH(e)) / 2, h: lineH(e) })
+const placedPhotos = (p: Page) => p.elements.filter((e): e is PhotoEl => e.type === 'photo')
+
+describe('a friend\'s copy of every cover', () => {
+  test('the old designs with the title at the top keep today\'s place for the name', () => {
+    for (const { design, at } of PLACES.filter((p) => p.at === 'top' && !isNew(p.design) && p.design !== 'photo')) {
+      const b = cover(laidOut(), design, at), s = safeBox(b, 'right')
+      expect(nameOf(coverForCopy(b, asha())!)!.box, design).toEqual({ x: s.x + m + st + 2, y: s.y + s.h - m - st / 2 - 6, w: s.x + s.w - m - st - 2 - (s.x + m + st + 2), h: 12 })
+    }
+  })
+
+  test('everywhere else the name and the volume line sit in their own boxes and over nothing, on every size and style', () => {
+    const long = 'W'.repeat(30)
+    for (const [preset, { w, h }] of Object.entries(PAGE_PRESETS)) for (const theme of ['diary', 'scrapbook', 'vintage'] as const) {
+      const made = laidOut({ w, h, preset }, { theme })
+      for (const { design, at } of PLACES.filter((p) => isNew(p.design) || p.at !== 'top')) for (const name of ['Asha', long]) for (const dates of [true, false]) {
+        const where = `${preset} ${theme} ${design} ${at} ${name.length} ${dates}`
+        const b0 = cover(made, design, at)
+        const b = dates ? b0 : { ...b0, pages: b0.pages.map((p) => (p.kind === 'cover' ? { ...p, elements: p.elements.filter((e) => !(e.type === 'text' && e.role === 'dates')) } : p)) }
+        const spots = coverSpots(b, b.cover!, dates)
+        const page = pagesForCopy(b, asha({ name }))[0], el = nameOf(page)!
+        expect(el.box, where).toEqual(spots.copyName)
+        expect(oneLine(el), where).toBe(true)
+        const [, ...inside] = laidPages(b)
+        const vols = volumePages(b, [page, ...inside], 2)
+        expect(vols.length, where).toBe(2)
+        for (const v of vols) {
+          const line = v[0].elements.at(-1) as TextEl
+          expect(line.text.startsWith('Volume'), where).toBe(true)
+          expect(line.box, where).toEqual(spots.volume)
+          expect(oneLine(line), where).toBe(true)
+          for (const t of [el, line]) {
+            expect(t.sizePt, where).toBeGreaterThanOrEqual(7)
+            expect(within(drawn(t), t.box), where).toBe(true)
+            expect(within(t.box, safeBox(b, 'right')), where).toBe(true)
+            for (const e of v[0].elements) if (e !== t && e.id !== t.id) expect(meet(t.box, rotatedBounds(e.box, e.rotation)), `${where} ${e.type}`).toBe(false)
+          }
+        }
+      }
+    }
+  }, 60_000)
+
+  test('the name reads on every colour, and its colour is the title\'s', () => {
+    for (const { design, at } of PLACES) for (const color of ['#ffffff', '#8a6d29', '#2c3e5c', '#b9c8ab']) {
+      const b0 = cover(laidOut(), design, at), b = setCoverColor(color)(b0), page = coverForCopy(b, asha())!
+      const title = page.elements.find((e): e is TextEl => e.type === 'text' && e.role === 'title')!
+      expect(nameOf(page)!.color, `${design} ${color}`).toBe(title.color)
+      if (isNew(design)) expect(contrast(nameOf(page)!.color, color), `${design} ${color}`).toBeGreaterThanOrEqual(4.5)
+    }
+  })
+
+  test('their own photo takes the cover photo\'s place and nothing else\'s', () => {
+    for (const { design, at } of PLACES) {
+      const b0 = cover(laidOut(), design, at), shown = coverPhotoIds(b0)
+      const free = items(8).map((i) => i.id).find((id) => !shown.includes(id) && id !== coverHeroId(b0))!
+      // As the owner has it: moved, turned and coloured.
+      const hero = heroOf(coverOf(b0))
+      const b = hero ? updateElement(coverOf(b0).id, hero.id, { filter: 'bw', rotation: 3, box: { ...hero.box, x: hero.box.x + 2 } })(b0) : b0
+      const before = structuredClone(b), page = coverForCopy(b, asha({ coverPhotoId: free }))!, where = `${design} ${at}`
+      expect(b, where).toEqual(before)
+      const own = coverOf(b)
+      if (design === 'photo') expect([page.bgPhotoId, page.bgFade], where).toEqual([free, own.bgFade])
+      else if (design === 'plain' || design === 'pattern') expect(page.elements.slice(0, -1), where).toEqual(own.elements)
+      else {
+        expect(page.elements.slice(0, -1).map((e) => (e.type === 'photo' && e.id === hero!.id ? { ...e, photoId: 'x', crop: null } : e)), where)
+          .toEqual(own.elements.map((e) => (e.type === 'photo' && e.id === hero!.id ? { ...e, photoId: 'x', crop: null } : e)))
+        expect(heroOf(page)!.photoId, where).toBe(free)
+      }
+      expect([page.background, page.paperColor, page.pattern, page.illustration], where).toEqual([own.background, own.paperColor, own.pattern, own.illustration])
+    }
+  })
+
+  test('in a collage the others stay in their cells, also on a page changed since; one it shows already changes places', () => {
+    for (const n of [2, 3, 4] as const) for (const change of [(b: Book) => b, (b: Book) => ({ ...b, bleed: 5 }), setTrim({ w: 210, h: 297, preset: 'A4' })]) {
+      const b = change(setCollageCount(n, items(8))(cover(laidOut(), 'collage', 'bottom'))), ids = coverPhotoIds(b)
+      const free = items(8).map((i) => i.id).find((id) => !ids.includes(id))!
+      const at = (p: Page) => placedPhotos(p).map((e) => [e.photoId, e.box])
+      const own = at(coverOf(b))
+      expect(at(coverForCopy(b, asha({ coverPhotoId: free }))!)).toEqual([[free, own[0][1]], ...own.slice(1)])
+      const swapped = placedPhotos(coverForCopy(b, asha({ coverPhotoId: ids[1] }))!)
+      expect(swapped).toHaveLength(n)
+      expect(swapped.map((e) => e.photoId).sort()).toEqual([...ids].sort())
+      expect(swapped.find((e) => sameAs(e.box, own[0][1] as Box))!.photoId).toBe(ids[1])
+    }
+  })
+})
+const sameAs = (a: Box, b: Box) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h

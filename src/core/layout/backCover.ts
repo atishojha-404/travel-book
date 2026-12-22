@@ -194,6 +194,55 @@ export const setBackPart = (part: BackPart, on: boolean, items: MediaItem[]): Op
   return isNow && Object.keys(out.backCover ?? {}).length === 1 ? withBackChoice(out, {}) : out
 }
 
+/** The parts the owner unticked or deleted from the page. A back that nothing of the app is on was never filled. */
+export function partsOff(b: Book, items: MediaItem[]): BackPart[] {
+  const now = backParts(b, items), off = b.backCover?.off ?? [], choice = effectiveBack(b)
+  const isFilled = ORDER.some((p) => now[p].on)
+  return ORDER.filter((p) => !now[p].on && (off.includes(p) || (isFilled && !now[p].problem && isWanted(b, choice, p) && !b.backCover?.taken?.includes(p))))
+}
+
+/**
+ * What's on the back as a saved look has it: without the parts in `look.off`, and beside a photo of the back's own with the
+ * strip only if it says so. Of a part to leave out only what is as the app made it goes: one the owner re-worded, moved,
+ * coloured or copied stays, ticked, and a strip that is not as a new one would be is put away. A part without room or
+ * content now comes when it has some.
+ */
+export function setBackParts(b: Book, look: Pick<BackChoice, 'off' | 'strip'>, items: MediaItem[]): Book {
+  const choice = effectiveBack(b), beside = showsPhoto(choice), own = !!b.backCover?.design
+  const isOn = (part: BackPart) => !look.off?.includes(part) && (part !== 'photos' || !beside || !!look.strip)
+  let out = b
+  const stays: BackPart[] = []
+  for (const part of ORDER) {
+    const page = backPage(out)
+    if (!page || isOn(part) || !backParts(out, items)[part].on) continue
+    const { els, side, pieces } = page
+    const saved = out.backCover ?? {}, on = laidPage(out, page)
+    const mine = els.filter((e) => { const p = pieces.get(e); return p !== undefined && partOfPiece(p) === part })
+    if (part === 'photos') {
+      const { home, homeOn, edited } = ownStrip(out, saved, mine, on, side)
+      out = setBackPart(part, false, items)(out)
+      if (edited || !isPlainStrip(mine)) out = withBackChoice(out, { ...out.backCover, keptStrip: home, keptOn: homeOn })
+      continue
+    }
+    const firsts = firstLines(els, pieces), ink = roleDefault(b.theme, choice, 'back-line', 'back').color
+    const isApps = (e: Element) => {
+      const piece = firsts.get(e)
+      if (!piece || (e.type !== 'text' && e.type !== 'doodle') || appFactor([onPartPage(out, on, piece)], e, piece, choice, side, saved.laid) === null) return false
+      return e.type === 'text' ? isAppLine(out, e, piece, choice) : e.strokes.every((st) => sameColour(st.color, ink))
+    }
+    if (mine.every(isApps)) out = setBackPart(part, false, items)(out)
+    else stays.push(part)
+  }
+  for (const part of ORDER) if (isOn(part)) out = setBackPart(part, true, items)(out)
+
+  const now = backParts(out, items), saved = out.backCover ?? {}
+  const off = ORDER.filter((p) => look.off?.includes(p) && !stays.includes(p))
+  const waits = (p: BackPart) => !now[p].on && !off.includes(p) && (saved.taken?.includes(p) || now[p].problem === 'No room with this design' || (p === 'photos' && beside))
+  return withBackChoice(out, {
+    ...saved, off, taken: own ? ORDER.filter(waits) : undefined, ...(beside ? { strip: look.strip && isOn('photos') ? true as const : undefined } : {}),
+  })
+}
+
 // ---------------------------------------------------------------------------------------------------------------
 // Another design
 
@@ -221,6 +270,14 @@ function isAppLine(book: Book, e: TextEl, piece: Piece, cover: CoverChoice): boo
   if (e.font !== font || !sameColour(e.color, color)) return false
   if (piece === 'year') return e.text === book.dateRange?.[0].slice(0, 4)
   return e.said ? e.text === rendered(book, e.said) : partOfWords(e.text) === piece
+}
+
+/** The strip on the page of `b` as the owner arranged it, the page that was for, and whether the owner edited it. */
+function ownStrip(b: Book, { keptStrip, keptOn, partsOn }: BackChoice, strip: Element[], on: BackPage | undefined, side: Side): { home: Element[]; homeOn: BackPage; edited: boolean } {
+  const row = findRow(strip, [onPartPage(b, on, 'photos')], side), homeOn = row?.on ?? partsOn?.photos ?? on ?? pageOf(b)
+  // In a row for the design's sake, it has the owner's places in what is kept.
+  if (keptStrip && row?.all) return { home: withPlaces(strip, keptStrip), homeOn: keptOn ?? homeOn, edited: true }
+  return { home: strip, homeOn, edited: !!keptStrip || isEditedStrip(strip, row) }
 }
 
 /**
@@ -261,13 +318,11 @@ export function relayBack(old: Book, b: Book, photos: Element[] | null, items: M
   const strip = els.filter((e) => pieces.get(e) === 'photos')
   const cramped = strip.length > 0 && !hasOwnArea(from) && !hasOwnArea(to) && !now.photos && !!on && samePage(on, here)
   // One the owner deleted from a design that showed it stays away until it is ticked.
-  const deleted = !!keptStrip && !strip.length && !!old.backCover?.design && !taken.has('photos')
+  const isOff = !!saved.off?.includes('photos')
+  const deleted = !!keptStrip && !strip.length && !!old.backCover?.design && !taken.has('photos') && !isOff
   if (deleted && !own) keptStrip = keptOn = undefined
   if (strip.length && !cramped) {
-    let row = findRow(strip, [onPartPage(old, on, 'photos')], side), home = strip, homeOn = row?.on ?? saved.partsOn?.photos ?? on ?? here
-    const edited = !!keptStrip || isEditedStrip(strip, row)
-    // In a row for the design's sake, it has the owner's places in what is kept.
-    if (keptStrip && row?.all) { home = withPlaces(strip, keptStrip); homeOn = keptOn ?? homeOn; row = findRow(home, [onPage(b, homeOn)], side) }
+    const { home, homeOn, edited } = ownStrip(old, saved, strip, on, side)
     keptStrip = keptOn = undefined
     if (now.photos && (!showsPhoto(to) || edited || hasStrip)) {
       if (edited && showsPhoto(to)) hasStrip = true
@@ -318,7 +373,7 @@ export function relayBack(old: Book, b: Book, photos: Element[] | null, items: M
     for (const e of made) pieces.set(e, part === 'barcode' && e.type === 'text' ? 'year' : part)
   }
   for (const part of ORDER) if (isThere(part)) taken.delete(part)
-  if (own && keptStrip && !deleted && !isThere('photos')) taken.add('photos')
+  if (own && keptStrip && !deleted && !isOff && !isThere('photos')) taken.add('photos')
   for (const line of BACK_LINES) if (!isThere(line)) delete laid[line]
   const next = withBackChoice(b, { ...saved, strip: hasStrip, keptStrip, keptOn, laidOn: here, partsOn: undefined, taken: ORDER.filter((p) => taken.has(p)), laid: Object.keys(laid).length ? laid : undefined })
   return els.length === page.els.length && els.every((e, j) => e === page.els[j]) ? next : withElements(next, i, els)

@@ -7,7 +7,7 @@ import { cornerStickers, coverSpots, titleAtOf, titlePlaces } from '../../src/co
 import { rotatedBounds } from '../../src/core/layout/diary'
 import { bestMoments } from '../../src/core/layout/specialPages'
 import {
-  applyStyle, coverHeroId, coverPhotoIds, designProblem, setCollageCount, setCoverColor, setCoverDesign, setCoverPattern, setCoverPhoto, setTitlePlace,
+  applyStyle, coverHeroId, coverPhotoIds, designProblem, setBackDesign, setCollageCount, setCoverColor, setCoverDesign, setCoverPattern, setCoverPhoto, setTitlePlace,
 } from '../../src/core/look'
 import type { MediaItem } from '../../src/core/media'
 import { newBook, type Book, type Box, type CoverChoice, type CoverDesign, type Element, type FontId, type Page, type StyleId } from '../../src/core/model'
@@ -539,3 +539,33 @@ describe('a saved look', () => {
   })
 })
 
+describe('a book style and whole-book changes with the new covers', () => {
+  it('a style sets the front to its own design at the usual title place and leaves a back of its own', () => {
+    for (const d of ALL) {
+      const b = setTitlePlace('top')(setBackDesign(d, its)(setCoverDesign('split', { items: its })(built())))
+      for (const id of ['minimal', 'vintage', 'scrapbook'] as const) {
+        const x = applyStyle(id)(b)
+        expect(x.cover!.design).toBe(STYLES[id].cover.design)
+        expect(x.cover!.titleAt).toBeUndefined()
+        const { taken: _t, laid: _l, ...own } = x.backCover!, { taken: _u, laid: _m, ...had } = b.backCover!
+        void _t; void _l; void _u; void _m
+        expect(own, `${id} ${d}`).toEqual(had)
+        const [p, q] = [x, b].map((y) => y.pages.find((z) => z.kind === 'back')!)
+        expect([p.background, p.paperColor, p.pattern, p.illustration, p.bgPhotoId]).toEqual([q.background, q.paperColor, q.pattern, q.illustration, q.bgPhotoId])
+        expect(p.elements.map((e) => e.box)).toEqual(q.elements.map((e) => e.box))
+      }
+    }
+  })
+
+  it('frames for all photos skip the photos either cover\'s new design places, filters do not; a look\'s skip both', () => {
+    for (const d of ['split', 'framed', 'window', 'collage'] as const) {
+      const b = setBackDesign(d, its)(setCoverDesign(d, { items: its })(built()))
+      const on = (x: Book) => x.pages.filter((p) => p.kind === 'cover' || p.kind === 'back').flatMap((p) => p.elements.filter((e): e is PhotoEl => e.type === 'photo' && ['cover-hero', 'cover-extra', 'back-hero'].includes(e.role ?? '')))
+      expect(on(b).length).toBe(d === 'collage' ? 6 : 2)
+      expect(on(framesForAll('film')(b)), d).toEqual(on(b))
+      expect(on(filtersForAll('bw')(b)).every((e) => e.filter === 'bw'), d).toBe(true)
+      expect(on(applyLook({ ...lookOf(b), frame: 'film', filter: 'bw' }, { pageSize: false })(b)), d).toEqual(on(b))
+      expect(on(autoLayout(framesForAll('film')(b), its)).map((e) => e.frame), d).toEqual(on(b).map((e) => e.frame))
+    }
+  })
+})

@@ -159,6 +159,8 @@ Photos marked *to the bleed* run off the page by the book's bleed on the outer e
   changes nothing else.
 - **Refill the back cover** stays, now under the tick boxes, and leaves out only the unticked parts.
 - The spine keeps today's rule: the back's colour, or the front's when the back is a photo.
+  With Photo chosen for the back that is the colour the front shows, dark grey when both are photos; a photo put on the
+  back by hand keeps today's spine.
 
 ## 5. Where the controls are
 
@@ -180,6 +182,9 @@ minutes).
 - A saved look carries both covers' design, colour, pattern, title place and the back's ticked parts, never the photos.
   Using it sets both covers, "Same as front" included. A look saved before this says nothing about the back, so a back
   with its own design keeps it.
+- A part is unticked in a look when the owner unticked it or deleted it from the page. The strip beside a photo of the
+  back's own is carried as a tick of its own. A look that leaves a part out takes only what is as the app made it: a line
+  the owner re-worded, moved or coloured stays and stays ticked, and an edited strip is put away, to come back when ticked.
 - New saved fields: on `book.cover`, `color`, `pattern`, `titleAt`, `photoIds`; and `book.backCover` with the same fields
   plus `design`, `illustration`, `clothColor` and `off` (parts unticked); the remembered photo settings; and a mark that the app took the corner
   stickers away. A page carries its pattern as it carries its

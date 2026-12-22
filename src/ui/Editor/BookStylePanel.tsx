@@ -84,7 +84,7 @@ export function BookStylePanel({ onClose, returnFocusTo, items }: Props) {
   const manageButton = useRef<HTMLButtonElement>(null)
   const saveButton = useRef<HTMLButtonElement>(null)
   const top = usePanelTop()
-  const looks = useLooks()
+  const looks = useLooks(items)
   const cancelNaming = () => { looks.setNaming(null); saveButton.current?.focus() }
 
   // Each style's look of this book, recomputed only when the book changes.
@@ -242,7 +242,7 @@ export function BookStylePanel({ onClose, returnFocusTo, items }: Props) {
  * The panel's Looks section: saving this book's look under a name, using a saved look (or another book's file)
  * without its page size, after keeping a before-look version, and the Manage looks dialog.
  */
-function useLooks() {
+function useLooks(items: MediaItem[]) {
   const { book, apply, keepVersion } = useBook()
   const { looks: saved, reload } = useSavedLooks()
   const [naming, setNaming] = useState<string | null>(null)
@@ -259,7 +259,7 @@ function useLooks() {
     if (naming === null || !naming.trim() || saving.current) return
     saving.current = true
     try {
-      const s = await saveLook(naming, lookOf(book))
+      const s = await saveLook(naming, lookOf(book, items))
       setNaming(null)
       setMessage(`Saved "${s.name}".`)
     } catch (e) {
@@ -278,7 +278,7 @@ function useLooks() {
     if ('message' in c) { setMessage(c.message); return }
     // Not awaited: the provider has already taken the current book, and a slow store must not hold this up.
     void keepVersion('before-look')
-    apply(applyLook(c.look, { pageSize: false }))
+    apply(applyLook(c.look, { pageSize: false, items }))
     const t = c.look.trim
     const sameSize = Math.abs(t.w - book.trim.w) < 0.01 && Math.abs(t.h - book.trim.h) < 0.01
     setMessage(sameSize ? `Used "${c.name}".` : `Used "${c.name}". The page size stays at ${pageSizeLabel(book.trim)}; change it under Page size.`)

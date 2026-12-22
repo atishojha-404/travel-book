@@ -2,16 +2,20 @@ import { describe, expect, test } from 'vitest'
 import { applyLook, applyPageLook, lookOf, lookPhotos, type Look } from '../../src/core/bookLook'
 import type { MediaItem } from '../../src/core/media'
 import { autoLayout } from '../../src/core/layout/autoLayout'
-import { setCoverDesign } from '../../src/core/look'
-import { History } from '../../src/core/ops'
-import { newBook, type Book, type Element, type FilterId, type FrameId, type Page } from '../../src/core/model'
-import { fromJson, toJson } from '../../src/core/serialize'
+import { backParts, setBackPart } from '../../src/core/layout/backCover'
+import { titleAtOf } from '../../src/core/layout/coverLayout'
+import { applyStyle, setBackDesign, setBackPhoto, setCollageCount, setCoverDesign, setCoverPhoto, setTitlePlace } from '../../src/core/look'
+import { History, removeElement, setPrintMargins, updateElement, type Op } from '../../src/core/ops'
+import { BACK_PARTS, newBook, type Book, type CoverDesign, type Element, type FilterId, type FrameId, type Page } from '../../src/core/model'
+import { cleanLook, fromJson, toJson } from '../../src/core/serialize'
 import { say } from '../../src/core/lang'
 import { CLOTH_COLOURS, PAPER } from '../../src/core/style'
 import { stylePaper } from '../../src/core/styles'
 import { PAGE_PRESETS } from '../../src/core/units'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
+type TextEl = Extract<Element, { type: 'text' }>
+const ALL: CoverDesign[] = ['kraft', 'cloth', 'plain', 'photo', 'split', 'framed', 'window', 'collage', 'pattern', 'illustrated']
 const crop = { x: 0, y: 0, w: 1, h: 1 }
 const box = { x: 10, y: 10, w: 50, h: 50 }
 const photo = (id: string, frame: FrameId, extra: Partial<PhotoEl> = {}): PhotoEl =>
@@ -336,5 +340,179 @@ describe('book language in a look', () => {
     const out = applyLook(old, { pageSize: false })(book([page('1', 'content', {}, [heading('hi')])], { lang: 'hi' }))
     expect(out.lang).toBe('hi')
     expect(out.pages[0].elements[0]).toMatchObject({ text: say('hi', { key: 'day', args: [1] }) })
+  })
+})
+
+describe('both covers in a look', () => {
+  const its = items(12)
+  const trip = (prefix: string, n = 12): Book => {
+    const own = its.slice(0, n).map((i) => ({ ...i, id: i.id.replace('p', prefix), relPath: `${prefix}${i.relPath}` }))
+    return autoLayout({ ...newBook('Goa 2024', 'Atish'), crew: [{ id: 'm', name: 'Asha' }], photos: own.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: own.map((i) => i.id) }, own)
+  }
+  const use = (look: Look, pageSize = false) => applyLook(look, { pageSize, items: its })
+  const chain = (b: Book, ...ops: Op[]) => ops.reduce((x, op) => op(x), b)
+  const pageOf = (b: Book, kind: 'cover' | 'back') => b.pages.find((p) => p.kind === kind)!
+  const textOf = (b: Book, kind: 'cover' | 'back', role: string) => pageOf(b, kind).elements.find((e): e is TextEl => e.type === 'text' && e.role === role)!
+  const lineOf = (b: Book, key: string) => pageOf(b, 'back').elements.find((e): e is TextEl => e.type === 'text' && e.said?.key === key)
+  const placed = (b: Book) => pageOf(b, 'cover').elements.filter((e): e is PhotoEl => e.type === 'photo')
+  const ticks = (b: Book) => { const p = backParts(b, its); return BACK_PARTS.filter((k) => p[k].on) }
+  const styled = () => chain(trip('q'),
+    setCoverDesign('collage', { color: '#5c6638', items: [] }), setCollageCount(4, []), setCoverPhoto('q7', 1), setTitlePlace('top'),
+    setBackDesign('pattern', [], { color: '#b9c8ab', pattern: 'dots' }), setBackPhoto('q5'), setBackPart('blurb', false, []), setBackPart('made', false, []))
+
+  test('a look carries both covers, and nothing of the photos or of where things were', () => {
+    const l = lookOf(styled())
+    expect(l.cover).toEqual({ design: 'collage', color: '#5c6638', titleAt: 'top', photoCount: 4 })
+    expect(l.back).toEqual({ design: 'pattern', color: '#b9c8ab', pattern: 'dots', off: ['blurb', 'made'] })
+    const seen = new Set<string>()
+    for (const d of ALL) for (const e of ALL) {
+      const b = chain(trip('q'), setCoverDesign(d, { items: [] }), setCoverPhoto('q7'), setBackDesign(e, []), setBackPhoto('q5'), setBackDesign('plain', []), setBackDesign(e, []), setPrintMargins({ safe: 9 }), setBackPart('until', false, []), setBackPart('until', true, []))
+      const look = lookOf(b)
+      expect(JSON.stringify(look), `${d} ${e}`).not.toMatch(/q\d/)
+      Object.keys({ ...look.cover, ...look.back }).forEach((k) => seen.add(k))
+      expect(look.back!.design).toBe(e)
+      expect(cleanLook(JSON.parse(JSON.stringify(look))), `${d} ${e}`).toEqual(look)
+    }
+    expect([...seen].sort()).toEqual(['clothColor', 'color', 'design', 'illustration', 'pattern'])
+  })
+
+  test('a back that follows the front is Same as front in a look, whatever else it notes', () => {
+    const b = trip('q')
+    expect(lookOf(b).back).toEqual({})
+    const noted = setPrintMargins({ safe: 9 })(b)
+    expect(noted.backCover).toBeDefined()
+    expect(lookOf(noted).back).toEqual({})
+    expect(lookOf(setBackPart('until', true, [])(setBackPart('until', false, [])(noted))).back).toEqual({})
+    expect(lookOf(setBackPart('until', false, [])(b)).back).toEqual({ off: ['until'] })
+    // What it had before following again is only remembered.
+    expect(lookOf(setBackDesign('same', [])(setBackDesign('window', [], { color: '#ffffff' })(b))).back).toEqual({})
+  })
+
+  test('the strip beside a photo is a tick of its own, carried only with a design that shows one', () => {
+    const tall = { ...trip('q'), trim: { w: 210, h: 297, preset: 'A4' } }
+    const b = chain(tall, setBackDesign('window', []), setBackPart('photos', true, []))
+    const shown = { ...b, backCover: { ...b.backCover, strip: true as const } }
+    expect(lookOf(shown).back).toEqual({ design: 'window', color: '#2c3e5c', strip: true })
+    expect(lookOf(setBackDesign('plain', [])(shown)).back).not.toHaveProperty('strip')
+  })
+
+  test('using it gives another trip both covers with its own photos, built or not', () => {
+    const src = styled(), look = lookOf(src)
+    for (const [name, out] of [['built', use(look)(trip('p'))], ['unbuilt', autoLayout(use(look, true)({ ...trip('p'), pages: [], cover: undefined }), its)]] as const) {
+      expect(out.cover, name).toMatchObject({ design: 'collage', color: '#5c6638', titleAt: 'top', photoCount: 4 })
+      expect(out.backCover, name).toMatchObject({ design: 'pattern', color: '#b9c8ab', pattern: 'dots', off: ['blurb', 'made'] })
+      expect(placed(out), name).toHaveLength(4)
+      expect(new Set(placed(out).map((e) => e.photoId)).size).toBe(4)
+      expect(out.cover!.photoIds, name).toBeUndefined()
+      expect(JSON.stringify(out), name).not.toMatch(/"q\d/)
+      expect(ticks(out), name).toEqual(ticks(src))
+      expect(pageOf(out, 'back')).toMatchObject({ background: 'plain', paperColor: '#b9c8ab', pattern: 'dots' })
+      const title = textOf(out, 'cover', 'title').box, want = textOf(src, 'cover', 'title').box
+      for (const k of ['x', 'y', 'w', 'h'] as const) expect(title[k], `${name} ${k}`).toBeCloseTo(want[k], 6)
+      expect(lookOf(out).cover).toEqual(look.cover)
+      expect(lookOf(out).back).toEqual(look.back)
+    }
+  })
+
+  test('every design on both covers comes over, in another style too', () => {
+    for (const theme of ['diary', 'scrapbook'] as const) for (const d of ALL) {
+      const src = chain(trip('q'), applyStyle(theme), setCoverDesign(d, { items: [], color: '#efc9c0' }), setBackDesign(d, [], { color: '#1f6b6b' }))
+      const out = use(lookOf(src))(chain(trip('p'), applyStyle('minimal'), setCoverDesign('split', { items: its, color: '#000000' }), setTitlePlace('top')))
+      for (const kind of ['cover', 'back'] as const) {
+        const a = pageOf(out, kind), z = pageOf(src, kind)
+        expect([a.background, a.paperColor, a.pattern, a.illustration], `${theme} ${d} ${kind}`).toEqual([z.background, z.paperColor, z.pattern, z.illustration])
+      }
+      expect(titleAtOf(out.cover!), d).toBe(titleAtOf(src.cover!))
+      expect(textOf(out, 'cover', 'title').color).toBe(textOf(src, 'cover', 'title').color)
+      expect(lineOf(out, 'until')?.color).toBe(lineOf(src, 'until')?.color)
+    }
+  })
+
+  test('a look from before says nothing of the back: an own one stays just as it is, one that follows goes along', () => {
+    const { back: _back, ...older } = lookOf(chain(trip('q'), setCoverDesign('cloth', { clothColor: '#6e2a35' })))
+    void _back
+    const b = chain(trip('p'), setBackDesign('window', its, { color: '#ffffff' }), setBackPart('until', false, its))
+    const out = use(older)(b)
+    expect(out.backCover).toEqual(b.backCover)
+    expect(pageOf(out, 'back')).toEqual(pageOf(b, 'back'))
+    expect(pageOf(use(older)(trip('p')), 'back')).toMatchObject({ background: 'cloth', paperColor: '#6e2a35' })
+  })
+
+  test('Same as front in a look makes a back of its own follow again', () => {
+    const look = lookOf(chain(trip('q'), setCoverDesign('plain', { color: '#6e2a35' })))
+    const b = chain(trip('p'), setBackDesign('window', its, { color: '#ffffff' }), setBackPart('until', false, its))
+    const out = use(look)(b)
+    expect(out.backCover?.design).toBeUndefined()
+    expect(pageOf(out, 'back').paperColor).toBe('#6e2a35')
+    expect(pageOf(out, 'back').elements.some((e) => e.type === 'photo' && e.role === 'back-hero')).toBe(false)
+    expect(ticks(out)).toContain('until')
+  })
+
+  test('with too few photos the designs give way as they do in a build', () => {
+    const want: [CoverDesign, number, CoverDesign][] = [['collage', 1, 'framed'], ['collage', 0, 'plain'], ['split', 0, 'plain'], ['framed', 0, 'plain'], ['window', 0, 'plain'], ['photo', 0, 'kraft'], ['collage', 2, 'collage']]
+    for (const [design, n, gets] of want) {
+      const look = { ...lookOf(trip('q')), cover: { design, color: '#a84f32', titleAt: 'top' as const }, back: { design, color: '#1f6b6b' } }
+      for (const [name, out] of [['built', use(look)(trip('p', n))], ['unbuilt', autoLayout(use(look)({ ...trip('p', n), pages: [], cover: undefined }), its.slice(0, n))]] as const) {
+        const at = `${design} ${n} ${name}`
+        expect([out.cover!.design, out.backCover!.design], at).toEqual([gets, gets])
+        if (gets !== 'kraft') expect([pageOf(out, 'cover').paperColor, pageOf(out, 'back').paperColor], at).toEqual(['#a84f32', '#1f6b6b'])
+        else expect(pageOf(out, 'back').background, at).toBe('kraft')
+        expect(placed(out).length, at).toBe(Math.min(n, 3))
+      }
+    }
+  })
+
+  test('a look\'s number of photos and title place win over what the book had; without a colour it keeps the book\'s', () => {
+    const b = chain(trip('p'), setCoverDesign('collage', { items: its, color: '#ffffff' }), setCollageCount(4, its), setTitlePlace('top'))
+    const plain = use({ ...lookOf(trip('q')), cover: { design: 'collage' }, back: { design: 'pattern' } })(b)
+    expect(placed(plain)).toHaveLength(3)
+    expect(plain.cover!.titleAt).toBeUndefined()
+    expect(plain.cover!.color).toBe('#ffffff')
+    expect(plain.backCover).toMatchObject({ design: 'pattern', pattern: 'contours', color: '#ffffff' })
+  })
+
+  test('what the owner did on the covers stays: pictures, places, words and captions', () => {
+    let b = chain(trip('p'), setCoverDesign('collage', { items: its }), setCoverPhoto('p9', 2), setBackDesign('kraft', its))
+    const cover = pageOf(b, 'cover'), back = pageOf(b, 'back'), hero = placed(b)[0]
+    const until = lineOf(b, 'until')!, blurb = textOf(b, 'back', 'back-blurb'), strip = back.elements.find((e): e is PhotoEl => e.type === 'photo' && e.role === 'back-photo')!
+    b = chain(b,
+      updateElement(cover.id, hero.id, { box: { ...hero.box, x: hero.box.x + 4 }, frame: 'border', filter: 'bw' }),
+      updateElement(back.id, until.id, { text: 'Next: Spiti' }), updateElement(back.id, blurb.id, { box: { ...blurb.box, x: blurb.box.x + 6 } }), updateElement(back.id, strip.id, { caption: 'Us' }))
+    const own = lookOf(b)
+    const strips = (x: Book) => pageOf(x, 'back').elements.filter((e) => e.type === 'photo' && e.role === 'back-photo')
+    // The same covers in another style: nothing the owner placed is laid out again.
+    for (const theme of ['diary', 'vintage', 'minimal'] as const) {
+      const out = use({ ...own, theme })(b)
+      expect(placed(out).map((e) => [e.photoId, e.box, e.frame, e.filter]), theme).toEqual(placed(b).map((e) => [e.photoId, e.box, e.frame, e.filter]))
+      expect(out.cover!.photoIds).toEqual(['p9'])
+    }
+    // A look that leaves parts out takes only the app's own: re-worded and moved lines stay, and the strip is put away whole.
+    const less = use({ ...own, back: { design: 'kraft', off: [...BACK_PARTS] } })(b)
+    const left = pageOf(less, 'back').elements
+    expect(left.find((e) => e.id === until.id)).toMatchObject({ text: 'Next: Spiti', box: until.box })
+    expect(left.find((e) => e.id === blurb.id)).toMatchObject({ box: { ...blurb.box, x: blurb.box.x + 6 } })
+    expect(ticks(less)).toEqual(['blurb', 'until'])
+    expect(less.backCover!.off).toEqual(['photos', 'facts', 'barcode', 'made'])
+    expect(strips(less)).toEqual([])
+    expect(strips(setBackPart('photos', true, its)(fromJson(toJson(less))))).toEqual(strips(b))
+    expect(strips(setBackPart('photos', true, its)(autoLayout(less, its))).map((e) => [e.id, e.box])).toEqual(strips(b).map((e) => [e.id, e.box]))
+    // Beside a photo of the back's own the strip is unticked by default, and is put away too.
+    const beside = use({ ...own, back: { design: 'window', color: '#ffffff' } })(b)
+    expect(strips(beside)).toEqual([])
+    expect(strips(setBackDesign('kraft', its)(beside))).toEqual(strips(b))
+    // A part the owner deleted by hand stays away, like with another design.
+    const gone = removeElement(back.id, back.elements.find((e) => e.type === 'text' && e.said?.key === 'facts')!.id)(b)
+    expect(ticks(use(lookOf(gone))(gone))).toEqual(ticks(gone))
+  })
+
+  test('a part unticked in the book is ticked again by a look that has it, also once there is room', () => {
+    const b = chain(trip('p'), setBackPart('until', false, its), setBackPart('photos', false, its))
+    const look = lookOf(trip('q'))
+    expect(ticks(use(look)(b))).toEqual([...BACK_PARTS])
+    expect(use(look)(b).backCover?.off).toBeUndefined()
+    const tight = use({ ...look, back: { design: 'split', color: '#ffffff' } })(b)
+    expect(tight.backCover!.off).toBeUndefined()
+    expect(ticks(tight)).not.toContain('photos')
+    expect(ticks(setBackDesign('kraft', its)(tight))).toEqual([...BACK_PARTS])
   })
 })

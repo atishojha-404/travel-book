@@ -75,6 +75,20 @@ describe('saved looks', () => {
     expect(cleanLook(full)).toEqual(full)
     expect(cleanLook({ ...full, trim: { ...full.trim, preset: 'y'.repeat(41) } })?.trim.preset).toBe('custom')
   })
+  it('cleanLook reads both covers, drops what is damaged one by one and never keeps a photo', () => {
+    const cover = { design: 'collage', color: '#5c6638', titleAt: 'top', photoCount: 4 }, back = { design: 'pattern', color: '#b9c8ab', pattern: 'dots', off: ['blurb', 'made'], strip: true }
+    const read = (c: object, b: unknown) => cleanLook({ ...look(), cover: c, back: b })!
+    expect(read(cover, back)).toMatchObject({ cover, back })
+    const photos = { photoIds: ['p1'], placedIds: ['p1'], placedOn: { w: 200, h: 200, bleed: 3, count: 3 }, keptPhotoId: 'p1', photoLooks: { p1: { crop: { x: 0, y: 0, w: 1, h: 1 }, filter: 'bw' } }, stickersOff: true, fitted: { title: 20 }, taken: ['made'], keptStrip: [], laidOn: { w: 200, h: 200, bleed: 3, safe: 5, gutterSafe: 15 } }
+    const l = read({ ...cover, ...photos }, { ...back, ...photos })
+    expect(l.cover).toEqual(cover)
+    expect(l.back).toEqual(back)
+    expect(read({ ...cover, color: 'red', titleAt: 'left', photoCount: 7 }, { ...back, color: 7, pattern: 'spots', off: ['blurb', 'x'], strip: 'yes' })).toMatchObject({ cover: { design: 'collage' }, back: { design: 'pattern', off: ['blurb'] } })
+    expect(read({ ...cover, color: 'red', titleAt: 'left', photoCount: 7 }, {}).cover).toEqual({ design: 'collage' })
+    expect(read(cover, {}).back).toEqual({})
+    // A back that can't be read, and none, leave the book's back alone.
+    for (const bad of [undefined, null, 7, [], 'same', { design: 'velvet' }]) expect('back' in read(cover, bad), String(bad)).toBe(false)
+  })
   it('cleanLook drops a stored spine width and a photo paper', () => {
     const l = cleanLook({ ...look(), printShop: { binding: 'hardcover', spineMm: 4, wrapMm: 15 }, papers: { content: { background: 'photo' }, notes: { background: 'grid' } } })
     expect(l?.printShop).toEqual({ binding: 'hardcover', wrapMm: 15 })

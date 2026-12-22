@@ -252,6 +252,19 @@ export interface CoverOpts {
   clothColor?: string; illustration?: IllustrationId; color?: string; pattern?: PatternId
   /** The trip's photos, from which a collage takes the best moments. */
   items?: readonly MediaItem[]
+  /** How many photos a collage has, null for its usual number; left out, the number it has stays. */
+  photoCount?: PhotoCount | null
+}
+type PhotoCount = NonNullable<CoverChoice['photoCount']>
+
+/** `to` with the number of photos asked for. One that would show as many as `was` does keeps what `was` says, so that nothing is laid out again. */
+function withCount(b: Book, was: CoverChoice, to: CoverChoice, count: PhotoCount | null | undefined): CoverChoice {
+  if (count === undefined || to.design !== 'collage') return to
+  const { photoCount: _count, ...rest } = to
+  void _count
+  const next: CoverChoice = count ? { ...rest, photoCount: count } : rest
+  if (was.design !== 'collage' || collageCount(b, was) !== collageCount(b, next)) return next
+  return was.photoCount ? { ...rest, photoCount: was.photoCount } : rest
 }
 
 /**
@@ -262,6 +275,8 @@ export interface CoverOpts {
  * few photos for; a change of only a colour, pattern or illustration moves nothing.
  */
 export const setCoverDesign = (design: CoverDesign, opts: CoverOpts = {}): Op => b => switchDesign(b, design, opts, coverChoice(b).titleAt)
+/** The same with the title in `place`, its usual one when that is left out, in one step: what the owner moved on a cover that already is so stays. */
+export const setCoverAs = (design: CoverDesign, opts: CoverOpts, place: TitlePlace | undefined): Op => b => switchDesign(b, design, opts, place)
 
 function switchDesign(b: Book, design: CoverDesign, opts: CoverOpts, place: TitlePlace | undefined): Book {
   const page = coverPage(b)
@@ -271,8 +286,8 @@ function switchDesign(b: Book, design: CoverDesign, opts: CoverOpts, place: Titl
   void _at
   const titleAt = place && titlePlaces(design).includes(place) ? place : undefined
   const { choice, same } = designChoice(from, page, design, opts)
-  const to: CoverChoice = { ...choice, ...(titleAt ? { titleAt } : {}) }
-  if (same && titleAtOf(to) === titleAtOf(was)) return hasGaps(b, 'front') ? changeCover(b, page, to, opts.items, true) : b
+  const to = withCount(b, was, { ...choice, ...(titleAt ? { titleAt } : {}) }, opts.photoCount)
+  if (same && to.photoCount === was.photoCount && titleAtOf(to) === titleAtOf(was)) return hasGaps(b, 'front') ? changeCover(b, page, to, opts.items, true) : b
   return repaper(b, changeCover(b, page, to, opts.items), page, coverHeroId(b), opts.items)
 }
 
@@ -317,7 +332,8 @@ export const setBackDesign = (design: CoverDesign | 'same', items: readonly Medi
   const front = coverChoice(b)
   // An illustrated back starts with the front's picture, if it has one.
   const illustration = opts.illustration ?? (own !== 'illustrated' && front.design === 'illustrated' ? front.illustration : undefined)
-  const { choice, same } = designChoice(own ? effectiveBack(b) : startingBack(b), page, design, { ...opts, illustration })
+  const start = designChoice(own ? effectiveBack(b) : startingBack(b), page, design, { ...opts, illustration })
+  const choice = withCount(b, effectiveBack(b), start.choice, opts.photoCount), same = start.same && choice.photoCount === start.choice.photoCount
   const mismatch = design === own && !showsChoice(b, page), repair = mismatch || (design === own && same && hasGaps(b, 'back'))
   if (own && same && !repair && !stale) return b
   return changeBack(b, page, { ...choice, ...splitBack(saved).parts }, items, mismatch || again(design) || repair)
@@ -460,6 +476,13 @@ const inList = (list: string[], c: string) => list.some((x) => sameColour(x, c))
  */
 export const applyStyle = (id: StyleId): Op => b => {
   if (id === b.theme) return b
+  const { design, clothColor, illustration } = STYLES[id].cover
+  return switchDesign(restyleBook(id)(b), design, { clothColor, illustration }, undefined)
+}
+
+/** The book in another style with its covers' designs as they are. */
+export const restyleBook = (id: StyleId): Op => b => {
+  if (id === b.theme) return b
   const from = STYLES[b.theme], to = STYLES[id]
   const cover = coverChoice(b), back = effectiveBack(b)
   // First the style change with the cover design held, then the cover design change within the new style: text
@@ -493,5 +516,5 @@ export const applyStyle = (id: StyleId): Op => b => {
     void _pl
     base = Object.keys(keep).length ? { ...noLook, pageLook: keep } : noLook
   }
-  return switchDesign(base, to.cover.design, { clothColor: to.cover.clothColor, illustration: to.cover.illustration }, undefined)
+  return base
 }

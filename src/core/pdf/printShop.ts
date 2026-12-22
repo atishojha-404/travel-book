@@ -38,7 +38,8 @@ const INK_DARK = '#1f1f1f'
 const INK_LIGHT = '#f6efe0'
 
 export function spineColor(back: Page, cover: Page, book: Book): string {
-  if (back.bgPhotoId) return cover.paperColor ?? DARK_SPINE
+  // The front's colour beside a photo chosen as the back's design; a photo put on the back by hand keeps today's.
+  if (back.bgPhotoId) return book.backCover?.design === 'photo' && !cover.bgPhotoId ? paperSpec(cover, book).base : cover.paperColor ?? DARK_SPINE
   return paperSpec(back, book).base
 }
 

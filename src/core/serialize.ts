@@ -462,6 +462,15 @@ function cleanBackCover(v: unknown, photoIds: Set<string>): BackChoice | undefin
 const bookLang = (v: unknown): Exclude<LangId, 'en'> | undefined =>
   inList(LANGS, v) && v !== 'en' ? (v as Exclude<LangId, 'en'>) : undefined
 
+/** How a cover looks, as a look carries it, each field only when it is usable; its photos and where things were are not. */
+function cleanLookCover(v: Record<string, unknown>): Omit<NonNullable<Look['back']>, 'off' | 'strip'> {
+  const { design, illustration, clothColor, color, pattern, photoCount } = cleanCoverFields(v, new Set())
+  return {
+    ...(design ? { design } : {}), ...(illustration ? { illustration } : {}), ...(clothColor ? { clothColor } : {}),
+    ...(color ? { color } : {}), ...(pattern ? { pattern } : {}), ...(photoCount ? { photoCount } : {}),
+  }
+}
+
 /** A saved look read back from the browser's store: the same checks and limits as a book, or null when it is damaged. */
 export function cleanLook(v: unknown): Look | null {
   if (!isObj(v) || !inList(STYLES, v.theme) || !isObj(v.cover) || !inList(COVER_DESIGNS, v.cover.design)) return null
@@ -476,12 +485,17 @@ export function cleanLook(v: unknown): Look | null {
   const printShop = v.printShop === undefined ? undefined : cleanPrintShop(v.printShop)
   // A look never carries the spine width: it is measured for one book's page count.
   if (printShop) delete printShop.spineMm
-  const cover: Look['cover'] = { design: v.cover.design as Look['cover']['design'] }
   // An unknown illustration is dropped alone; an illustrated cover without one shows the first.
-  if (inList(ILLUSTRATIONS, v.cover.illustration)) cover.illustration = v.cover.illustration as Look['cover']['illustration']
-  if (v.cover.clothColor !== undefined) cover.clothColor = v.cover.clothColor as string
+  const cover: Look['cover'] = {
+    ...cleanLookCover(v.cover), design: v.cover.design as Look['cover']['design'],
+    ...(inList(TITLE_PLACES, v.cover.titleAt) ? { titleAt: v.cover.titleAt as Look['cover']['titleAt'] } : {}),
+  }
+  // A back that can't be read says nothing, as in a look saved before backs had designs.
+  const isBack = isObj(v.back) && !Array.isArray(v.back) && (v.back.design === undefined || inList(COVER_DESIGNS, v.back.design))
+  const { off, strip } = (isBack && cleanBackCover(v.back, new Set())) || {}
   return {
     theme: v.theme as Look['theme'], cover,
+    ...(isBack ? { back: { ...cleanLookCover(v.back as Record<string, unknown>), ...(off ? { off } : {}), ...(strip ? { strip } : {}) } } : {}),
     trim: { w: clamp(t.w, MIN_TRIM_MM, MAX_TRIM_MM), h: clamp(t.h, MIN_TRIM_MM, MAX_TRIM_MM), preset: t.preset.length <= 40 ? t.preset : 'custom' },
     bleed: clamp(v.bleed, PRINT_MARGIN_LIMITS.bleed[0], PRINT_MARGIN_LIMITS.bleed[1]),
     safe: clamp(v.safe, PRINT_MARGIN_LIMITS.safe[0], PRINT_MARGIN_LIMITS.safe[1]),

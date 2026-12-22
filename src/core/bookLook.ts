@@ -6,15 +6,15 @@ import { partsOff, setBackParts, withBackChoice, withPageNoted } from './layout/
 import { hasNoPhoto, titlePlaces, type CoverSide } from './layout/coverLayout'
 import { repairPanoramas } from './layout/panorama'
 import { DEFAULT_COVER_COLOUR, isColourDesign } from './coverColour'
-import { fallbackDesign, usablePhotos } from './coverPhotos'
+import { coverPage, coverSlots, fallbackDesign, savedChoice, shownChoice, usablePhotos } from './coverPhotos'
 import { restyleBook, setBackDesign, setCoverAs, type CoverOpts } from './look'
 import type { MediaItem } from './media'
 import {
   FILTER_IDS, FRAMES, LOOK_KINDS,
   type BackChoice, type Book, type CoverChoice, type PageKind, type CoverDesign, type Element, type FilterId, type FrameId, type LookKind, type Mm, type Page, type PageLook, type PhotoRole, type PrintShop, type StyleId,
 } from './model'
-import { setAllPhotoFilters, setAllPhotoFrames, setPaperForKind, withPaper, type Op, type PaperPatch } from './ops'
-import { currentCover, effectiveBack, samePaper, stylePaper } from './styles'
+import { setAllPhotoFilters, setAllPhotoFrames, setPagePaper, setPaperForKind, paperOf, withPaper, type Op, type PaperPatch } from './ops'
+import { coverChoice, coverPaper, currentCover, effectiveBack, samePaper, stylePaper } from './styles'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
 
@@ -185,9 +185,9 @@ export function applyPageLook(book: Book): Book {
   return changed ? { ...book, pages } : book
 }
 
-/** The design a look's cover gets in `b`: one that shows photos needs them, and with too few it is the one building falls back to. Before the build it is kept as chosen. */
+/** The design a look's cover gets in `b`: one that shows photos needs them, and with too few it is the one building falls back to. Before the build, and when the book has it already, it is kept as chosen. */
 const designIn = (b: Book, design: CoverDesign, side: CoverSide): CoverDesign =>
-  (b.pages.some((p) => p.kind === (side === 'back' ? 'back' : 'cover')) ? fallbackDesign(design, usablePhotos(b, side)) : design)
+  (design !== savedChoice(b, side).design && b.pages.some((p) => p.kind === (side === 'back' ? 'back' : 'cover')) ? fallbackDesign(design, usablePhotos(b, side)) : design)
 
 /** What a look says about a cover besides its design; without a number of photos a collage has its usual one. */
 const coverOpts = ({ clothColor, illustration, color, pattern, photoCount }: Partial<LookCover>, items: readonly MediaItem[]): CoverOpts =>
@@ -210,6 +210,32 @@ function withLookFront(b: Book, look: LookCover, items: readonly MediaItem[]): B
       ...(titleAt && titlePlaces(design).includes(titleAt) ? { titleAt } : {}), ...(design === 'collage' && photoCount ? { photoCount } : {}),
     },
   }
+}
+
+/**
+ * Both covers as the look has them. Where that is the design a cover has already, a paper the owner put on it stays, with
+ * the colour the words there are made for.
+ */
+function withLookCovers(b: Book, look: Look, items: readonly MediaItem[]): Book {
+  const sameFront = designIn(b, look.cover.design, 'front') === coverChoice(b).design
+  const own = b.backCover?.design, wanted = look.back?.design && designIn(b, look.back.design, 'back')
+  const front = sameFront ? ownPaper(b, 'front') : undefined
+  const back = (look.back ? wanted === own : true) && (own || sameFront) ? ownPaper(b, 'back') : undefined
+  if (!front && !back) return withLookBack(withLookFront(b, look.cover, items), look.back, items)
+  // With the app's paper there a cover is as its design has it, so that nothing else on it changes either.
+  const put = (book: Book, of: 'app' | 'owner') => [front, back].reduce((out, side) => (side ? setPagePaper(side.pageId, side[of])(out) : out), book)
+  const cover = front ? { ...look.cover, color: coverChoice(b).color, clothColor: coverChoice(b).clothColor } : look.cover
+  const other = back && own && look.back ? { ...look.back, color: b.backCover?.color, clothColor: b.backCover?.clothColor } : look.back
+  return put(withLookBack(withLookFront(put(b, 'app'), cover, items), other, items), 'owner')
+}
+
+/** The paper the owner put on a cover, and the one its design has; undefined while it has that one. */
+function ownPaper(b: Book, side: CoverSide): { pageId: string; owner: PaperPatch; app: PaperPatch } | undefined {
+  const page = coverPage(b, side), choice = shownChoice(b, side)
+  // An older book's cloth colour is only on its page.
+  if (!page || (choice.design === 'cloth' && page.background === 'cloth' && !choice.clothColor)) return undefined
+  const app = coverPaper(choice, page.bgPhotoId ?? coverSlots(b, side).ids[0])
+  return samePaper(page, app) ? undefined : { pageId: page.id, owner: paperOf(page), app }
 }
 
 /** The back as the look has it, Same as front included; a look that says nothing about it leaves it alone. */
@@ -239,7 +265,7 @@ function withLookBack(b: Book, look: LookBack | undefined, items: readonly Media
 export const applyLook = (look: Look, opts: { pageSize: boolean; items?: readonly MediaItem[] }): Op => b => {
   const items = opts.items ?? []
   const restyled = restyleBook(look.theme)(b)
-  let out = withLookBack(withLookFront(look.lang ? setLanguage(look.lang)(restyled) : restyled, look.cover, items), look.back, items)
+  let out = withLookCovers(look.lang ? setLanguage(look.lang)(restyled) : restyled, look, items)
 
   if (opts.pageSize) {
     out = repairPanoramas({ ...withPageNoted(out), trim: { ...look.trim }, bleed: look.bleed, safe: look.safe, gutterSafe: look.gutterSafe }, true)

@@ -5,7 +5,7 @@ import { autoLayout } from '../../src/core/layout/autoLayout'
 import { backParts, setBackPart } from '../../src/core/layout/backCover'
 import { titleAtOf } from '../../src/core/layout/coverLayout'
 import { applyStyle, setBackDesign, setBackPhoto, setCollageCount, setCoverDesign, setCoverPhoto, setTitlePlace } from '../../src/core/look'
-import { History, removeElement, setPrintMargins, updateElement, type Op } from '../../src/core/ops'
+import { History, removeElement, setPagePaper, setPrintMargins, updateElement, type Op, type PaperPatch } from '../../src/core/ops'
 import { BACK_PARTS, newBook, type Book, type CoverDesign, type Element, type FilterId, type FrameId, type Page } from '../../src/core/model'
 import { cleanLook, fromJson, toJson } from '../../src/core/serialize'
 import { LANGS, say, type LangId } from '../../src/core/lang'
@@ -54,6 +54,8 @@ const baseLook = (patch: Partial<Look> = {}): Look => ({
   ...patch,
 })
 
+/** What is on the two covers. */
+const coversOf = (b: Book) => b.pages.filter((p) => p.kind === 'cover' || p.kind === 'back').map((p) => p.elements)
 const photosOf = (b: Book) => b.pages.flatMap((p) => p.elements.filter((e): e is PhotoEl => e.type === 'photo'))
 
 describe('lookOf', () => {
@@ -515,6 +517,42 @@ describe('both covers in a look', () => {
     expect(tight.backCover!.off).toBeUndefined()
     expect(ticks(tight)).not.toContain('photos')
     expect(ticks(setBackDesign('kraft', its)(tight))).toEqual([...BACK_PARTS])
+  })
+})
+
+describe('a cover paper the owner set by hand', () => {
+  const its = items(12)
+  const papers: PaperPatch[] = [
+    { background: 'lined', paperColor: '#ffeeaa' }, { background: 'kraft' }, { background: 'plain', paperColor: '#123456' }, { background: 'cloth', paperColor: '#654321' },
+    { background: 'photo', bgPhotoId: 'p5', bgFade: 0.4 },
+  ]
+  const paperOn = (b: Book, kind: 'cover' | 'back') => { const { background, paperColor, bgPhotoId, bgFade } = b.pages.find((p) => p.kind === kind)!; return { background, paperColor, bgPhotoId, bgFade } }
+  const both = (design: CoverDesign, hex = '#b5d3e2') => (b: Book): Book => setBackDesign(design, its, { color: hex })(setCoverDesign(design, { items: its, color: hex })(b))
+  const set = (kind: 'cover' | 'back', paper: PaperPatch) => (b: Book): Book => setPagePaper(b.pages.find((p) => p.kind === kind)!.id, paper)(b)
+  const use = (from: Book, b: Book) => applyLook(lookOf(from, its), { pageSize: false, items: its })(b)
+
+  test('stays with the book\'s own look, on both covers', () => {
+    for (const design of ALL) for (const paper of papers) for (const kind of ['cover', 'back'] as const) {
+      const b = set(kind, paper)(both(design)(laidOut(12))), out = use(b, b), where = `${design} ${kind} ${paper.background}`
+      expect(paperOn(out, kind), where).toEqual(paperOn(b, kind))
+      expect(coversOf(out), where).toEqual(coversOf(b))
+    }
+  })
+  test('stays with a look of the same design in another colour, with the colour the words there are made for', () => {
+    for (const design of ['plain', 'split', 'framed', 'window', 'collage', 'pattern'] as const) {
+      const src = both(design, '#2c3e5c')(laidOut(12))
+      const b = set('back', papers[0])(set('cover', papers[0])(both(design)(laidOut(12)))), out = use(src, b)
+      expect(paperOn(out, 'cover'), design).toEqual(paperOn(b, 'cover'))
+      expect(paperOn(out, 'back'), design).toEqual(paperOn(b, 'back'))
+      expect([out.cover!.color, out.backCover!.color], design).toEqual(['#b5d3e2', '#b5d3e2'])
+      expect(coversOf(out), design).toEqual(coversOf(b))
+      // The app's own paper takes the colour.
+      expect(paperOn(use(src, both(design)(laidOut(12))), 'cover'), design).toEqual(paperOn(src, 'cover'))
+    }
+  })
+  test('goes with a look of another design', () => {
+    const b = set('cover', papers[0])(both('plain')(laidOut(12))), src = both('framed')(laidOut(12))
+    expect(paperOn(use(src, b), 'cover')).toEqual(paperOn(src, 'cover'))
   })
 })
 

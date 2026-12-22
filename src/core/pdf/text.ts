@@ -2,6 +2,7 @@
 // the glyph outlines become SVG path strings, drawn as vector paths. No font is embedded in the PDF.
 // Path units are pt, y down, origin at the left end of the baseline.
 import * as hb from 'harfbuzzjs'
+import { graphemes } from '../graphemes'
 import { LINE_HEIGHT } from '../style'
 
 interface HbFont {
@@ -116,11 +117,6 @@ export interface TextLayout {
   /** From the top of a line box to its baseline (pt), as CSS places it for `primary`. */
   baseline: number
 }
-
-const graphemes = (s: string): string[] =>
-  typeof Intl !== 'undefined' && 'Segmenter' in Intl
-    ? Array.from(new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(s), (x) => x.segment)
-    : Array.from(s)
 
 /**
  * Word-wraps text to `widthPt` with shaped advances, like the editor's CSS (pre-wrap, overflow-wrap:

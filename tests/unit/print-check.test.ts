@@ -476,7 +476,7 @@ describe('the name on a friend\'s cover', () => {
       const b = { ...setCoverDesign('plain')(made), crew: [{ id: 'm', name }] }
       return printCheck(b, its, { copies: true }).filter((i) => i.pageId === null).map((i) => [i.check, i.severity, i.key, i.message])
     }
-    expect(run('Maximiliana Alexandra Hohenlohe', 60)).toEqual([['tiny', 'note', 'tiny:copy-m:copy-name', expect.stringMatching(/^Text is very small \(7(\.\d)? pt\)$/)]])
+    expect(run('Maximiliana Alexandra Hohenlohe', 60)).toEqual([['tiny', 'note', 'tiny:copy-m:copy-name', expect.stringMatching(/^The name on this copy is very small \(7(\.\d)? pt\)$/)]])
     expect(run('Asha', 203)).toEqual([])
   })
 })

@@ -48,10 +48,16 @@ describe('copyNameText', () => {
     expect(copyNameText('  Asha ')).toBe("Asha's copy")
     expect(copyNameText('James')).toBe("James's copy")
   })
-  test('a name over 30 code points is cut to 29 plus …', () => {
+  test('a name over 30 code points is cut to 29 at the most plus …, between visible characters', () => {
+    expect(copyNameText('C'.repeat(31))).toBe(`${'C'.repeat(29)}…'s copy`)
     const n31 = 'सु'.repeat(15) + 'A' // 31 code points
     expect(Array.from(n31).length).toBe(31)
-    expect(copyNameText(n31)).toBe(`${Array.from(n31).slice(0, 29).join('')}…'s copy`)
+    expect(copyNameText(n31)).toBe(`${'सु'.repeat(14)}…'s copy`)
+    const family = '👨‍👩‍👧‍👦' // 7 code points
+    expect(copyNameText(family.repeat(5))).toBe(`${family.repeat(4)}…'s copy`)
+    // Never a virama left without the consonant it joins to.
+    expect(copyNameText('अ'.repeat(27) + 'क्षकक')).toBe(`${'अ'.repeat(27)}…'s copy`)
+    expect(copyNameText('a\u0301'.repeat(16))).toBe(`${'a\u0301'.repeat(14)}…'s copy`)
     const n30 = 'B'.repeat(30)
     expect(copyNameText(n30)).toBe(`${n30}'s copy`)
   })
@@ -227,6 +233,17 @@ describe('coverForCopy', () => {
     expect(el.text.endsWith("…'s copy")).toBe(true)
     expect(el.text.length).toBeLessThan("W's copy".length + 29)
     expect(oneLine(el)).toBe(true)
+  })
+
+  test('the cut on a narrow cover is between visible characters too', () => {
+    const family = '👨‍👩‍👧‍👦'
+    for (const design of ['kraft', 'plain'] as const) {
+      const b = setCoverDesign(design)(laidOut({ w: 60, h: 60, preset: 'custom' }))
+      for (const [name, whole] of [[family.repeat(4), `^(${family})*…`], ['क्ष'.repeat(9), '^(क्ष)*…'], ['W'.repeat(20) + 'क्ष', '^W+(क्ष)?(…|\'s)']]) {
+        const el = nameOf(coverForCopy(b, asha({ name }))!)!
+        expect(el.text, `${design} ${name}`).toMatch(new RegExp(whole))
+      }
+    }
   })
 
   test('the cut drops trailing spaces before …, as copyNameText does', () => {

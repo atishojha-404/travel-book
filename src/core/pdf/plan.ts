@@ -2,6 +2,7 @@
 // code so the Export screen can show the plan without loading HarfBuzz.
 import { coverSpots, hasLinePlaces, linePt } from '../layout/coverLayout'
 import { fitsLine, layoutDedicationPage, text } from '../layout/diary'
+import { cutGraphemes, graphemes } from '../graphemes'
 import { copyLine, langOf, type LangId } from '../lang'
 import { padToMultipleOf4 } from '../layout/spreads'
 import { coverHeroId, setCoverPhoto } from '../look'
@@ -27,13 +28,21 @@ export function pagesForCopy(book: Book, member: CrewMember | null): Page[] {
 // ---- A friend's cover ----------------------------------------------------------------------------
 
 const COPY_NAME_MAX = 30
-/** The copy line in `lang` with the name cut to its first `n` code points, trailing spaces dropped, plus "…". */
-const cutCopyLine = (lang: LangId, cps: string[], n: number) => copyLine(lang, `${cps.slice(0, n).join('').trimEnd()}…`)
+/** The copy line in `lang` with the name cut to at most its first `n` visible characters, trailing spaces dropped, plus "…". */
+const cutCopyLine = (lang: LangId, chars: string[], n: number) => copyLine(lang, `${cutGraphemes(chars, n)}…`)
 
-/** "Asha's copy" (in `lang`): the name trimmed, always 's in English; over 30 code points it is cut to 29 plus "…". */
+/** How many visible characters of a name the copy line shows at most: all of 30 code points, else what 29 of them hold (one at least). */
+function shownChars(chars: string[]): number {
+  let n = 0, points = 0
+  const most = Array.from(chars.join('')).length > COPY_NAME_MAX ? COPY_NAME_MAX - 1 : COPY_NAME_MAX
+  while (n < chars.length && (points += Array.from(chars[n]).length) <= most) n++
+  return Math.max(n, Math.min(1, chars.length))
+}
+
+/** "Asha's copy" (in `lang`): the name trimmed, always 's in English; over 30 code points it is cut to 29 at most plus "…". */
 export function copyNameText(name: string, lang: LangId = 'en'): string {
-  const cps = Array.from(name.trim())
-  return cps.length > COPY_NAME_MAX ? cutCopyLine(lang, cps, COPY_NAME_MAX - 1) : copyLine(lang, cps.join(''))
+  const chars = graphemes(name.trim()), n = shownChars(chars)
+  return n < chars.length ? cutCopyLine(lang, chars, n) : copyLine(lang, chars.join(''))
 }
 
 /**
@@ -55,7 +64,7 @@ export function coverForCopy(book: Book, member: CrewMember | null): Page | unde
   const box = coverSpots(book, choice, cover.elements.some((e) => e.type === 'text' && e.role === 'dates')).copyName
   const lang = langOf(book)
   const el = text(book, box, copyNameText(member.name, lang), 'copy-name', 22, {}, coverChoice(book))
-  // Smaller, to 7 pt; then the name is cut a code point at a time. Never a second line.
+  // Smaller, to 7 pt; then the name is cut a visible character at a time. Never a second line.
   let size = el.sizePt
   let fits = (line: string) => fitsLine(line, size, box)
   if (hasLinePlaces(choice)) {
@@ -63,9 +72,9 @@ export function coverForCopy(book: Book, member: CrewMember | null): Page | unde
     fits = (line) => linePt(line, el.font, box, size).fits
   } else while (size > 7 && !fits(el.text)) size = Math.max(7, size - 1)
   let t = el.text
-  const cps = Array.from(member.name.trim())
-  // `n`: the code points `t` shows now (copyNameText has already cut a long name to 29).
-  for (let n = cps.length > COPY_NAME_MAX ? COPY_NAME_MAX - 1 : cps.length; n > 0 && !fits(t);) t = cutCopyLine(lang, cps, --n)
+  const chars = graphemes(member.name.trim())
+  // `n`: the visible characters `t` shows now (copyNameText has already cut a long name).
+  for (let n = shownChars(chars); n > 0 && !fits(t);) t = cutCopyLine(lang, chars, --n)
   return { ...cover, elements: [...cover.elements, { ...el, text: t, sizePt: size }] }
 }
 

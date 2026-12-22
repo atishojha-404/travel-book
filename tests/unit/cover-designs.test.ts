@@ -388,7 +388,8 @@ describe('the photos', () => {
     const other = its.map((i) => i.id).find((id) => ![h, x, y].includes(id))!
     const changed = setCoverPhoto(other, 2)(b)
     expect(coverPhotoIds(changed)).toEqual([h, x, other])
-    expect(changed.cover!.photoIds).toEqual([h, x, other])
+    // Only the photo the owner picked: the app may choose the others again.
+    expect([changed.cover!.photoIds, changed.cover!.placedIds]).toEqual([[other], [h, x, other]])
     expect(photos(changed).map((p) => p.box)).toEqual(photos(b).map((p) => p.box))
 
     const sepia = patchCover(b, photos(b)[1].id, { filter: 'sepia' })
@@ -461,7 +462,9 @@ describe('a rebuild', () => {
       let b = setTitlePlace(titleAt)(setCoverPattern('stripes')(setCoverColor('#1f6b6b')(to(d)(setCoverPhoto('p5')(built())))))
       if (d === 'collage') b = setCollageCount(4, its)(b)
       const re = autoLayout({ ...b, picks: b.picks.filter((id) => id !== 'p5') }, its)
-      expect(re.cover, d).toEqual({ ...b.cover, ...(OLD.includes(d as (typeof OLD)[number]) ? { stickersOff: undefined } : {}) })
+      // The app chooses its own photos of a collage again, and p5 is no longer one of the book's best.
+      const placedIds = d === 'collage' ? ['p5', ...re.cover!.placedIds!.slice(1)] : b.cover!.placedIds
+      expect(re.cover, d).toEqual({ ...b.cover, placedIds, ...(OLD.includes(d as (typeof OLD)[number]) ? { stickersOff: undefined } : {}) })
       expect(coverHeroId(re)).toBe('p5')
       expect(paperSpec(cover(re), re)).toEqual(paperSpec(cover(b), b))
       expect(paperSpec(back(re), re)).toEqual(paperSpec(back(b), b))

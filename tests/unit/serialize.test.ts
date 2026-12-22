@@ -795,13 +795,13 @@ describe('keepHome', () => {
 
 describe('cover styles', () => {
   const NEW_DESIGNS = ['plain', 'split', 'framed', 'window', 'collage', 'pattern'] as const
-  const look = { crop: { x: 0.125, y: 0, w: 0.75, h: 1 }, filter: 'sepia', brighten: true } as const
+  const look = { crop: { x: 0.125, y: 0, w: 0.75, h: 1 }, filter: 'sepia' as const, brighten: true as const, caption: 'Day 1', captionSaid: { key: 'day' as const, args: [1] } }
   const front: CoverChoice = {
     design: 'collage', illustration: 'snow', clothColor: '#2c3e5c', color: '#b5d3e2', pattern: 'dots', titleAt: 'bottom', photoIds: ['a.jpg', 'c.jpg'],
-    photoCount: 2, keptPhotoId: 'sub/b.jpg', photoLooks: { 'a.jpg': look, 'c.jpg': { crop } }, stickersOff: true,
+    placedIds: ['a.jpg', 'sub/b.jpg', 'a.jpg'], fitted: { title: 21.5 }, photoCount: 2, keptPhotoId: 'sub/b.jpg', photoLooks: { 'a.jpg': look, 'c.jpg': { crop } }, stickersOff: true,
   }
-  const { titleAt: _t, stickersOff: _s, ...shared } = front
-  void _t; void _s
+  const { titleAt: _t, stickersOff: _s, fitted: _f, ...shared } = front
+  void _t; void _s; void _f
   const back: BackChoice = { ...shared, design: 'pattern', off: ['made', 'photos'], strip: true, taken: ['facts'] }
   const withCovers = (cover: unknown, backCover?: unknown): string => {
     const o = JSON.parse(toJson(sample()))
@@ -855,7 +855,7 @@ describe('cover styles', () => {
   const without = (c: object, key: string) => Object.fromEntries(Object.entries(c).filter(([k]) => k !== key))
   const damaged: [string, unknown][] = [
     ['clothColor', 'navy'], ['clothColor', 5], ['color', '#abc'], ['color', 'red'], ['color', '#12345g'], ['color', 7], ['color', 'x'.repeat(LIMITS.stringChars + 1)],
-    ['pattern', 'zebra'], ['pattern', 3], ['photoIds', 'a.jpg'], ['photoIds', ['gone.jpg']], ['photoIds', [1, null, {}]],
+    ['pattern', 'zebra'], ['pattern', 3], ['fitted', 'x'], ['fitted', { title: 'big', dates: -1 }], ['placedIds', 'a.jpg'], ['placedIds', ['gone.jpg', 'a.jpg']], ['photoIds', 'a.jpg'], ['photoIds', ['gone.jpg']], ['photoIds', [1, null, {}]],
     ['photoCount', 7], ['photoCount', 1], ['photoCount', '3'], ['photoCount', 2.5], ['keptPhotoId', 'gone.jpg'], ['keptPhotoId', { id: 'a.jpg' }],
     ['photoLooks', 'x'], ['photoLooks', [1, 2]], ['photoLooks', { 'gone.jpg': look }], ['photoLooks', { 'a.jpg': { crop: 'all' }, 'c.jpg': null }],
     ['photoLooks', Object.fromEntries(Array.from({ length: 20_000 }, (_, i) => [`x${i}.jpg`, look]))],
@@ -908,7 +908,9 @@ describe('cover styles', () => {
     const { cover } = fromJson(JSON.stringify(o))
     expect(cover!.photoIds).toEqual(['n0', 'n1', 'n2', 'n3'])
     expect(Object.keys(cover!.photoLooks!)).toHaveLength(LIMITS.photoLooks)
-    const c = cover!.photoLooks!.n0.crop
+    // The latest ones, which come last.
+    expect(cover!.photoLooks!.n0).toBeUndefined()
+    const c = cover!.photoLooks!.n4999.crop
     expect(c.w).toBeGreaterThan(0)
     expect([c.x, c.y, c.h]).toEqual([0, 0, 1])
   })
@@ -924,7 +926,7 @@ describe('cover styles', () => {
   it('relinks the photos both covers remember', () => {
     const b: Book = { ...sample(), cover: front, backCover: back }
     const { book } = relink(b, [item('moved/a.jpg', 100, '2024-11-02T08:00:00'), item('moved/b.jpg', 200, '2024-11-03T09:00:00'), item('c.jpg', 300, null)])
-    const moved = { photoIds: ['moved/a.jpg', 'c.jpg'], keptPhotoId: 'moved/b.jpg', photoLooks: { 'moved/a.jpg': look, 'c.jpg': { crop } } }
+    const moved = { photoIds: ['moved/a.jpg', 'c.jpg'], placedIds: ['moved/a.jpg', 'moved/b.jpg', 'moved/a.jpg'], keptPhotoId: 'moved/b.jpg', photoLooks: { 'moved/a.jpg': look, 'c.jpg': { crop } } }
     expect(book.cover).toEqual({ ...front, ...moved })
     expect(book.backCover).toEqual({ ...back, ...moved })
     const plain = { ...sample(), cover: { design: 'kraft' as const } }

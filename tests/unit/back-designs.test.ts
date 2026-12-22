@@ -524,7 +524,8 @@ describe('the back\'s photos', () => {
     const other = its.map((i) => i.id).find((id) => ![h, x, y, coverHeroId(b)].includes(id))!
     const changed = setBackPhoto(other, 1)(b)
     expect(coverPhotoIds(changed, 'back')).toEqual([h, other, y])
-    expect(changed.backCover!.photoIds).toEqual([h, other, y])
+    // Only the photo the owner picked: the app may choose the others again.
+    expect([changed.backCover!.photoIds, changed.backCover!.placedIds]).toEqual([[other], [h, other, y]])
     expect(changed.cover).toBe(b.cover)
     expect(changed.pages[0]).toBe(b.pages[0])
     expect(coverPhotoIds(setBackPhoto(y, 0)(b), 'back')).toEqual([y, x, h])

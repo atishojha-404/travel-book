@@ -8,7 +8,7 @@ import type { PaperPatch } from './ops'
 import type { Look } from './bookLook'
 import { LANGS, SAY_KEYS, type LangId, type Said, type SayArg, type SayKey } from './lang'
 import { DOODLE_MAX_NUMBERS, DOODLE_MAX_STROKES, DOODLE_PT_MARGIN } from './doodle'
-import { BACK_PARTS, FILTER_IDS, FRAMES, LOOK_KINDS, PATTERN_IDS, PIECE_KINDS, PLACE_MAX_CHARS, TITLE_PLACES, type BackChoice, type BackPart, type Book, type Box, type CoverChoice, type CrewMember, type PageLook, type PhotoLook, type PhotoRef, type PieceKind, type Stroke } from './model'
+import { BACK_PARTS, FILTER_IDS, FRAMES, LOOK_KINDS, MAX_PHOTO_LOOKS, PATTERN_IDS, PIECE_KINDS, PLACE_MAX_CHARS, TITLE_PLACES, type BackChoice, type BackPart, type Book, type Box, type CoverChoice, type CrewMember, type PageLook, type PhotoLook, type PhotoRef, type PieceKind, type Stroke } from './model'
 import { QR_CAPTION_MM, QR_MIN_W, cleanQrCaption, cleanQrLink, qrBoxHeight } from './qrCode'
 import { MOOD, PIECE_FIELDS, WEATHER } from './pieces'
 import { MAX_TRIM_MM, MIN_TRIM_MM, PRINT_MARGIN_LIMITS, PRINT_SHOP_LIMITS, SIZE_PT_LIMITS } from './units'
@@ -91,7 +91,7 @@ const optIn = (list: readonly string[], v: unknown): boolean => v === undefined 
  * Size limits: a project file is untrusted input. stringChars is also the editor's limit for one text
  * (a long diary page is ~10k characters, so this leaves a wide margin).
  */
-export const LIMITS = { pages: 2000, elementsPerPage: 500, photos: 50_000, crew: 200, stringChars: 200_000, stickerDataChars: 50_000_000, photoLooks: 200 }
+export const LIMITS = { pages: 2000, elementsPerPage: 500, photos: 50_000, crew: 200, stringChars: 200_000, stickerDataChars: 50_000_000, photoLooks: MAX_PHOTO_LOOKS }
 /** Element boxes (mm, trim coordinates) are kept within this distance of the page. */
 const BOX_LIMIT_MM = 1000
 
@@ -356,23 +356,25 @@ const hexColor = (v: unknown): string | undefined => (isStr(v) && HEX_COLOR.test
 /** How a cover photo looked, its crop kept inside the photo; undefined without a usable crop. */
 function cleanPhotoLook(v: unknown): PhotoLook | undefined {
   if (!isObj(v) || !isBox(v.crop)) return undefined
+  const captionSaid = cleanSaid(v.captionSaid)
   return {
     crop: cropBox(v.crop as Box),
     ...(inList(FILTER_IDS, v.filter) ? { filter: v.filter as PhotoLook['filter'] } : {}),
     ...(v.brighten === true ? { brighten: true } : {}),
+    ...(isStr(v.caption) && v.caption ? { caption: v.caption, ...(captionSaid ? { captionSaid } : {}) } : {}),
   }
 }
 
-/** The photo settings of the book's own photos, at most LIMITS.photoLooks of them; undefined when none is usable. */
+/** The photo settings of the book's own photos, the latest LIMITS.photoLooks of them; undefined when none is usable. */
 function cleanPhotoLooks(v: unknown, photoIds: Set<string>): Record<string, PhotoLook> | undefined {
   if (!isObj(v)) return undefined
   const out: [string, PhotoLook][] = []
-  for (const [id, raw] of Object.entries(v)) {
+  for (const [id, raw] of Object.entries(v).reverse()) {
     if (out.length >= LIMITS.photoLooks) break
     const look = photoIds.has(id) ? cleanPhotoLook(raw) : undefined
     if (look) out.push([id, look])
   }
-  return out.length ? Object.fromEntries(out) : undefined
+  return out.length ? Object.fromEntries(out.reverse()) : undefined
 }
 
 /** The fields the front and the back cover share, each kept only when it is usable. */
@@ -385,6 +387,11 @@ function cleanCoverFields(v: Record<string, unknown>, photoIds: Set<string>): Om
   if (inList(PATTERN_IDS, v.pattern)) out.pattern = v.pattern
   const ids = Array.isArray(v.photoIds) ? [...new Set(v.photoIds)].filter((id) => isStr(id) && photoIds.has(id)).slice(0, MAX_COVER_PHOTOS) : []
   if (ids.length) out.photoIds = ids
+  // Each id belongs to its own slot, so a bad one ends the list instead of moving the others up.
+  const placed = Array.isArray(v.placedIds) ? v.placedIds.slice(0, MAX_COVER_PHOTOS) : []
+  const bad = placed.findIndex((id) => !isStr(id) || !photoIds.has(id))
+  const good = bad < 0 ? placed : placed.slice(0, bad)
+  if (good.length) out.placedIds = good
   if (v.photoCount === 2 || v.photoCount === 3 || v.photoCount === 4) out.photoCount = v.photoCount
   if (isStr(v.keptPhotoId) && photoIds.has(v.keptPhotoId)) out.keptPhotoId = v.keptPhotoId
   setOrDrop(out, 'photoLooks', cleanPhotoLooks(v.photoLooks, photoIds))
@@ -393,9 +400,12 @@ function cleanCoverFields(v: Record<string, unknown>, photoIds: Set<string>): Om
 
 /** The front cover's choice; validate() has already refused an unknown design. */
 function cleanCover(v: CoverChoice, photoIds: Set<string>): CoverChoice {
+  const raw: unknown = v.fitted
+  const fitted = isObj(raw) ? (['title', 'dates'] as const).flatMap((role) => { const pt = raw[role]; return isNum(pt) && pt > 0 ? [[role, pt]] : [] }) : []
   return {
     ...cleanCoverFields({ ...v }, photoIds), design: v.design,
     ...(inList(TITLE_PLACES, v.titleAt) ? { titleAt: v.titleAt } : {}),
+    ...(fitted.length ? { fitted: Object.fromEntries(fitted) } : {}),
     ...(v.stickersOff === true ? { stickersOff: true } : {}),
   }
 }
@@ -593,6 +603,7 @@ export function relink(book: Book, items: MediaItem[]): RelinkResult {
   const reCover = <C extends BackChoice>(c: C): C => ({
     ...c,
     ...(c.photoIds ? { photoIds: c.photoIds.map(re) } : {}),
+    ...(c.placedIds ? { placedIds: c.placedIds.map(re) } : {}),
     ...(c.keptPhotoId !== undefined ? { keptPhotoId: re(c.keptPhotoId) } : {}),
     ...(c.photoLooks ? { photoLooks: Object.fromEntries(Object.entries(c.photoLooks).map(([id, look]) => [re(id), look])) } : {}),
   })

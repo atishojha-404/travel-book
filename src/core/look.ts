@@ -3,8 +3,8 @@
 import { isBackElement } from './backRoles'
 import { DEFAULT_COVER_COLOUR, isColourDesign } from './coverColour'
 import {
-  autoBackPhoto, collagePhotos, coverHeroId, coverPage, coverPhotoEls, coverPhotoIds, designProblem, isCoverPhoto, movedCrop, pickedPhotos, rememberLooks,
-  savedChoice, shownChoice, withLook,
+  coverHeroId, coverPage, coverPhotoEls, coverPhotoIds, coverSlots, designProblem, hasGaps, isCoverPhoto, laidPhotos, pickedInto, placedPhotos, rememberLooks,
+  savedChoice, shownChoice, withLook, type CoverSlots, type PhotoEl,
 } from './coverPhotos'
 import { relayBack, restyleBackElement, withBackChoice } from './layout/backCover'
 import {
@@ -12,12 +12,11 @@ import {
 } from './layout/coverLayout'
 import { rotatedBounds } from './layout/diary'
 import type { MediaItem } from './media'
-import type { BackChoice, Book, Box, CoverChoice, CoverDesign, Element, IllustrationId, Page, PatternId, StyleId, TitlePlace } from './model'
+import type { BackChoice, Book, CoverChoice, CoverDesign, Element, IllustrationId, Page, PatternId, StyleId, TitlePlace } from './model'
 import { FULL_CROP, setPagePaper, withPaper, type Op } from './ops'
 import { CLOTH_COLOURS } from './style'
 import { STYLES, coverChoice, coverPaper, effectiveBack, patternOf, pickTapeColor, placeOf, restyleText, samePaper, sizeFactor, stylePaper } from './styles'
 
-type PhotoEl = Extract<Element, { type: 'photo' }>
 type TextEl = Extract<Element, { type: 'text' }>
 
 export { coverHeroId, coverPhotoIds, designProblem }
@@ -46,16 +45,24 @@ function aboveTexts(els: Element[]): number {
 
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-6
 
-/** The title or the dates restyled for the new cover, in their new place, and resized when they were still at the size the app gave them. */
-function relaidText(b: Book, e: TextEl & { role: 'title' | 'dates' }, from: CoverChoice, to: CoverChoice, hasDates: boolean): TextEl {
+/**
+ * The title or the dates restyled for the new cover, in their new place, and resized when they were still at a size
+ * the app gave them. Also that size (pt, in Diary's fonts) when it is not the usual one.
+ */
+function relaidText(b: Book, e: TextEl & { role: 'title' | 'dates' }, from: CoverChoice, to: CoverChoice, hasDates: boolean): { e: TextEl; fitted?: number } {
   const restyled = restyleText(e, { style: b.theme, cover: from }, { style: b.theme, cover: to }, 'cover')
   const box = coverSpots(b, to, hasDates)[e.role]
-  // The app sized it for its own wording or for the title it was built with, in the style's font.
+  // The app sized it for its own wording, for the title it was built with, for a short one, or for wording since
+  // changed, which is noted; with the dates there or since deleted; and in the style's font.
   const factor = sizeFactor(e.role, STYLES[b.theme].headingFont)
-  const was = [e.text, b.title].map((t) => coverTextPt(b, from, hasDates, e.role, t) * factor)
-  const now = coverTextPt(b, to, hasDates, e.role, e.text) * factor
-  const resized = was.some((pt) => near(pt, e.sizePt)) && !near(now, e.sizePt)
-  return { ...restyled, box, ...(resized ? { sizePt: now } : {}) }
+  const was = [e.text, b.title, ''].flatMap((t) => [true, false].map((dates) => coverTextPt(b, from, dates, e.role, t)))
+  const note = from.fitted?.[e.role]
+  if (![...was, ...(note === undefined ? [] : [note])].some((pt) => near(pt * factor, e.sizePt))) return { e: { ...restyled, box } }
+  const now = coverTextPt(b, to, hasDates, e.role, e.text)
+  return {
+    e: { ...restyled, box, ...(near(now * factor, e.sizePt) ? {} : { sizePt: now * factor }) },
+    ...(near(now, coverTextPt(b, to, hasDates, e.role, '')) ? {} : { fitted: now }),
+  }
 }
 
 /** The corner stickers still exactly where the app put them on this cover: per corner, the sticker or undefined. */
@@ -88,58 +95,53 @@ function relaidStickers(b: Book, els: Element[], from: CoverChoice, to: CoverCho
   return { els: els.map((e) => { const i = own.indexOf(e); return i < 0 ? e : { ...e, box: boxes[i] } as Element }), stickersOff: false }
 }
 
-/** The photos `ids` in a colour design's boxes: those there already (`old`) with their crop, filter and brightening, the others as remembered in `looks`. */
-function placedPhotos(old: readonly PhotoEl[], ids: readonly string[], boxes: readonly Box[], design: CoverDesign, from: CoverDesign, side: CoverSide, looks: CoverChoice['photoLooks']): PhotoEl[] {
-  return boxes.flatMap((box, i): PhotoEl[] => {
-    if (!ids[i]) return []
-    const e = old.find((o) => o.photoId === ids[i])
-    const made = coverPhotoEl(design, ids[i], box, i, side)
-    if (!e) return [withLook(made, looks?.[ids[i]])]
-    // The frame is the design's; one the owner chose on this design stays while the title moves.
-    return [{ ...e, box, rotation: 0, role: made.role, frame: from === design ? e.frame : made.frame, crop: hasPolaroid(from) ? movedCrop(e.crop) : e.crop }]
-  })
-}
+/** The photos of `old` that are not on a cover showing `ids`. */
+const goneFrom = (old: readonly PhotoEl[], ids: readonly (string | undefined)[]): PhotoEl[] => old.filter((e) => !ids.includes(e.photoId))
 
+interface Relaid { els: Element[]; gone: PhotoEl[]; stickersOff: boolean; fitted?: CoverChoice['fitted'] }
 /**
- * The cover's elements moved from one choice's layout to another's, which shows `ids` (its cover photo first). What
- * the app placed moves; elements without a role stay where they are. Also the photos it took off the cover.
+ * The cover's elements moved from one choice's layout to another's, which shows `ids` in its cells (its cover photo
+ * first). What the app placed moves; elements without a role stay where they are. Also the photos it took off the cover.
  */
-function relayout(b: Book, page: Page, from: CoverChoice, to: CoverChoice, ids: string[]): { els: Element[]; gone: PhotoEl[]; stickersOff: boolean } {
+function relayout(b: Book, page: Page, slots: CoverSlots, from: CoverChoice, to: CoverChoice, ids: readonly (string | undefined)[]): Relaid {
   const els = page.elements
   const hasDates = els.some((e) => e.type === 'text' && e.role === 'dates')
   const old = coverPhotoEls(page)
   const heroIdx = els.findIndex((e) => e === old[0])
   const tapeIdx = hasPolaroid(from.design) ? heroTapeIndex(els, heroIdx) : -1
-  const look = (id: string) => from.photoLooks?.[id]
+  const [heroId] = ids
 
   let placed: Element[] = []
   if (hasPolaroid(to.design)) {
-    const made = ids.length ? coverHero(b, to, { id: ids[0] }, hasDates) : null
-    const e = old.find((o) => o.photoId === ids[0])
+    const made = heroId !== undefined ? coverHero(b, to, { id: heroId }, hasDates) : null
+    const e = old.find((o) => o.photoId === heroId)
     if (made && e && hasPolaroid(from.design)) {
       // A polaroid to a polaroid: the owner's frame, and the tape or its absence, stay.
       placed = [{ ...e, box: made[0].box, rotation: made[0].rotation }]
       if (tapeIdx >= 0) placed.push({ ...els[tapeIdx], box: made[1].box, rotation: made[1].rotation })
     } else if (made && e) {
       placed = [{ ...e, box: made[0].box, rotation: made[0].rotation, frame: made[0].frame, caption: e.caption ?? '', role: 'cover-hero' }, made[1]]
-    } else if (made) placed = [withLook(made[0], look(ids[0])), made[1]]
+    } else if (made) placed = [withLook(made[0], from.photoLooks?.[heroId!]), made[1]]
   } else {
-    placed = placedPhotos(old, ids, coverSpots(b, to, hasDates).photos, to.design, from.design, 'front', from.photoLooks)
+    placed = placedPhotos(slots.els, ids, coverSpots(b, to, hasDates).photos, to.design, from.design, 'front', from.photoLooks)
   }
 
   // The photos take the place in the stack of the first one there was.
   const out: Element[] = []
+  const fitted: NonNullable<CoverChoice['fitted']> = {}
   let at = -1
   els.forEach((e, i) => {
     if (i === tapeIdx) return
     if (isCoverPhoto(e)) { if (at < 0) at = out.length; return }
-    out.push(isCoverText(e) ? relaidText(b, e, from, to, hasDates) : e)
+    if (!isCoverText(e)) { out.push(e); return }
+    const text = relaidText(b, e, from, to, hasDates)
+    if (text.fitted !== undefined) fitted[e.role] = text.fitted
+    out.push(text.e)
   })
   if (at < 0) at = aboveTexts(out)
   out.splice(at, 0, ...placed)
 
-  const stay = new Set(placed.flatMap((e) => (e.type === 'photo' ? [e.photoId] : [])))
-  return { ...relaidStickers(b, out, from, to), gone: old.filter((e) => !stay.has(e.photoId)) }
+  return { ...relaidStickers(b, out, from, to), gone: goneFrom(old, ids), ...(Object.keys(fitted).length ? { fitted } : {}) }
 }
 
 /** The cover's app-coloured words for another cover colour; the same array when none changes. */
@@ -151,57 +153,55 @@ function recolouredWords(b: Book, els: Element[], from: CoverChoice, to: CoverCh
 const withFrontPage = (b: Book, cover: CoverChoice, page: Page, next: Page): Book =>
   ({ ...b, cover, pages: b.pages.map((p) => (p === page ? next : p)) })
 
-/** A side's new choice with the owner's photo picks, and the photos it places, starting with `heroId`. Without the notes the last design left. */
-function choosePhotos<C extends BackChoice>(b: Book, side: CoverSide, to: C, design: CoverDesign, heroId: string | null, items: readonly MediaItem[]): { choice: C; ids: string[] } {
-  const { keptPhotoId: _kept, photoLooks: _looks, photoIds: _ids, ...rest } = to
-  void _kept; void _looks; void _ids
-  const photoIds = pickedPhotos(b, items, side)
-  const choice = { ...rest, ...(photoIds ? { photoIds } : {}) } as unknown as C
-  const ids = !heroId || hasNoPhoto(design, side) || design === 'photo' ? []
-    : design === 'collage' ? collagePhotos(b, { ...choice, design }, heroId, items, side) : [heroId]
-  return { choice, ids }
+/** A side's choice without what the last design left it to remember: its photos and how they looked. */
+function withoutPhotos<C extends BackChoice>(choice: C): Omit<C, 'photoIds' | 'placedIds' | 'keptPhotoId' | 'photoLooks'> {
+  const { photoIds: _ids, placedIds: _placed, keptPhotoId: _kept, photoLooks: _looks, ...rest } = choice
+  void _ids; void _placed; void _kept; void _looks
+  return rest
 }
 
-/** A side's choice with what to remember while its design does not show it: its cover photo, and how the photos `gone` looked. */
-function rememberPhotos<C extends BackChoice>(choice: C, side: CoverSide, design: CoverDesign, heroId: string | null, looks: CoverChoice['photoLooks'], gone: readonly PhotoEl[], ids: readonly string[]): C {
-  const photoLooks = rememberLooks(looks, gone, ids)
-  return { ...choice, ...(heroId && hasNoPhoto(design, side) ? { keptPhotoId: heroId } : {}), ...(photoLooks ? { photoLooks } : {}) }
+/** What a side remembers besides its slots: the cover photo while `design` does not show it, and how the photos `gone` looked. */
+function remembered(b: Book, side: CoverSide, design: CoverDesign, gone: readonly PhotoEl[], ids: readonly (string | undefined)[]): Pick<BackChoice, 'keptPhotoId' | 'photoLooks'> {
+  const heroId = coverHeroId(b, side)
+  const photoLooks = rememberLooks(savedChoice(b, side).photoLooks, gone, ids.filter((id): id is string => id !== undefined))
+  return { ...(heroId && hasNoPhoto(design, side) ? { keptPhotoId: heroId } : {}), ...(photoLooks ? { photoLooks } : {}) }
 }
 
 /**
- * The front changed to the choice `to`. A new design, title place or number of photos lays the cover out again; the
- * photos no longer shown, and how they looked, are remembered for the next design that shows them.
+ * The front changed to the choice `to`. A new design, title place or number of photos lays the cover out again, and so
+ * does `refill`; the photos no longer shown, and how they looked, are remembered for the next design that shows them.
+ * Only a new design or number, or `refill`, fills empty cells.
  */
-function changeCover(b: Book, page: Page, to: CoverChoice, items: readonly MediaItem[] = []): Book {
+function changeCover(b: Book, page: Page, to: CoverChoice, items: readonly MediaItem[] = [], refill = false): Book {
   const from = coverChoice(b)
-  const newDesign = to.design !== from.design
-  const moved = newDesign || titleAtOf(to) !== titleAtOf(from) || to.photoCount !== from.photoCount
-  if (!moved) return withFrontPage(b, to, page, { ...page, elements: recolouredWords(b, page.elements, from, to) })
+  const newDesign = to.design !== from.design, newCount = to.photoCount !== from.photoCount
+  if (!newDesign && !newCount && !refill && titleAtOf(to) === titleAtOf(from)) return withFrontPage(b, to, page, { ...page, elements: recolouredWords(b, page.elements, from, to) })
 
-  const heroId = coverHeroId(b)
-  const { stickersOff: _off, ...bare } = to
-  void _off
-  const { choice, ids } = choosePhotos<CoverChoice>(b, 'front', bare, to.design, heroId, items)
-  const { els, gone, stickersOff } = relayout(b, page, from, choice, ids)
-  const cover = rememberPhotos(choice, 'front', to.design, heroId, from.photoLooks, gone, ids)
-  return withFrontPage(b, { ...cover, ...(stickersOff ? { stickersOff: true } : {}) }, page, { ...page, elements: els })
+  const slots = coverSlots(b), laid = slots.shown.length
+  const fill = newDesign ? coverHeroId(b) !== null : newCount || refill
+  const { stickersOff: _off, fitted: _fitted, ...bare } = withoutPhotos(to)
+  void _off; void _fitted
+  // A collage made before the book grew keeps its number of photos when only its title moves.
+  const choice: CoverChoice = !fill && to.design === 'collage' && laid !== collageCount(b, to) ? { ...bare, photoCount: laid as 2 | 3 | 4 } : bare
+  const { ids, notes } = laidPhotos(b, 'front', choice, items, fill)
+  const { els, gone, stickersOff, fitted } = relayout(b, page, slots, from, choice, ids)
+  return withFrontPage(b, {
+    ...choice, ...notes, ...remembered(b, 'front', to.design, gone, ids), ...(fitted ? { fitted } : {}), ...(stickersOff ? { stickersOff: true } : {}),
+  }, page, { ...page, elements: els })
 }
 
 /**
  * The back changed to the saved choice `to`: its paper, its words' colours and, for a new design or number of
- * photos, where its parts are and its photos, which are remembered as the front's are.
+ * photos or with `refill`, where its parts are and its photos, which are remembered as the front's are.
  */
-function changeBack(b: Book, page: Page, to: BackChoice, items: readonly MediaItem[]): Book {
+function changeBack(b: Book, page: Page, to: BackChoice, items: readonly MediaItem[], refill = false): Book {
   const from = effectiveBack(b)
   const now = effectiveBack({ ...b, backCover: to })
-  if (now.design === from.design && now.photoCount === from.photoCount) return dressBack(b, withBackChoice(b, to), null, page.bgPhotoId ?? null, items)
-  const { design } = now
-  const heroId = coverHeroId(b, 'back') ?? (hasNoPhoto(design, 'back') ? null : autoBackPhoto(b, items))
-  const { choice, ids } = choosePhotos(b, 'back', to, design, heroId, items)
-  const old = coverPhotoEls(page), looks = b.backCover?.photoLooks
-  const placed = placedPhotos(old, ids, photoBoxes(b, now, 'back').photos, now.design, from.design, 'back', looks)
-  const gone = old.filter((e) => !ids.includes(e.photoId))
-  return dressBack(b, withBackChoice(b, rememberPhotos(choice, 'back', design, heroId, looks, gone, ids)), placed, heroId, items)
+  if (!refill && now.design === from.design && now.photoCount === from.photoCount) return dressBack(b, withBackChoice(b, to), null, page.bgPhotoId ?? null, items)
+  const { ids, heroId, notes } = laidPhotos(b, 'back', now, items, true)
+  const placed = placedPhotos(coverSlots(b, 'back').els, ids, photoBoxes(b, now, 'back').photos, now.design, from.design, 'back', b.backCover?.photoLooks)
+  const gone = goneFrom(coverPhotoEls(page), ids)
+  return dressBack(b, withBackChoice(b, { ...withoutPhotos(to), ...notes, ...remembered(b, 'back', now.design, gone, ids) }), placed, heroId, items)
 }
 
 /** The back page of `old` made to show what the choice of `b` says: its paper, pattern, picture, parts and, when given, its design's photos. */
@@ -244,7 +244,8 @@ export interface CoverOpts {
 /**
  * Switch the cover to a design, re-laying out the cover page and setting the back page to match, unless the back has
  * a design of its own. Keeps the title and dates wording (and hand-picked fonts, colours and sizes), the photos and
- * everything the user added. The same design and options return the same book, and so does a design the book has too
+ * everything the user added. The same design and options return the same book, unless a photo was deleted from it, whose place is
+ * then filled, and so does a design the book has too
  * few photos for; a change of only a colour, pattern or illustration moves nothing.
  */
 export const setCoverDesign = (design: CoverDesign, opts: CoverOpts = {}): Op => b => switchDesign(b, design, opts, coverChoice(b).titleAt)
@@ -258,7 +259,7 @@ function switchDesign(b: Book, design: CoverDesign, opts: CoverOpts, place: Titl
   const titleAt = place && titlePlaces(design).includes(place) ? place : undefined
   const { choice, same } = designChoice(from, page, design, opts)
   const to: CoverChoice = { ...choice, ...(titleAt ? { titleAt } : {}) }
-  if (same && titleAtOf(to) === titleAtOf(was)) return b
+  if (same && titleAtOf(to) === titleAtOf(was)) return hasGaps(b, 'front') ? changeCover(b, page, to, opts.items, true) : b
   return repaper(b, changeCover(b, page, to, opts.items), page, coverHeroId(b), opts.items)
 }
 
@@ -287,8 +288,8 @@ function designChoice(was: CoverChoice, page: Page, design: CoverDesign, opts: C
 /**
  * Give the back a design of its own, or with 'same' let it follow the front again. Its parts move to the area the
  * design leaves free; edited wording, fonts, colours and sizes and everything the owner added stay, and its photos,
- * colour and pattern are remembered from design to design. What is chosen already, and a design the book has too few
- * photos for, return the same book.
+ * colour and pattern are remembered from design to design. What is chosen already returns the same book, unless a photo
+ * was deleted from it, whose place is then filled, and so does a design the book has too few photos for.
  */
 export const setBackDesign = (design: CoverDesign | 'same', items: readonly MediaItem[], opts: Omit<CoverOpts, 'items'> = {}): Op => b => {
   const page = coverPage(b, 'back')
@@ -299,9 +300,10 @@ export const setBackDesign = (design: CoverDesign | 'same', items: readonly Medi
   // An illustrated back starts with the front's picture, if it has one.
   const illustration = opts.illustration ?? (own !== 'illustrated' && front.design === 'illustrated' ? front.illustration : undefined)
   const { choice, same } = designChoice(own ? effectiveBack(b) : startingBack(b), page, design, { ...opts, illustration })
-  if (own && same) return b
+  const gaps = !!own && same && hasGaps(b, 'back')
+  if (own && same && !gaps) return b
   const { off, strip, taken } = saved
-  return changeBack(b, page, { ...choice, ...(off ? { off } : {}), ...(strip ? { strip } : {}), ...(taken ? { taken } : {}) }, items)
+  return changeBack(b, page, { ...choice, ...(off ? { off } : {}), ...(strip ? { strip } : {}), ...(taken ? { taken } : {}) }, items, gaps)
 }
 
 /** What a back that follows the front starts its own design from: what it had before, else the front's colour, cloth and pattern. */
@@ -337,31 +339,23 @@ export const setTitlePlace = (place: TitlePlace): Op => b => {
   return changeCover(b, page, { ...cover, titleAt: place })
 }
 
-/** How many photos a collage shows, the added ones being the owner's earlier picks or the best moments of `items`. */
+/** How many photos a collage shows. Those there stay; the added ones, also in place of deleted ones, are what it showed there before or the best moments of `items`. */
 export const setCollageCount = (n: 2 | 3 | 4, items: readonly MediaItem[]): Op => b => {
   const page = coverPage(b), cover = coverChoice(b)
-  if (!page || cover.design !== 'collage' || n > b.photos.length || n === collageCount(b, cover)) return b
-  return changeCover(b, page, { ...cover, photoCount: n }, items)
+  if (!page || cover.design !== 'collage' || n > b.photos.length || (n === collageCount(b, cover) && !hasGaps(b, 'front'))) return b
+  return changeCover(b, page, { ...cover, photoCount: n }, items, true)
 }
 export const setBackCollageCount = (n: 2 | 3 | 4, items: readonly MediaItem[]): Op => b => {
   const page = coverPage(b, 'back'), own = b.backCover
-  if (!page || own?.design !== 'collage' || n > b.photos.length || n === collageCount(b, effectiveBack(b))) return b
-  return changeBack(b, page, { ...own, photoCount: n }, items)
-}
-
-/** `list` with `id` at `slot`; where `id` was already, the photo it takes the place of. */
-function putAt(list: readonly string[], slot: number, id: string): string[] {
-  const out = [...list]
-  const was = out[slot], at = out.indexOf(id)
-  out[slot] = id
-  if (at >= 0 && at !== slot) out[at] = was
-  return out.filter((x): x is string => x !== undefined)
+  if (!page || own?.design !== 'collage' || n > b.photos.length || (n === collageCount(b, effectiveBack(b)) && !hasGaps(b, 'back'))) return b
+  return changeBack(b, page, { ...own, photoCount: n }, items, true)
 }
 
 /**
  * Change a photo of the cover, `slot` 0 being the cover photo and the others a collage's: the background on a photo
  * cover, else the photo in its place (made in the design's spot if missing), and in a design without photos the one
- * it remembers. A photo a collage already shows changes places. The owner's pick is recorded, so a rebuild keeps it.
+ * it remembers. A photo a collage already shows changes places, and one shown before comes back as it looked. The
+ * owner's pick is recorded, so a rebuild keeps it.
  */
 export const setCoverPhoto = (photoId: string, slot = 0): Op => b => putPhoto(b, 'front', photoId, slot)
 /** The same for the back's own photos; a back that follows the front only remembers its photo. */
@@ -370,43 +364,57 @@ export const setBackPhoto = (photoId: string, slot = 0): Op => b => putPhoto(b, 
 function putPhoto(b: Book, side: CoverSide, photoId: string, slot: number): Book {
   const page = coverPage(b, side)
   if (!page || !b.photos.some((p) => p.id === photoId)) return b
-  const cover = shownChoice(b, side), { design } = cover
-  const shown = coverPhotoIds(b, side)
-  if (slot < 0 || slot > (design === 'collage' ? Math.min(shown.length, collageCount(b, cover) - 1) : 0)) return b
+  const cover = shownChoice(b, side), saved = savedChoice(b, side), { design } = cover
+  const { els, shown } = coverSlots(b, side)
+  if (slot < 0 || slot >= (design === 'collage' ? Math.max(shown.length, collageCount(b, cover)) : 1)) return b
   if ((hasNoPhoto(design, side) ? coverHeroId(b, side) : shown[slot]) === photoId) return b
-  // A collage's picks are a list in order, so changing one makes picks of all it shows.
-  const picks = pickedPhotos(b, [], side) ?? []
-  const listed = design === 'collage' ? [...new Set([...shown, ...picks])] : picks
   /** The book with this pick recorded, and the cover's page changed. */
-  const withPick = (next: Page, more: BackChoice = {}): Book => {
-    const picked = { ...savedChoice(b, side), photoIds: putAt(listed, slot, photoId), ...more }
-    return { ...b, ...(side === 'back' ? { backCover: picked } : { cover: { ...picked, design } }), pages: next === page ? b.pages : b.pages.map((p) => (p === page ? next : p)) }
+  const withPick = (from: Book, next: Page, more: BackChoice = {}): Book => {
+    const { photoLooks: _looks, ...rest } = savedChoice(from, side)
+    void _looks
+    const picked: BackChoice = { ...rest, ...pickedInto(from, side, slot, photoId), ...more }
+    return { ...from, ...(side === 'back' ? { backCover: picked } : { cover: { ...picked, design } }), pages: from.pages.map((p) => (p.id === page.id && p !== next ? next : p)) }
   }
 
-  if (hasNoPhoto(design, side)) return withPick(page, { keptPhotoId: photoId })
+  if (hasNoPhoto(design, side)) return withPick(b, page, { keptPhotoId: photoId, ...sameLooks(b, side) })
   if (design === 'photo') {
-    return setPagePaper(page.id, { background: page.background, paperColor: page.paperColor, bgPhotoId: photoId, bgFade: page.bgFade ?? 0 })(withPick(page))
+    return setPagePaper(page.id, { background: page.background, paperColor: page.paperColor, bgPhotoId: photoId, bgFade: page.bgFade ?? 0 })(withPick(b, page, sameLooks(b, side)))
   }
-  const els = coverPhotoEls(page)
-  const target = els[slot]
+  if (slot >= shown.length) {
+    // The book grew since the collage was laid out, so its new cells are made first.
+    const grown = side === 'back' ? changeBack(b, page, saved, [], true) : changeCover(b, page, cover, [], true)
+    const next = putPhoto(grown, side, photoId, slot)
+    return next === grown ? withPick(grown, coverPage(grown, side)!, sameLooks(grown, side)) : next
+  }
+  const target = els[slot], other = els.find((e, i) => i !== slot && e?.photoId === photoId)
+  const look = saved.photoLooks?.[photoId]
+  const photoLooks = rememberLooks(saved.photoLooks, target && !other ? goneFrom([target], els.filter((e) => e !== target).map((e) => e?.photoId)) : [], [photoId])
+  const looks: BackChoice = photoLooks ? { photoLooks } : {}
+  /** `e` in the place of `spot`: a photo already on the cover takes its crop, filter and brightening along. */
+  const inPlaceOf = (e: PhotoEl, spot: PhotoEl): PhotoEl => ({ ...e, box: spot.box, rotation: spot.rotation, frame: spot.frame, role: spot.role })
   if (target) {
-    const other = els.find((e) => e !== target && e.photoId === photoId)
-    /** `e` in the place of `spot`: a photo already on the cover takes its crop, filter and brightening along. */
-    const inPlaceOf = (e: PhotoEl, spot: PhotoEl): PhotoEl => ({ ...e, box: spot.box, rotation: spot.rotation, frame: spot.frame, role: spot.role })
-    // Brighten belongs to the image, so a new photo starts without it; the filter stays.
-    const { brighten: _drop, ...rest } = target
+    // Brighten belongs to the image, so a new photo starts without it; the filter stays, unless the photo had its own look.
+    const { brighten: _drop, filter, ...rest } = target
     void _drop
-    const chosen: PhotoEl = other ? inPlaceOf(other, target) : { ...rest, photoId, crop: { ...FULL_CROP } }
-    return withPick({ ...page, elements: page.elements.map((e) => (e === target ? chosen : other && e === other ? inPlaceOf(target, other) : e)) })
+    const fresh: PhotoEl = { ...rest, photoId, crop: { ...FULL_CROP } }
+    const chosen = other ? inPlaceOf(other, target) : look ? withLook(fresh, look) : { ...fresh, ...(filter ? { filter } : {}) }
+    return withPick(b, { ...page, elements: page.elements.map((e) => (e === target ? chosen : other && e === other ? inPlaceOf(target, other) : e)) }, looks)
   }
   const hasDates = page.elements.some((e) => e.type === 'text' && e.role === 'dates')
-  const box = (side === 'back' ? photoBoxes(b, cover, 'back') : coverSpots(b, cover, hasDates)).photos[slot]
+  const laid: CoverChoice = design === 'collage' ? { ...cover, photoCount: shown.length as 2 | 3 | 4 } : cover
+  const box = (side === 'back' ? photoBoxes(b, laid, 'back') : coverSpots(b, laid, hasDates)).photos[slot]
   const made: Element[] | null = box ? [coverPhotoEl(design, photoId, box, slot, side)] : coverHero(b, cover, { id: photoId }, hasDates)
   if (!made) return b
-  const last = els.at(-1)
-  const at = last ? page.elements.indexOf(last) + 1 : side === 'back' ? 0 : aboveTexts(page.elements)
-  return withPick({ ...page, elements: [...page.elements.slice(0, at), ...made, ...page.elements.slice(at)] })
+  const spot = made[0] as PhotoEl
+  made[0] = other ? inPlaceOf(other, spot) : withLook(spot, look)
+  // The photos are stacked in the order of their slots.
+  const rest = page.elements.filter((e) => e !== other)
+  const under = els.findLast((e, i) => i < slot && e && e !== other), over = els.find((e, i) => i > slot && e && e !== other)
+  const at = under ? rest.indexOf(under) + 1 : over ? rest.indexOf(over) : side === 'back' ? 0 : aboveTexts(rest)
+  return withPick(b, { ...page, elements: [...rest.slice(0, at), ...made, ...rest.slice(at)] }, looks)
 }
+/** A side's remembered looks, as part of a choice. */
+const sameLooks = (b: Book, side: CoverSide): BackChoice => { const { photoLooks } = savedChoice(b, side); return photoLooks ? { photoLooks } : {} }
 
 const sameColour = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 const inList = (list: string[], c: string) => list.some((x) => sameColour(x, c))

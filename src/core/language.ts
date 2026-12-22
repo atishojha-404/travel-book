@@ -2,7 +2,7 @@
 // Each such value records what it said (a `Said`); a value whose text still equals the old language's rendering
 // is rewritten in the new one, any other loses its record so later changes leave it alone. Nothing moves.
 import { langOf, say, type LangId, type Said } from './lang'
-import type { Book, Element, Page } from './model'
+import type { BackChoice, Book, Element, Page, PhotoLook } from './model'
 import type { Op } from './ops'
 
 /** The text of `s` in the book's language: what a writer puts in the book and records next to it. */
@@ -70,6 +70,17 @@ function rewritePage(p: Page, from: LangId, to: LangId): Page {
   return changed ? { ...p, elements } : p
 }
 
+/** A cover's choice with the captions it remembers in `to`. */
+function rewriteLooks<C extends BackChoice>(c: C, from: LangId, to: LangId): C {
+  if (!Object.values(c.photoLooks ?? {}).some((l) => l.captionSaid)) return c
+  const looks = Object.entries(c.photoLooks ?? {}).map(([id, l]): [string, PhotoLook] => {
+    if (!l.captionSaid) return [id, l]
+    const r = rewrite(l.caption ?? '', l.captionSaid, from, to)
+    return [id, r ? { ...l, caption: r.text } : without(l, 'captionSaid')]
+  })
+  return { ...c, photoLooks: Object.fromEntries(looks) }
+}
+
 /**
  * Change the book language in one Op: recorded values still as the app wrote them are rewritten, edited ones keep
  * their text and lose their record. Only recorded values and `book.lang` change (absent for English); nothing is
@@ -80,5 +91,9 @@ export const setLanguage = (lang: LangId): Op => b => {
   if (from === lang) return b
   const { lang: _old, ...rest } = b
   void _old
-  return { ...rest, ...(lang !== 'en' ? { lang } : {}), pages: b.pages.map((p) => rewritePage(p, from, lang)) }
+  return {
+    ...rest, ...(lang !== 'en' ? { lang } : {}),
+    ...(b.cover ? { cover: rewriteLooks(b.cover, from, lang) } : {}), ...(b.backCover ? { backCover: rewriteLooks(b.backCover, from, lang) } : {}),
+    pages: b.pages.map((p) => rewritePage(p, from, lang)),
+  }
 }

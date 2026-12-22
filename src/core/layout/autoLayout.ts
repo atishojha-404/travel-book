@@ -75,7 +75,7 @@ export function autoLayout(book: Book, items: MediaItem[], features?: Map<string
 
   // The cover's choices are book-level and survive a re-layout, and so do the photos the owner picked for it.
   const { choice, photoIds } = coverForBuild(next, items, coverPhoto?.id)
-  if (book.cover || choice.design !== 'kraft') next = { ...next, cover: choice }
+  if (book.cover || choice.design !== 'kraft' || choice.photoIds) next = { ...next, cover: choice }
   // An older book's cloth colour is only on its cover page.
   const oldCover = book.pages.find((p) => p.kind === 'cover')
   const clothColor = choice.clothColor ?? (oldCover?.background === 'cloth' ? oldCover.paperColor : undefined)

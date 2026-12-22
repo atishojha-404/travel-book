@@ -3,7 +3,7 @@
 // elements in the area its design leaves free. Each carries a back role (the photos' tapes an id convention), so a
 // part can be found again: to untick it, to move it when the design changes, or to replace it in a refill.
 import { isBackElement, isBackPhoto, isBackText } from '../backRoles'
-import { autoBackPhoto, collagePhotos, coverHeroId, coverPhotoEls, coverPhotoIds, isCoverPhoto } from '../coverPhotos'
+import { coverHeroId, coverPhotoIds, coverSlots, isCoverPhoto, laidPhotos, placedPhotos } from '../coverPhotos'
 import { WORDS, say, type Said } from '../lang'
 import { rendered } from '../language'
 import type { MediaItem } from '../media'
@@ -13,7 +13,7 @@ import { BACK_BAND_FRACTION } from '../paper'
 import { PT_TO_MM } from '../style'
 import { STYLES, effectiveBack, hash, pickTapeColor, restyleText, roleDefault, sizeFactor, type StyledCover } from '../styles'
 import { safeBox } from '../units'
-import { coverPhotoEl, evenBox, hasNoPhoto, photoBoxes, rows } from './coverLayout'
+import { evenBox, hasNoPhoto, photoBoxes, rows } from './coverLayout'
 import { POLAROID_ASPECT, TAPE_H, estimateTextHeightMm, polaroid, polaroidFit, saidText, tapeFit, text } from './diary'
 import { fitWidth } from './specialCommon'
 import { bestMoments, tripCounts } from './specialPages'
@@ -22,7 +22,6 @@ import { pageSide } from './spreads'
 export { isBackElement }
 type Side = 'left' | 'right'
 type TextEl = Extract<Element, { type: 'text' }>
-type PhotoEl = Extract<Element, { type: 'photo' }>
 
 export const CLOSING = WORDS.en.closing
 export const UNTIL = WORDS.en.until
@@ -560,18 +559,6 @@ export function refreshBackBlurb(before: Book, after: Book): Book {
   return withElements(after, i, elements)
 }
 
-/** The photos the back's design places, in their boxes: those on the page as the owner left them, and the app's where one is missing. */
-function designPhotos(b: Book, choice: CoverChoice, els: readonly PhotoEl[], items: MediaItem[]): PhotoEl[] {
-  const { photos } = photoBoxes(b, choice, 'back')
-  const heroId = photos.length ? els[0]?.photoId ?? autoBackPhoto(b, items) : null
-  if (!heroId) return []
-  const ids = choice.design === 'collage' ? collagePhotos(b, { ...choice, photoIds: els.map((e) => e.photoId) }, heroId, items, 'back') : [heroId]
-  return ids.map((id, i) => {
-    const e = els.find((x) => x.photoId === id)
-    return e ? { ...e, box: photos[i], rotation: 0 } : coverPhotoEl(choice.design, id, photos[i], i, 'back')
-  })
-}
-
 /**
  * Fill the back page from the trip, as one op: what an earlier fill made (back roles, the tapes of the back photos
  * it removes and any back tape left without its photo) goes, and a fresh set of every part the owner has not
@@ -587,7 +574,10 @@ export const fillBackCover = (items: MediaItem[]): Op => b => {
   const staying = new Set(page.elements.filter((e) => e.type === 'photo' && !isBackPhoto(e)).map((e) => `${e.id}.tape`))
   const kept = page.elements.filter((e) => (e.type === 'tape' ? !isBackElement(e) || staying.has(e.id) : !isBackElement(e)))
   const own = !!b.backCover?.design
-  const photos = own ? designPhotos(b, choice, coverPhotoEls(page), items) : []
+  // The design's photos stay as the owner left them, with the app's where one is missing.
+  const boxes = own ? photoBoxes(b, choice, 'back').photos : []
+  const { ids, notes } = laidPhotos(b, 'back', choice, items, true)
+  const photos = placedPhotos(coverSlots(b, 'back').els, ids, boxes, choice.design, choice.design, 'back', b.backCover?.photoLooks)
   const withPhotos = withElements(b, i, [...photos, ...kept])
   const parts = backElements(withPhotos, items, pageSide(i))
   const filled = withElements(b, i, [...photos, ...parts, ...kept])
@@ -595,5 +585,5 @@ export const fillBackCover = (items: MediaItem[]): Op => b => {
   // What a design leaves out may come back with another; a part with nothing to show was not taken.
   const missing = backParts(filled, items), off = b.backCover?.off ?? []
   const taken = ORDER.filter((p) => !off.includes(p) && !missing[p].on && missing[p].problem !== 'Nothing to show yet')
-  return withBackChoice(filled, { ...b.backCover, taken })
+  return withBackChoice(filled, { ...b.backCover, ...(photos.length ? { photoIds: undefined, ...notes } : {}), taken })
 }

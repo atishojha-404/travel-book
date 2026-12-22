@@ -53,8 +53,10 @@ export const TITLE_PLACES: readonly TitlePlace[] = ['top', 'middle', 'bottom']
 /** What the app puts on the back cover, each with a tick box. */
 export type BackPart = 'blurb' | 'photos' | 'facts' | 'barcode' | 'until' | 'made'
 export const BACK_PARTS: readonly BackPart[] = ['blurb', 'photos', 'facts', 'barcode', 'until', 'made']
-/** How a cover photo was cropped and coloured, remembered while no design shows it. */
-export interface PhotoLook { crop: Box; filter?: FilterId; brighten?: true }
+/** How a cover photo was cropped and coloured, and its caption, remembered while no design shows it. */
+export interface PhotoLook { crop: Box; filter?: FilterId; brighten?: true; caption?: string; captionSaid?: Said }
+/** The most photo looks a cover remembers: the latest ones. */
+export const MAX_PHOTO_LOOKS = 200
 /** What a cover looks like. Colours are '#rrggbb'. */
 export interface CoverChoice {
   design: CoverDesign; illustration?: IllustrationId
@@ -63,19 +65,23 @@ export interface CoverChoice {
   pattern?: PatternId
   /** Absent: the design's usual place. */
   titleAt?: TitlePlace
-  /** The photos the owner picked, in order; absent while the app picks them. */
+  /** Those of the photos the owner picked; absent while the app picks them all. */
   photoIds?: string[]
+  /** What each photo slot had when the app last placed them, the cover photo's first, also those the design now does not show. A photo on the page that differs is one the owner swapped in. */
+  placedIds?: string[]
   /** How many photos a collage has. */
   photoCount?: 2 | 3 | 4
   /** The cover photo, remembered while the design shows none. */
   keptPhotoId?: string
   /** By photo id. */
   photoLooks?: Record<string, PhotoLook>
+  /** The sizes (pt, in Diary's fonts) the app shrank the title and the dates to, by which it knows them as its own once they are worded anew. */
+  fitted?: { title?: number; dates?: number }
   /** The app took its corner stickers away, so it may put them back. */
   stickersOff?: true
 }
 /** The back cover's own choice; without a `design` it follows the front. */
-export type BackChoice = Partial<Omit<CoverChoice, 'titleAt' | 'stickersOff'>> & {
+export type BackChoice = Partial<Omit<CoverChoice, 'titleAt' | 'stickersOff' | 'fitted'>> & {
   /** The parts the owner unticked. */
   off?: BackPart[]
   /** The owner has the small photos on a design that shows a photo of its own, where they start unticked. */

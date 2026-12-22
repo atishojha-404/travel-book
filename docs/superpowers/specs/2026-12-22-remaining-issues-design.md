@@ -1,0 +1,104 @@
+# Remaining known issues — design
+
+Outline approved 2026-12-22 (with three downloads: GeoNames cities500, Firefox 115 ESR, Playwright WebKit; the
+browsers are for checking only and never ship). The owner said "you make the calls"; every *(Call)* is mine.
+
+## Why
+
+What was left after the known-issues cleanup. The worst is place names: at 15 famous spots the app got several wrong,
+among them Bhaktapur ("Madhyapur Thimi"), the Gateway of India ("Dhārāvi") and the Golden Gate ("Chinatown").
+
+## 1. Place names
+
+**Cause.** The list keeps only a population's order of magnitude, does not say which places are city districts, and
+Bhaktapur's population in GeoNames is 0.
+
+**Place file, version 3.** Same layout and size as version 2, but the one byte per place becomes:
+- low 7 bits: `min(127, round(16 × log10(population)))`;
+- high bit: set for a section of a city (GeoNames feature code `PPLX`).
+
+`parsePlaces` refuses other versions, as today. A population of 0 is replaced when packing by what the feature code
+suggests: `PPLC` 200,000; `PPLA` 50,000; `PPLA2` and `PPLA3` 20,000; `PPLA4` 2,000; anything else 300. Rows dropped
+today (historical, abandoned, destroyed, numbered districts) stay dropped; `PPLCH` (historical capital) is dropped too.
+
+**Rule** (replaces the window-and-tier rule in `nearestPlace`):
+- A place can name a photo within its reach: 7 km below 10,000 people, 12 km below 100,000, 15 km below 3,000,000,
+  25 km from there up. *(Call: 25 km because Mumbai's point is 17.5 km from the Gateway of India.)*
+- Among places in reach that are **not** sections, the highest `population / (km + 0.5)²` wins.
+- Only if there is none, the same among sections.
+- Otherwise no name. Saved books keep the names they have.
+
+**Tried on 61 spots:** right or acceptable at all but four: Kochi's fort (Kanayannur) and Sintra (Algueirão) are
+oddities of the data; Lumbini and Lukla are not in cities500 at all and get no name.
+
+## 2. Altitude from a plane window
+
+Read `GPSSpeed` (+ `GPSSpeedRef`: K km/h, M mph, N knots; K when missing) into `ExifInfo.speedKmh`.
+
+A dated photo with GPS counts as **in the air** when
+- its own speed is over 250 km/h; or
+- it has an altitude, and on **each** side in time there is a photo more than 1,000 m lower, at least one minute away,
+  such that the leg to the nearest such photo is faster than 300 km/h. Photos already in the air by speed are skipped
+  when looking for that neighbour.
+
+*(Call: comparing with the nearest much lower photo on each side catches a whole run of window photos, whose own
+neighbours are at the same height. Needing both sides keeps Delhi → Leh: nothing much lower follows Leh at speed.)*
+
+The day line and "The climb" prompt leave out altitudes of photos in the air. Altitudes over 8,849 m are never kept.
+All photos, picked or not, are used to judge a flight. An unknown speed and too few neighbours means "on the ground".
+
+## 3. Home left off the maps
+
+`Book.keepHome?: true` — the maps keep the start and end near the first photo. `routePoints` skips `trimHome` then.
+`serialize` keeps only `true`.
+
+In **Book settings** on the Pick screen, only when trimming would change this trip's route, a tick box (ticked by
+default, i.e. `keepHome` unset): `Leave {place} off the maps at the start and end`, `{place}` being the most common
+place among the trimmed photos, or `home` when none is known. Hint: `For when {place} is where you live. Untick it if
+you stayed there on the trip.` When the book has pages, also: `Maps already in the book change when you rebuild the
+layout.` The box stays visible while unticked. One undo step.
+
+## 4. Earlier versions
+
+- **Per trip, not per folder name.** The 30 unnamed / 20 named limits count only versions of the same trip: the same
+  folder name, and the same folder key or books that share photos (the `sharesPhotos` rule).
+- **200 unnamed versions across all trips** (`VERSION_LIMITS.total`). After a version is added, the oldest unnamed ones
+  of any trip go until 200 are left. Never dropped: named versions, the one just added, and the newest 5 unnamed of
+  each folder key (`VERSION_LIMITS.floor`), so the total can go over 200 when there are very many trips.
+- Other trips' books must not be read on each add. A small index in its own store
+  (`travel-book-versions-index` / `versions`) holds `{ savedAt, folderKey, named }` under each version's key. A version
+  missing from it is read once and added; an index entry without a version is removed. A failed index never stops a
+  version being kept.
+- When storage is full, the oldest unnamed version of this trip goes first, as today, then the oldest of any trip.
+
+## 5. Change folder
+
+In browsers with folder write access, **Change folder** opens a small dialog, title `Change folder`, with
+**Open trip folder** and `Can't choose your folder? Open it read-only`, the same two choices as the start card. In other
+browsers it opens the read-only picker straight away, as today.
+
+## 6. The blank page mark
+
+`filler` is removed from a page as soon as its own contents or paper are changed by the person, including becoming
+either side of a panorama. Book-wide changes (a style, a look, paper for all pages) and the app's own page shuffling
+leave it. So a page someone has used is never dropped later, even if emptied again.
+
+## 7. Checks
+
+- The flipbook: made and opened in Firefox 115 ESR, and opened in WebKit if it runs on this machine.
+- "How it will print" and turning spreads with the CPU slowed 6× at phone size; fix clear jank in our own code.
+- A proof PDF for the owner: the Vintage map paper as the app prints it, and the hi, ne, fr, es, de word lists beside
+  English. It is handed over, not committed.
+
+## Non-goals
+
+A setting for which place is home; renaming places in saved books; naming spots GeoNames lacks; Safari itself.
+
+## Approaches
+
+- **Names:** (a) finer population steps with the old window rule still lets a near small town beat a city or the
+  reverse; (b) always the nearest place gives suburbs; (c) a population-over-distance score with districts last —
+  chosen, tested on the 61 spots.
+- **Home:** guessing home from nights stayed cannot tell a hotel from a house; asking is the only sure way.
+- **Cap:** reading every version on each add is slow; time in the key would need renaming stored records; an index is
+  small and can rebuild itself.

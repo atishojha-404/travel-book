@@ -200,7 +200,8 @@ minutes).
 - Using a look whose cover design and title place the book has already lays nothing out again (a collage with another number of photos is laid out again): a title or photo the owner
   moved stays where it is, and only the colours, pattern and ticks change.
 - A paper the owner put on a cover stays when the look has the design that cover has already, and so does the cover's own
-  colour, which its words are made to read on.
+  colour. Its words get a colour that reads on that paper when the design's does not, until the paper goes; on a photo
+  they keep the one they had.
 - A look in another language changes the language first, so the parts are ticked by the words the book gets.
 - New saved fields: on `book.cover`, `color`, `pattern`, `titleAt`, `photoIds`; and `book.backCover` with the same fields
   plus `design`, `illustration`, `clothColor` and `off` (parts unticked); the remembered photo settings; and a mark that the app took the corner

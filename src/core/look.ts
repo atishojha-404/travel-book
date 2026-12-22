@@ -14,6 +14,7 @@ import { isCoverText, refitWords, relaidText } from './layout/coverWords'
 import { rotatedBounds } from './layout/diary'
 import type { MediaItem } from './media'
 import type { BackChoice, Book, Box, CoverChoice, CoverDesign, Element, IllustrationId, Page, PatternId, StyleId, TitlePlace } from './model'
+import { inDesignInk, inStyleInk } from './ownPaper'
 import { FULL_CROP, setPagePaper, withPaper, type Op } from './ops'
 import { CLOTH_COLOURS } from './style'
 import { STYLES, coverChoice, coverPaper, effectiveBack, patternOf, pickTapeColor, placeOf, restyleText, samePaper, splitBack, stylePaper } from './styles'
@@ -194,9 +195,10 @@ function laidCells(b: Book, choice: CoverChoice): Box[] {
 }
 
 /** The back page of `old` made to show what the choice of `b` says: its paper, pattern, picture, parts and, when given, its design's photos. */
-function dressBack(old: Book, b: Book, photos: PhotoEl[] | null, heroId: string | null, items: readonly MediaItem[] = []): Book {
-  const page = coverPage(b, 'back')
-  if (!page) return b
+function dressBack(was: Book, next: Book, photos: PhotoEl[] | null, heroId: string | null, items: readonly MediaItem[] = []): Book {
+  const old = inDesignInk(was, 'back'), page = coverPage(old, 'back')
+  if (!page) return next
+  const b = old === was ? next : { ...next, pages: next.pages.map((p) => (p.kind === 'back' ? page : p)) }
   const from = effectiveBack(old), now = effectiveBack(b)
   const out = setPagePaper(page.id, coverPaper(now, heroId ?? undefined))(b)
   // A picture on a back that follows the front is not the app's: it is left as it was.
@@ -267,7 +269,8 @@ function switchDesign(b: Book, design: CoverDesign, opts: CoverOpts, place: Titl
     // A book saved before renamed titles were fitted may have one over its dates.
     return hasGaps(b, 'front') ? changeCover(b, page, to, opts.items, true) : refitWords(b, b)
   }
-  return repaper(b, changeCover(b, page, to, opts.items), page, coverHeroId(b), opts.items)
+  const old = inDesignInk(b, 'front'), front = coverPage(old)!
+  return repaper(old, changeCover(old, front, to, opts.items), front, coverHeroId(b), opts.items)
 }
 
 /** A side's choice `was`, on `page`, switched to `design`: what it keeps and starts with, and whether it looks the same. */
@@ -498,5 +501,5 @@ export const restyleBook = (id: StyleId): Op => b => {
     void _pl
     base = Object.keys(keep).length ? { ...noLook, pageLook: keep } : noLook
   }
-  return base
+  return inStyleInk(b, inStyleInk(b, base, 'front'), 'back')
 }

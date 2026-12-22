@@ -35,5 +35,6 @@ export default defineConfig({
   build: { target: 'es2022' },
   optimizeDeps: { exclude: ['harfbuzzjs'], esbuildOptions: { target: 'es2022' } },
   // unstubGlobals: a vi.stubGlobal in one test file never leaks into the next test.
-  test: { include: ['tests/unit/**/*.test.{ts,tsx}'], unstubGlobals: true },
+  // Some tests lay out hundreds of books, which can pass the usual 5 s on a slow or busy computer such as GitHub's.
+  test: { include: ['tests/unit/**/*.test.{ts,tsx}'], unstubGlobals: true, testTimeout: 30_000 },
 })

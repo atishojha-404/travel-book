@@ -1,6 +1,6 @@
 // What the back cover keeps of the owner's: lines re-worded, resized, moved or translated, an edited year, and a small
 // photo strip with no room; and that a page not matching its saved choice is put right.
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { contrast } from '../../src/core/coverColour'
 import { applyLook, lookOf as captureLook, type Look } from '../../src/core/bookLook'
 import { applyCrew } from '../../src/core/crew'
@@ -18,9 +18,6 @@ import { brightenPhotos, History, removeElement, setAllPhotoFilters, setAllPhoto
 import { fromJson, relink, toJson } from '../../src/core/serialize'
 import { effectiveBack, roleDefault } from '../../src/core/styles'
 import { PAGE_PRESETS, safeBox } from '../../src/core/units'
-
-// Many books are laid out per test, which can pass the usual 5 s on a busy computer.
-vi.setConfig({ testTimeout: 30_000 })
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
 type TextEl = Extract<Element, { type: 'text' }>

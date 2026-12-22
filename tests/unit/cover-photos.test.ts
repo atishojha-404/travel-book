@@ -1,6 +1,6 @@
 // The photos of the front and the back cover, slot by slot: what stays through every change, what the owner's own swaps
 // and deletions mean, what a rebuild may choose again, and what is remembered of a photo no design shows.
-import { describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { fillBackCover } from '../../src/core/layout/backCover'
 import { autoLayout } from '../../src/core/layout/autoLayout'
 import { photoBoxes, titlePlaces, type CoverSide } from '../../src/core/layout/coverLayout'
@@ -16,9 +16,6 @@ import type { Features } from '../../src/core/score'
 import { fromJson, LIMITS, toJson } from '../../src/core/serialize'
 import { coverChoice, effectiveBack } from '../../src/core/styles'
 import { PAGE_PRESETS } from '../../src/core/units'
-
-// Many books are laid out per test, which can pass the usual 5 s on a busy computer.
-vi.setConfig({ testTimeout: 30_000 })
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
 type TextEl = Extract<Element, { type: 'text' }>

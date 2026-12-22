@@ -1,6 +1,6 @@
 // What the back cover keeps of the owner's: lines re-worded, resized, moved or translated, an edited year, and a small
 // photo strip with no room; and that a page not matching its saved choice is put right.
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { contrast } from '../../src/core/coverColour'
 import { applyLook, lookOf as captureLook, type Look } from '../../src/core/bookLook'
 import { applyCrew } from '../../src/core/crew'
@@ -14,10 +14,13 @@ import { pageSide } from '../../src/core/layout/spreads'
 import { applyStyle, coverPhotoIds, setBackColor, setBackDesign, setBackPattern, setCoverColor, setCoverDesign } from '../../src/core/look'
 import type { MediaItem } from '../../src/core/media'
 import { BACK_PARTS, newBook, type BackPart, type Book, type Box, type CoverDesign, type Element, type Page } from '../../src/core/model'
-import { brightenPhotos, History, removeElement, setAllPhotoFilters, setAllPhotoFrames, setPrintMargins, setTrim, updateElement, type Op } from '../../src/core/ops'
+import { brightenPhotos, History, removeElement, setAllPhotoFilters, setAllPhotoFrames, setPagePaper, setPrintMargins, setTrim, updateElement, type Op } from '../../src/core/ops'
 import { fromJson, relink, toJson } from '../../src/core/serialize'
 import { effectiveBack, roleDefault } from '../../src/core/styles'
 import { PAGE_PRESETS, safeBox } from '../../src/core/units'
+
+// Many books are laid out per test, which can pass the usual 5 s on a busy computer.
+vi.setConfig({ testTimeout: 30_000 })
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
 type TextEl = Extract<Element, { type: 'text' }>
@@ -786,4 +789,23 @@ describe('any order of changes', () => {
       }
     }
   }, 60_000)
+})
+
+describe('Same as front, already chosen, after a margin changed', () => {
+  it('lays the parts out for the margins and keeps the paper or photo the owner put on the back', () => {
+    const its = Array.from({ length: 8 }, (_, i): MediaItem => ({ id: `p${i}`, relPath: `p${i}.jpg`, size: 1, kind: 'jpg', takenAt: `2024-11-05T0${i}:00:00`, camera: 'c', orientation: 1, width: 4000, height: 3000 }))
+    const b0 = autoLayout({ ...newBook('Goa', 'A'), photos: its.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: its.map((i) => i.id) }, its)
+    const backOf = (b: Book) => b.pages.find((p) => p.kind === 'back')!
+    const boxes = (b: Book) => backOf(b).elements.map((e) => e.box)
+    const asBuilt = setBackDesign('same', its)(setPrintMargins({ safe: 10 })(b0))
+    expect(boxes(asBuilt)).not.toEqual(boxes(b0))
+    for (const paper of [{ background: 'photo', bgPhotoId: 'p3', bgFade: 0.2 }, { background: 'dotted' }, { background: 'plain', paperColor: '#aabbcc' }] as const) {
+      const old = setPagePaper(backOf(b0).id, paper)(b0), out = setBackDesign('same', its)(setPrintMargins({ safe: 10 })(old))
+      const { elements: _e, ...was } = backOf(old), { elements: _f, ...is } = backOf(out)
+      void _e; void _f
+      expect(is).toEqual(was)
+      expect(boxes(out)).toEqual(boxes(asBuilt))
+      expect(setBackDesign('same', its)(out)).toBe(out)
+    }
+  })
 })

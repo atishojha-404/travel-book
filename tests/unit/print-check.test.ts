@@ -253,7 +253,7 @@ describe('copies', () => {
     // the hero stops short of the bleed line on every side, so its edge warning is not a deliberate bleed
     b.pages[0] = page('c', 'cover', [photo('hero', { photoId: 'p', role: 'cover-hero', box: { x: 4, y: 20, w: 40, h: 30 } })])
     const r = printCheck(b, its, { copies: true })
-    const copy = r.filter((i) => i.label === "Maximilian Featherstonehaugh's cover")
+    const copy = r.filter((i) => i.label === "Maximilian Featherstonehaugh's cover" && i.check !== 'tiny')
     expect(copy.map((i) => [i.check, i.pageId, i.message])).toEqual([['edge', null, expect.stringMatching(/^\u201cMaximilian .* runs into the edge and may be trimmed$/)]])
     expect(r.filter((i) => i.label === 'Cover').map((i) => i.elId)).toEqual(['hero'])
   })
@@ -465,5 +465,18 @@ describe('the covers\' designs', () => {
     const small = its.map((i) => (i.id === 'i9' ? { ...i, width: 400, height: 300 } : i))
     const b = { ...setCoverDesign('collage', { items: its })(made), crew: [{ id: 'm', name: 'Maya', coverPhotoId: 'i9' }] }
     expect(printCheck(b, small, { copies: true }).filter((i) => i.pageId === null).map((i) => [i.label, i.check])).toEqual([["Maya's cover", 'blurry']])
+  })
+})
+
+describe('the name on a friend\'s cover', () => {
+  test('too small to read well is told of, like other text', () => {
+    const its = [media('p', 6000, 4500)]
+    const run = (name: string, w: number) => {
+      const made = autoLayout({ ...newBook('Trip', 'A'), trim: { w, h: w, preset: 'custom' }, gutterSafe: 8, photos: [{ id: 'p', relPath: 'p.jpg', size: 1, takenAt: null }], picks: ['p'] }, its)
+      const b = { ...setCoverDesign('plain')(made), crew: [{ id: 'm', name }] }
+      return printCheck(b, its, { copies: true }).filter((i) => i.pageId === null).map((i) => [i.check, i.severity, i.key, i.message])
+    }
+    expect(run('Maximiliana Alexandra Hohenlohe', 60)).toEqual([['tiny', 'note', 'tiny:copy-m:copy-name', expect.stringMatching(/^Text is very small \(7(\.\d)? pt\)$/)]])
+    expect(run('Asha', 203)).toEqual([])
   })
 })

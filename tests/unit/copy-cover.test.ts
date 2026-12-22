@@ -1,7 +1,10 @@
+import { readFileSync } from 'node:fs'
 import { describe, expect, test } from 'vitest'
-import { newBook, type Book, type Box, type CoverDesign, type CrewMember, type Element, type Page, type TitlePlace } from '../../src/core/model'
+import { setLanguage } from '../../src/core/language'
+import { layoutText } from '../../src/core/pdf/text'
+import { newBook, type Book, type Box, type CoverDesign, type CrewMember, type Element, type FontId, type Page, type TitlePlace } from '../../src/core/model'
 import type { MediaItem } from '../../src/core/media'
-import { PAGE_PRESETS, safeBox } from '../../src/core/units'
+import { PAGE_PRESETS, mmToPt, safeBox } from '../../src/core/units'
 import { autoLayout } from '../../src/core/layout/autoLayout'
 import { COVER_STICKER_MARGIN_MM, COVER_STICKER_MM, coverSpots, titlePlaces } from '../../src/core/layout/coverLayout'
 import { contrast } from '../../src/core/coverColour'
@@ -356,3 +359,55 @@ describe('a friend\'s copy of every cover', () => {
   })
 })
 const sameAs = (a: Box, b: Box) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h
+
+describe('the copy and volume lines drawn with the app\'s fonts', () => {
+  const buf = (name: string) => { const b = readFileSync(`public/fonts/${name}.ttf`); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer }
+  const FONTS: Partial<Record<FontId, ArrayBuffer>> = {
+    caveat: buf('Caveat-VariableFont_wght'), playfair: buf('PlayfairDisplay-VariableFont_wght'), 'special-elite': buf('SpecialElite-Regular'), amatic: buf('AmaticSC-Bold'), kalam: buf('Kalam-Regular'),
+  }
+  const seen = new Map<string, number>()
+  const lines = (e: TextEl): number => {
+    const key = [e.text, e.font, e.sizePt, e.box.w].join('|')
+    if (!seen.has(key)) seen.set(key, layoutText(e.text, { primary: FONTS[e.font]!, fallback: FONTS.kalam }, e.sizePt, mmToPt(e.box.w), e.align).lines.length)
+    return seen.get(key)!
+  }
+  const { A5, '8in': square, 'A4-landscape': landscape } = PAGE_PRESETS
+  const SIZES = { A5, square, landscape, narrow: { w: 130, h: 200 }, wide: { w: 300, h: 120 }, least: { w: 60, h: 60 } }
+  const pool = 'Maximiliana Alexandra Hohenlohe'
+  const NAMES = ['Asha', pool.slice(0, 16), 'Maximiliana Alexandra', pool.slice(0, 26), pool, 'ALEXANDRA MONTGOMERY-WILLIAMS', 'W'.repeat(30), 'WWW MMM '.repeat(4), 'अनुष्का श्रीवास्तव चतुर्वेदी', 'कमल नयन कमल नयन', 'Юлия Щербакова-Жемчужникова', 'Bartholomew O’Shaughnessy']
+
+  for (const theme of ['diary', 'minimal', 'vintage', 'scrapbook'] as const) {
+    test(`${theme}: each is one line in its place inside the safe area, on every page and in the longest languages`, () => {
+      const faults: string[] = []
+      for (const [preset, { w, h }] of Object.entries(SIZES)) for (const lang of ['en', 'ne', 'fr', 'de'] as const) {
+        const made = setLanguage(lang)(laidOut({ w, h, preset }, { theme, ...(w <= 60 ? { gutterSafe: 8 } : {}) }))
+        for (const { design, at } of PLACES.filter((p) => isNew(p.design) || p.at !== 'top')) {
+          const b = cover(made, design, at), [, ...inside] = laidPages(b)
+          for (const name of NAMES) {
+            const page = coverForCopy(b, asha({ name }))!
+            const [front] = volumePages(b, [page, ...inside], 2)[1]
+            const el = nameOf(front)!, line = front.elements.at(-1) as TextEl
+            for (const t of [el, line]) {
+              const at2 = drawn(t), where = `${preset} ${lang} ${design} ${at}: ${t.text} ${t.sizePt}pt`
+              if (lines(t) !== 1) faults.push(`${where} takes ${lines(t)} lines`)
+              // Letters are never smaller than 4 pt, which a place on the least page can be too low for.
+              if ((!within(at2, t.box) && t.sizePt > 4) || !within(t.box, safeBox(b, 'right'))) faults.push(`${where} is outside`)
+              if (t.sizePt < 4) faults.push(`${where} is too small`)
+            }
+            // A name is cut only when it is long, and never to nothing.
+            if (el.text.replace(/[…\s]/g, '').length < 10) faults.push(`${preset} ${lang} ${design} ${at}: ${name} is cut to ${el.text}`)
+          }
+        }
+      }
+      expect([faults.length, ...faults.slice(0, 8)]).toEqual([0])
+    }, 120_000)
+  }
+
+  test('a name that is no longer than the page is wide keeps its full size', () => {
+    for (const theme of ['diary', 'minimal', 'vintage', 'scrapbook'] as const) for (const { design, at } of PLACES.filter((p) => isNew(p.design) || p.at !== 'top')) {
+      const b = cover(laidOut(undefined, { theme }), design, at)
+      const size = (name: string) => nameOf(coverForCopy(b, asha({ name }))!)!.sizePt
+      expect(size('Maximiliana Alexandra'), `${theme} ${design} ${at}`).toBe(size('Al'))
+    }
+  })
+})

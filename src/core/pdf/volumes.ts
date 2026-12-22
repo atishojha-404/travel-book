@@ -1,8 +1,7 @@
 // Splitting a long book into volumes at export: where the cuts go, what a volume is called and the pages each holds.
 // Pure functions over a copy's pages (see pagesForCopy), so the export run and its tests need no PDF code.
-import { isColourDesign } from '../coverColour'
-import { coverSpots, titleAtOf } from '../layout/coverLayout'
-import { fitsLine, text } from '../layout/diary'
+import { coverSpots, hasLinePlaces, linePt } from '../layout/coverLayout'
+import { text } from '../layout/diary'
 import { isPanoramaHalf } from '../layout/panorama'
 import { langOf, volumeLine, type LangId } from '../lang'
 import { padToMultipleOf4 } from '../layout/spreads'
@@ -75,7 +74,7 @@ const overlaps = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w
 function coverWithVolume(book: Book, cover: Page, label: string): Page {
   const choice = coverChoice(book)
   // The old designs with the title at the top have no place of their own for it: it goes where it always did.
-  const hasPlace = isColourDesign(choice.design) || titleAtOf(choice) !== 'top'
+  const hasPlace = hasLinePlaces(choice)
   const hasDates = hasPlace ? cover.elements.some(e => e.type === 'text' && e.role === 'dates') : !!book.dateRange
   const spots = coverSpots(book, choice, hasDates)
   const titleSize = Math.min(48, spots.title.h * 2.2)
@@ -92,8 +91,8 @@ function coverWithVolume(book: Book, cover: Page, label: string): Page {
   let size = Math.min(16, Math.max(9, titleSize * 0.4))
   let el = line(size)
   // In its own place it is made to fit that, whatever the owner has put there.
-  const isTight = () => (hasPlace ? !fitsLine(label, size, el.box) : cover.elements.some(e => overlaps(el.box, e.box)))
-  while (size > 7 && isTight()) {
+  if (hasPlace) el = { ...el, sizePt: linePt(label, el.font, el.box, size).pt }
+  else while (size > 7 && cover.elements.some(e => overlaps(el.box, e.box))) {
     size = Math.max(7, size - 0.5)
     el = line(size)
   }

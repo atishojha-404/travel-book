@@ -4,6 +4,7 @@
 import { createStore, del, delMany, getMany, keys, set, type UseStore } from 'idb-keyval'
 import type { Look } from '../core/bookLook'
 import { lookOf } from '../core/bookLook'
+import type { MediaItem } from '../core/media'
 import type { Book } from '../core/model'
 import { cleanLook } from '../core/serialize'
 import { readProjectText } from './project'
@@ -64,13 +65,17 @@ export async function deleteLook(id: string): Promise<void> {
   await del(id, lookStore())
 }
 
+/** A file's photos as far as it knows them, enough to tell that there are small photos the back could show. */
+const photosOf = (book: Book): MediaItem[] =>
+  book.photos.map((p) => ({ ...p, kind: 'jpg', camera: null, orientation: 1, width: 0, height: 0 }))
+
 /** The look of another book's file, named for its title. Anything that does not read as a Travel Book file gives one message. */
 export function lookFromFile(text: string): { ok: true; name: string; look: Look } | { ok: false; message: string } {
   try {
     const r = readProjectText(text)
     if (r.kind !== 'ok') return { ok: false, message: NOT_A_FILE }
     const book = r.project.book
-    return { ok: true, name: defaultLookName(book), look: lookOf(book) }
+    return { ok: true, name: defaultLookName(book), look: lookOf(book, photosOf(book)) }
   } catch {
     return { ok: false, message: NOT_A_FILE }
   }

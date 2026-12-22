@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { lookOf } from '../../src/core/bookLook'
-import { newBook } from '../../src/core/model'
+import { autoLayout } from '../../src/core/layout/autoLayout'
+import { setBackPart } from '../../src/core/layout/backCover'
+import type { MediaItem } from '../../src/core/media'
+import { newBook, type Book, type Element } from '../../src/core/model'
 import { cleanLook, toJson } from '../../src/core/serialize'
 
 const db = new Map<IDBValidKey, unknown>()
@@ -126,6 +129,19 @@ describe('lookFromFile', () => {
   it('gives the title and lookOf for a real project', () => {
     const b = book('Spiti')
     expect(lookFromFile(toJson(b))).toEqual({ ok: true, name: 'Spiti', look: lookOf(b) })
+  })
+  it('carries what is not on the back just as a look saved in the app, the small photos included', () => {
+    const its = Array.from({ length: 6 }, (_, i): MediaItem => ({ id: `p${i}`, relPath: `p${i}.jpg`, size: 1, kind: 'jpg', takenAt: i < 5 ? `2024-11-05T0${i}:00:00` : null, camera: 'c', orientation: 1, width: 4000, height: 3000 }))
+    const b0 = autoLayout({ ...book('Spiti'), photos: its.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: its.map((i) => i.id) }, its)
+    const isStrip = (e: Element) => e.type === 'photo' && e.role === 'back-photo'
+    const gone: Book = { ...b0, pages: b0.pages.map((p) => ({ ...p, elements: p.elements.filter((e) => !isStrip(e)) })) }
+    expect(b0.pages.at(-1)!.elements.some(isStrip)).toBe(true)
+    for (const b of [b0, gone, setBackPart('photos', false, its)(b0), setBackPart('until', false, its)(gone)]) {
+      const r = lookFromFile(toJson(b))
+      expect(r.ok && r.look).toEqual(lookOf(b, its))
+    }
+    const r = lookFromFile(toJson(gone))
+    expect(r.ok && r.look.back).toEqual({ off: ['photos'] })
   })
   it("says This isn't a Travel Book file. for junk, damaged or too-new text", () => {
     const msg = { ok: false, message: "This isn't a Travel Book file." }

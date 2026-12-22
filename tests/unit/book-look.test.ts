@@ -8,7 +8,8 @@ import { applyStyle, setBackDesign, setBackPhoto, setCollageCount, setCoverDesig
 import { History, removeElement, setPrintMargins, updateElement, type Op } from '../../src/core/ops'
 import { BACK_PARTS, newBook, type Book, type CoverDesign, type Element, type FilterId, type FrameId, type Page } from '../../src/core/model'
 import { cleanLook, fromJson, toJson } from '../../src/core/serialize'
-import { say } from '../../src/core/lang'
+import { LANGS, say, type LangId } from '../../src/core/lang'
+import { setLanguage } from '../../src/core/language'
 import { CLOTH_COLOURS, PAPER } from '../../src/core/style'
 import { stylePaper } from '../../src/core/styles'
 import { PAGE_PRESETS } from '../../src/core/units'
@@ -514,5 +515,21 @@ describe('both covers in a look', () => {
     expect(tight.backCover!.off).toBeUndefined()
     expect(ticks(tight)).not.toContain('photos')
     expect(ticks(setBackDesign('kraft', its)(tight))).toEqual([...BACK_PARTS])
+  })
+})
+
+describe('a look in another language', () => {
+  const its = items(12)
+  test('ticks the parts by the words the book gets, so none is left off that has room in them', () => {
+    const src = (lang: LangId) => setLanguage(lang)(laidOut(12))
+    for (const from of LANGS) for (const to of LANGS) for (const design of ['same', 'kraft', 'split', 'pattern'] as const) {
+      const look = lookOf(setBackDesign(design, its)(src(from)), its), where = `${from} on ${to} ${design}`
+      const out = applyLook(look, { pageSize: false, items: its })(setBackPart('made', false, its)(src(to)))
+      const want = backParts(applyLook(look, { pageSize: false, items: its })(setBackPart('made', false, its)(src(from))), its)
+      const { made } = backParts(out, its)
+      expect(made.on || made.problem !== null, where).toBe(true)
+      expect(made, where).toEqual(want.made)
+      expect(out.lang ?? 'en', where).toBe(from)
+    }
   })
 })

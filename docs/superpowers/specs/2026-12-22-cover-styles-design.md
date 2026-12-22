@@ -188,6 +188,9 @@ minutes).
 - A part is unticked in a look when the owner unticked it or deleted it from the page. The strip beside a photo of the
   back's own is carried as a tick of its own. A look that leaves a part out takes only what is as the app made it: a line
   the owner re-worded, moved or coloured stays and stays ticked, and an edited strip is put away, to come back when ticked.
+- Using a look whose cover design and title place the book has already lays nothing out again: a title or photo the owner
+  moved stays where it is, and only the colours, pattern and ticks change.
+- A look in another language changes the language first, so the parts are ticked by the words the book gets.
 - New saved fields: on `book.cover`, `color`, `pattern`, `titleAt`, `photoIds`; and `book.backCover` with the same fields
   plus `design`, `illustration`, `clothColor` and `off` (parts unticked); the remembered photo settings; and a mark that the app took the corner
   stickers away. A page carries its pattern as it carries its

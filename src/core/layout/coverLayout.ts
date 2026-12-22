@@ -2,14 +2,14 @@
 // dates, the lines an export adds and the app's corner stickers, and the cover page a build makes from them.
 // (The back's words are in backPlaces.ts.)
 import type { MediaItem } from '../media'
-import { uid, type Book, type Box, type CoverChoice, type CoverDesign, type Element, type FrameId, type Page, type TitlePlace } from '../model'
+import { uid, type Book, type Box, type CoverChoice, type CoverDesign, type Element, type FontId, type FrameId, type Page, type TitlePlace } from '../model'
 import { paperOf } from '../ops'
 import { rendered } from '../language'
 import type { Said } from '../lang'
 import { BAND_FRACTION } from '../paper'
 import { isColourDesign } from '../coverColour'
 import { CLOTH_COLOURS, LINE_HEIGHT, PT_TO_MM } from '../style'
-import { FONT_SCALE, coverPaper, patternOf } from '../styles'
+import { FONT_SCALE, coverPaper, patternOf, sizeFactor } from '../styles'
 import { safeBox } from '../units'
 import { estimateTextHeightMm, polaroid, saidText, text } from './diary'
 
@@ -258,6 +258,32 @@ export function coverTextPt(book: Book, choice: CoverChoice, hasDates: boolean, 
   const box = coverSpots(book, choice, hasDates)[role]
   const full = fullPt(box, role, textScale(choice.design))
   return !isColourDesign(choice.design) && titleAtOf(choice) === 'top' ? full : fitPt(t, box, full)
+}
+
+/** Whether a cover keeps a place for the lines an export adds. The old designs with the title at the top never did. */
+export const hasLinePlaces = (choice: CoverChoice): boolean => isColourDesign(choice.design) || titleAtOf(choice) !== 'top'
+
+/**
+ * The most a character takes across (em, at its Diary size, which is how much a style scales its font): the widest of the
+ * styles' heading fonts, or for Devanagari of Kalam, which draws it in all of them at the size the style gives.
+ */
+function charEm(ch: string, factor: number): number {
+  if (/[\p{Mn}\p{Cf}]/u.test(ch)) return 0
+  if (/[\u0900-\u097f]/u.test(ch)) return factor * (/[आओऔ]/u.test(ch) ? 1.05 : /\p{M}/u.test(ch) ? 0.45 : 0.83)
+  if (/[\s.,;:·'’()]/u.test(ch)) return 0.38
+  if (/[MWmwÆŒæœ@%&…—ЖШЩЮМФжшщюмфы]/u.test(ch)) return 0.85
+  return /\p{Ll}/u.test(ch) ? 0.53 : 0.62
+}
+
+/**
+ * The size, `pt` or less, at which `t` takes one line in `box`. For a long line it is 7 pt at the least, and whether it
+ * fits then is told; only a place too low for that makes it smaller.
+ */
+export function linePt(t: string, font: FontId, box: Box, pt: number): { pt: number; fits: boolean } {
+  const factor = sizeFactor('copy-name', font)
+  const wide = [...t].reduce((sum, ch) => sum + charEm(ch, factor), 0) * PT_TO_MM / factor
+  const most = Math.min(pt, Math.max(MIN_PT, box.h / lineMm(1))), size = Math.min(most, Math.max(7, box.w / wide))
+  return { pt: size, fits: size * wide <= box.w + 1e-9 }
 }
 
 // ---- What the app places -------------------------------------------------------------------------

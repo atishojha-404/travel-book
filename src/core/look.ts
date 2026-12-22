@@ -328,7 +328,11 @@ export const setBackDesign = (design: CoverDesign | 'same', items: readonly Medi
   if (!page || (design !== 'same' && design !== own && designProblem(b, design, 'back'))) return b
   const stale = isBackStale(b) && (design !== own || !Object.keys(opts).length)
   const again = (shows: CoverDesign): boolean | 'page' => (!stale ? false : shows === effectiveBack(b).design ? 'page' : true)
-  if (design === 'same') return own || stale ? changeBack(b, page, saved, items, again(effectiveBack({ ...b, backCover: saved }).design)) : b
+  if (design === 'same') {
+    if (own) return changeBack(b, page, saved, items, again(effectiveBack({ ...b, backCover: saved }).design))
+    // Chosen already, only the parts are laid out again: the paper or photo there may be the owner's.
+    return stale ? relayBack(b, b, coverPhotoEls(page), [...items]) : b
+  }
   const front = coverChoice(b)
   // An illustrated back starts with the front's picture, if it has one.
   const illustration = opts.illustration ?? (own !== 'illustrated' && front.design === 'illustrated' ? front.illustration : undefined)

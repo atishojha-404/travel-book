@@ -160,6 +160,54 @@ describe('History', () => {
     expect(h.current.pages[0].elements[0].box).toMatchObject({ x: 10 })
     expect(h.canUndo).toBe(false)
   })
+
+  it('a gesture that goes back to where it began leaves no step, and one that goes on after that is one step', () => {
+    const start = sample()
+    const h = new History(start)
+    const to = (b: Book) => h.apply(() => b, { mergeKey: 'colour:1', gesture: true })
+    const one = { ...start, title: 'One' }, two = { ...start, title: 'Two' }
+    to(one); to(start)
+    expect(h.current).toBe(start)
+    expect(h.canUndo).toBe(false)
+    to(one); to(two)
+    expect(h.current).toBe(two)
+    expect(h.undo()).toBe(true)
+    expect(h.current).toBe(start)
+    expect(h.canUndo).toBe(false)
+  })
+
+  it('a gesture that goes back to where it began gives Redo back, and one that stays takes it away', () => {
+    const start = sample()
+    const redone = { ...start, title: 'Redone' }, later = { ...start, title: 'Later' }
+    const g = new History(start)
+    g.apply(() => redone); g.apply(() => later); g.undo(); g.undo()
+    const drag = (b: Book) => g.apply(() => b, { mergeKey: 'colour:1', gesture: true })
+    drag({ ...start, title: 'One' }); drag({ ...start, title: 'Two' }); drag(start)
+    expect(g.current).toBe(start)
+    expect(g.canUndo).toBe(false)
+    drag({ ...start, title: 'Three' }); drag(start) // out and back again in the same visit
+    expect(g.redo()).toBe(true)
+    expect(g.current).toBe(redone)
+    expect(g.redo()).toBe(true)
+    expect(g.current).toBe(later)
+    expect(g.canRedo).toBe(false)
+    g.undo(); g.undo()
+    drag({ ...start, title: 'Kept' })
+    expect(g.canRedo).toBe(false)
+  })
+
+  it('a fact put into every step meanwhile is in the steps that Redo gives back too', () => {
+    const start = sample()
+    const h = new History(start)
+    h.apply((b) => ({ ...b, title: 'Redone' })); h.undo()
+    const to = (op: (b: Book) => Book) => h.apply(op, { mergeKey: 'colour:1', gesture: true })
+    to((b) => ({ ...b, title: 'One' }))
+    let began = start
+    h.rewrite((b) => { const next = { ...b, author: 'Renamed' }; if (b === start) began = next; return next })
+    to(() => began)
+    expect(h.redo()).toBe(true)
+    expect(h.current).toMatchObject({ title: 'Redone', author: 'Renamed' })
+  })
 })
 
 describe('setTrim', () => {

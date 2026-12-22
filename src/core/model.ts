@@ -24,14 +24,15 @@ export type FilterId = 'bw' | 'sepia' | 'faded' | 'warm' | 'cool' | 'vivid'
 export const FILTER_IDS: readonly FilterId[] = ['bw', 'sepia', 'faded', 'warm', 'cool', 'vivid']
 /** A doodle's role only marks what made it; 'day-map' and 'chapter-map' are plain doodles in the editor. */
 export type DoodleRole = 'back-barcode' | 'day-map' | 'chapter-map'
-export type PhotoRole = 'crew-face' | 'cover-hero' | 'back-photo'
+/** 'cover-extra': a collage's photos after the first; 'back-hero': a photo the back cover's own design places. */
+export type PhotoRole = 'crew-face' | 'cover-hero' | 'cover-extra' | 'back-photo' | 'back-hero'
 export type PieceKind = 'ticket' | 'boarding' | 'postcard' | 'tag' | 'day'
 export const PIECE_KINDS: readonly PieceKind[] = ['ticket', 'boarding', 'postcard', 'tag', 'day']
 /** One line of a doodle: colour, width as a fraction of max(box.w, box.h), points x0,y0,x1,y1… as fractions of the box. */
 export interface Stroke { color: string /* #rrggbb */; width: number; pts: number[] }
 export type Element =
   | { id: string; type: 'photo'; box: Box; rotation: number; photoId: string; crop: Box /* 0..1 fractions */; frame: FrameId; filter?: FilterId; brighten?: true; caption?: string; /** What the app wrote as the caption, so a language change can rewrite it. */ captionSaid?: Said; role?: PhotoRole; panorama?: { id: string; half: 'left' | 'right' } }
-  | { id: string; type: 'text'; box: Box; rotation: number; text: string; font: FontId; sizePt: number; color: string; align: 'left' | 'center' | 'right'; role?: TextRole; /** Id of the crew member whose note this is; removed when the owner edits the text. */ noteBy?: string; /** Joins a writing prompt to its answer, so they move and are removed together. */ block?: string; /** What the app wrote, so a language change can rewrite it. */ said?: Said }
+  | { id: string; type: 'text'; box: Box; rotation: number; text: string; font: FontId; sizePt: number; color: string; align: 'left' | 'center' | 'right'; role?: TextRole; /** Id of the crew member whose note this is; removed when the owner edits the text. */ noteBy?: string; /** Joins a writing prompt to its answer, so they move and are removed together. */ block?: string; /** What the app wrote, so a language change can rewrite it. */ said?: Said; /** Which part of the back cover this line is, once neither its record nor its words say so. */ part?: BackPart }
   | { id: string; type: 'sticker'; box: Box; rotation: number; stickerId: string /* 'tw:1f3d4' or 'user:<id>' */ }
   | { id: string; type: 'tape'; box: Box; rotation: number; color: string }
   | { id: string; type: 'stamp'; box: Box; rotation: number; lines: string[]; color: string; /** What the app wrote (the lines joined by '\n'). */ said?: Said }
@@ -43,13 +44,78 @@ export type QrEl = Extract<Element, { type: 'qr' }>
 export type DoodleEl = Extract<Element, { type: 'doodle' }>
 export type PaperKind = 'lined' | 'dotted' | 'grid' | 'plain' | 'kraft' | 'cloth' | 'watercolour' | 'map' | 'photo'
 export type IllustrationId = 'mountains' | 'beach' | 'city' | 'forest' | 'desert' | 'snow'
-export type CoverDesign = 'kraft' | 'cloth' | 'photo' | 'illustrated'
+export type CoverDesign = 'kraft' | 'cloth' | 'photo' | 'illustrated' | 'plain' | 'split' | 'framed' | 'window' | 'collage' | 'pattern'
+export type PatternId = 'contours' | 'stripes' | 'dots'
+export const PATTERN_IDS: readonly PatternId[] = ['contours', 'stripes', 'dots']
+/** Where on the front the title and dates go. */
+export type TitlePlace = 'top' | 'middle' | 'bottom'
+export const TITLE_PLACES: readonly TitlePlace[] = ['top', 'middle', 'bottom']
+/** What the app puts on the back cover, each with a tick box. */
+export type BackPart = 'blurb' | 'photos' | 'facts' | 'barcode' | 'until' | 'made'
+export const BACK_PARTS: readonly BackPart[] = ['blurb', 'photos', 'facts', 'barcode', 'until', 'made']
+/** The parts of the back cover that are words. */
+export type BackLine = 'blurb' | 'facts' | 'until' | 'made'
+export const BACK_LINES: readonly BackLine[] = ['blurb', 'facts', 'until', 'made']
+/** How a cover photo was cropped and coloured, and its caption, remembered while no design shows it. */
+export interface PhotoLook { crop: Box; filter?: FilterId; brighten?: true; caption?: string; captionSaid?: Said }
+/** The most photo looks a cover remembers: the latest ones. */
+export const MAX_PHOTO_LOOKS = 200
+/** The page size and bleed (mm) something was laid out for, which the book may have changed since. */
+export interface LaidPage { w: Mm; h: Mm; bleed: Mm }
+/** The same with the safe margins, which the back cover's parts keep to. */
+export interface BackPage extends LaidPage { safe: Mm; gutterSafe: Mm }
+/** What a cover looks like. Colours are '#rrggbb'. */
+export interface CoverChoice {
+  design: CoverDesign; illustration?: IllustrationId
+  /** The cloth design's colour; `color` is the colour designs'. */
+  clothColor?: string; color?: string
+  pattern?: PatternId
+  /** Absent: the design's usual place. */
+  titleAt?: TitlePlace
+  /** Those of the photos the owner picked; absent while the app picks them all. */
+  photoIds?: string[]
+  /** What each photo slot had when the app last placed them, the cover photo's first, also those the design now does not show. A photo on the page that differs is one the owner swapped in. */
+  placedIds?: string[]
+  /** The page a collage was laid out for, and with how many photos. */
+  placedOn?: LaidPage & { count?: 2 | 3 | 4 }
+  /** How many photos a collage has. */
+  photoCount?: 2 | 3 | 4
+  /** The cover photo, remembered while the design shows none. */
+  keptPhotoId?: string
+  /** By photo id. */
+  photoLooks?: Record<string, PhotoLook>
+  /** The sizes (pt, in Diary's fonts) the app shrank the title and the dates to, by which it knows them as its own once they are worded anew. */
+  fitted?: { title?: number; dates?: number }
+  /** The page the title and the dates were laid out for, noted once the book's page changes. */
+  wordsOn?: BackPage
+  /** The app took its corner stickers away, so it may put them back. */
+  stickersOff?: true
+}
+/** The back cover's own choice; without a `design` it follows the front. */
+export type BackChoice = Partial<Omit<CoverChoice, 'titleAt' | 'stickersOff' | 'fitted' | 'wordsOn'>> & {
+  /** The parts the owner unticked. */
+  off?: BackPart[]
+  /** The owner has the small photos on a design that shows a photo of its own, where they start unticked. */
+  strip?: true
+  /** The parts the app left out for the design's sake, so it may put them back with another. */
+  taken?: BackPart[]
+  /** The small photos and their tapes as the owner left them, while the design has no room for them or shows them in a row. */
+  keptStrip?: Element[]
+  /** The page `keptStrip` was arranged on. */
+  keptOn?: BackPage
+  /** The page the parts were laid out for. */
+  laidOn?: BackPage
+  /** The pages of the parts ticked since, when the page had changed, and of a year that was there before its bars were ticked. */
+  partsOn?: Partial<Record<BackPart | 'year', BackPage>>
+  /** Where the app last put a line that no longer says the app's words, by which it knows the place and size (pt, in Diary's fonts) as its own. */
+  laid?: Partial<Record<BackLine, { box: Box; pt: number }>>
+}
 export type StyleId = 'diary' | 'minimal' | 'vintage' | 'scrapbook'
 export interface Page {
   id: string; kind: PageKind; background: PaperKind; elements: Element[]; day?: number
   /** Set on a blank page the app added to keep a panorama pair on one spread, until the person uses it (see `markUsed`); only these are dropped when empty. */
   filler?: true
-  paperColor?: string /* #rrggbb */; bgPhotoId?: string; bgFade?: number /* 0..1 */; illustration?: IllustrationId
+  paperColor?: string /* #rrggbb */; bgPhotoId?: string; bgFade?: number /* 0..1 */; illustration?: IllustrationId; /** A pattern cover's pattern. */ pattern?: PatternId
 }
 export interface CrewMember { id: string; name: string; nickname?: string; facePhotoId?: string; faceCrop?: Box; note?: string; coverPhotoId?: string }
 /** The page kinds whose paper a look carries. */
@@ -64,7 +130,7 @@ export interface PageLook { papers?: Partial<Record<LookKind, PaperPatch>>; fram
 export interface PrintShop { binding: 'softcover' | 'hardcover'; spineMm?: Mm; wrapMm?: Mm; maxPages?: number }
 export interface Book {
   version: 1; title: string; author: string; dateRange: [string, string] | null
-  theme: StyleId; cover?: { design: CoverDesign; illustration?: IllustrationId; clothColor?: string /* #rrggbb */ }; trim: { w: Mm; h: Mm; preset: string }; bleed: Mm; safe: Mm; gutterSafe: Mm
+  theme: StyleId; cover?: CoverChoice; backCover?: BackChoice; trim: { w: Mm; h: Mm; preset: string }; bleed: Mm; safe: Mm; gutterSafe: Mm
   copyNameOnCover?: boolean
   printShop?: PrintShop
   pageLook?: PageLook

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
+import { autoLayout } from '../../src/core/layout/autoLayout'
 import type { MediaItem } from '../../src/core/media'
-import { FRAMES, newBook, PIECE_KINDS, type Book, type DoodleEl, type PieceEl } from '../../src/core/model'
+import { BACK_PARTS, FRAMES, newBook, PATTERN_IDS, PIECE_KINDS, TITLE_PLACES, type BackChoice, type Book, type CoverChoice, type DoodleEl, type PieceEl } from '../../src/core/model'
 import { PIECE_FIELDS } from '../../src/core/pieces'
-import { fromJson, InvalidProject, LIMITS, parseProject, relink, SHARED_PHOTOS_ENOUGH, sharesPhotos, startChoice, toJson, withPhotos } from '../../src/core/serialize'
+import { cleanLook, fromJson, InvalidProject, LIMITS, parseProject, relink, SHARED_PHOTOS_ENOUGH, sharesPhotos, startChoice, toJson, withPhotos } from '../../src/core/serialize'
 
 const item = (relPath: string, size: number, takenAt: string | null): MediaItem => ({
   id: relPath, relPath, size, kind: 'jpg', takenAt, camera: null, orientation: 1, width: 4, height: 3,
@@ -527,7 +528,6 @@ describe('book look fields', () => {
     ['an unknown page illustration', (o: any) => { o.pages[0].illustration = 'moon' }], // eslint-disable-line @typescript-eslint/no-explicit-any
     ['an unknown background', (o: any) => { o.pages[0].background = 'velvet' }], // eslint-disable-line @typescript-eslint/no-explicit-any
     ['an unknown cover design', (o: any) => { o.cover = { design: 'leather' } }], // eslint-disable-line @typescript-eslint/no-explicit-any
-    ['an unknown cover illustration', (o: any) => { o.cover = { design: 'illustrated', illustration: 'moon' } }], // eslint-disable-line @typescript-eslint/no-explicit-any
     ['an unknown theme', (o: any) => { o.theme = 'neon' }], // eslint-disable-line @typescript-eslint/no-explicit-any
   ])('rejects %s', (_n, mutate) => {
     expect(() => fromJson(textOf((o) => { o.pages = JSON.parse(toJson(withPages([{ id: 'p1', kind: 'content', background: 'lined', elements: [] }]))).pages; mutate(o) })))
@@ -790,5 +790,164 @@ describe('keepHome', () => {
       const raw = { ...JSON.parse(toJson(newBook('T', 'A'))), keepHome: bad }
       expect('keepHome' in fromJson(JSON.stringify(raw))).toBe(false)
     }
+  })
+})
+
+describe('cover styles', () => {
+  const NEW_DESIGNS = ['plain', 'split', 'framed', 'window', 'collage', 'pattern'] as const
+  const look = { crop: { x: 0.125, y: 0, w: 0.75, h: 1 }, filter: 'sepia' as const, brighten: true as const, caption: 'Day 1', captionSaid: { key: 'day' as const, args: [1] } }
+  const front: CoverChoice = {
+    design: 'collage', illustration: 'snow', clothColor: '#2c3e5c', color: '#b5d3e2', pattern: 'dots', titleAt: 'bottom', photoIds: ['a.jpg', 'c.jpg'],
+    placedIds: ['a.jpg', 'sub/b.jpg', 'a.jpg'], fitted: { title: 21.5 }, photoCount: 2, keptPhotoId: 'sub/b.jpg', photoLooks: { 'a.jpg': look, 'c.jpg': { crop } }, stickersOff: true,
+  }
+  const { titleAt: _t, stickersOff: _s, fitted: _f, ...shared } = front
+  void _t; void _s; void _f
+  const back: BackChoice = { ...shared, design: 'pattern', off: ['made', 'photos'], strip: true, taken: ['facts'] }
+  const withCovers = (cover: unknown, backCover?: unknown): string => {
+    const o = JSON.parse(toJson(sample()))
+    if (cover !== undefined) o.cover = cover
+    if (backCover !== undefined) o.backCover = backCover
+    return JSON.stringify(o)
+  }
+
+  it('round-trips every field of both covers', () => {
+    const b: Book = { ...sample(), cover: front, backCover: back }
+    expect(fromJson(toJson(b))).toEqual(b)
+    expect(Object.keys(JSON.parse(toJson(b))).slice(5, 7)).toEqual(['cover', 'backCover'])
+  })
+
+  it('round-trips every design, pattern, title place, count and part', () => {
+    const covers: CoverChoice[] = [
+      ...NEW_DESIGNS.map((design) => ({ design })), ...PATTERN_IDS.map((pattern) => ({ design: 'pattern' as const, pattern })),
+      ...TITLE_PLACES.map((titleAt) => ({ design: 'plain' as const, titleAt })), ...([2, 3, 4] as const).map((photoCount) => ({ design: 'collage' as const, photoCount })),
+    ]
+    for (const cover of covers) {
+      const b: Book = { ...sample(), cover }
+      expect(fromJson(toJson(b))).toEqual(b)
+    }
+    const b: Book = { ...sample(), backCover: { off: [...BACK_PARTS] } }
+    expect(fromJson(toJson(b))).toEqual(b)
+  })
+
+  it('a book saved before the cover styles gains nothing', () => {
+    const b: Book = { ...sample(), cover: { design: 'cloth', clothColor: '#2c3e5c' } }
+    expect(fromJson(toJson(b))).toEqual(b)
+    expect('backCover' in fromJson(toJson(sample()))).toBe(false)
+  })
+
+  it('round-trips a page\'s pattern and drops an unknown one', () => {
+    const b = sample()
+    b.pages[0] = { ...b.pages[0], pattern: 'contours' }
+    expect(fromJson(toJson(b))).toEqual(b)
+    const o = JSON.parse(toJson(b))
+    o.pages[0].pattern = 'zebra'
+    expect(fromJson(JSON.stringify(o))).toEqual(sample())
+  })
+
+  it('round-trips the new photo roles', () => {
+    for (const role of ['cover-extra', 'back-hero'] as const) {
+      const b = sample()
+      b.pages[0].elements = [{ id: 'e1', type: 'photo', box: { x: 1, y: 2, w: 3, h: 4 }, rotation: 0, photoId: 'a.jpg', crop, frame: 'none', role }]
+      expect(fromJson(toJson(b))).toEqual(b)
+    }
+  })
+
+  const without = (c: object, key: string) => Object.fromEntries(Object.entries(c).filter(([k]) => k !== key))
+  const damaged: [string, unknown][] = [
+    ['clothColor', 'navy'], ['clothColor', 5], ['color', '#abc'], ['color', 'red'], ['color', '#12345g'], ['color', 7], ['color', 'x'.repeat(LIMITS.stringChars + 1)],
+    ['pattern', 'zebra'], ['pattern', 3], ['fitted', 'x'], ['fitted', { title: 'big', dates: -1 }], ['placedIds', 'a.jpg'], ['placedIds', ['gone.jpg', 'a.jpg']], ['photoIds', 'a.jpg'], ['photoIds', ['gone.jpg']], ['photoIds', [1, null, {}]],
+    ['photoCount', 7], ['photoCount', 1], ['photoCount', '3'], ['photoCount', 2.5], ['keptPhotoId', 'gone.jpg'], ['keptPhotoId', { id: 'a.jpg' }],
+    ['photoLooks', 'x'], ['photoLooks', [1, 2]], ['photoLooks', { 'gone.jpg': look }], ['photoLooks', { 'a.jpg': { crop: 'all' }, 'c.jpg': null }],
+    ['photoLooks', Object.fromEntries(Array.from({ length: 20_000 }, (_, i) => [`x${i}.jpg`, look]))],
+  ]
+  it.each([...damaged, ['illustration', 'moon'], ['illustration', 4], ['titleAt', 'left'], ['titleAt', 1], ['stickersOff', 'yes'], ['stickersOff', false], ['somethingElse', 1]] as [string, unknown][])(
+    'front: drops a damaged %s alone (case %#)', (key, bad) => {
+      expect(fromJson(withCovers({ ...front, [key]: bad }))).toEqual({ ...sample(), cover: without(front, key) })
+    })
+  it.each([...damaged, ['illustration', 'moon'], ['off', 'photos'], ['off', ['title', 4]], ['strip', 'yes'], ['taken', 'facts'], ['taken', ['title']], ['titleAt', 'top'], ['stickersOff', true]] as [string, unknown][])(
+    'back: drops a damaged %s alone (case %#)', (key, bad) => {
+      expect(fromJson(withCovers(undefined, { ...back, [key]: bad }))).toEqual({ ...sample(), backCover: without(back, key) })
+    })
+
+  it('an illustrated cover with a damaged illustration opens, and is built and picked again with the first one', () => {
+    const { cover, ...rest } = fromJson(withCovers({ design: 'illustrated', illustration: 'moon' }))
+    expect(cover).toEqual({ design: 'illustrated' })
+    const page = autoLayout({ ...rest, cover }, []).pages[0]
+    expect([page.kind, page.illustration]).toEqual(['cover', 'mountains'])
+  })
+
+  it('a saved look drops only a damaged illustration, and an unknown design still refuses it', () => {
+    const saved = (cover: unknown) => ({ theme: 'diary', cover, trim: { w: 200, h: 200, preset: '8in' }, bleed: 3, safe: 5, gutterSafe: 15, papers: {} })
+    for (const illustration of ['moon', 4, null]) expect(cleanLook(saved({ design: 'illustrated', illustration }))!.cover).toEqual({ design: 'illustrated' })
+    expect(cleanLook(saved({ design: 'illustrated', illustration: 'snow' }))!.cover).toEqual({ design: 'illustrated', illustration: 'snow' })
+    expect(cleanLook(saved({ design: 'leather', illustration: 'snow' }))).toBeNull()
+  })
+
+  it('counts a repeated photo once', () => {
+    const photoIds = ['a.jpg', 'a.jpg', 'a.jpg', 'a.jpg', 'c.jpg', 'sub/b.jpg', 'c.jpg']
+    const b = fromJson(withCovers({ ...front, photoIds }, { photoIds }))
+    expect(b.cover!.photoIds).toEqual(['a.jpg', 'c.jpg', 'sub/b.jpg'])
+    expect(b.backCover).toEqual({ photoIds: ['a.jpg', 'c.jpg', 'sub/b.jpg'] })
+  })
+
+  it('keeps the good entries of a list or of the photo settings', () => {
+    const b = fromJson(withCovers(
+      { ...front, photoIds: ['gone.jpg', 'a.jpg', 9, 'c.jpg'], photoLooks: { 'a.jpg': { crop, filter: 'neon', brighten: 'yes', extra: 1 }, 'c.jpg': { filter: 'bw' }, 'sub/b.jpg': look } },
+      { off: ['blurb', 'nope', 'blurb', 'made'] },
+    ))
+    expect(b.cover!.photoIds).toEqual(['a.jpg', 'c.jpg'])
+    expect(b.cover!.photoLooks).toEqual({ 'a.jpg': { crop }, 'sub/b.jpg': look })
+    expect(b.backCover).toEqual({ off: ['blurb', 'made'] })
+  })
+
+  it('bounds the photos and the photo settings, and keeps a crop inside its photo', () => {
+    const b = sample()
+    b.photos = Array.from({ length: 5000 }, (_, i) => ({ id: `n${i}`, relPath: `n${i}.jpg`, size: i, takenAt: null }))
+    const o = JSON.parse(toJson({ ...b, picks: [], crew: [], pages: [] }))
+    o.cover = { design: 'collage', photoIds: b.photos.map((p) => p.id), photoLooks: Object.fromEntries(b.photos.map((p) => [p.id, { crop: { x: -5, y: 0.9, w: 0, h: 3 } }])) }
+    const { cover } = fromJson(JSON.stringify(o))
+    expect(cover!.photoIds).toEqual(['n0', 'n1', 'n2', 'n3'])
+    expect(Object.keys(cover!.photoLooks!)).toHaveLength(LIMITS.photoLooks)
+    // The latest ones, which come last.
+    expect(cover!.photoLooks!.n0).toBeUndefined()
+    const c = cover!.photoLooks!.n4999.crop
+    expect(c.w).toBeGreaterThan(0)
+    expect([c.x, c.y, c.h]).toEqual([0, 0, 1])
+  })
+
+  it('limits a remembered caption as one on a page is', () => {
+    const caption = 'x'.repeat(LIMITS.stringChars + 5)
+    const b = fromJson(withCovers({ ...front, photoLooks: { 'a.jpg': { crop, caption } } }, { ...back, photoLooks: { 'a.jpg': { crop, caption } } }))
+    for (const c of [b.cover, b.backCover]) expect(c!.photoLooks!['a.jpg'].caption).toHaveLength(LIMITS.stringChars)
+  })
+
+  it('keeps the recorded pages and sizes within what the app accepts', () => {
+    const wild = { w: 1e9, h: 0.001, bleed: 500, safe: 1e6, gutterSafe: 1e6 }, tame = { w: 600, h: 60, bleed: 10, safe: 30, gutterSafe: 40 }
+    const { w, h, bleed } = tame
+    const b = fromJson(withCovers(
+      { ...front, placedOn: { ...wild, count: 2 }, wordsOn: wild, fitted: { title: 1e7, dates: 0.01 } },
+      { ...back, placedOn: wild, laidOn: wild, partsOn: { facts: wild }, laid: { facts: { box: { x: 1, y: 2, w: 30, h: 4 }, pt: 1e7 } } },
+    ))
+    expect(b.cover).toMatchObject({ placedOn: { w, h, bleed, count: 2 }, wordsOn: tame, fitted: { title: 200, dates: 4 } })
+    expect(b.backCover).toMatchObject({ placedOn: { w, h, bleed }, laidOn: tame, partsOn: { facts: tame }, laid: { facts: { pt: 200 } } })
+    expect(fromJson(withCovers({ ...front, wordsOn: { ...wild, safe: 'x' } })).cover).toEqual(front)
+  })
+
+  it('an unknown front design still refuses the file; an unknown back design falls back to Same as front', () => {
+    for (const design of ['leather', 5, null]) {
+      expect(() => fromJson(withCovers({ ...front, design }))).toThrow(InvalidProject)
+      expect(fromJson(withCovers(undefined, { ...back, design })).backCover).toEqual(without(back, 'design'))
+    }
+    for (const bad of ['kraft', 5, null, ['kraft']]) expect('backCover' in fromJson(withCovers(undefined, bad))).toBe(false)
+  })
+
+  it('relinks the photos both covers remember', () => {
+    const b: Book = { ...sample(), cover: front, backCover: back }
+    const { book } = relink(b, [item('moved/a.jpg', 100, '2024-11-02T08:00:00'), item('moved/b.jpg', 200, '2024-11-03T09:00:00'), item('c.jpg', 300, null)])
+    const moved = { photoIds: ['moved/a.jpg', 'c.jpg'], placedIds: ['moved/a.jpg', 'moved/b.jpg', 'moved/a.jpg'], keptPhotoId: 'moved/b.jpg', photoLooks: { 'moved/a.jpg': look, 'c.jpg': { crop } } }
+    expect(book.cover).toEqual({ ...front, ...moved })
+    expect(book.backCover).toEqual({ ...back, ...moved })
+    const plain = { ...sample(), cover: { design: 'kraft' as const } }
+    expect(relink(plain, [item('moved/a.jpg', 100, '2024-11-02T08:00:00')]).book.cover).toEqual({ design: 'kraft' })
   })
 })

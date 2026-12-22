@@ -1,0 +1,2514 @@
+{
+ "diary kraft": {
+  "built": {
+   "0 cover": "5bd6639cee971da8",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "e1d873683bb609b6",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "7756dd9ca52a2da5"
+  },
+  "built, PDF": {
+   "cover": "35cbffc215678a18",
+   "back": "eaad91afcfc5d7f6"
+  },
+  "to cloth": {
+   "cover": "33a57070fb00581f",
+   "back": "2efc8801b21fde12"
+  },
+  "to cloth and back": {
+   "cover": "5bd6639cee971da8",
+   "back": "7756dd9ca52a2da5"
+  },
+  "to cloth and back, PDF": {
+   "cover": "35cbffc215678a18",
+   "back": "eaad91afcfc5d7f6"
+  },
+  "to photo": {
+   "cover": "635535c37cbf92f7",
+   "back": "0f3d4dce5cd8e0d9"
+  },
+  "to photo and back": {
+   "cover": "8caf2687bc35310b",
+   "back": "7756dd9ca52a2da5"
+  },
+  "to photo and back, PDF": {
+   "cover": "f946868ed0e29e38",
+   "back": "eaad91afcfc5d7f6"
+  },
+  "to illustrated": {
+   "cover": "bca811d13fc644f7",
+   "back": "5fb176775792ed46"
+  },
+  "to illustrated and back": {
+   "cover": "5bd6639cee971da8",
+   "back": "7756dd9ca52a2da5"
+  },
+  "to illustrated and back, PDF": {
+   "cover": "35cbffc215678a18",
+   "back": "eaad91afcfc5d7f6"
+  },
+  "style minimal": {
+   "0 cover": "f70c20dcc7081b4a",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "173c35c74be74242",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "0ba3ea830b2123d9"
+  },
+  "style minimal, PDF": {
+   "cover": "0d11137e3c76602a",
+   "back": "9b5d76e65bd50dc9"
+  },
+  "style minimal and back": {
+   "0 cover": "5bd6639cee971da8",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "e1d873683bb609b6",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "7756dd9ca52a2da5"
+  },
+  "style vintage": {
+   "0 cover": "f29da250aebcfab4",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "37f493a5468cf9c5",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "47df99b036523245"
+  },
+  "style vintage, PDF": {
+   "cover": "3ef9f46167b78a4c",
+   "back": "ff05a59119eeabb9"
+  },
+  "style vintage and back": {
+   "0 cover": "5bd6639cee971da8",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "e1d873683bb609b6",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "7756dd9ca52a2da5"
+  },
+  "style scrapbook": {
+   "0 cover": "3cb72944d746653c",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "1c3d85de6fa56e40",
+   "3 content": "8e89f91e9be6c1a1",
+   "4 content": "f139844eb7f58917",
+   "5 content": "c3cd849a22c07ca5",
+   "6 content": "b0c1c64a1fa8f420",
+   "7 back": "0be2e4cb0406f109"
+  },
+  "style scrapbook, PDF": {
+   "cover": "1eb5cf0601c1e680",
+   "back": "fb60e1aac867f804"
+  },
+  "style scrapbook and back": {
+   "0 cover": "5bd6639cee971da8",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "e1d873683bb609b6",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "7756dd9ca52a2da5"
+  },
+  "copy": {
+   "0 cover": "d49cf270c3fff6a6",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "296ea492a0ddd113",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "7756dd9ca52a2da5"
+  },
+  "copy, PDF": {
+   "cover": "2eea2a9773c369da",
+   "back": "eaad91afcfc5d7f6"
+  },
+  "volume 1": {
+   "cover": "2671265511d731f2",
+   "back": "7756dd9ca52a2da5"
+  },
+  "volume 1, PDF": {
+   "cover": "def153a85f3c68f9"
+  },
+  "volume 2": {
+   "cover": "608cb46108c85c6c",
+   "back": "7756dd9ca52a2da5"
+  },
+  "volume 2, PDF": {
+   "cover": "2627bc9b721784d6"
+  },
+  "print shop, PDF": {
+   "softcover": "a547ff96ba65286b",
+   "hardcover": "933fd9b4d103de76"
+  }
+ },
+ "diary cloth": {
+  "built": {
+   "0 cover": "d3b4ef62841c508c",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "e1d873683bb609b6",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "5d02560e0d930c5b"
+  },
+  "built, PDF": {
+   "cover": "04ea87229f7ebfda",
+   "back": "af8c1a26c979fd7c"
+  },
+  "to kraft": {
+   "cover": "5bd6639cee971da8",
+   "back": "7756dd9ca52a2da5"
+  },
+  "to kraft and back": {
+   "cover": "33a57070fb00581f",
+   "back": "2efc8801b21fde12"
+  },
+  "to kraft and back, PDF": {
+   "cover": "c6951a31a88beda6",
+   "back": "71795a964abe8362"
+  },
+  "to photo": {
+   "cover": "635535c37cbf92f7",
+   "back": "0f3d4dce5cd8e0d9"
+  },
+  "to photo and back": {
+   "cover": "114be97b972dc62c",
+   "back": "2efc8801b21fde12"
+  },
+  "to photo and back, PDF": {
+   "cover": "e4e071320688d71f",
+   "back": "71795a964abe8362"
+  },
+  "to illustrated": {
+   "cover": "bca811d13fc644f7",
+   "back": "5fb176775792ed46"
+  },
+  "to illustrated and back": {
+   "cover": "33a57070fb00581f",
+   "back": "2efc8801b21fde12"
+  },
+  "to illustrated and back, PDF": {
+   "cover": "c6951a31a88beda6",
+   "back": "71795a964abe8362"
+  },
+  "style minimal": {
+   "0 cover": "f70c20dcc7081b4a",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "173c35c74be74242",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "0ba3ea830b2123d9"
+  },
+  "style minimal, PDF": {
+   "cover": "0d11137e3c76602a",
+   "back": "9b5d76e65bd50dc9"
+  },
+  "style minimal and back": {
+   "0 cover": "5bd6639cee971da8",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "e1d873683bb609b6",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "7756dd9ca52a2da5"
+  },
+  "style vintage": {
+   "0 cover": "f29da250aebcfab4",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "37f493a5468cf9c5",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "47df99b036523245"
+  },
+  "style vintage, PDF": {
+   "cover": "3ef9f46167b78a4c",
+   "back": "ff05a59119eeabb9"
+  },
+  "style vintage and back": {
+   "0 cover": "5bd6639cee971da8",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "e1d873683bb609b6",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "7756dd9ca52a2da5"
+  },
+  "style scrapbook": {
+   "0 cover": "3cb72944d746653c",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "1c3d85de6fa56e40",
+   "3 content": "8e89f91e9be6c1a1",
+   "4 content": "f139844eb7f58917",
+   "5 content": "c3cd849a22c07ca5",
+   "6 content": "b0c1c64a1fa8f420",
+   "7 back": "0be2e4cb0406f109"
+  },
+  "style scrapbook, PDF": {
+   "cover": "1eb5cf0601c1e680",
+   "back": "fb60e1aac867f804"
+  },
+  "style scrapbook and back": {
+   "0 cover": "5bd6639cee971da8",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "e1d873683bb609b6",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "7756dd9ca52a2da5"
+  },
+  "copy": {
+   "0 cover": "c6933a9c6dfd14e3",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "296ea492a0ddd113",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "5d02560e0d930c5b"
+  },
+  "copy, PDF": {
+   "cover": "e51efd7cda0e2b0c",
+   "back": "af8c1a26c979fd7c"
+  },
+  "volume 1": {
+   "cover": "de24f812c722ad86",
+   "back": "5d02560e0d930c5b"
+  },
+  "volume 1, PDF": {
+   "cover": "789fbe482cbf7fe3"
+  },
+  "volume 2": {
+   "cover": "d1062a031973f2a9",
+   "back": "5d02560e0d930c5b"
+  },
+  "volume 2, PDF": {
+   "cover": "2dc82cad37fc83e0"
+  },
+  "print shop, PDF": {
+   "softcover": "09a2691b19bc2a23",
+   "hardcover": "de20910e61c40c5a"
+  }
+ },
+ "diary photo": {
+  "built": {
+   "0 cover": "635535c37cbf92f7",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "e1d873683bb609b6",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "0f3d4dce5cd8e0d9"
+  },
+  "built, PDF": {
+   "cover": "8e9460ba97bb1004",
+   "back": "115450e2b9983361"
+  },
+  "to kraft": {
+   "cover": "8caf2687bc35310b",
+   "back": "7756dd9ca52a2da5"
+  },
+  "to kraft and back": {
+   "cover": "635535c37cbf92f7",
+   "back": "0f3d4dce5cd8e0d9"
+  },
+  "to kraft and back, PDF": {
+   "cover": "8e9460ba97bb1004",
+   "back": "115450e2b9983361"
+  },
+  "to cloth": {
+   "cover": "114be97b972dc62c",
+   "back": "2efc8801b21fde12"
+  },
+  "to cloth and back": {
+   "cover": "635535c37cbf92f7",
+   "back": "0f3d4dce5cd8e0d9"
+  },
+  "to cloth and back, PDF": {
+   "cover": "8e9460ba97bb1004",
+   "back": "115450e2b9983361"
+  },
+  "to illustrated": {
+   "cover": "7b8aa2240485ca92",
+   "back": "5fb176775792ed46"
+  },
+  "to illustrated and back": {
+   "cover": "635535c37cbf92f7",
+   "back": "0f3d4dce5cd8e0d9"
+  },
+  "to illustrated and back, PDF": {
+   "cover": "8e9460ba97bb1004",
+   "back": "115450e2b9983361"
+  },
+  "style minimal": {
+   "0 cover": "cc88f5c9a4cd43a6",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "173c35c74be74242",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "0ba3ea830b2123d9"
+  },
+  "style minimal, PDF": {
+   "cover": "c29cc1b6a40d215e",
+   "back": "9b5d76e65bd50dc9"
+  },
+  "style minimal and back": {
+   "0 cover": "8caf2687bc35310b",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "e1d873683bb609b6",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "7756dd9ca52a2da5"
+  },
+  "style vintage": {
+   "0 cover": "2c48550707fbce35",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "37f493a5468cf9c5",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "47df99b036523245"
+  },
+  "style vintage, PDF": {
+   "cover": "c7962b8ea5f08d06",
+   "back": "ff05a59119eeabb9"
+  },
+  "style vintage and back": {
+   "0 cover": "8caf2687bc35310b",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "e1d873683bb609b6",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "7756dd9ca52a2da5"
+  },
+  "style scrapbook": {
+   "0 cover": "7cd591ea6b59fbbc",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "1c3d85de6fa56e40",
+   "3 content": "274cd135ea8ada83",
+   "4 content": "41f4e08da3799f3a",
+   "5 content": "7d30ca678b272930",
+   "6 content": "9dabc845970375e5",
+   "7 back": "68ed10cf77ca85f4"
+  },
+  "style scrapbook, PDF": {
+   "cover": "6ac5d8d3b3aa738f",
+   "back": "8af26cff7ea4b99a"
+  },
+  "style scrapbook and back": {
+   "0 cover": "8caf2687bc35310b",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "e1d873683bb609b6",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "7756dd9ca52a2da5"
+  },
+  "copy": {
+   "0 cover": "a2af5607a7d9d606",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "296ea492a0ddd113",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "0f3d4dce5cd8e0d9"
+  },
+  "copy, PDF": {
+   "cover": "bc0726a91c8d5037",
+   "back": "115450e2b9983361"
+  },
+  "volume 1": {
+   "cover": "bf590b6e726b2e2f",
+   "back": "0f3d4dce5cd8e0d9"
+  },
+  "volume 1, PDF": {
+   "cover": "0c56dd2b2b6b9443"
+  },
+  "volume 2": {
+   "cover": "cff37ea577ebddd1",
+   "back": "0f3d4dce5cd8e0d9"
+  },
+  "volume 2, PDF": {
+   "cover": "3169537a8a1b053b"
+  },
+  "print shop, PDF": {
+   "softcover": "216258c6cf7b49f9",
+   "hardcover": "0fc1cbc148b02ba0"
+  },
+  "washed, PDF": {
+   "cover": "e315ff74fe4e7cfc",
+   "back": "357ac40979a9c215"
+  }
+ },
+ "diary illustrated": {
+  "built": {
+   "0 cover": "015e01acefcda7a1",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "e1d873683bb609b6",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "5fb176775792ed46"
+  },
+  "built, PDF": {
+   "cover": "454bd900bda0e820",
+   "back": "f1ab2759f31320c9"
+  },
+  "to kraft": {
+   "cover": "5bd6639cee971da8",
+   "back": "7756dd9ca52a2da5"
+  },
+  "to kraft and back": {
+   "cover": "bca811d13fc644f7",
+   "back": "5fb176775792ed46"
+  },
+  "to kraft and back, PDF": {
+   "cover": "30fc659f00b29850",
+   "back": "f1ab2759f31320c9"
+  },
+  "to cloth": {
+   "cover": "33a57070fb00581f",
+   "back": "2efc8801b21fde12"
+  },
+  "to cloth and back": {
+   "cover": "bca811d13fc644f7",
+   "back": "5fb176775792ed46"
+  },
+  "to cloth and back, PDF": {
+   "cover": "30fc659f00b29850",
+   "back": "f1ab2759f31320c9"
+  },
+  "to photo": {
+   "cover": "635535c37cbf92f7",
+   "back": "0f3d4dce5cd8e0d9"
+  },
+  "to photo and back": {
+   "cover": "7b8aa2240485ca92",
+   "back": "5fb176775792ed46"
+  },
+  "to photo and back, PDF": {
+   "cover": "a2a6a8a2924bffc8",
+   "back": "f1ab2759f31320c9"
+  },
+  "style minimal": {
+   "0 cover": "f70c20dcc7081b4a",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "173c35c74be74242",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "0ba3ea830b2123d9"
+  },
+  "style minimal, PDF": {
+   "cover": "0d11137e3c76602a",
+   "back": "9b5d76e65bd50dc9"
+  },
+  "style minimal and back": {
+   "0 cover": "5bd6639cee971da8",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "e1d873683bb609b6",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "7756dd9ca52a2da5"
+  },
+  "style vintage": {
+   "0 cover": "f29da250aebcfab4",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "37f493a5468cf9c5",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "47df99b036523245"
+  },
+  "style vintage, PDF": {
+   "cover": "3ef9f46167b78a4c",
+   "back": "ff05a59119eeabb9"
+  },
+  "style vintage and back": {
+   "0 cover": "5bd6639cee971da8",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "e1d873683bb609b6",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "7756dd9ca52a2da5"
+  },
+  "style scrapbook": {
+   "0 cover": "3cb72944d746653c",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "1c3d85de6fa56e40",
+   "3 content": "8e89f91e9be6c1a1",
+   "4 content": "f139844eb7f58917",
+   "5 content": "c3cd849a22c07ca5",
+   "6 content": "b0c1c64a1fa8f420",
+   "7 back": "0be2e4cb0406f109"
+  },
+  "style scrapbook, PDF": {
+   "cover": "1eb5cf0601c1e680",
+   "back": "fb60e1aac867f804"
+  },
+  "style scrapbook and back": {
+   "0 cover": "5bd6639cee971da8",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "e1d873683bb609b6",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "7756dd9ca52a2da5"
+  },
+  "copy": {
+   "0 cover": "7679f0a8c8cb5d96",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "296ea492a0ddd113",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "5fb176775792ed46"
+  },
+  "copy, PDF": {
+   "cover": "52d277b220d6042f",
+   "back": "f1ab2759f31320c9"
+  },
+  "volume 1": {
+   "cover": "682db56334dadab1",
+   "back": "5fb176775792ed46"
+  },
+  "volume 1, PDF": {
+   "cover": "5ff4103bbaafd827"
+  },
+  "volume 2": {
+   "cover": "7e581cd8a625c59a",
+   "back": "5fb176775792ed46"
+  },
+  "volume 2, PDF": {
+   "cover": "b5fdb249af7867a9"
+  },
+  "print shop, PDF": {
+   "softcover": "b9b445b4d33d1933",
+   "hardcover": "b00e67d0069b3130"
+  }
+ },
+ "minimal kraft": {
+  "built": {
+   "0 cover": "c8f7eadc1bbdc0bd",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "173c35c74be74242",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "ec573f63662d80aa"
+  },
+  "built, PDF": {
+   "cover": "4025d1f97da4e82d",
+   "back": "bc6ac45fb9e4e248"
+  },
+  "to cloth": {
+   "cover": "f70c20dcc7081b4a",
+   "back": "442b6d694ad0d6ef"
+  },
+  "to cloth and back": {
+   "cover": "c8f7eadc1bbdc0bd",
+   "back": "ec573f63662d80aa"
+  },
+  "to cloth and back, PDF": {
+   "cover": "4025d1f97da4e82d",
+   "back": "bc6ac45fb9e4e248"
+  },
+  "to photo": {
+   "cover": "ef67072130c1b8de",
+   "back": "c938af209eac9585"
+  },
+  "to photo and back": {
+   "cover": "982a5bb9da09cd45",
+   "back": "ec573f63662d80aa"
+  },
+  "to photo and back, PDF": {
+   "cover": "e766e5dd584a1135",
+   "back": "bc6ac45fb9e4e248"
+  },
+  "to illustrated": {
+   "cover": "1a9776139d977047",
+   "back": "b265cbec8ca093fd"
+  },
+  "to illustrated and back": {
+   "cover": "c8f7eadc1bbdc0bd",
+   "back": "ec573f63662d80aa"
+  },
+  "to illustrated and back, PDF": {
+   "cover": "4025d1f97da4e82d",
+   "back": "bc6ac45fb9e4e248"
+  },
+  "style diary": {
+   "0 cover": "5bd6639cee971da8",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "e1d873683bb609b6",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "a4c8c850efa6898d"
+  },
+  "style diary, PDF": {
+   "cover": "35cbffc215678a18",
+   "back": "0fc9fba383024366"
+  },
+  "style diary and back": {
+   "0 cover": "f70c20dcc7081b4a",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "173c35c74be74242",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "442b6d694ad0d6ef"
+  },
+  "style vintage": {
+   "0 cover": "f29da250aebcfab4",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "37f493a5468cf9c5",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "146fad88ab40325f"
+  },
+  "style vintage, PDF": {
+   "cover": "3ef9f46167b78a4c",
+   "back": "d9816bfb3489ca80"
+  },
+  "style vintage and back": {
+   "0 cover": "f70c20dcc7081b4a",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "173c35c74be74242",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "442b6d694ad0d6ef"
+  },
+  "style scrapbook": {
+   "0 cover": "3cb72944d746653c",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "1c3d85de6fa56e40",
+   "3 content": "8e89f91e9be6c1a1",
+   "4 content": "f139844eb7f58917",
+   "5 content": "c3cd849a22c07ca5",
+   "6 content": "b0c1c64a1fa8f420",
+   "7 back": "2a3e3946c17a5098"
+  },
+  "style scrapbook, PDF": {
+   "cover": "1eb5cf0601c1e680",
+   "back": "14f4e0ff1a4c6b84"
+  },
+  "style scrapbook and back": {
+   "0 cover": "f70c20dcc7081b4a",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "173c35c74be74242",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "442b6d694ad0d6ef"
+  },
+  "copy": {
+   "0 cover": "3693725998e0f586",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "a806d2d231b72bef",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "ec573f63662d80aa"
+  },
+  "copy, PDF": {
+   "cover": "5fa3b460971d457d",
+   "back": "bc6ac45fb9e4e248"
+  },
+  "volume 1": {
+   "cover": "816999eb3f3c240c",
+   "back": "ec573f63662d80aa"
+  },
+  "volume 1, PDF": {
+   "cover": "186052b70bb02798"
+  },
+  "volume 2": {
+   "cover": "f2fac6aad3060512",
+   "back": "ec573f63662d80aa"
+  },
+  "volume 2, PDF": {
+   "cover": "e4f4c631a3cee752"
+  },
+  "print shop, PDF": {
+   "softcover": "4f095365ec3dea52",
+   "hardcover": "fe9b9c382c63677f"
+  }
+ },
+ "minimal cloth": {
+  "built": {
+   "0 cover": "d538bae2a874978e",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "173c35c74be74242",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "aba9143d3fa0bb5c"
+  },
+  "built, PDF": {
+   "cover": "5d93fce52aac2712",
+   "back": "7e41d2179c155ffb"
+  },
+  "to kraft": {
+   "cover": "c8f7eadc1bbdc0bd",
+   "back": "ec573f63662d80aa"
+  },
+  "to kraft and back": {
+   "cover": "f70c20dcc7081b4a",
+   "back": "442b6d694ad0d6ef"
+  },
+  "to kraft and back, PDF": {
+   "cover": "0d11137e3c76602a",
+   "back": "9b99f4a421666993"
+  },
+  "to photo": {
+   "cover": "ef67072130c1b8de",
+   "back": "c938af209eac9585"
+  },
+  "to photo and back": {
+   "cover": "cc88f5c9a4cd43a6",
+   "back": "442b6d694ad0d6ef"
+  },
+  "to photo and back, PDF": {
+   "cover": "c29cc1b6a40d215e",
+   "back": "9b99f4a421666993"
+  },
+  "to illustrated": {
+   "cover": "1a9776139d977047",
+   "back": "b265cbec8ca093fd"
+  },
+  "to illustrated and back": {
+   "cover": "f70c20dcc7081b4a",
+   "back": "442b6d694ad0d6ef"
+  },
+  "to illustrated and back, PDF": {
+   "cover": "0d11137e3c76602a",
+   "back": "9b99f4a421666993"
+  },
+  "style diary": {
+   "0 cover": "5bd6639cee971da8",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "e1d873683bb609b6",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "a4c8c850efa6898d"
+  },
+  "style diary, PDF": {
+   "cover": "35cbffc215678a18",
+   "back": "0fc9fba383024366"
+  },
+  "style diary and back": {
+   "0 cover": "f70c20dcc7081b4a",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "173c35c74be74242",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "442b6d694ad0d6ef"
+  },
+  "style vintage": {
+   "0 cover": "f29da250aebcfab4",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "37f493a5468cf9c5",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "146fad88ab40325f"
+  },
+  "style vintage, PDF": {
+   "cover": "3ef9f46167b78a4c",
+   "back": "d9816bfb3489ca80"
+  },
+  "style vintage and back": {
+   "0 cover": "f70c20dcc7081b4a",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "173c35c74be74242",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "442b6d694ad0d6ef"
+  },
+  "style scrapbook": {
+   "0 cover": "3cb72944d746653c",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "1c3d85de6fa56e40",
+   "3 content": "8e89f91e9be6c1a1",
+   "4 content": "f139844eb7f58917",
+   "5 content": "c3cd849a22c07ca5",
+   "6 content": "b0c1c64a1fa8f420",
+   "7 back": "2a3e3946c17a5098"
+  },
+  "style scrapbook, PDF": {
+   "cover": "1eb5cf0601c1e680",
+   "back": "14f4e0ff1a4c6b84"
+  },
+  "style scrapbook and back": {
+   "0 cover": "f70c20dcc7081b4a",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "173c35c74be74242",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "442b6d694ad0d6ef"
+  },
+  "copy": {
+   "0 cover": "6888f71489244dab",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "a806d2d231b72bef",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "aba9143d3fa0bb5c"
+  },
+  "copy, PDF": {
+   "cover": "4590ce42ad5b2be4",
+   "back": "7e41d2179c155ffb"
+  },
+  "volume 1": {
+   "cover": "30f037520c67386d",
+   "back": "aba9143d3fa0bb5c"
+  },
+  "volume 1, PDF": {
+   "cover": "27b6f0377f12dbfe"
+  },
+  "volume 2": {
+   "cover": "5c33d3898cc7deaa",
+   "back": "aba9143d3fa0bb5c"
+  },
+  "volume 2, PDF": {
+   "cover": "5e3c5bd1869d0bba"
+  },
+  "print shop, PDF": {
+   "softcover": "b21efd9f33f12f27",
+   "hardcover": "7a428f4f7ce4d460"
+  }
+ },
+ "minimal photo": {
+  "built": {
+   "0 cover": "ef67072130c1b8de",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "173c35c74be74242",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "c938af209eac9585"
+  },
+  "built, PDF": {
+   "cover": "b459965c21fa064d",
+   "back": "dd778df7e1eec5ce"
+  },
+  "to kraft": {
+   "cover": "982a5bb9da09cd45",
+   "back": "ec573f63662d80aa"
+  },
+  "to kraft and back": {
+   "cover": "ef67072130c1b8de",
+   "back": "c938af209eac9585"
+  },
+  "to kraft and back, PDF": {
+   "cover": "b459965c21fa064d",
+   "back": "dd778df7e1eec5ce"
+  },
+  "to cloth": {
+   "cover": "cc88f5c9a4cd43a6",
+   "back": "442b6d694ad0d6ef"
+  },
+  "to cloth and back": {
+   "cover": "ef67072130c1b8de",
+   "back": "c938af209eac9585"
+  },
+  "to cloth and back, PDF": {
+   "cover": "b459965c21fa064d",
+   "back": "dd778df7e1eec5ce"
+  },
+  "to illustrated": {
+   "cover": "7b2a87cea1eaed30",
+   "back": "b265cbec8ca093fd"
+  },
+  "to illustrated and back": {
+   "cover": "ef67072130c1b8de",
+   "back": "c938af209eac9585"
+  },
+  "to illustrated and back, PDF": {
+   "cover": "b459965c21fa064d",
+   "back": "dd778df7e1eec5ce"
+  },
+  "style diary": {
+   "0 cover": "8caf2687bc35310b",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "e1d873683bb609b6",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "a4c8c850efa6898d"
+  },
+  "style diary, PDF": {
+   "cover": "f946868ed0e29e38",
+   "back": "0fc9fba383024366"
+  },
+  "style diary and back": {
+   "0 cover": "cc88f5c9a4cd43a6",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "173c35c74be74242",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "442b6d694ad0d6ef"
+  },
+  "style vintage": {
+   "0 cover": "2c48550707fbce35",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "37f493a5468cf9c5",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "146fad88ab40325f"
+  },
+  "style vintage, PDF": {
+   "cover": "c7962b8ea5f08d06",
+   "back": "d9816bfb3489ca80"
+  },
+  "style vintage and back": {
+   "0 cover": "cc88f5c9a4cd43a6",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "173c35c74be74242",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "442b6d694ad0d6ef"
+  },
+  "style scrapbook": {
+   "0 cover": "7cd591ea6b59fbbc",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "1c3d85de6fa56e40",
+   "3 content": "274cd135ea8ada83",
+   "4 content": "41f4e08da3799f3a",
+   "5 content": "7d30ca678b272930",
+   "6 content": "9dabc845970375e5",
+   "7 back": "cb79a142818ff546"
+  },
+  "style scrapbook, PDF": {
+   "cover": "6ac5d8d3b3aa738f",
+   "back": "b431a445bff639ad"
+  },
+  "style scrapbook and back": {
+   "0 cover": "cc88f5c9a4cd43a6",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "173c35c74be74242",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "442b6d694ad0d6ef"
+  },
+  "copy": {
+   "0 cover": "362c7f33605935d4",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "a806d2d231b72bef",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "c938af209eac9585"
+  },
+  "copy, PDF": {
+   "cover": "10506c2852e6b5d6",
+   "back": "dd778df7e1eec5ce"
+  },
+  "volume 1": {
+   "cover": "9344c963f204598d",
+   "back": "c938af209eac9585"
+  },
+  "volume 1, PDF": {
+   "cover": "4cefff61d946b879"
+  },
+  "volume 2": {
+   "cover": "59ce91d054f59e7b",
+   "back": "c938af209eac9585"
+  },
+  "volume 2, PDF": {
+   "cover": "9363246286bba259"
+  },
+  "print shop, PDF": {
+   "softcover": "ffd3b22d9b569df2",
+   "hardcover": "94d97b5174189cdc"
+  },
+  "washed, PDF": {
+   "cover": "6220d44e6ffa1b1a",
+   "back": "2054889473763ac6"
+  }
+ },
+ "minimal illustrated": {
+  "built": {
+   "0 cover": "7b087a450dfbd563",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "173c35c74be74242",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "b265cbec8ca093fd"
+  },
+  "built, PDF": {
+   "cover": "a71a1ccdbc6a124c",
+   "back": "4b1b634294aa68e1"
+  },
+  "to kraft": {
+   "cover": "c8f7eadc1bbdc0bd",
+   "back": "ec573f63662d80aa"
+  },
+  "to kraft and back": {
+   "cover": "1a9776139d977047",
+   "back": "b265cbec8ca093fd"
+  },
+  "to kraft and back, PDF": {
+   "cover": "b5d628a4ba6dd7a9",
+   "back": "4b1b634294aa68e1"
+  },
+  "to cloth": {
+   "cover": "f70c20dcc7081b4a",
+   "back": "442b6d694ad0d6ef"
+  },
+  "to cloth and back": {
+   "cover": "1a9776139d977047",
+   "back": "b265cbec8ca093fd"
+  },
+  "to cloth and back, PDF": {
+   "cover": "b5d628a4ba6dd7a9",
+   "back": "4b1b634294aa68e1"
+  },
+  "to photo": {
+   "cover": "ef67072130c1b8de",
+   "back": "c938af209eac9585"
+  },
+  "to photo and back": {
+   "cover": "7b2a87cea1eaed30",
+   "back": "b265cbec8ca093fd"
+  },
+  "to photo and back, PDF": {
+   "cover": "7eb81e60fc9fbaa2",
+   "back": "4b1b634294aa68e1"
+  },
+  "style diary": {
+   "0 cover": "5bd6639cee971da8",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "e1d873683bb609b6",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "a4c8c850efa6898d"
+  },
+  "style diary, PDF": {
+   "cover": "35cbffc215678a18",
+   "back": "0fc9fba383024366"
+  },
+  "style diary and back": {
+   "0 cover": "f70c20dcc7081b4a",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "173c35c74be74242",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "442b6d694ad0d6ef"
+  },
+  "style vintage": {
+   "0 cover": "f29da250aebcfab4",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "37f493a5468cf9c5",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "146fad88ab40325f"
+  },
+  "style vintage, PDF": {
+   "cover": "3ef9f46167b78a4c",
+   "back": "d9816bfb3489ca80"
+  },
+  "style vintage and back": {
+   "0 cover": "f70c20dcc7081b4a",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "173c35c74be74242",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "442b6d694ad0d6ef"
+  },
+  "style scrapbook": {
+   "0 cover": "3cb72944d746653c",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "1c3d85de6fa56e40",
+   "3 content": "8e89f91e9be6c1a1",
+   "4 content": "f139844eb7f58917",
+   "5 content": "c3cd849a22c07ca5",
+   "6 content": "b0c1c64a1fa8f420",
+   "7 back": "2a3e3946c17a5098"
+  },
+  "style scrapbook, PDF": {
+   "cover": "1eb5cf0601c1e680",
+   "back": "14f4e0ff1a4c6b84"
+  },
+  "style scrapbook and back": {
+   "0 cover": "f70c20dcc7081b4a",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "173c35c74be74242",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "442b6d694ad0d6ef"
+  },
+  "copy": {
+   "0 cover": "d53aaff71f716833",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "a806d2d231b72bef",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "b265cbec8ca093fd"
+  },
+  "copy, PDF": {
+   "cover": "caf2366299ac3c83",
+   "back": "4b1b634294aa68e1"
+  },
+  "volume 1": {
+   "cover": "2a8d68325da139f8",
+   "back": "b265cbec8ca093fd"
+  },
+  "volume 1, PDF": {
+   "cover": "d0500c3945d075b4"
+  },
+  "volume 2": {
+   "cover": "39ccc0a8ae18a9d2",
+   "back": "b265cbec8ca093fd"
+  },
+  "volume 2, PDF": {
+   "cover": "065cc2bda4ce38d0"
+  },
+  "print shop, PDF": {
+   "softcover": "6096ad5e6e47bca6",
+   "hardcover": "37255057c89fecd0"
+  }
+ },
+ "vintage kraft": {
+  "built": {
+   "0 cover": "f29da250aebcfab4",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "37f493a5468cf9c5",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "146fad88ab40325f"
+  },
+  "built, PDF": {
+   "cover": "3ef9f46167b78a4c",
+   "back": "56607ad8a9dba97e"
+  },
+  "to cloth": {
+   "cover": "36463f6603b55789",
+   "back": "35d0d0754db9f4c8"
+  },
+  "to cloth and back": {
+   "cover": "f29da250aebcfab4",
+   "back": "146fad88ab40325f"
+  },
+  "to cloth and back, PDF": {
+   "cover": "3ef9f46167b78a4c",
+   "back": "56607ad8a9dba97e"
+  },
+  "to photo": {
+   "cover": "6b619b7a38b9e81e",
+   "back": "ea9cd12b80c14a60"
+  },
+  "to photo and back": {
+   "cover": "2c48550707fbce35",
+   "back": "146fad88ab40325f"
+  },
+  "to photo and back, PDF": {
+   "cover": "c7962b8ea5f08d06",
+   "back": "56607ad8a9dba97e"
+  },
+  "to illustrated": {
+   "cover": "075203b66305cb0a",
+   "back": "a02744ff491fe69f"
+  },
+  "to illustrated and back": {
+   "cover": "f29da250aebcfab4",
+   "back": "146fad88ab40325f"
+  },
+  "to illustrated and back, PDF": {
+   "cover": "3ef9f46167b78a4c",
+   "back": "56607ad8a9dba97e"
+  },
+  "style diary": {
+   "0 cover": "5bd6639cee971da8",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "e1d873683bb609b6",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "a4c8c850efa6898d"
+  },
+  "style diary, PDF": {
+   "cover": "35cbffc215678a18",
+   "back": "0fc9fba383024366"
+  },
+  "style diary and back": {
+   "0 cover": "f29da250aebcfab4",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "37f493a5468cf9c5",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "146fad88ab40325f"
+  },
+  "style minimal": {
+   "0 cover": "f70c20dcc7081b4a",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "173c35c74be74242",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "442b6d694ad0d6ef"
+  },
+  "style minimal, PDF": {
+   "cover": "0d11137e3c76602a",
+   "back": "9b99f4a421666993"
+  },
+  "style minimal and back": {
+   "0 cover": "f29da250aebcfab4",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "37f493a5468cf9c5",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "146fad88ab40325f"
+  },
+  "style scrapbook": {
+   "0 cover": "3cb72944d746653c",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "1c3d85de6fa56e40",
+   "3 content": "8e89f91e9be6c1a1",
+   "4 content": "f139844eb7f58917",
+   "5 content": "c3cd849a22c07ca5",
+   "6 content": "b0c1c64a1fa8f420",
+   "7 back": "2a3e3946c17a5098"
+  },
+  "style scrapbook, PDF": {
+   "cover": "1eb5cf0601c1e680",
+   "back": "14f4e0ff1a4c6b84"
+  },
+  "style scrapbook and back": {
+   "0 cover": "f29da250aebcfab4",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "37f493a5468cf9c5",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "146fad88ab40325f"
+  },
+  "copy": {
+   "0 cover": "226a5635b76f8fd4",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "d451064727a49c5e",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "146fad88ab40325f"
+  },
+  "copy, PDF": {
+   "cover": "fae7a3b1e1f57b8a",
+   "back": "56607ad8a9dba97e"
+  },
+  "volume 1": {
+   "cover": "65127d483efc0ef3",
+   "back": "146fad88ab40325f"
+  },
+  "volume 1, PDF": {
+   "cover": "e4b7c8e8a397c193"
+  },
+  "volume 2": {
+   "cover": "85f5ec3fe8da8559",
+   "back": "146fad88ab40325f"
+  },
+  "volume 2, PDF": {
+   "cover": "1a73a1eef6db4c8d"
+  },
+  "print shop, PDF": {
+   "softcover": "85e6e2d73d82fb51",
+   "hardcover": "35d0c5841c32b8bb"
+  }
+ },
+ "vintage cloth": {
+  "built": {
+   "0 cover": "2314ec7b2a4e9e17",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "37f493a5468cf9c5",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "4a0ece750f77a939"
+  },
+  "built, PDF": {
+   "cover": "6b6e1bf928631495",
+   "back": "c50898b5b05c7dcc"
+  },
+  "to kraft": {
+   "cover": "f29da250aebcfab4",
+   "back": "146fad88ab40325f"
+  },
+  "to kraft and back": {
+   "cover": "36463f6603b55789",
+   "back": "35d0d0754db9f4c8"
+  },
+  "to kraft and back, PDF": {
+   "cover": "4dba3b95db175c54",
+   "back": "eaef58f293f5edb2"
+  },
+  "to photo": {
+   "cover": "6b619b7a38b9e81e",
+   "back": "ea9cd12b80c14a60"
+  },
+  "to photo and back": {
+   "cover": "354483fd5d4b9e6b",
+   "back": "35d0d0754db9f4c8"
+  },
+  "to photo and back, PDF": {
+   "cover": "87d0ca679f726d22",
+   "back": "eaef58f293f5edb2"
+  },
+  "to illustrated": {
+   "cover": "075203b66305cb0a",
+   "back": "a02744ff491fe69f"
+  },
+  "to illustrated and back": {
+   "cover": "36463f6603b55789",
+   "back": "35d0d0754db9f4c8"
+  },
+  "to illustrated and back, PDF": {
+   "cover": "4dba3b95db175c54",
+   "back": "eaef58f293f5edb2"
+  },
+  "style diary": {
+   "0 cover": "5bd6639cee971da8",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "e1d873683bb609b6",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "a4c8c850efa6898d"
+  },
+  "style diary, PDF": {
+   "cover": "35cbffc215678a18",
+   "back": "0fc9fba383024366"
+  },
+  "style diary and back": {
+   "0 cover": "f29da250aebcfab4",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "37f493a5468cf9c5",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "146fad88ab40325f"
+  },
+  "style minimal": {
+   "0 cover": "f70c20dcc7081b4a",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "173c35c74be74242",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "442b6d694ad0d6ef"
+  },
+  "style minimal, PDF": {
+   "cover": "0d11137e3c76602a",
+   "back": "9b99f4a421666993"
+  },
+  "style minimal and back": {
+   "0 cover": "f29da250aebcfab4",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "37f493a5468cf9c5",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "146fad88ab40325f"
+  },
+  "style scrapbook": {
+   "0 cover": "3cb72944d746653c",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "1c3d85de6fa56e40",
+   "3 content": "8e89f91e9be6c1a1",
+   "4 content": "f139844eb7f58917",
+   "5 content": "c3cd849a22c07ca5",
+   "6 content": "b0c1c64a1fa8f420",
+   "7 back": "2a3e3946c17a5098"
+  },
+  "style scrapbook, PDF": {
+   "cover": "1eb5cf0601c1e680",
+   "back": "14f4e0ff1a4c6b84"
+  },
+  "style scrapbook and back": {
+   "0 cover": "f29da250aebcfab4",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "37f493a5468cf9c5",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "146fad88ab40325f"
+  },
+  "copy": {
+   "0 cover": "def4ceae43f18418",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "d451064727a49c5e",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "4a0ece750f77a939"
+  },
+  "copy, PDF": {
+   "cover": "b7d9dff756acb13f",
+   "back": "c50898b5b05c7dcc"
+  },
+  "volume 1": {
+   "cover": "0fc8364620c3ffdc",
+   "back": "4a0ece750f77a939"
+  },
+  "volume 1, PDF": {
+   "cover": "a508bed51e88680c"
+  },
+  "volume 2": {
+   "cover": "da702f9d7220732d",
+   "back": "4a0ece750f77a939"
+  },
+  "volume 2, PDF": {
+   "cover": "deb14779a161feac"
+  },
+  "print shop, PDF": {
+   "softcover": "f2bc77fb77860dd7",
+   "hardcover": "4782d2e7f4287cd5"
+  }
+ },
+ "vintage photo": {
+  "built": {
+   "0 cover": "6b619b7a38b9e81e",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "37f493a5468cf9c5",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "ea9cd12b80c14a60"
+  },
+  "built, PDF": {
+   "cover": "0c335469833f7f92",
+   "back": "29bb9c652c14debc"
+  },
+  "to kraft": {
+   "cover": "2c48550707fbce35",
+   "back": "146fad88ab40325f"
+  },
+  "to kraft and back": {
+   "cover": "6b619b7a38b9e81e",
+   "back": "ea9cd12b80c14a60"
+  },
+  "to kraft and back, PDF": {
+   "cover": "0c335469833f7f92",
+   "back": "29bb9c652c14debc"
+  },
+  "to cloth": {
+   "cover": "354483fd5d4b9e6b",
+   "back": "35d0d0754db9f4c8"
+  },
+  "to cloth and back": {
+   "cover": "6b619b7a38b9e81e",
+   "back": "ea9cd12b80c14a60"
+  },
+  "to cloth and back, PDF": {
+   "cover": "0c335469833f7f92",
+   "back": "29bb9c652c14debc"
+  },
+  "to illustrated": {
+   "cover": "796f1e2905a8a720",
+   "back": "a02744ff491fe69f"
+  },
+  "to illustrated and back": {
+   "cover": "6b619b7a38b9e81e",
+   "back": "ea9cd12b80c14a60"
+  },
+  "to illustrated and back, PDF": {
+   "cover": "0c335469833f7f92",
+   "back": "29bb9c652c14debc"
+  },
+  "style diary": {
+   "0 cover": "8caf2687bc35310b",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "e1d873683bb609b6",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "a4c8c850efa6898d"
+  },
+  "style diary, PDF": {
+   "cover": "f946868ed0e29e38",
+   "back": "0fc9fba383024366"
+  },
+  "style diary and back": {
+   "0 cover": "2c48550707fbce35",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "37f493a5468cf9c5",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "146fad88ab40325f"
+  },
+  "style minimal": {
+   "0 cover": "cc88f5c9a4cd43a6",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "173c35c74be74242",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "442b6d694ad0d6ef"
+  },
+  "style minimal, PDF": {
+   "cover": "c29cc1b6a40d215e",
+   "back": "9b99f4a421666993"
+  },
+  "style minimal and back": {
+   "0 cover": "2c48550707fbce35",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "37f493a5468cf9c5",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "146fad88ab40325f"
+  },
+  "style scrapbook": {
+   "0 cover": "7cd591ea6b59fbbc",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "1c3d85de6fa56e40",
+   "3 content": "274cd135ea8ada83",
+   "4 content": "41f4e08da3799f3a",
+   "5 content": "7d30ca678b272930",
+   "6 content": "9dabc845970375e5",
+   "7 back": "cb79a142818ff546"
+  },
+  "style scrapbook, PDF": {
+   "cover": "6ac5d8d3b3aa738f",
+   "back": "b431a445bff639ad"
+  },
+  "style scrapbook and back": {
+   "0 cover": "2c48550707fbce35",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "37f493a5468cf9c5",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "146fad88ab40325f"
+  },
+  "copy": {
+   "0 cover": "cabe0746d8620c93",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "d451064727a49c5e",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "ea9cd12b80c14a60"
+  },
+  "copy, PDF": {
+   "cover": "f827c7aa6a928634",
+   "back": "29bb9c652c14debc"
+  },
+  "volume 1": {
+   "cover": "4d18d62a422cdd61",
+   "back": "ea9cd12b80c14a60"
+  },
+  "volume 1, PDF": {
+   "cover": "83776ebd4c3bfaca"
+  },
+  "volume 2": {
+   "cover": "90ba4b4632b73ab6",
+   "back": "ea9cd12b80c14a60"
+  },
+  "volume 2, PDF": {
+   "cover": "600d388120993bd9"
+  },
+  "print shop, PDF": {
+   "softcover": "0c6a743220802b8c",
+   "hardcover": "b10beeb61d89391e"
+  },
+  "washed, PDF": {
+   "cover": "d1ffd041bf6c00ae",
+   "back": "c24b6f7fbe93a4c4"
+  }
+ },
+ "vintage illustrated": {
+  "built": {
+   "0 cover": "52c443487ab8377d",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "37f493a5468cf9c5",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "a02744ff491fe69f"
+  },
+  "built, PDF": {
+   "cover": "ab146365233cd2c2",
+   "back": "52c187773288c304"
+  },
+  "to kraft": {
+   "cover": "f29da250aebcfab4",
+   "back": "146fad88ab40325f"
+  },
+  "to kraft and back": {
+   "cover": "075203b66305cb0a",
+   "back": "a02744ff491fe69f"
+  },
+  "to kraft and back, PDF": {
+   "cover": "20b67806956f31df",
+   "back": "52c187773288c304"
+  },
+  "to cloth": {
+   "cover": "36463f6603b55789",
+   "back": "35d0d0754db9f4c8"
+  },
+  "to cloth and back": {
+   "cover": "075203b66305cb0a",
+   "back": "a02744ff491fe69f"
+  },
+  "to cloth and back, PDF": {
+   "cover": "20b67806956f31df",
+   "back": "52c187773288c304"
+  },
+  "to photo": {
+   "cover": "6b619b7a38b9e81e",
+   "back": "ea9cd12b80c14a60"
+  },
+  "to photo and back": {
+   "cover": "796f1e2905a8a720",
+   "back": "a02744ff491fe69f"
+  },
+  "to photo and back, PDF": {
+   "cover": "660b07fbaca87815",
+   "back": "52c187773288c304"
+  },
+  "style diary": {
+   "0 cover": "5bd6639cee971da8",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "e1d873683bb609b6",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "a4c8c850efa6898d"
+  },
+  "style diary, PDF": {
+   "cover": "35cbffc215678a18",
+   "back": "0fc9fba383024366"
+  },
+  "style diary and back": {
+   "0 cover": "f29da250aebcfab4",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "37f493a5468cf9c5",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "146fad88ab40325f"
+  },
+  "style minimal": {
+   "0 cover": "f70c20dcc7081b4a",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "173c35c74be74242",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "442b6d694ad0d6ef"
+  },
+  "style minimal, PDF": {
+   "cover": "0d11137e3c76602a",
+   "back": "9b99f4a421666993"
+  },
+  "style minimal and back": {
+   "0 cover": "f29da250aebcfab4",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "37f493a5468cf9c5",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "146fad88ab40325f"
+  },
+  "style scrapbook": {
+   "0 cover": "3cb72944d746653c",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "1c3d85de6fa56e40",
+   "3 content": "8e89f91e9be6c1a1",
+   "4 content": "f139844eb7f58917",
+   "5 content": "c3cd849a22c07ca5",
+   "6 content": "b0c1c64a1fa8f420",
+   "7 back": "2a3e3946c17a5098"
+  },
+  "style scrapbook, PDF": {
+   "cover": "1eb5cf0601c1e680",
+   "back": "14f4e0ff1a4c6b84"
+  },
+  "style scrapbook and back": {
+   "0 cover": "f29da250aebcfab4",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "37f493a5468cf9c5",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "146fad88ab40325f"
+  },
+  "copy": {
+   "0 cover": "b56e84a854fcce1c",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "d451064727a49c5e",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "a02744ff491fe69f"
+  },
+  "copy, PDF": {
+   "cover": "8764d2a91da01e6f",
+   "back": "52c187773288c304"
+  },
+  "volume 1": {
+   "cover": "66368cd8b113069a",
+   "back": "a02744ff491fe69f"
+  },
+  "volume 1, PDF": {
+   "cover": "b37da2c356a3cfeb"
+  },
+  "volume 2": {
+   "cover": "65d43085f9567d0b",
+   "back": "a02744ff491fe69f"
+  },
+  "volume 2, PDF": {
+   "cover": "2dd8785e89d91276"
+  },
+  "print shop, PDF": {
+   "softcover": "ae6df8d2c729a31e",
+   "hardcover": "edd1db1c7006174b"
+  }
+ },
+ "scrapbook kraft": {
+  "built": {
+   "0 cover": "ba5e1e379cabfff8",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "1c3d85de6fa56e40",
+   "3 content": "8e89f91e9be6c1a1",
+   "4 content": "f139844eb7f58917",
+   "5 content": "c3cd849a22c07ca5",
+   "6 content": "b0c1c64a1fa8f420",
+   "7 back": "b767564bba8fdb76"
+  },
+  "built, PDF": {
+   "cover": "144b2866a7566c77",
+   "back": "449853662731d8ec"
+  },
+  "to cloth": {
+   "cover": "e35123915e1e9e87",
+   "back": "ac269eea30a20805"
+  },
+  "to cloth and back": {
+   "cover": "ba5e1e379cabfff8",
+   "back": "b767564bba8fdb76"
+  },
+  "to cloth and back, PDF": {
+   "cover": "144b2866a7566c77",
+   "back": "449853662731d8ec"
+  },
+  "to photo": {
+   "cover": "d72240cb4bfc7e2a",
+   "back": "132877d8afd4d5bb"
+  },
+  "to photo and back": {
+   "cover": "dccfe5b35d1e83dc",
+   "back": "b767564bba8fdb76"
+  },
+  "to photo and back, PDF": {
+   "cover": "5bfc01f659df9401",
+   "back": "449853662731d8ec"
+  },
+  "to illustrated": {
+   "cover": "3cb72944d746653c",
+   "back": "9d378397d6d6f05e"
+  },
+  "to illustrated and back": {
+   "cover": "ba5e1e379cabfff8",
+   "back": "b767564bba8fdb76"
+  },
+  "to illustrated and back, PDF": {
+   "cover": "144b2866a7566c77",
+   "back": "449853662731d8ec"
+  },
+  "style diary": {
+   "0 cover": "5bd6639cee971da8",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "e1d873683bb609b6",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "749c896bbaee4b21"
+  },
+  "style diary, PDF": {
+   "cover": "35cbffc215678a18",
+   "back": "1312c4c248925e72"
+  },
+  "style diary and back": {
+   "0 cover": "3cb72944d746653c",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "1c3d85de6fa56e40",
+   "3 content": "8e89f91e9be6c1a1",
+   "4 content": "f139844eb7f58917",
+   "5 content": "c3cd849a22c07ca5",
+   "6 content": "b0c1c64a1fa8f420",
+   "7 back": "9d378397d6d6f05e"
+  },
+  "style minimal": {
+   "0 cover": "f70c20dcc7081b4a",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "173c35c74be74242",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "b93b2e0c6f6bc3fb"
+  },
+  "style minimal, PDF": {
+   "cover": "0d11137e3c76602a",
+   "back": "b58a066bdf8c340b"
+  },
+  "style minimal and back": {
+   "0 cover": "3cb72944d746653c",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "1c3d85de6fa56e40",
+   "3 content": "8e89f91e9be6c1a1",
+   "4 content": "f139844eb7f58917",
+   "5 content": "c3cd849a22c07ca5",
+   "6 content": "b0c1c64a1fa8f420",
+   "7 back": "9d378397d6d6f05e"
+  },
+  "style vintage": {
+   "0 cover": "f29da250aebcfab4",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "37f493a5468cf9c5",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "0e9714c851b6c3bf"
+  },
+  "style vintage, PDF": {
+   "cover": "8115b1d07eab799a",
+   "back": "e39bdf8728b70a06"
+  },
+  "style vintage and back": {
+   "0 cover": "3cb72944d746653c",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "1c3d85de6fa56e40",
+   "3 content": "8e89f91e9be6c1a1",
+   "4 content": "f139844eb7f58917",
+   "5 content": "c3cd849a22c07ca5",
+   "6 content": "b0c1c64a1fa8f420",
+   "7 back": "9d378397d6d6f05e"
+  },
+  "copy": {
+   "0 cover": "7158641fe6f49ba5",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "7208946aa6e0b099",
+   "3 content": "8e89f91e9be6c1a1",
+   "4 content": "f139844eb7f58917",
+   "5 content": "c3cd849a22c07ca5",
+   "6 content": "b0c1c64a1fa8f420",
+   "7 back": "b767564bba8fdb76"
+  },
+  "copy, PDF": {
+   "cover": "39f598b86d81b846",
+   "back": "449853662731d8ec"
+  },
+  "volume 1": {
+   "cover": "688ac6c99f1e99c9",
+   "back": "b767564bba8fdb76"
+  },
+  "volume 1, PDF": {
+   "cover": "59107aa8d0edff84"
+  },
+  "volume 2": {
+   "cover": "15c2c25b1d0a2e58",
+   "back": "b767564bba8fdb76"
+  },
+  "volume 2, PDF": {
+   "cover": "5e4571c0a9713e17"
+  },
+  "print shop, PDF": {
+   "softcover": "3a61d72fb513a744",
+   "hardcover": "d9558bf12dea8ee9"
+  }
+ },
+ "scrapbook cloth": {
+  "built": {
+   "0 cover": "574ba3c8c2a34e87",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "1c3d85de6fa56e40",
+   "3 content": "8e89f91e9be6c1a1",
+   "4 content": "f139844eb7f58917",
+   "5 content": "c3cd849a22c07ca5",
+   "6 content": "b0c1c64a1fa8f420",
+   "7 back": "7d93ded57f06696b"
+  },
+  "built, PDF": {
+   "cover": "0ad4dbde4c75d30c",
+   "back": "4c7eac61c73c8fad"
+  },
+  "to kraft": {
+   "cover": "ba5e1e379cabfff8",
+   "back": "b767564bba8fdb76"
+  },
+  "to kraft and back": {
+   "cover": "e35123915e1e9e87",
+   "back": "ac269eea30a20805"
+  },
+  "to kraft and back, PDF": {
+   "cover": "aab80acc7f552328",
+   "back": "22346a8ed1eb5d99"
+  },
+  "to photo": {
+   "cover": "d72240cb4bfc7e2a",
+   "back": "132877d8afd4d5bb"
+  },
+  "to photo and back": {
+   "cover": "5b9665f00bf2a5e0",
+   "back": "ac269eea30a20805"
+  },
+  "to photo and back, PDF": {
+   "cover": "bb12346e4e8c7f4e",
+   "back": "22346a8ed1eb5d99"
+  },
+  "to illustrated": {
+   "cover": "3cb72944d746653c",
+   "back": "9d378397d6d6f05e"
+  },
+  "to illustrated and back": {
+   "cover": "e35123915e1e9e87",
+   "back": "ac269eea30a20805"
+  },
+  "to illustrated and back, PDF": {
+   "cover": "aab80acc7f552328",
+   "back": "22346a8ed1eb5d99"
+  },
+  "style diary": {
+   "0 cover": "5bd6639cee971da8",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "e1d873683bb609b6",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "749c896bbaee4b21"
+  },
+  "style diary, PDF": {
+   "cover": "35cbffc215678a18",
+   "back": "1312c4c248925e72"
+  },
+  "style diary and back": {
+   "0 cover": "3cb72944d746653c",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "1c3d85de6fa56e40",
+   "3 content": "8e89f91e9be6c1a1",
+   "4 content": "f139844eb7f58917",
+   "5 content": "c3cd849a22c07ca5",
+   "6 content": "b0c1c64a1fa8f420",
+   "7 back": "9d378397d6d6f05e"
+  },
+  "style minimal": {
+   "0 cover": "f70c20dcc7081b4a",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "173c35c74be74242",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "b93b2e0c6f6bc3fb"
+  },
+  "style minimal, PDF": {
+   "cover": "0d11137e3c76602a",
+   "back": "b58a066bdf8c340b"
+  },
+  "style minimal and back": {
+   "0 cover": "3cb72944d746653c",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "1c3d85de6fa56e40",
+   "3 content": "8e89f91e9be6c1a1",
+   "4 content": "f139844eb7f58917",
+   "5 content": "c3cd849a22c07ca5",
+   "6 content": "b0c1c64a1fa8f420",
+   "7 back": "9d378397d6d6f05e"
+  },
+  "style vintage": {
+   "0 cover": "f29da250aebcfab4",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "37f493a5468cf9c5",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "0e9714c851b6c3bf"
+  },
+  "style vintage, PDF": {
+   "cover": "8115b1d07eab799a",
+   "back": "e39bdf8728b70a06"
+  },
+  "style vintage and back": {
+   "0 cover": "3cb72944d746653c",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "1c3d85de6fa56e40",
+   "3 content": "8e89f91e9be6c1a1",
+   "4 content": "f139844eb7f58917",
+   "5 content": "c3cd849a22c07ca5",
+   "6 content": "b0c1c64a1fa8f420",
+   "7 back": "9d378397d6d6f05e"
+  },
+  "copy": {
+   "0 cover": "d8735f77cfc280f5",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "7208946aa6e0b099",
+   "3 content": "8e89f91e9be6c1a1",
+   "4 content": "f139844eb7f58917",
+   "5 content": "c3cd849a22c07ca5",
+   "6 content": "b0c1c64a1fa8f420",
+   "7 back": "7d93ded57f06696b"
+  },
+  "copy, PDF": {
+   "cover": "983e9bc686ae65f0",
+   "back": "4c7eac61c73c8fad"
+  },
+  "volume 1": {
+   "cover": "884b2e01e95f70fb",
+   "back": "7d93ded57f06696b"
+  },
+  "volume 1, PDF": {
+   "cover": "adf6ef93a7b1aca3"
+  },
+  "volume 2": {
+   "cover": "8c9e5ab9cf02a4ec",
+   "back": "7d93ded57f06696b"
+  },
+  "volume 2, PDF": {
+   "cover": "4ee5fecbc4244ea2"
+  },
+  "print shop, PDF": {
+   "softcover": "14f34e93fea0f849",
+   "hardcover": "e12677ae6b391576"
+  }
+ },
+ "scrapbook photo": {
+  "built": {
+   "0 cover": "d72240cb4bfc7e2a",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "1c3d85de6fa56e40",
+   "3 content": "274cd135ea8ada83",
+   "4 content": "41f4e08da3799f3a",
+   "5 content": "7d30ca678b272930",
+   "6 content": "9dabc845970375e5",
+   "7 back": "528f0aa50c347484"
+  },
+  "built, PDF": {
+   "cover": "4d181731fa8ae29d",
+   "back": "be35de26ca7249b3"
+  },
+  "to kraft": {
+   "cover": "dccfe5b35d1e83dc",
+   "back": "c46a9108585b2693"
+  },
+  "to kraft and back": {
+   "cover": "d72240cb4bfc7e2a",
+   "back": "528f0aa50c347484"
+  },
+  "to kraft and back, PDF": {
+   "cover": "4d181731fa8ae29d",
+   "back": "be35de26ca7249b3"
+  },
+  "to cloth": {
+   "cover": "5b9665f00bf2a5e0",
+   "back": "5f5d943776238cff"
+  },
+  "to cloth and back": {
+   "cover": "d72240cb4bfc7e2a",
+   "back": "528f0aa50c347484"
+  },
+  "to cloth and back, PDF": {
+   "cover": "4d181731fa8ae29d",
+   "back": "be35de26ca7249b3"
+  },
+  "to illustrated": {
+   "cover": "7cd591ea6b59fbbc",
+   "back": "9f70df71341d162b"
+  },
+  "to illustrated and back": {
+   "cover": "d72240cb4bfc7e2a",
+   "back": "528f0aa50c347484"
+  },
+  "to illustrated and back, PDF": {
+   "cover": "4d181731fa8ae29d",
+   "back": "be35de26ca7249b3"
+  },
+  "style diary": {
+   "0 cover": "8caf2687bc35310b",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "e1d873683bb609b6",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "749c896bbaee4b21"
+  },
+  "style diary, PDF": {
+   "cover": "f946868ed0e29e38",
+   "back": "1312c4c248925e72"
+  },
+  "style diary and back": {
+   "0 cover": "7cd591ea6b59fbbc",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "1c3d85de6fa56e40",
+   "3 content": "274cd135ea8ada83",
+   "4 content": "41f4e08da3799f3a",
+   "5 content": "7d30ca678b272930",
+   "6 content": "9dabc845970375e5",
+   "7 back": "9f70df71341d162b"
+  },
+  "style minimal": {
+   "0 cover": "cc88f5c9a4cd43a6",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "173c35c74be74242",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "b93b2e0c6f6bc3fb"
+  },
+  "style minimal, PDF": {
+   "cover": "c29cc1b6a40d215e",
+   "back": "b58a066bdf8c340b"
+  },
+  "style minimal and back": {
+   "0 cover": "7cd591ea6b59fbbc",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "1c3d85de6fa56e40",
+   "3 content": "274cd135ea8ada83",
+   "4 content": "41f4e08da3799f3a",
+   "5 content": "7d30ca678b272930",
+   "6 content": "9dabc845970375e5",
+   "7 back": "9f70df71341d162b"
+  },
+  "style vintage": {
+   "0 cover": "2c48550707fbce35",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "37f493a5468cf9c5",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "0e9714c851b6c3bf"
+  },
+  "style vintage, PDF": {
+   "cover": "b11177e8d567de00",
+   "back": "e39bdf8728b70a06"
+  },
+  "style vintage and back": {
+   "0 cover": "7cd591ea6b59fbbc",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "1c3d85de6fa56e40",
+   "3 content": "274cd135ea8ada83",
+   "4 content": "41f4e08da3799f3a",
+   "5 content": "7d30ca678b272930",
+   "6 content": "9dabc845970375e5",
+   "7 back": "9f70df71341d162b"
+  },
+  "copy": {
+   "0 cover": "d7b12cbf872ec471",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "7208946aa6e0b099",
+   "3 content": "274cd135ea8ada83",
+   "4 content": "41f4e08da3799f3a",
+   "5 content": "7d30ca678b272930",
+   "6 content": "9dabc845970375e5",
+   "7 back": "528f0aa50c347484"
+  },
+  "copy, PDF": {
+   "cover": "c9487e3d5a9d8189",
+   "back": "be35de26ca7249b3"
+  },
+  "volume 1": {
+   "cover": "9ad3fafef3014661",
+   "back": "528f0aa50c347484"
+  },
+  "volume 1, PDF": {
+   "cover": "1f60d2fc3f3df4a8"
+  },
+  "volume 2": {
+   "cover": "fe6108927ed33d23",
+   "back": "528f0aa50c347484"
+  },
+  "volume 2, PDF": {
+   "cover": "7b50a8641ddf5ecd"
+  },
+  "print shop, PDF": {
+   "softcover": "5de23beb637df5a8",
+   "hardcover": "259029d1009f1203"
+  },
+  "washed, PDF": {
+   "cover": "1487474c7469383a",
+   "back": "e3a27985a2a75ff7"
+  }
+ },
+ "scrapbook illustrated": {
+  "built": {
+   "0 cover": "83315b688f14f48d",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "1c3d85de6fa56e40",
+   "3 content": "8e89f91e9be6c1a1",
+   "4 content": "f139844eb7f58917",
+   "5 content": "c3cd849a22c07ca5",
+   "6 content": "b0c1c64a1fa8f420",
+   "7 back": "9d378397d6d6f05e"
+  },
+  "built, PDF": {
+   "cover": "b3b7c76f17019879",
+   "back": "b9a3a00975c6017e"
+  },
+  "to kraft": {
+   "cover": "ba5e1e379cabfff8",
+   "back": "b767564bba8fdb76"
+  },
+  "to kraft and back": {
+   "cover": "3cb72944d746653c",
+   "back": "9d378397d6d6f05e"
+  },
+  "to kraft and back, PDF": {
+   "cover": "1eb5cf0601c1e680",
+   "back": "b9a3a00975c6017e"
+  },
+  "to cloth": {
+   "cover": "e35123915e1e9e87",
+   "back": "ac269eea30a20805"
+  },
+  "to cloth and back": {
+   "cover": "3cb72944d746653c",
+   "back": "9d378397d6d6f05e"
+  },
+  "to cloth and back, PDF": {
+   "cover": "1eb5cf0601c1e680",
+   "back": "b9a3a00975c6017e"
+  },
+  "to photo": {
+   "cover": "d72240cb4bfc7e2a",
+   "back": "132877d8afd4d5bb"
+  },
+  "to photo and back": {
+   "cover": "7cd591ea6b59fbbc",
+   "back": "9d378397d6d6f05e"
+  },
+  "to photo and back, PDF": {
+   "cover": "6ac5d8d3b3aa738f",
+   "back": "b9a3a00975c6017e"
+  },
+  "style diary": {
+   "0 cover": "5bd6639cee971da8",
+   "1 crew": "fce7e616f7395a97",
+   "2 dedication": "e1d873683bb609b6",
+   "3 content": "c0be45da54ae8ccb",
+   "4 content": "9ff3689f39a19620",
+   "5 content": "08e732310614ed65",
+   "6 content": "ffff1faee396cb3d",
+   "7 back": "749c896bbaee4b21"
+  },
+  "style diary, PDF": {
+   "cover": "35cbffc215678a18",
+   "back": "1312c4c248925e72"
+  },
+  "style diary and back": {
+   "0 cover": "3cb72944d746653c",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "1c3d85de6fa56e40",
+   "3 content": "8e89f91e9be6c1a1",
+   "4 content": "f139844eb7f58917",
+   "5 content": "c3cd849a22c07ca5",
+   "6 content": "b0c1c64a1fa8f420",
+   "7 back": "9d378397d6d6f05e"
+  },
+  "style minimal": {
+   "0 cover": "f70c20dcc7081b4a",
+   "1 crew": "77cdca1d76811f90",
+   "2 dedication": "173c35c74be74242",
+   "3 content": "5777b781811e0042",
+   "4 content": "673089a5be80e871",
+   "5 content": "39f0f54515ace920",
+   "6 content": "6dd8173475ae0298",
+   "7 back": "b93b2e0c6f6bc3fb"
+  },
+  "style minimal, PDF": {
+   "cover": "0d11137e3c76602a",
+   "back": "b58a066bdf8c340b"
+  },
+  "style minimal and back": {
+   "0 cover": "3cb72944d746653c",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "1c3d85de6fa56e40",
+   "3 content": "8e89f91e9be6c1a1",
+   "4 content": "f139844eb7f58917",
+   "5 content": "c3cd849a22c07ca5",
+   "6 content": "b0c1c64a1fa8f420",
+   "7 back": "9d378397d6d6f05e"
+  },
+  "style vintage": {
+   "0 cover": "f29da250aebcfab4",
+   "1 crew": "7206c455fb2c5e69",
+   "2 dedication": "37f493a5468cf9c5",
+   "3 content": "66917c67651c2e2d",
+   "4 content": "1bae4775169c151a",
+   "5 content": "8d62519a1edfa7d4",
+   "6 content": "075771a19283064e",
+   "7 back": "0e9714c851b6c3bf"
+  },
+  "style vintage, PDF": {
+   "cover": "8115b1d07eab799a",
+   "back": "e39bdf8728b70a06"
+  },
+  "style vintage and back": {
+   "0 cover": "3cb72944d746653c",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "1c3d85de6fa56e40",
+   "3 content": "8e89f91e9be6c1a1",
+   "4 content": "f139844eb7f58917",
+   "5 content": "c3cd849a22c07ca5",
+   "6 content": "b0c1c64a1fa8f420",
+   "7 back": "9d378397d6d6f05e"
+  },
+  "copy": {
+   "0 cover": "719256a47722c0ae",
+   "1 crew": "91b27328e35c40a7",
+   "2 dedication": "7208946aa6e0b099",
+   "3 content": "8e89f91e9be6c1a1",
+   "4 content": "f139844eb7f58917",
+   "5 content": "c3cd849a22c07ca5",
+   "6 content": "b0c1c64a1fa8f420",
+   "7 back": "9d378397d6d6f05e"
+  },
+  "copy, PDF": {
+   "cover": "36ac3c31efe67f63",
+   "back": "b9a3a00975c6017e"
+  },
+  "volume 1": {
+   "cover": "8851301ff547b870",
+   "back": "9d378397d6d6f05e"
+  },
+  "volume 1, PDF": {
+   "cover": "7e8cec91854b5134"
+  },
+  "volume 2": {
+   "cover": "c7b69b7f0d566dc0",
+   "back": "9d378397d6d6f05e"
+  },
+  "volume 2, PDF": {
+   "cover": "a4d129a5ed44a951"
+  },
+  "print shop, PDF": {
+   "softcover": "07d1359741edcd31",
+   "hardcover": "73c58a1f3680d6e6"
+  }
+ }
+}

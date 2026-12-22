@@ -28,7 +28,7 @@ test('a look carries to the next trip', async ({ page }) => {
   await page.getByRole('button', { name: 'Book style', exact: true }).click()
   const panel = page.getByRole('dialog', { name: 'Book style' })
   await panel.getByRole('button', { name: /Scrapbook/ }).click()
-  await panel.getByRole('radiogroup', { name: 'Design' }).getByRole('radio', { name: 'Cloth' }).click()
+  await panel.getByRole('region', { name: 'Front cover' }).getByRole('radiogroup', { name: 'Design' }).getByRole('radio', { name: 'Cloth' }).click()
   await panel.getByRole('button', { name: 'Save this look' }).click()
   await panel.getByRole('textbox', { name: 'Name of the look' }).fill('Mountain scrapbook')
   await panel.getByRole('button', { name: 'Save', exact: true }).click()
@@ -47,7 +47,7 @@ test('a look carries to the next trip', async ({ page }) => {
 
   await page.getByRole('button', { name: 'Book style', exact: true }).click()
   await expect(panel.getByRole('button', { name: /Scrapbook/ })).toHaveAttribute('aria-pressed', 'true')
-  await expect(panel.getByRole('radiogroup', { name: 'Design' }).getByRole('radio', { name: 'Cloth' })).toBeChecked()
+  await expect(panel.getByRole('region', { name: 'Front cover' }).getByRole('radiogroup', { name: 'Design' }).getByRole('radio', { name: 'Cloth' })).toBeChecked()
 
   // The saved-look menu at the bottom of the panel opens fully in view, and Escape closes only the menu.
   await panel.getByRole('button', { name: 'Use a saved look' }).click()

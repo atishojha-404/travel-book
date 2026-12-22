@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest'
-import { newBook, type Page } from '../../src/core/model'
+import { autoLayout } from '../../src/core/layout/autoLayout'
+import { setBackDesign, setCoverDesign } from '../../src/core/look'
+import type { MediaItem } from '../../src/core/media'
+import { newBook, type Book, type Page } from '../../src/core/model'
 import { setPrintShop } from '../../src/core/ops'
 import { paperSpec } from '../../src/core/paper'
 import { printShopOf, spineColor, spineInk, spineText, spineWidthMm } from '../../src/core/pdf/printShop'
@@ -98,5 +101,28 @@ describe('setPrintShop', () => {
     expect(t.printShop).toEqual({ binding: 'hardcover', spineMm: 9 })
     expect(setPrintShop({ spineMm: undefined })(t).printShop).toEqual({ binding: 'hardcover' })
     expect('printShop' in setPrintShop(null)(t)).toBe(false)
+  })
+})
+
+describe('the spine between two different covers', () => {
+  const its = Array.from({ length: 6 }, (_, i): MediaItem => ({ id: `p${i}`, relPath: `p${i}.jpg`, size: 1, kind: 'jpg', takenAt: `2024-11-05T0${i}:00:00`, camera: 'c', orientation: 1, width: 4000, height: 3000 }))
+  const built = () => autoLayout({ ...newBook('T', 'A'), photos: its.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: its.map((i) => i.id) }, its)
+  const spine = (b: Book) => spineColor(b.pages.find((p) => p.kind === 'back')!, b.pages.find((p) => p.kind === 'cover')!, b)
+  it('is the back\'s colour whatever the front is', () => {
+    for (const front of ['kraft', 'photo', 'collage', 'pattern'] as const) {
+      const b = setCoverDesign(front, { items: its, color: '#a84f32' })(built())
+      for (const back of ['plain', 'split', 'framed', 'window', 'collage', 'pattern'] as const) expect(spine(setBackDesign(back, its, { color: '#1f6b6b' })(b)), `${front} ${back}`).toBe('#1f6b6b')
+      expect(spine(setBackDesign('cloth', its, { clothColor: '#6e2a35' })(b))).toBe('#6e2a35')
+    }
+  })
+  it('is the front\'s when the back is a photo, and dark when both are', () => {
+    const photoBack = (front: Parameters<typeof setCoverDesign>[0], opts = {}) => {
+      const b = setBackDesign('photo', its)(setCoverDesign(front, { items: its, ...opts })(built()))
+      return [spine(b), paperSpec(b.pages.find((p) => p.kind === 'cover')!, b).base]
+    }
+    for (const front of ['plain', 'split', 'framed', 'window', 'collage', 'pattern'] as const) expect(photoBack(front, { color: '#a84f32' }), front).toEqual(['#a84f32', '#a84f32'])
+    expect(photoBack('cloth', { clothColor: '#6e2a35' })[0]).toBe('#6e2a35')
+    for (const front of ['kraft', 'illustrated'] as const) { const [s, base] = photoBack(front); expect(s, front).toBe(base) }
+    expect(photoBack('photo')[0]).toBe('#2b2b2b')
   })
 })

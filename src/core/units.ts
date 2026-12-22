@@ -1,4 +1,4 @@
-import type { Book, Box, Mm } from './model'
+import type { BackPage, Book, Box, LaidPage, Mm } from './model'
 
 export const PAGE_PRESETS: Record<string, { w: Mm; h: Mm; label: string }> = {
   A4: { w: 210, h: 297, label: 'A4 portrait' },
@@ -41,3 +41,19 @@ export function safeBox(book: Book, side: 'left' | 'right'): Box {
   const x = side === 'right' ? gutterSafe : safe
   return { x, y: safe, w: trim.w - safe - gutterSafe, h: trim.h - 2 * safe }
 }
+
+/** The page of `book` as something laid out on it notes it. */
+export const pageOf = ({ trim, bleed, safe, gutterSafe }: Book): BackPage => ({ w: trim.w, h: trim.h, bleed, safe, gutterSafe })
+export const samePage = (a: BackPage, b: BackPage): boolean => a.w === b.w && a.h === b.h && a.bleed === b.bleed && a.safe === b.safe && a.gutterSafe === b.gutterSafe
+/** `book` with the page something was laid out for; the book itself when that is not known. */
+export function onPage(book: Book, on: LaidPage | BackPage | undefined): Book {
+  if (!on) return book
+  const { w, h, ...margins } = on
+  return { ...book, trim: { ...book.trim, w, h }, ...margins }
+}
+
+/** Whether two lengths (mm) or sizes (pt) are the same but for rounding. */
+export const near = (a: number, b: number): boolean => Math.abs(a - b) < 1e-6
+export const sameBox = (a: Box, b: Box): boolean => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h)
+/** The middle of a box. */
+export const middle = (b: Box): { x: number; y: number } => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 })

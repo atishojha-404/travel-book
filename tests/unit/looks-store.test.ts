@@ -1,6 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { lookOf } from '../../src/core/bookLook'
-import { newBook } from '../../src/core/model'
+import { autoLayout } from '../../src/core/layout/autoLayout'
+import { setBackPart } from '../../src/core/layout/backCover'
+import type { MediaItem } from '../../src/core/media'
+import { newBook, type Book, type Element } from '../../src/core/model'
 import { cleanLook, toJson } from '../../src/core/serialize'
 
 const db = new Map<IDBValidKey, unknown>()
@@ -75,6 +78,20 @@ describe('saved looks', () => {
     expect(cleanLook(full)).toEqual(full)
     expect(cleanLook({ ...full, trim: { ...full.trim, preset: 'y'.repeat(41) } })?.trim.preset).toBe('custom')
   })
+  it('cleanLook reads both covers, drops what is damaged one by one and never keeps a photo', () => {
+    const cover = { design: 'collage', color: '#5c6638', titleAt: 'top', photoCount: 4 }, back = { design: 'pattern', color: '#b9c8ab', pattern: 'dots', off: ['blurb', 'made'], strip: true }
+    const read = (c: object, b: unknown) => cleanLook({ ...look(), cover: c, back: b })!
+    expect(read(cover, back)).toMatchObject({ cover, back })
+    const photos = { photoIds: ['p1'], placedIds: ['p1'], placedOn: { w: 200, h: 200, bleed: 3, count: 3 }, keptPhotoId: 'p1', photoLooks: { p1: { crop: { x: 0, y: 0, w: 1, h: 1 }, filter: 'bw' } }, stickersOff: true, fitted: { title: 20 }, taken: ['made'], keptStrip: [], laidOn: { w: 200, h: 200, bleed: 3, safe: 5, gutterSafe: 15 } }
+    const l = read({ ...cover, ...photos }, { ...back, ...photos })
+    expect(l.cover).toEqual(cover)
+    expect(l.back).toEqual(back)
+    expect(read({ ...cover, color: 'red', titleAt: 'left', photoCount: 7 }, { ...back, color: 7, pattern: 'spots', off: ['blurb', 'x'], strip: 'yes' })).toMatchObject({ cover: { design: 'collage' }, back: { design: 'pattern', off: ['blurb'] } })
+    expect(read({ ...cover, color: 'red', titleAt: 'left', photoCount: 7 }, {}).cover).toEqual({ design: 'collage' })
+    expect(read(cover, {}).back).toEqual({})
+    // A back that can't be read, and none, leave the book's back alone.
+    for (const bad of [undefined, null, 7, [], 'same', { design: 'velvet' }]) expect('back' in read(cover, bad), String(bad)).toBe(false)
+  })
   it('cleanLook drops a stored spine width and a photo paper', () => {
     const l = cleanLook({ ...look(), printShop: { binding: 'hardcover', spineMm: 4, wrapMm: 15 }, papers: { content: { background: 'photo' }, notes: { background: 'grid' } } })
     expect(l?.printShop).toEqual({ binding: 'hardcover', wrapMm: 15 })
@@ -112,6 +129,19 @@ describe('lookFromFile', () => {
   it('gives the title and lookOf for a real project', () => {
     const b = book('Spiti')
     expect(lookFromFile(toJson(b))).toEqual({ ok: true, name: 'Spiti', look: lookOf(b) })
+  })
+  it('carries what is not on the back just as a look saved in the app, the small photos included', () => {
+    const its = Array.from({ length: 6 }, (_, i): MediaItem => ({ id: `p${i}`, relPath: `p${i}.jpg`, size: 1, kind: 'jpg', takenAt: i < 5 ? `2024-11-05T0${i}:00:00` : null, camera: 'c', orientation: 1, width: 4000, height: 3000 }))
+    const b0 = autoLayout({ ...book('Spiti'), photos: its.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: its.map((i) => i.id) }, its)
+    const isStrip = (e: Element) => e.type === 'photo' && e.role === 'back-photo'
+    const gone: Book = { ...b0, pages: b0.pages.map((p) => ({ ...p, elements: p.elements.filter((e) => !isStrip(e)) })) }
+    expect(b0.pages.at(-1)!.elements.some(isStrip)).toBe(true)
+    for (const b of [b0, gone, setBackPart('photos', false, its)(b0), setBackPart('until', false, its)(gone)]) {
+      const r = lookFromFile(toJson(b))
+      expect(r.ok && r.look).toEqual(lookOf(b, its))
+    }
+    const r = lookFromFile(toJson(gone))
+    expect(r.ok && r.look.back).toEqual({ off: ['photos'] })
   })
   it("says This isn't a Travel Book file. for junk, damaged or too-new text", () => {
     const msg = { ok: false, message: "This isn't a Travel Book file." }

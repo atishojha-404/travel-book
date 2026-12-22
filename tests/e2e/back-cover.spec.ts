@@ -30,6 +30,16 @@ test('the back cover is filled and prints', async ({ page }) => {
   await expect(spread.getByText('Until the next trip')).toBeVisible()
   await expect(spread.getByText("Every page is a day we don't want to forget.")).toBeVisible()
 
+  // A part goes with its tick box, comes back with it, and the page behind the panel shows both.
+  await spread.locator('[data-kind="back"]').click({ position: { x: 4, y: 4 } })
+  await page.getByRole('button', { name: 'Open Book style' }).click()
+  const back = page.getByRole('dialog', { name: 'Book style' }).getByRole('region', { name: 'Back cover' })
+  await back.getByRole('checkbox', { name: 'Until the next trip' }).uncheck()
+  await expect(spread.getByText('Until the next trip')).toHaveCount(0)
+  await back.getByRole('checkbox', { name: 'Until the next trip' }).check()
+  await expect(spread.getByText('Until the next trip')).toBeVisible()
+  await page.getByRole('button', { name: 'Done' }).click()
+
   await page.getByRole('button', { name: 'Export', exact: true }).click()
   const download = page.waitForEvent('download', { timeout: 60_000 })
   await page.getByRole('button', { name: 'Export PDFs' }).click()

@@ -74,7 +74,7 @@ export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumbe
             </div>
             {page && <PageLayout key={`layout-${page.id}`} book={book} page={page} pageIndex={book.pages.indexOf(page)}
               onApply={(id) => apply(applyLayout(page.id, id, items))} onPanorama={() => apply(makePanorama(page.id))} />}
-            {page && <PagePaper key={page.id} page={page} pageNumber={pageNumber ?? book.pages.indexOf(page) + 1}
+            {page && <PagePaper key={page.kind === 'cover' || page.kind === 'back' ? 'covers' : page.id} page={page} pageNumber={pageNumber ?? book.pages.indexOf(page) + 1}
               onChoosePhoto={onChoosePaperPhoto} onOpenBookStyle={onOpenBookStyle} />}
           </>
         : <Fields key={el.id} el={el} patch={(p) => apply(updateElement(selection.pageId, el.id, p))} onDelete={onDelete}

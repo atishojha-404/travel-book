@@ -155,13 +155,15 @@ function pageIssues(book: Book, page: Page, at: Where, side: 'left' | 'right', i
       const modules = qrModules(el.url)
       if (modules > 0 && el.box.w / (modules + 2 * QR_QUIET) < 0.5) add(issue(at, 'tiny', 'warn', el.id, `This QR code is too small to scan reliably; make it at least ${qrScanWidth(el.url)} mm wide.`, st))
     }
-    if (all) {
+    // The name an export adds is only on a friend's cover.
+    const isName = el.type === 'text' && el.role === 'copy-name'
+    if (all || isName) {
       let sizePt: number | null = null // rounded like the message, so a threshold and its display agree
       if (el.type === 'text' && el.text.trim()) sizePt = Math.round(el.sizePt * 10) / 10
       else if (el.type === 'photo' && el.frame === 'polaroid' && el.caption?.trim()) sizePt = Math.round(captionLook(book.theme).sizeMm / PT_TO_MM * 10) / 10
-      if (sizePt !== null && sizePt < 6) add(issue(at, 'tiny', 'warn', el.id, `Text is too small to read in print (${pt1(sizePt)} pt)`))
+      if (sizePt !== null && sizePt < 6) add(issue(at, 'tiny', 'warn', el.id, `Text is too small to read in print (${pt1(sizePt)} pt)`, st))
       // the back cover's own small print is meant to be small: only the under-6 pt warning applies to it
-      else if (sizePt !== null && sizePt < 8 && !isBackText(el)) add(issue(at, 'tiny', 'note', el.id, `Text is very small (${pt1(sizePt)} pt)`))
+      else if (sizePt !== null && sizePt < 8 && !isBackText(el)) add(issue(at, 'tiny', 'note', el.id, `${isName ? 'The name on this copy' : 'Text'} is very small (${pt1(sizePt)} pt)`, st))
     }
   }
   if (all) {

@@ -1,11 +1,13 @@
 // Splitting a long book into volumes at export: where the cuts go, what a volume is called and the pages each holds.
 // Pure functions over a copy's pages (see pagesForCopy), so the export run and its tests need no PDF code.
-import { coverSpots, text } from '../layout/diary'
+import { coverSpots, hasLinePlaces, linePt } from '../layout/coverLayout'
+import { text } from '../layout/diary'
 import { isPanoramaHalf } from '../layout/panorama'
 import { langOf, volumeLine, type LangId } from '../lang'
 import { padToMultipleOf4 } from '../layout/spreads'
 import { LINE_HEIGHT, PT_TO_MM } from '../style'
-import { currentCover, roleDefault, stylePaper } from '../styles'
+import { coverChoice, roleDefault, stylePaper } from '../styles'
+import { onPage } from '../units'
 import type { Book, Box, Page } from '../model'
 
 /** How far from the ideal point a day start may be and still win over a nearer point mid-day. */
@@ -69,25 +71,30 @@ export function volumeLabel(v: number, pages: Page[], lang: LangId = 'en'): stri
 
 const overlaps = (a: Box, b: Box): boolean => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h
 
-/** The cover with the volume line under the title (under the dates when there are some). */
+/** The cover with the volume line under the title (under the dates when there are some), or in the place its design keeps for it. */
 function coverWithVolume(book: Book, cover: Page, label: string): Page {
-  const design = currentCover(book)
-  const hasDates = !!book.dateRange
-  const spots = coverSpots(book, design, hasDates)
+  const choice = coverChoice(book)
+  // The old designs with the title at the top have no place of their own for it: it goes where it always did.
+  const hasPlace = hasLinePlaces(choice)
+  const hasDates = hasPlace ? cover.elements.some(e => e.type === 'text' && e.role === 'dates') : !!book.dateRange
+  // With the title and the dates, on the page these were laid out for.
+  const spots = coverSpots(hasPlace ? onPage(book, choice.wordsOn) : book, choice, hasDates)
   const titleSize = Math.min(48, spots.title.h * 2.2)
   const above = hasDates ? spots.dates : spots.title
   const top = above.y + above.h
   // The title's colour, so the line reads on the cover as the title does (cream on dark cloth, kraft and photos).
   const title = cover.elements.find(e => e.type === 'text' && e.role === 'title')
-  const ink = title?.type === 'text' ? title.color : roleDefault(book.theme, design, 'title', 'cover').color
+  const ink = title?.type === 'text' ? title.color : roleDefault(book.theme, choice, 'title', 'cover').color
   const line = (pt: number) => {
-    const box = { x: above.x, y: top, w: above.w, h: pt * PT_TO_MM * LINE_HEIGHT }
+    const box = hasPlace ? spots.volume : { x: above.x, y: top, w: above.w, h: pt * PT_TO_MM * LINE_HEIGHT }
     // text() scales by the font; the size on the cover is the point size asked for.
-    return { ...text(book, box, label, null, pt, { align: 'center', color: ink }, design), sizePt: pt }
+    return { ...text(book, box, label, null, pt, { align: 'center', color: ink }, choice), sizePt: pt }
   }
   let size = Math.min(16, Math.max(9, titleSize * 0.4))
   let el = line(size)
-  while (size > 7 && cover.elements.some(e => overlaps(el.box, e.box))) {
+  // In its own place it is made to fit that, whatever the owner has put there.
+  if (hasPlace) el = { ...el, sizePt: linePt(label, el.font, el.box, size).pt }
+  else while (size > 7 && cover.elements.some(e => overlaps(el.box, e.box))) {
     size = Math.max(7, size - 0.5)
     el = line(size)
   }

@@ -8,7 +8,8 @@ import type { PaperPatch } from './ops'
 import type { Look } from './bookLook'
 import { LANGS, SAY_KEYS, type LangId, type Said, type SayArg, type SayKey } from './lang'
 import { DOODLE_MAX_NUMBERS, DOODLE_MAX_STROKES, DOODLE_PT_MARGIN } from './doodle'
-import { FILTER_IDS, FRAMES, LOOK_KINDS, PIECE_KINDS, PLACE_MAX_CHARS, type Book, type Box, type CrewMember, type PageLook, type PhotoRef, type PieceKind, type Stroke } from './model'
+import { isBackPhoto } from './backRoles'
+import { BACK_LINES, BACK_PARTS, FILTER_IDS, FRAMES, LOOK_KINDS, MAX_PHOTO_LOOKS, PATTERN_IDS, PIECE_KINDS, PLACE_MAX_CHARS, TITLE_PLACES, type BackChoice, type BackPage, type BackPart, type Book, type Box, type CoverChoice, type CrewMember, type Element, type LaidPage, type PageLook, type PhotoLook, type PhotoRef, type PieceKind, type Stroke } from './model'
 import { QR_CAPTION_MM, QR_MIN_W, cleanQrCaption, cleanQrLink, qrBoxHeight } from './qrCode'
 import { MOOD, PIECE_FIELDS, WEATHER } from './pieces'
 import { MAX_TRIM_MM, MIN_TRIM_MM, PRINT_MARGIN_LIMITS, PRINT_SHOP_LIMITS, SIZE_PT_LIMITS } from './units'
@@ -31,7 +32,7 @@ export interface ToJsonOptions { savedAt?: string; userStickerData?: Record<stri
 // ---- writing ---------------------------------------------------------------------------------------
 
 const TOP_ORDER = [
-  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'cover', 'trim', 'bleed', 'safe', 'gutterSafe', 'copyNameOnCover', 'printShop', 'pageLook', 'lang', 'langReady', 'keepHome',
+  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'cover', 'backCover', 'trim', 'bleed', 'safe', 'gutterSafe', 'copyNameOnCover', 'printShop', 'pageLook', 'lang', 'langReady', 'keepHome',
   'photos', 'picks', 'crew', 'pages', 'cameraOffsetsMin', 'userStickers', 'userStickerData',
 ]
 const FIRST = ['id', 'type', 'kind']
@@ -76,14 +77,14 @@ const isBox = (v: unknown): boolean => isObj(v) && isNum(v.x) && isNum(v.y) && i
 const ELEMENT_TYPES = ['photo', 'text', 'sticker', 'tape', 'stamp', 'piece', 'qr', 'doodle']
 const PAGE_KINDS = ['cover', 'crew', 'dedication', 'content', 'notes', 'back']
 const BACKGROUNDS = ['lined', 'dotted', 'grid', 'plain', 'kraft', 'cloth', 'watercolour', 'map', 'photo']
-const COVER_DESIGNS = ['kraft', 'cloth', 'photo', 'illustrated']
+const COVER_DESIGNS = ['kraft', 'cloth', 'photo', 'illustrated', 'plain', 'split', 'framed', 'window', 'collage', 'pattern']
 const STYLES = ['diary', 'minimal', 'vintage', 'scrapbook']
 const HEX_COLOR = /^#[0-9a-fA-F]{6}$/
 const FONTS = ['caveat', 'kalam', 'special-elite', 'patrick-hand', 'shadows', 'amatic', 'playfair', 'nunito']
 const ALIGNS = ['left', 'center', 'right']
 const TEXT_ROLES = ['title', 'dates', 'day-heading', 'crew-name', 'crew-nickname', 'dedication-name', 'dedication-note', 'dedication-signature', 'body', 'back-blurb', 'back-line', 'day-line', 'chapter-title', 'chapter-dates', 'friends-heading', 'friend-note', 'prompt', 'prompt-answer']
 const DOODLE_ROLES = ['back-barcode', 'day-map', 'chapter-map']
-const PHOTO_ROLES = ['crew-face', 'cover-hero', 'back-photo']
+const PHOTO_ROLES = ['crew-face', 'cover-hero', 'cover-extra', 'back-photo', 'back-hero']
 const inList = (list: readonly string[], v: unknown): boolean => isStr(v) && list.includes(v)
 const optIn = (list: readonly string[], v: unknown): boolean => v === undefined || inList(list, v)
 
@@ -91,7 +92,7 @@ const optIn = (list: readonly string[], v: unknown): boolean => v === undefined 
  * Size limits: a project file is untrusted input. stringChars is also the editor's limit for one text
  * (a long diary page is ~10k characters, so this leaves a wide margin).
  */
-export const LIMITS = { pages: 2000, elementsPerPage: 500, photos: 50_000, crew: 200, stringChars: 200_000, stickerDataChars: 50_000_000 }
+export const LIMITS = { pages: 2000, elementsPerPage: 500, photos: 50_000, crew: 200, stringChars: 200_000, stickerDataChars: 50_000_000, photoLooks: MAX_PHOTO_LOOKS }
 /** Element boxes (mm, trim coordinates) are kept within this distance of the page. */
 const BOX_LIMIT_MM = 1000
 
@@ -124,6 +125,7 @@ function cropBox(c: Box): Box {
   const w = clamp(c.w, MIN_CROP, 1), h = clamp(c.h, MIN_CROP, 1)
   return { x: clamp(c.x, 0, 1 - w), y: clamp(c.y, 0, 1 - h), w, h }
 }
+const clampMargin = (k: keyof typeof PRINT_MARGIN_LIMITS, v: number): number => clamp(v, PRINT_MARGIN_LIMITS[k][0], PRINT_MARGIN_LIMITS[k][1])
 const clip = (v: string) => (v.length > LIMITS.stringChars ? v.slice(0, LIMITS.stringChars) : v)
 
 /** The piece's known string fields only, clipped; a weather or mood that is not in its list is dropped. */
@@ -238,6 +240,7 @@ function readElement(e: unknown): Record<string, unknown> | null {
   if (e.type === 'photo' && isStr(e.caption)) out.caption = clip(e.caption)
   if (e.type === 'text' && !isStr(e.noteBy)) delete out.noteBy
   if (e.type === 'text' && !isStr(e.block)) delete out.block
+  if (e.type === 'text' && !(inList(BACK_PARTS, e.part) && inList(['back-blurb', 'back-line'], e.role))) delete out.part
   if (e.type === 'text') { out.text = clip(e.text as string); out.sizePt = clamp(e.sizePt as number, SIZE_PT_LIMITS[0], SIZE_PT_LIMITS[1]) }
   if (e.type === 'qr') {
     out.url = cleanQrLink(e.url as string)
@@ -264,7 +267,7 @@ function validate(o: Record<string, unknown>): void {
   need(isStr(o.author), 'author')
   need(o.dateRange === null || (Array.isArray(o.dateRange) && o.dateRange.length === 2 && o.dateRange.every(isStr)), 'dateRange')
   need(inList(STYLES, o.theme), 'theme')
-  need(o.cover === undefined || (isObj(o.cover) && inList(COVER_DESIGNS, o.cover.design) && optIn(ILLUSTRATIONS, o.cover.illustration)), 'cover')
+  need(o.cover === undefined || (isObj(o.cover) && inList(COVER_DESIGNS, o.cover.design)), 'cover')
   need(isObj(o.trim) && isNum(o.trim.w) && isNum(o.trim.h) && isStr(o.trim.preset), 'trim')
   need(isNum(o.bleed), 'bleed')
   need(isNum(o.safe), 'safe')
@@ -290,7 +293,7 @@ function validate(o: Record<string, unknown>): void {
 /** Pages with their damaged elements left out (listed in `skipped`) and the rest clamped. */
 function readPages(pages: Record<string, unknown>[], skipped: string[], photoIds: Set<string>): unknown[] {
   return pages.map((p, i) => ({
-    ...Object.fromEntries(Object.entries(p).filter(([k, v]) => (k !== 'bgPhotoId' || (isStr(v) && photoIds.has(v))) && (k !== 'filler' || v === true))), // an unknown background photo and any filler but true are dropped
+    ...Object.fromEntries(Object.entries(p).filter(([k, v]) => (k !== 'bgPhotoId' || (isStr(v) && photoIds.has(v))) && (k !== 'filler' || v === true) && (k !== 'pattern' || inList(PATTERN_IDS, v)))), // an unknown background photo or pattern and any filler but true are dropped
     elements: (p.elements as unknown[]).flatMap((e, j) => {
       const el = readElement(e)
       if (!el) skipped.push(`page ${i + 1}, element ${j + 1}`)
@@ -348,13 +351,134 @@ function cleanLookPaper(v: unknown): PaperPatch | undefined {
   return out
 }
 
+/** The most photos one cover shows (a collage of four). */
+const MAX_COVER_PHOTOS = 4
+
+const hexColor = (v: unknown): string | undefined => (isStr(v) && HEX_COLOR.test(v) ? v : undefined)
+
+/** How a cover photo looked, its crop kept inside the photo; undefined without a usable crop. */
+function cleanPhotoLook(v: unknown): PhotoLook | undefined {
+  if (!isObj(v) || !isBox(v.crop)) return undefined
+  const captionSaid = cleanSaid(v.captionSaid)
+  return {
+    crop: cropBox(v.crop as Box),
+    ...(inList(FILTER_IDS, v.filter) ? { filter: v.filter as PhotoLook['filter'] } : {}),
+    ...(v.brighten === true ? { brighten: true } : {}),
+    ...(isStr(v.caption) && v.caption ? { caption: clip(v.caption), ...(captionSaid ? { captionSaid } : {}) } : {}),
+  }
+}
+
+/** The photo settings of the book's own photos, the latest LIMITS.photoLooks of them; undefined when none is usable. */
+function cleanPhotoLooks(v: unknown, photoIds: Set<string>): Record<string, PhotoLook> | undefined {
+  if (!isObj(v)) return undefined
+  const out: [string, PhotoLook][] = []
+  for (const [id, raw] of Object.entries(v).reverse()) {
+    if (out.length >= LIMITS.photoLooks) break
+    const look = photoIds.has(id) ? cleanPhotoLook(raw) : undefined
+    if (look) out.push([id, look])
+  }
+  return out.length ? Object.fromEntries(out.reverse()) : undefined
+}
+
+/** The page something was laid out for, kept within what the app accepts, or undefined when it is not one. */
+const cleanLaidPage = (v: unknown): LaidPage | undefined =>
+  (isObj(v) && isNum(v.w) && isNum(v.h) && isNum(v.bleed) && v.w > 0 && v.h > 0 && v.bleed >= 0
+    ? { w: clamp(v.w, MIN_TRIM_MM, MAX_TRIM_MM), h: clamp(v.h, MIN_TRIM_MM, MAX_TRIM_MM), bleed: clampMargin('bleed', v.bleed) } : undefined)
+function cleanBackPage(v: unknown): BackPage | undefined {
+  const page = cleanLaidPage(v)
+  return page && isObj(v) && isNum(v.safe) && isNum(v.gutterSafe) && v.safe >= 0 && v.gutterSafe >= 0 
+    ? { ...page, safe: clampMargin('safe', v.safe), gutterSafe: clampMargin('gutterSafe', v.gutterSafe) } : undefined
+}
+
+function cleanPartsOn(v: unknown): BackChoice['partsOn'] {
+  const out = isObj(v) ? ([...BACK_PARTS, 'year'] as const).flatMap((p) => { const page = cleanBackPage(v[p]); return page ? [[p, page]] : [] }) : []
+  return out.length ? Object.fromEntries(out) : undefined
+}
+
+/** The fields the front and the back cover share, each kept only when it is usable. */
+function cleanCoverFields(v: Record<string, unknown>, photoIds: Set<string>): Omit<BackChoice, 'off'> {
+  const out: Record<string, unknown> = {}
+  if (inList(COVER_DESIGNS, v.design)) out.design = v.design
+  if (inList(ILLUSTRATIONS, v.illustration)) out.illustration = v.illustration
+  setOrDrop(out, 'clothColor', hexColor(v.clothColor))
+  setOrDrop(out, 'color', hexColor(v.color))
+  if (inList(PATTERN_IDS, v.pattern)) out.pattern = v.pattern
+  const ids = Array.isArray(v.photoIds) ? [...new Set(v.photoIds)].filter((id) => isStr(id) && photoIds.has(id)).slice(0, MAX_COVER_PHOTOS) : []
+  if (ids.length) out.photoIds = ids
+  // Each id belongs to its own slot, so with a bad one none can be trusted; the picks above still are.
+  const placed = Array.isArray(v.placedIds) ? v.placedIds.slice(0, MAX_COVER_PHOTOS) : []
+  if (placed.length && placed.every((id) => isStr(id) && photoIds.has(id))) out.placedIds = placed
+  const on = cleanLaidPage(v.placedOn), count = isObj(v.placedOn) ? v.placedOn.count : undefined
+  setOrDrop(out, 'placedOn', on && (count === 2 || count === 3 || count === 4) ? { ...on, count } : on)
+  if (v.photoCount === 2 || v.photoCount === 3 || v.photoCount === 4) out.photoCount = v.photoCount
+  if (isStr(v.keptPhotoId) && photoIds.has(v.keptPhotoId)) out.keptPhotoId = v.keptPhotoId
+  setOrDrop(out, 'photoLooks', cleanPhotoLooks(v.photoLooks, photoIds))
+  return out
+}
+
+/** The front cover's choice; validate() has already refused an unknown design. */
+function cleanCover(v: CoverChoice, photoIds: Set<string>): CoverChoice {
+  const raw: unknown = v.fitted
+  const fitted = isObj(raw) ? (['title', 'dates'] as const).flatMap((role) => { const pt = raw[role]; return isNum(pt) && pt > 0 ? [[role, clamp(pt, SIZE_PT_LIMITS[0], SIZE_PT_LIMITS[1])]] : [] }) : []
+  const wordsOn = cleanBackPage(v.wordsOn)
+  return {
+    ...cleanCoverFields({ ...v }, photoIds), design: v.design,
+    ...(inList(TITLE_PLACES, v.titleAt) ? { titleAt: v.titleAt } : {}),
+    ...(fitted.length ? { fitted: Object.fromEntries(fitted) } : {}),
+    ...(wordsOn ? { wordsOn } : {}),
+    ...(v.stickersOff === true ? { stickersOff: true } : {}),
+  }
+}
+
+/** A strip of small photos that was put away: only the back's photos, of the book's own, and their tapes; undefined when none is left. */
+function cleanStrip(v: unknown, photoIds: Set<string>): Element[] | undefined {
+  if (!Array.isArray(v)) return undefined
+  const els = v.slice(0, LIMITS.elementsPerPage).flatMap((e) => (readElement(e) ?? []) as Element[] | Element)
+  const photos = new Set(els.filter((e) => isBackPhoto(e) && photoIds.has(e.photoId)).map((e) => e.id))
+  const tapes = new Set([...photos].map((id) => `${id}.tape`))
+  return photos.size ? els.filter((e) => (e.type === 'photo' ? photos.has(e.id) && isBackPhoto(e) : e.type === 'tape' && tapes.has(e.id))) : undefined
+}
+
+/** The places noted for the back's lines, each kept only when it is usable. */
+function cleanLaid(v: unknown): BackChoice['laid'] {
+  if (!isObj(v)) return undefined
+  const out: NonNullable<BackChoice['laid']> = {}
+  for (const k of BACK_LINES) {
+    const at = v[k]
+    if (isObj(at) && isBox(at.box) && isNum(at.pt) && at.pt > 0) out[k] = { box: clampBox(at.box as Box, -BOX_LIMIT_MM, BOX_LIMIT_MM), pt: Math.min(at.pt, SIZE_PT_LIMITS[1]) }
+  }
+  return Object.keys(out).length ? out : undefined
+}
+
+/** The back cover's choice, or undefined when it is damaged. One with an unknown design follows the front again. */
+function cleanBackCover(v: unknown, photoIds: Set<string>): BackChoice | undefined {
+  if (!isObj(v)) return undefined
+  const parts = (list: unknown) => (Array.isArray(list) ? [...new Set(list.filter((p): p is BackPart => inList(BACK_PARTS, p)))] : [])
+  const off = parts(v.off), taken = parts(v.taken), keptStrip = cleanStrip(v.keptStrip, photoIds), laid = cleanLaid(v.laid)
+  const keptOn = keptStrip && cleanBackPage(v.keptOn), laidOn = cleanBackPage(v.laidOn), partsOn = cleanPartsOn(v.partsOn)
+  return {
+    ...cleanCoverFields(v, photoIds), ...(off.length ? { off } : {}),
+    ...(v.strip === true ? { strip: true } : {}), ...(taken.length ? { taken } : {}),
+    ...(keptStrip ? { keptStrip } : {}), ...(keptOn ? { keptOn } : {}), ...(laid ? { laid } : {}), ...(laidOn ? { laidOn } : {}), ...(partsOn ? { partsOn } : {}),
+  }
+}
+
 /** A book language as stored: one of the languages other than English, or undefined (English). */
 const bookLang = (v: unknown): Exclude<LangId, 'en'> | undefined =>
   inList(LANGS, v) && v !== 'en' ? (v as Exclude<LangId, 'en'>) : undefined
 
+/** How a cover looks, as a look carries it, each field only when it is usable; its photos and where things were are not. */
+function cleanLookCover(v: Record<string, unknown>): Omit<NonNullable<Look['back']>, 'off' | 'strip'> {
+  const { design, illustration, clothColor, color, pattern, photoCount } = cleanCoverFields(v, new Set())
+  return {
+    ...(design ? { design } : {}), ...(illustration ? { illustration } : {}), ...(clothColor ? { clothColor } : {}),
+    ...(color ? { color } : {}), ...(pattern ? { pattern } : {}), ...(photoCount ? { photoCount } : {}),
+  }
+}
+
 /** A saved look read back from the browser's store: the same checks and limits as a book, or null when it is damaged. */
 export function cleanLook(v: unknown): Look | null {
-  if (!isObj(v) || !inList(STYLES, v.theme) || !isObj(v.cover) || !inList(COVER_DESIGNS, v.cover.design) || !optIn(ILLUSTRATIONS, v.cover.illustration)) return null
+  if (!isObj(v) || !inList(STYLES, v.theme) || !isObj(v.cover) || !inList(COVER_DESIGNS, v.cover.design)) return null
   if (!(v.cover.clothColor === undefined || (isStr(v.cover.clothColor) && HEX_COLOR.test(v.cover.clothColor)))) return null
   const t = v.trim
   if (!isObj(t) || !isNum(t.w) || !isNum(t.h) || !isStr(t.preset)) return null
@@ -366,15 +490,19 @@ export function cleanLook(v: unknown): Look | null {
   const printShop = v.printShop === undefined ? undefined : cleanPrintShop(v.printShop)
   // A look never carries the spine width: it is measured for one book's page count.
   if (printShop) delete printShop.spineMm
-  const cover: Look['cover'] = { design: v.cover.design as Look['cover']['design'] }
-  if (v.cover.illustration !== undefined) cover.illustration = v.cover.illustration as Look['cover']['illustration']
-  if (v.cover.clothColor !== undefined) cover.clothColor = v.cover.clothColor as string
+  // An unknown illustration is dropped alone; an illustrated cover without one shows the first.
+  const cover: Look['cover'] = {
+    ...cleanLookCover(v.cover), design: v.cover.design as Look['cover']['design'],
+    ...(inList(TITLE_PLACES, v.cover.titleAt) ? { titleAt: v.cover.titleAt as Look['cover']['titleAt'] } : {}),
+  }
+  // A back that can't be read says nothing, as in a look saved before backs had designs.
+  const isBack = isObj(v.back) && !Array.isArray(v.back) && (v.back.design === undefined || inList(COVER_DESIGNS, v.back.design))
+  const { off, strip } = (isBack && cleanBackCover(v.back, new Set())) || {}
   return {
     theme: v.theme as Look['theme'], cover,
+    ...(isBack ? { back: { ...cleanLookCover(v.back as Record<string, unknown>), ...(off ? { off } : {}), ...(strip ? { strip } : {}) } } : {}),
     trim: { w: clamp(t.w, MIN_TRIM_MM, MAX_TRIM_MM), h: clamp(t.h, MIN_TRIM_MM, MAX_TRIM_MM), preset: t.preset.length <= 40 ? t.preset : 'custom' },
-    bleed: clamp(v.bleed, PRINT_MARGIN_LIMITS.bleed[0], PRINT_MARGIN_LIMITS.bleed[1]),
-    safe: clamp(v.safe, PRINT_MARGIN_LIMITS.safe[0], PRINT_MARGIN_LIMITS.safe[1]),
-    gutterSafe: clamp(v.gutterSafe, PRINT_MARGIN_LIMITS.gutterSafe[0], PRINT_MARGIN_LIMITS.gutterSafe[1]),
+    bleed: clampMargin('bleed', v.bleed), safe: clampMargin('safe', v.safe), gutterSafe: clampMargin('gutterSafe', v.gutterSafe),
     papers,
     ...(v.frame !== undefined ? { frame: v.frame as Look['frame'] } : {}),
     ...(v.filter !== undefined ? { filter: v.filter as Look['filter'] } : {}),
@@ -409,9 +537,9 @@ export function parseProject(text: string): Project {
   }
   if (v !== 1) fail('"version" is missing or not 1')
   const { userStickerData } = raw
-  const { userStickerData: _omit, pages: _pages, ...rest } = raw
-  void _omit; void _pages
-  checkStrings(rest) // pages: per element, in readPages
+  const { userStickerData: _omit, pages: _pages, cover: _cover, backCover: _back, ...rest } = raw
+  void _omit; void _pages; void _cover; void _back
+  checkStrings(rest) // pages: per element, in readPages; the covers: field by field, below
   validate(raw)
   const data = readStickerData(userStickerData)
   const printShop = cleanPrintShop(raw.printShop)
@@ -428,24 +556,24 @@ export function parseProject(text: string): Project {
   else delete book.lang
   if (raw.langReady !== true) delete book.langReady
   if (raw.keepHome !== true) delete book.keepHome
-  // A cloth colour that is not #rrggbb is dropped; the cover keeps its design.
-  if (book.cover) {
-    const { clothColor, ...cover } = book.cover
-    book.cover = isStr(clothColor) && HEX_COLOR.test(clothColor) ? { ...cover, clothColor } : cover
-  }
   for (const p of raw.pages as Record<string, unknown>[]) {
     if (isStr(p.id) && p.id.length > LIMITS.stringChars) fail('it contains a text that is far too long')
   }
   // A bad place name is dropped (it is only a lookup result, found again on the next open), the photo still loads.
   book.photos = book.photos.map((ph) => (ph.place === undefined || validPlace(ph.place) ? ph : withoutPlace(ph)))
   const knownPhotos = new Set(book.photos.map((ph) => ph.id))
+  // A damaged cover field is dropped alone; the cover keeps its design.
+  if (book.cover) book.cover = cleanCover(book.cover, knownPhotos)
+  const backCover = cleanBackCover(raw.backCover, knownPhotos)
+  if (backCover) book.backCover = backCover
+  else delete book.backCover
   // A cover photo that is not in the book is dropped, the person still loads.
   book.crew = book.crew.map((c) => (c.coverPhotoId !== undefined && !knownPhotos.has(c.coverPhotoId) ? Object.fromEntries(Object.entries(c).filter(([k]) => k !== 'coverPhotoId')) as unknown as CrewMember : c))
-  book.pages = readPages(raw.pages as Record<string, unknown>[], skipped, new Set(book.photos.map((ph) => ph.id))) as Book['pages']
+  book.pages = readPages(raw.pages as Record<string, unknown>[], skipped, knownPhotos) as Book['pages']
   // Geometry within what the editor allows (a crafted trim of 1e9 mm would hang the export).
   const t = book.trim
   book.trim = { w: clamp(t.w, MIN_TRIM_MM, MAX_TRIM_MM), h: clamp(t.h, MIN_TRIM_MM, MAX_TRIM_MM), preset: t.preset }
-  for (const k of ['bleed', 'safe', 'gutterSafe'] as const) book[k] = clamp(book[k], PRINT_MARGIN_LIMITS[k][0], PRINT_MARGIN_LIMITS[k][1])
+  for (const k of ['bleed', 'safe', 'gutterSafe'] as const) book[k] = clampMargin(k, book[k])
   book.userStickers = cleanStickers(book.userStickers, data)
   const repaired = repairPanoramas(book)
   return { book: repaired, savedAt: isStr(raw.savedAt) ? raw.savedAt : null, userStickerData: data, skipped }
@@ -525,11 +653,23 @@ export function relink(book: Book, items: MediaItem[]): RelinkResult {
   if (!remap.size && photos.every((p, i) => p === book.photos[i])) return { book, ...result }
 
   const re = (id: string) => remap.get(id) ?? id
+  const reElement = (e: Element): Element => (e.type === 'photo' && remap.has(e.photoId) ? { ...e, photoId: re(e.photoId) } : e)
+  const reStrip = (c: BackChoice): BackChoice => (c.keptStrip ? { ...c, keptStrip: c.keptStrip.map(reElement) } : c)
+  /** A cover's choice with the photos it remembers under their new ids. */
+  const reCover = <C extends BackChoice>(c: C): C => ({
+    ...c,
+    ...(c.photoIds ? { photoIds: c.photoIds.map(re) } : {}),
+    ...(c.placedIds ? { placedIds: c.placedIds.map(re) } : {}),
+    ...(c.keptPhotoId !== undefined ? { keptPhotoId: re(c.keptPhotoId) } : {}),
+    ...(c.photoLooks ? { photoLooks: Object.fromEntries(Object.entries(c.photoLooks).map(([id, look]) => [re(id), look])) } : {}),
+  })
   return {
     ...result,
     book: {
       ...book,
       photos,
+      ...(book.cover ? { cover: reCover(book.cover) } : {}),
+      ...(book.backCover ? { backCover: reStrip(reCover(book.backCover)) } : {}),
       picks: book.picks.map(re),
       crew: book.crew.map((c) => {
         const face = c.facePhotoId && remap.has(c.facePhotoId), cover = c.coverPhotoId && remap.has(c.coverPhotoId)
@@ -538,7 +678,7 @@ export function relink(book: Book, items: MediaItem[]): RelinkResult {
       pages: book.pages.map((pg) => ({
         ...pg,
         ...(pg.bgPhotoId && remap.has(pg.bgPhotoId) ? { bgPhotoId: re(pg.bgPhotoId) } : {}),
-        elements: pg.elements.map((e) => (e.type === 'photo' && remap.has(e.photoId) ? { ...e, photoId: re(e.photoId) } : e)),
+        elements: pg.elements.map(reElement),
       })),
     },
   }

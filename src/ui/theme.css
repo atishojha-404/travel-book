@@ -2479,7 +2479,24 @@ input[type='radio'] {
   outline: none;
 }
 
+/* While the cover in use is a left-hand page, as the back mostly is, the panel sits at the other edge so the page stays in view. */
+.tb-bookstyle-backdrop--end {
+  place-items: start end;
+}
+
+/* Done stays in reach however far down the panel is. */
+.tb-dialog.tb-bookstyle {
+  padding-top: 0;
+  scroll-padding-top: 60px;
+}
+
 .tb-bookstyle__head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin-inline: calc(-1 * var(--tb-space-4));
+  padding: var(--tb-space-3) var(--tb-space-4);
+  background: var(--tb-surface);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -2493,7 +2510,8 @@ input[type='radio'] {
 
 .tb-bookstyle__styles {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  /* Two in a row where two pages fit side by side in each. */
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: var(--tb-space-2);
   margin-bottom: var(--tb-space-3);
 }
@@ -2540,8 +2558,191 @@ input[type='radio'] {
   font-weight: 600;
 }
 
-.tb-bookstyle__designs {
-  grid-template-columns: repeat(4, 1fr);
+/* The cover sections: the same controls for the front and the back. */
+.tb-cover > .tb-editor__section:focus {
+  outline: none;
+}
+
+.tb-bookstyle .tb-paper__option {
+  position: relative;
+}
+
+/* The chosen swatch has a tick as well as its tint: colour is never the only sign. */
+.tb-bookstyle .tb-paper__option[aria-checked='true']::after {
+  content: '✓';
+  content: '✓' / '';
+  position: absolute;
+  top: 2px;
+  inset-inline-end: 2px;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--tb-accent);
+  color: var(--tb-on-accent);
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.tb-cover__designs.tb-paper__options,
+.tb-cover__colours.tb-paper__options {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+/* A design's tile is its own little page, so it has no frame of its own. */
+.tb-cover__designs .tb-paper__swatch {
+  width: 58px;
+  height: 58px;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+  box-shadow: none;
+}
+
+.tb-cover__designs .tb-paper__option,
+.tb-cover__patterns .tb-paper__option {
+  line-height: 1.25;
+}
+
+.tb-cover__patterns .tb-paper__swatch {
+  width: 72px;
+  height: 56px;
+}
+
+.tb-cover__reason {
+  margin: calc(-1 * var(--tb-space-1)) 0 var(--tb-space-3);
+}
+
+.tb-cover__label {
+  display: block;
+  margin-bottom: var(--tb-space-1);
+  font-size: var(--tb-fs-sm);
+  font-weight: 600;
+}
+
+.tb-cover__any {
+  display: flex;
+  align-items: center;
+  gap: var(--tb-space-3);
+  margin-bottom: var(--tb-space-3);
+  font-size: var(--tb-fs-sm);
+}
+
+.tb-cover__any label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tb-space-2);
+}
+
+.tb-cover__any .tb-paper__label {
+  margin: 0;
+}
+
+.tb-cover__any .tb-editor__colour {
+  width: 56px;
+}
+
+.tb-cover__status {
+  margin: 0;
+}
+
+.tb-cover__status:not(:empty) {
+  margin-bottom: var(--tb-space-3);
+}
+
+/* Title places: a small page with its words. */
+.tb-cover__place {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.tb-cover__place::before {
+  content: '';
+  position: absolute;
+  inset-inline: 7px;
+  height: 7px;
+  border-block: 2px solid var(--tb-ink);
+  box-sizing: border-box;
+}
+
+.tb-cover__place--top::before {
+  top: 5px;
+}
+
+.tb-cover__place--middle::before {
+  top: calc(50% - 3.5px);
+}
+
+.tb-cover__place--bottom::before {
+  bottom: 5px;
+}
+
+/* Collages: 2 side by side, one wide above two, two by two. */
+.tb-cover__cells {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  width: 26px;
+  height: 22px;
+}
+
+.tb-cover__cells > span {
+  background: var(--tb-muted);
+}
+
+.tb-cover__cells--3 > :first-child {
+  grid-column: 1 / 3;
+}
+
+.tb-cover__thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 3px;
+  object-fit: cover;
+}
+
+.tb-cover__parts {
+  margin: 0 0 var(--tb-space-3);
+  padding: 0;
+  border: 0;
+  font-size: var(--tb-fs-sm);
+}
+
+.tb-cover__parts legend {
+  padding: 0;
+}
+
+.tb-cover__part input {
+  flex: none;
+  margin: 0 2px;
+}
+
+.tb-cover__part label {
+  display: flex;
+  align-items: center;
+  gap: var(--tb-space-2);
+  min-height: 28px;
+  cursor: pointer;
+}
+
+.tb-cover__part label[aria-disabled] {
+  color: var(--tb-muted);
+  cursor: not-allowed;
+}
+
+.tb-cover__part label[aria-disabled] input {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Why a part can't be ticked: under its name. */
+.tb-cover__why {
+  display: block;
+  margin: -4px 0 var(--tb-space-1) 25px;
+  font-size: var(--tb-fs-xs);
 }
 
 .tb-bookstyle__arts .tb-paper__swatch {

@@ -4,15 +4,16 @@
 // is the box's bottom-left corner and y points up (PDF convention).
 import {
   LineCapStyle, LineJoinStyle, PDFDocument, PDFPage, appendBezierCurve, clip, closePath, concatTransformationMatrix, endPath, fill, lineTo, moveTo,
-  popGraphicsState, pushGraphicsState, rectangle, rgb, setFillingColor, setLineJoin, type Color, type PDFImage, type PDFOperator,
+  popGraphicsState, pushGraphicsState, rectangle, rgb, setFillingColor, setLineJoin, setLineWidth, setStrokingColor, stroke, type Color, type PDFImage, type PDFOperator,
 } from 'pdf-lib'
 import { illustrationBox } from '../illustrations'
 import { strokePath, strokeWidthMm } from '../doodle'
-import type { Book, Box, DoodleEl, Element, FilterId, FontId, IllustrationId, Page, QrEl } from '../model'
+import type { Book, Box, DoodleEl, Element, FilterId, FontId, IllustrationId, Page, PatternId, QrEl } from '../model'
 import { langOf, photoMissing } from '../lang'
 import { icon, pieceParts } from '../pieces'
 import { fitSlot } from '../pieceText'
-import { BAND_FRACTION, BAND_OPACITY, DOT_DIAMETER_MM, WEAVE_PITCH_MM, WEAVE_WIDTH_MM, paperSpec, type PaperSpec } from '../paper'
+import { DOT_DIAMETER_MM, WEAVE_PITCH_MM, WEAVE_WIDTH_MM, paperSpec, type PaperSpec } from '../paper'
+import { patternShapes } from '../pattern'
 import {
   CREW_FACE_RING_MM, FILM, LINE_HEIGHT, LINE_PITCH_MM, LINE_WIDTH_MM, PHOTO_MISSING_BG, PHOTO_MISSING_INK,
   POLAROID_CARD, POLAROID_INSET, STAMP, TAPE_OPACITY, TAPE_TORN, filmHoles, pictureWindowBox, pictureWindowHasRoom,
@@ -89,7 +90,7 @@ export function color(c: string): Color {
 
 /**
  * Background over the whole bleed box, from the shared paper description: the base colour, a texture or trip
- * photo, the pattern (lines, dots, grid, weave), then a cover illustration — all below the elements.
+ * photo, the pattern (lines, dots, grid, weave, or a cover's), then a cover illustration — all below the elements.
  */
 export async function drawBackground(ctx: DrawContext, page: Page): Promise<void> {
   const { page: pdf, book } = ctx
@@ -99,6 +100,7 @@ export async function drawBackground(ctx: DrawContext, page: Page): Promise<void
   if (spec.texture) await drawTexture(ctx, spec.texture, width, height)
   if (spec.photo) await drawPhotoPaper(ctx, spec.photo, spec.band, width, height)
   if (spec.pattern) drawPattern(ctx, spec.pattern, spec.ink, width, height)
+  if (spec.cover) drawCoverPattern(ctx, spec.cover, spec.ink, width, height)
   if (spec.illustration) await drawIllustration(ctx, spec.illustration, height)
 }
 
@@ -127,6 +129,35 @@ function drawPattern(ctx: DrawContext, pattern: NonNullable<PaperSpec['pattern']
   }
 }
 
+/** Control points of a quarter circle as a Bezier curve, as a share of the radius. */
+const QUARTER = 0.5523
+
+/** A cover pattern's shapes in the pre-blended ink, one path per line. The numbers written are trim mm, y down. */
+function drawCoverPattern(ctx: DrawContext, id: PatternId, inkHex: string, width: number, height: number) {
+  const { page: pdf, book } = ctx
+  const ink = color(inkHex), s = mmToPt(1), bleed = mmToPt(book.bleed)
+  pdf.pushOperators(
+    pushGraphicsState(), rectangle(0, 0, width, height), clip(), endPath(),
+    concatTransformationMatrix(s, 0, 0, -s, bleed, height - bleed), setFillingColor(ink), setStrokingColor(ink), setLineJoin(LineJoinStyle.Round),
+  )
+  for (const shape of patternShapes(id, book.trim, book.bleed)) {
+    if (shape.kind === 'rect') pdf.pushOperators(rectangle(shape.box.x, shape.box.y, shape.box.w, shape.box.h), fill())
+    else if (shape.kind === 'dot') {
+      const { x, y, r } = shape, c = r * QUARTER
+      pdf.pushOperators(
+        moveTo(x + r, y), appendBezierCurve(x + r, y + c, x + c, y + r, x, y + r), appendBezierCurve(x - c, y + r, x - r, y + c, x - r, y),
+        appendBezierCurve(x - r, y - c, x - c, y - r, x, y - r), appendBezierCurve(x + c, y - r, x + r, y - c, x + r, y), fill(),
+      )
+    } else {
+      const { pts } = shape
+      const ops = [setLineWidth(shape.width), moveTo(pts[0], pts[1])]
+      for (let i = 2; i < pts.length; i += 2) ops.push(lineTo(pts[i], pts[i + 1]))
+      pdf.pushOperators(...ops, stroke())
+    }
+  }
+  pdf.pushOperators(popGraphicsState())
+}
+
 /** The paper texture, embedded once per document, cover-fitted over the page and clipped to it. */
 async function drawTexture(ctx: DrawContext, name: 'watercolour' | 'map', width: number, height: number) {
   const key = `paper:${name}`
@@ -149,9 +180,9 @@ async function drawTexture(ctx: DrawContext, name: 'watercolour' | 'map', width:
 
 /**
  * A trip photo as the page's paper: the whole photo cover-fitted over the bleed box, a white wash of opacity `fade`,
- * and on a cover the dark band over the top. A photo that is missing leaves just the base tint, reported once.
+ * and on a cover the dark band behind its words. A photo that is missing leaves just the base tint, reported once.
  */
-async function drawPhotoPaper(ctx: DrawContext, photo: { photoId: string; fade: number }, band: boolean, width: number, height: number) {
+async function drawPhotoPaper(ctx: DrawContext, photo: { photoId: string; fade: number }, band: PaperSpec['band'], width: number, height: number) {
   const { book, page } = ctx
   const known = book.photos.some((p) => p.id === photo.photoId)
   const bleedMm = bleedBox(book)
@@ -160,8 +191,8 @@ async function drawPhotoPaper(ctx: DrawContext, photo: { photoId: string; fade: 
   page.drawImage(img, { x: 0, y: 0, width, height })
   if (photo.fade > 0) page.drawRectangle({ x: 0, y: 0, width, height, color: rgb(1, 1, 1), opacity: photo.fade })
   if (band) {
-    const h = mmToPt(book.bleed + BAND_FRACTION * book.trim.h)
-    page.drawRectangle({ x: 0, y: height - h, width, height: h, color: rgb(0, 0, 0), opacity: BAND_OPACITY })
+    const h = mmToPt(band.h)
+    page.drawRectangle({ x: 0, y: height - mmToPt(book.bleed + band.y) - h, width, height: h, color: rgb(0, 0, 0), opacity: band.opacity })
   }
 }
 

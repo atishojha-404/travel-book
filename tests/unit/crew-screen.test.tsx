@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { notesFileHtml, type NotesFile } from '../../src/core/friendNotes'
 import { autoLayout } from '../../src/core/layout/autoLayout'
 import { DEDICATION_NOTE_MAX } from '../../src/core/layout/diary'
+import { setCoverDesign } from '../../src/core/look'
 import type { MediaItem } from '../../src/core/media'
 import { newBook, type Book, type CrewMember } from '../../src/core/model'
 import { AssetContext, type AssetSource } from '../../src/ui/assets'
@@ -430,5 +431,29 @@ describe('CrewScreen friends\' notes', () => {
     await waitFor(() => expect(screen.getByRole('alert').textContent).toBe("This isn't a Travel Book notes file."))
     expect(text).not.toHaveBeenCalled()
     expect(api().book).toBe(before)
+  })
+})
+
+describe('CrewScreen with a cover that has no photo', () => {
+  it('says so in Plain colour and Pattern, keeps the friend\'s photo chosen, and shows it again with a design that has one', async () => {
+    const { api } = setup({ crew: [m('1', 'Asha'), m('2', 'Ben', { coverPhotoId: 'p1.jpg' })], built: true })
+    const says = () => rows().map((r) => within(r).queryByText('This cover has no photo.') !== null)
+    expect(says()).toEqual([false, false])
+    for (const design of ['plain', 'pattern'] as const) {
+      act(() => api().apply(setCoverDesign(design)))
+      expect(says()).toEqual([true, true])
+      expect(screen.queryByText('Same as the book')).toBeNull()
+      // The book's hidden photo is not shown as theirs; one they chose still is.
+      expect(rows().map((r) => within(r).queryByTestId('cover-thumb') !== null)).toEqual([false, true])
+      expect(api().book.crew[1].coverPhotoId).toBe('p1.jpg')
+    }
+    act(() => api().apply(setCoverDesign('window')))
+    expect(says()).toEqual([false, false])
+    expect(screen.getByText('Same as the book')).toBeTruthy()
+  })
+  it('says so before Build too, when that cover is already chosen', () => {
+    const { api } = setup({ crew: [m('1', 'Asha')] })
+    act(() => api().apply((b) => ({ ...b, cover: { design: 'plain' } })))
+    expect(within(rows()[0]).getByText('This cover has no photo.')).toBeTruthy()
   })
 })

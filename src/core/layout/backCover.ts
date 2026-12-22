@@ -1,194 +1,395 @@
-// The back cover: a blurb, a strip of up to three polaroids, a facts line and a closing row ("Until the next trip",
-// a decorative barcode with the year under it, "Made with Travel Book"), built from the trip as ordinary elements.
-// Each carries a back role (the photos' tapes an id convention), so a refill replaces exactly what it made.
-import { isBackText } from '../backRoles'
-import { WORDS, say, type Said } from '../lang'
+// The back cover's parts on the page: finding them, ticking them on and off, moving them when the design changes, keeping
+// up with the trip and refilling. Where they go is in backPlaces.ts, making them in backMake.ts, and the strip of small
+// photos in backStrip.ts.
+import { isBackElement, isBackPhoto, isBackText, partOfText, partOfWords } from '../backRoles'
+import { coverPhotoIds, coverSlots, isCoverPhoto, laidPhotos, placedPhotos } from '../coverPhotos'
 import { rendered } from '../language'
-import { coverHeroId } from '../look'
 import type { MediaItem } from '../media'
-import { uid, type Book, type Box, type DoodleEl, type Element, type TextRole } from '../model'
+import { sameColour } from '../coverColour'
+import { BACK_LINES, type BackChoice, type BackPage, type BackPart, type Book, type Box, type CoverChoice, type Element, type Stroke } from '../model'
 import type { Op } from '../ops'
-import { PT_TO_MM } from '../style'
-import { STYLES, currentCover, hash, pickTapeColor, roleDefault, sizeFactor } from '../styles'
-import { safeBox } from '../units'
-import { POLAROID_ASPECT, TAPE_H, estimateTextHeightMm, polaroid, saidText, text } from './diary'
-import { fitWidth } from './specialCommon'
-import { bestMoments, tripCounts } from './specialPages'
+import { coverChoice, effectiveBack, restyleText, roleDefault, sizeFactor, type StyledCover } from '../styles'
+import { middle, near, onPage, pageOf, safeBox, sameBox, samePage } from '../units'
+import { backElements, barStrokes, isWanted, makePart, showsPhoto, stripPhotos } from './backMake'
+import {
+  LEAST_SCALE, ORDER, PARTS_H, appFactor, appTexts, appWords, backBlurb, backFacts, backSpots, blurbPt, blurbSaid, fitBlurb, guessedPage, hasOwnArea, ownArea, partOfPiece,
+  scaleOf, spotOf, type Piece, type Side, type Words,
+} from './backPlaces'
+import { broughtBack, findRow, isEditedStrip, isPlainStrip, withPlaces } from './backStrip'
+import { photoBoxes } from './coverLayout'
 import { pageSide } from './spreads'
 
-type Side = 'left' | 'right'
+export { backElements } from './backMake'
+export { CLOSING, MADE_WITH, UNTIL, backBlurb, backFacts, blurbSaid, factsSaid } from './backPlaces'
+export { isBackElement }
 type TextEl = Extract<Element, { type: 'text' }>
 
-export const CLOSING = WORDS.en.closing
-export const UNTIL = WORDS.en.until
-export const MADE_WITH = WORDS.en.madeWith
+// ---------------------------------------------------------------------------------------------------------------
+// Finding the parts on a page
 
-/** What the blurb says: the days and dates, the crew (one person by name), then the closing sentence. */
-export function blurbSaid(book: Book): Said {
-  const { days } = tripCounts(book)
-  const crew = book.crew.length
-  const single = crew === 1 ? book.crew[0].name.trim() || null : null
-  return { key: 'blurb', args: [days, book.dateRange?.[0] ?? null, book.dateRange?.[1] ?? null, crew, single] }
+
+/**
+ * What each app-made element of the back is. A line that nothing names any more, re-worded and translated before lines
+ * noted their part, is taken for the one that is missing and whose place it is nearest to.
+ */
+function piecesOf(book: Book, els: readonly Element[], side: Side): Map<Element, Piece> {
+  const out = new Map<Element, Piece>()
+  const unknown: TextEl[] = []
+  const strip = new Set(els.filter(isBackPhoto).map((e) => `${e.id}.tape`))
+  for (const e of els) {
+    if (isBackPhoto(e) || (e.type === 'tape' && strip.has(e.id))) out.set(e, 'photos')
+    else if (e.type === 'doodle' && e.role === 'back-barcode') out.set(e, 'barcode')
+    else if (isBackText(e)) {
+      const part = partOfText(e)
+      if (part) out.set(e, part === 'barcode' ? 'year' : part)
+      else unknown.push(e)
+    }
+  }
+  if (!unknown.length) return out
+  const spots = backSpots(book, effectiveBack(book), side, appWords(book))
+  for (const e of unknown) {
+    const found = new Set(out.values()), at = middle(e.box)
+    const far = (p: 'facts' | 'until' | 'made' | 'year') => { const spot = spotOf(spots, p), to = spot && middle(spot.box); return to ? Math.hypot(to.x - at.x, to.y - at.y) : Infinity }
+    const missing = (['facts', 'until', 'made', 'year'] as const).filter((p) => !found.has(p))
+    if (missing.length) out.set(e, missing.reduce((a, p) => (far(p) < far(a) ? p : a)))
+  }
+  return out
 }
 
-/** What the facts line says: the trip's days, photos, places and km. */
-export function factsSaid(book: Book): Said {
-  const c = tripCounts(book)
-  return { key: 'facts', args: [c.days, c.photos, c.places, c.km] }
+/** The words on the page, the owner's included, and the app's for the parts that are not there. */
+function pageWords(book: Book, pieces: Map<Element, Piece>): Words {
+  const words = appWords(book)
+  for (const [e, p] of [...pieces].reverse()) if (e.type === 'text' && p in words) words[p as keyof Words] = e.text
+  return words
 }
 
-/** The blurb in English: a sentence whose fact is missing is left out. The back writes it in the book's language. */
-export const backBlurb = (book: Book): string => say('en', blurbSaid(book))
-
-/** "3 days · 248 photos · 12 places · 86 km" in English, each count only when above 0; '' when none is. */
-export const backFacts = (book: Book): string => say('en', factsSaid(book))
+/** `made`, the elements of `part`, put among `els` where a fill would stack them. */
+function withPart(els: readonly Element[], pieces: Map<Element, Piece>, part: BackPart, made: Element[]): Element[] {
+  const rank = (e: Element) => { const p = pieces.get(e); return p ? ORDER.indexOf(partOfPiece(p)) : isCoverPhoto(e) ? -1 : null }
+  const mine = ORDER.indexOf(part)
+  let at = -1
+  els.forEach((e, i) => { const r = rank(e); if (r !== null && r <= mine) at = i + 1 })
+  if (at < 0) at = Math.max(0, els.findIndex((e) => rank(e) !== null))
+  return [...els.slice(0, at), ...made, ...els.slice(at)]
+}
 
 // ---------------------------------------------------------------------------------------------------------------
-// Geometry (mm). Sizes are given for a 150 mm wide safe box and scale with the page (see scaleOf).
+// The parts as the owner sees them
 
-/** Smallest gap between the parts; also the gap between the facts line and the closing row. */
-const GAP = 4
-/** Gap between polaroids in the strip. */
-const STRIP_GAP = 4
-/** Polaroids may be POLAROID_SHARE of the safe box width, but never capped below MIN_CAP nor above MAX_CAP mm. */
-const MIN_CAP = 40
-const MAX_CAP = 60
-const POLAROID_SHARE = 0.22
-/** The strip is dropped when its polaroids would be shorter than this. */
-const MIN_ROW = 25
-/** polaroid()'s largest tilt (tiltFor gives 2..6 degrees). */
-const MAX_TILT = (6 * Math.PI) / 180
-/** Rotated bounds of a polaroid w wide at the largest tilt, per mm of w. */
-const ROT_W = Math.cos(MAX_TILT) + POLAROID_ASPECT * Math.sin(MAX_TILT)
-const ROT_H = Math.sin(MAX_TILT) + POLAROID_ASPECT * Math.cos(MAX_TILT)
-/** Room polaroidFit keeps above a polaroid for its tape. */
-const TAPE_ROOM = TAPE_H / 2 + 1
-const BAR = { w: 30, h: 12, n: 28 }
-const BAR_WIDTHS = [0.35, 0.7, 1.1]
-const YEAR_H = 5
-/** Gap between the left text and the barcode, and around "Made with Travel Book". */
-const ROW_GAP = 2
-/** Average glyph width (em) for one-line fitting: generous, as on the special pages. */
-const EM = 0.55
-const PT = { blurb: 14, facts: 12, until: 12, year: 9, made: 8 }
-const MIN_BLURB_PT = 6
-const FACTS_H = PT.facts * PT_TO_MM * 1.6
+/** The book with its back's saved choice changed; one that says nothing is left out altogether. */
+export function withBackChoice(b: Book, choice: BackChoice): Book {
+  const kept = Object.fromEntries(Object.entries(choice).filter(([, v]) => v !== undefined && !(Array.isArray(v) && !v.length))) as BackChoice
+  const { backCover: _old, ...rest } = b
+  void _old
+  return Object.keys(kept).length ? { ...rest, backCover: kept } : rest
+}
 
-/** How much bigger than its base size everything on the back is: the safe box width over 150 mm, from 1 to 1.5. */
-const scaleOf = (s: Box): number => Math.min(1.5, Math.max(1, s.w / 150))
+const without = (list: readonly BackPart[] | undefined, part: BackPart): BackPart[] => (list ?? []).filter((p) => p !== part)
 
-/** Width (mm) one line of `t` takes at diary `pt`: the inverse of fitWidth. */
-const widthAt = (t: string, pt: number): number => (Math.max(1, t.length) * EM * pt * PT_TO_MM) / 0.92
+interface Laid { i: number; els: Element[]; side: Side; pieces: Map<Element, Piece> }
+function backPage(b: Book): Laid | null {
+  const i = b.pages.findIndex((p) => p.kind === 'back')
+  if (i < 0) return null
+  const els = b.pages[i].elements, side = pageSide(i)
+  return { i, els, side, pieces: piecesOf(b, els, side) }
+}
 
-/** Back text saying `said` in the book's language: the role's font from the style, and the colour the back gives it
- * (cream on dark backs, else ink). */
-function backText(book: Book, box: Box, said: Said, role: Extract<TextRole, 'back-blurb' | 'back-line'>, pt: number, extra: Partial<TextEl> = {}): TextEl {
-  const { color } = roleDefault(book.theme, currentCover(book), role, 'back')
-  return saidText(book, box, said, role, pt, { color, ...extra })
+/** The first of each line, the year and the barcode: the app's. A copy the owner made is only the owner's. */
+function firstLines(els: readonly Element[], pieces: ReadonlyMap<Element, Piece>): Map<Element, Exclude<Piece, 'photos'>> {
+  const out = new Map<Element, Exclude<Piece, 'photos'>>(), seen = new Set<Piece>()
+  for (const e of els) {
+    const piece = pieces.get(e)
+    if (!piece || piece === 'photos' || seen.has(piece)) continue
+    seen.add(piece)
+    out.set(e, piece)
+  }
+  return out
 }
 
 /**
- * Bars across a w x h box at (x, y), their widths fixed by the title so a book keeps its bars. Each bar is inset by
- * its own half-width at both ends, so with its round caps every bar is exactly h long.
+ * The page the back was laid out for: as it notes, else, in an older book, the page as it is now when a line still has the
+ * app's place on it, or the one the lines give away; undefined when that can't be told.
  */
-function barcode(book: Book, x: number, y: number, w: number, h: number): DoodleEl {
-  const color = roleDefault(book.theme, currentCover(book), 'back-line', 'back').color
-  const widths = Array.from({ length: BAR.n }, (_, i) => BAR_WIDTHS[hash(book.title + i) % BAR_WIDTHS.length])
-  // Across, the bars sit half the widest bar in from each side so the outer ones stay in the box.
-  const pad = Math.max(...widths) / 2
-  const step = (w - 2 * pad) / (BAR.n - 1)
-  const box = { x, y, w, h }
-  const strokes = widths.map((widthMm, i) => {
-    const fx = (pad + i * step) / w
-    return { color, width: widthMm / Math.max(w, h), pts: [fx, widthMm / 2 / h, fx, 1 - widthMm / 2 / h] }
+function laidPage(b: Book, { els, pieces, side }: Laid): BackPage | undefined {
+  const on = b.backCover?.laidOn, now = pageOf(b)
+  if (on) return on
+  const lines = firstLines(els, pieces), first = effectiveBack(b)
+  const isHere = ([e, p]: [Element, Exclude<Piece, 'photos'>]) => (e.type === 'text' || e.type === 'doodle') && appFactor([b], e, p, first, side, b.backCover?.laid) !== null
+  const here = [...lines].filter(isHere).length
+  if (here === lines.size) return now
+  // One line in place does not tell: a wider margin on one side leaves those on the other side where they were.
+  const page = guessedPage(b, lines, side)
+  return page ? pageOf(page) : here ? now : undefined
+}
+/** The page `piece` was laid out for, `on` being that of the back. A year has its bars' unless it notes its own. */
+const partPage = ({ partsOn }: BackChoice, on: BackPage | undefined, piece: Piece): BackPage | undefined => partsOn?.[piece] ?? partsOn?.[partOfPiece(piece)] ?? on
+const onPartPage = (b: Book, on: BackPage | undefined, piece: Piece): Book => onPage(b, partPage(b.backCover ?? {}, on, piece))
+/** Whether the back, or a part ticked since, was laid out for another page than the book has now, as far as it notes that. */
+export const isBackStale = (b: Book): boolean =>
+  [b.backCover?.laidOn, ...Object.values(b.backCover?.partsOn ?? {})].some((on) => on && !samePage(on, pageOf(b)))
+
+/** The book with the page its covers were laid out for noted, before a change of the page that does not lay them out again. */
+export function withPageNoted(b: Book): Book {
+  const page = !b.backCover?.laidOn && backPage(b)
+  const out = page ? withBackChoice(b, { ...b.backCover, laidOn: laidPage(b, page) ?? pageOf(b) }) : b
+  const front = coverChoice(b)
+  return front.wordsOn || !b.pages.some((p) => p.kind === 'cover') ? out : { ...out, cover: { ...front, wordsOn: pageOf(b) } }
+}
+const withElements = (b: Book, i: number, elements: Element[]): Book => ({ ...b, pages: b.pages.map((p, j) => (j === i ? { ...p, elements } : p)) })
+
+/** Why a part has nothing to show, which is not the owner having taken it off. */
+const NO_CONTENT = 'Nothing to show yet', ALL_USED = 'All your photos are already on the covers'
+
+type BackParts = Record<BackPart, { on: boolean; problem: string | null }>
+
+/** For each part, whether it is on the back page and, when it isn't, why it can't be. */
+export function backParts(book: Book, items: MediaItem[]): BackParts {
+  const page = backPage(book), choice = effectiveBack(book)
+  // A year the owner re-worded is not the app's any more: without the bars, they can be ticked beside it.
+  const isOwnYear = (e: Element, p: Piece) => p === 'year' && e.type === 'text' && (book.dateRange ? e.text !== book.dateRange[0].slice(0, 4) : !/^\d{4}$/.test(e.text))
+  const on = new Set([...page?.pieces ?? []].filter(([e, p]) => !isOwnYear(e, p)).map(([, p]) => partOfPiece(p)))
+  const spots = backSpots(book, choice, page?.side ?? 'left', page ? pageWords(book, page.pieces) : appWords(book))
+  const problem = (part: BackPart): string | null => {
+    if (part === 'facts' && !backFacts(book)) return NO_CONTENT
+    if (part === 'photos' && !book.backCover?.keptStrip && !stripPhotos(book, choice, items).length) {
+      // The photos the strip can use, and those the covers show: a front without photos only remembers its cover photo.
+      const usable = items.filter((i) => book.picks.includes(i.id)), shown = [...coverPhotoIds(book), ...coverPhotoIds(book, 'back')]
+      return usable.length && usable.every((i) => shown.includes(i.id)) ? ALL_USED : NO_CONTENT
+    }
+    return spots[part] ? null : 'No room with this design'
+  }
+  return Object.fromEntries(ORDER.map((part) => [part, on.has(part) ? { on: true, problem: null } : { on: false, problem: problem(part) }])) as BackParts
+}
+
+/**
+ * Take a part off the back, or put it in its usual place, the photos as the owner left them if they were put away;
+ * nothing else on the page changes. A year the owner re-worded stays when its bars come back. What is so already returns the
+ * same book.
+ */
+export const setBackPart = (part: BackPart, on: boolean, items: MediaItem[]): Op => b => {
+  const page = backPage(b)
+  if (!page) return b
+  const now = backParts(b, items)[part]
+  const { i, els, side, pieces } = page
+  if (now.on === on || (on && now.problem)) return b
+  const isPart = (e: Element) => { const p = pieces.get(e); return p !== undefined && partOfPiece(p) === part }
+  const choice = effectiveBack(b), saved: BackChoice = { ...b.backCover, laidOn: laidPage(b, page) }
+  // A part ticked after the page changed is on the page as it is now.
+  const here = pageOf(b), pages = { ...saved.partsOn }
+  const isNow = saved.laidOn && samePage(saved.laidOn, here)
+  const hasYear = els.some((e) => pieces.get(e) === 'year')
+  if (part === 'barcode') {
+    // A year that stays while its bars come back stays on its own page.
+    const yearOn = on && hasYear ? partPage(saved, saved.laidOn, 'year') : undefined
+    if (yearOn && !samePage(yearOn, here)) pages.year = yearOn
+    else delete pages.year
+  }
+  if (on && !isNow) pages[part] = here
+  else delete pages[part]
+  saved.partsOn = Object.keys(pages).length ? pages : undefined
+  if (!on) {
+    const next = withBackChoice(b, { ...saved, off: [...without(saved.off, part), part], taken: without(saved.taken, part), ...(part === 'photos' ? { strip: undefined, keptStrip: undefined, keptOn: undefined } : {}) })
+    return withElements(next, i, els.filter((e) => !isPart(e)))
+  }
+  const spots = backSpots(b, choice, side, pageWords(b, pieces))
+  const back = part === 'photos' && saved.keptStrip ? broughtBack(b, saved.keptStrip, saved.keptOn, choice, spots.photos!, side) : null
+  const made = back?.els ?? makePart(b, choice, part, spots, items).filter((e) => part !== 'barcode' || !hasYear || e.type === 'doodle')
+  const next = withBackChoice(b, {
+    ...saved, off: without(saved.off, part), taken: without(saved.taken, part),
+    ...(part === 'photos' ? { ...(back?.keep ? {} : { keptStrip: undefined, keptOn: undefined }), ...(showsPhoto(choice) ? { strip: true as const } : {}) } : {}),
   })
-  return { id: uid(), type: 'doodle', box, rotation: 0, strokes, role: 'back-barcode' }
+  // The tapes of photos the owner deleted may still be there.
+  const ids = new Set(made.map((e) => e.id)), out = withElements(next, i, withPart(els.filter((e) => !ids.has(e.id)), pieces, part, made))
+  // With nothing else to say, a note of the page as it is now says nothing either.
+  return isNow && Object.keys(out.backCover ?? {}).length === 1 ? withBackChoice(out, {}) : out
 }
 
-/** The safe box, the scale and the closing row's top for the back page on `side`. */
-function frame(book: Book, side: Side) {
-  const s = safeBox(book, side)
-  const k = scaleOf(s)
-  const year = book.dateRange?.[0].slice(0, 4)
-  const blockH = BAR.h * k + (year ? YEAR_H * k : 0)
-  return { s, k, year, rowTop: s.y + s.h - blockH }
+/** The parts the owner unticked or deleted from the page. A back that nothing of the app is on was never filled. */
+export function partsOff(b: Book, items: MediaItem[]): BackPart[] {
+  const now = backParts(b, items), off = b.backCover?.off ?? [], choice = effectiveBack(b)
+  const isFilled = ORDER.some((p) => now[p].on)
+  return ORDER.filter((p) => !now[p].on && (off.includes(p) || (isFilled && !now[p].problem && isWanted(b, choice, p) && !b.backCover?.taken?.includes(p))))
 }
 
-/** The blurb's diary size and box height in a box w wide with its top at `top`: 14k pt unless the room above the row is too short. */
-function fitBlurb(t: string, factor: number, w: number, top: number, rowTop: number, k: number): { pt: number; h: number } {
-  const maxH = Math.max(1, rowTop - GAP - top)
-  const height = (pt: number) => estimateTextHeightMm(t, pt * factor, w)
-  let pt = PT.blurb * k
-  while (pt > MIN_BLURB_PT && height(pt) > maxH) pt -= 0.5
-  return { pt, h: Math.min(height(pt), maxH) }
-}
-
-/** The back cover's elements for a back page on `side`, top to bottom, all inside the safe box. */
-export function backElements(book: Book, items: MediaItem[], side: Side): Element[] {
-  const { s, k, year, rowTop } = frame(book, side)
-
-  // The closing row, its bottom on the safe box's: the barcode (and the year under it) on the right, the texts
-  // either side centred on the bars.
-  const bar = { w: BAR.w * k, h: BAR.h * k }
-  const barX = s.x + s.w - bar.w
-  const leftAvail = Math.max(1, barX - ROW_GAP - s.x)
-  const untilSaid: Said = { key: 'until' }, madeSaid: Said = { key: 'madeWith' }
-  const untilText = rendered(book, untilSaid), madeText = rendered(book, madeSaid)
-  const untilPt = Math.min(PT.until * k, fitWidth(untilText, leftAvail, EM))
-  const until = { x: s.x, y: rowTop, w: Math.min(leftAvail, widthAt(untilText, untilPt)), h: bar.h }
-  const madePt = PT.made * k
-  const madeW = widthAt(madeText, madePt)
-  const made = { x: s.x + (s.w - madeW) / 2, y: rowTop, w: madeW, h: bar.h }
-  const madeFits = made.x >= until.x + until.w + ROW_GAP && made.x + made.w <= barX - ROW_GAP
-
-  // The blurb, at 14k pt unless the page is too short for it.
-  const blurbRec = blurbSaid(book)
-  const blurb = rendered(book, blurbRec)
-  const blurbTop = s.y + 0.12 * s.h
-  const blurbW = 0.8 * s.w
-  const { pt: blurbPt, h: bh } = fitBlurb(blurb, sizeFactor('back-blurb', STYLES[book.theme].bodyFont), blurbW, blurbTop, rowTop, k)
-  const blurbBottom = blurbTop + bh
-
-  // Between the blurb and the row: the facts line a gap above the row if it fits, then the strip centred in what is
-  // left above it.
-  const factsH = FACTS_H * k
-  const space = rowTop - blurbBottom
-  const factsRec = factsSaid(book)
-  const factsText = rendered(book, factsRec)
-  const factsOn = !!factsText && space >= factsH + 2 * GAP
-  const factsTop = rowTop - GAP - factsH
-  const forStrip = space - (factsOn ? factsH + GAP : 0) - 2 * GAP
-  const heroId = coverHeroId(book)
-  const picks = bestMoments(book, items).map((m) => m.item).filter((i) => i.id !== heroId).slice(0, 3)
-  const cap = Math.max(MIN_CAP, Math.min(MAX_CAP, POLAROID_SHARE * s.w))
-  const pw = Math.min(cap, (s.w - 2 * STRIP_GAP) / 3, (forStrip - TAPE_ROOM) / ROT_H)
-  const stripOn = picks.length > 0 && pw * POLAROID_ASPECT >= MIN_ROW
-
-  const els: Element[] = [backText(book, { x: s.x + 0.1 * s.w, y: blurbTop, w: blurbW, h: bh }, blurbRec, 'back-blurb', blurbPt)]
-  if (stripOn) {
-    const stripH = TAPE_ROOM + pw * ROT_H
-    const y = blurbBottom + ((factsOn ? factsTop : rowTop) - blurbBottom - stripH) / 2
-    const cw = Math.min(s.w / 3, pw * ROT_W + STRIP_GAP)
-    const x0 = s.x + (s.w - cw * picks.length) / 2
-    picks.forEach((item, i) => {
-      const [photo, tape] = polaroid(book, { x: x0 + i * cw, y, w: cw, h: stripH }, item, pw)
-      const tapeId = `${photo.id}.tape`
-      els.push({ ...photo, role: 'back-photo' }, { ...tape, id: tapeId, color: pickTapeColor(book.theme, tapeId) })
-    })
+/**
+ * What's on the back as a saved look has it: without the parts in `look.off`, and beside a photo of the back's own with the
+ * strip only if it says so. Of a part to leave out only what is as the app made it goes: one the owner re-worded, moved,
+ * coloured or copied stays, ticked, and a strip that is not as a new one would be is put away. A part without room or
+ * content now comes when it has some.
+ */
+export function setBackParts(b: Book, look: Pick<BackChoice, 'off' | 'strip'>, items: MediaItem[]): Book {
+  const choice = effectiveBack(b), beside = showsPhoto(choice), own = !!b.backCover?.design
+  const isOn = (part: BackPart) => !look.off?.includes(part) && (part !== 'photos' || !beside || !!look.strip)
+  let out = b
+  const stays: BackPart[] = []
+  for (const part of ORDER) {
+    const page = backPage(out)
+    if (!page || isOn(part) || !backParts(out, items)[part].on) continue
+    const { els, side, pieces } = page
+    const saved = out.backCover ?? {}, on = laidPage(out, page)
+    const mine = els.filter((e) => { const p = pieces.get(e); return p !== undefined && partOfPiece(p) === part })
+    if (part === 'photos') {
+      const { home, homeOn, edited } = ownStrip(out, saved, mine, on, side)
+      out = setBackPart(part, false, items)(out)
+      if (edited || !isPlainStrip(mine)) out = withBackChoice(out, { ...out.backCover, keptStrip: home, keptOn: homeOn })
+      continue
+    }
+    const firsts = firstLines(els, pieces), ink = roleDefault(b.theme, choice, 'back-line', 'back').color
+    const isApps = (e: Element) => {
+      const piece = firsts.get(e)
+      if (!piece || (e.type !== 'text' && e.type !== 'doodle') || appFactor([onPartPage(out, on, piece)], e, piece, choice, side, saved.laid) === null) return false
+      return e.type === 'text' ? isAppLine(out, e, piece, choice) : e.strokes.every((st) => sameColour(st.color, ink))
+    }
+    if (mine.every(isApps)) out = setBackPart(part, false, items)(out)
+    else stays.push(part)
   }
-  if (factsOn) {
-    const pt = Math.min(PT.facts * k, fitWidth(factsText, s.w, EM))
-    els.push(backText(book, { x: s.x, y: factsTop, w: s.w, h: factsH }, factsRec, 'back-line', pt))
-  }
-  els.push(backText(book, until, untilSaid, 'back-line', untilPt, { align: 'left' }))
-  els.push(barcode(book, barX, rowTop, bar.w, bar.h))
-  if (year) {
-    const { color } = roleDefault(book.theme, currentCover(book), 'back-line', 'back')
-    els.push(text(book, { x: barX, y: rowTop + bar.h, w: bar.w, h: YEAR_H * k }, year, 'back-line', PT.year * k, { color }))
-  }
-  if (madeFits) els.push(backText(book, made, madeSaid, 'back-line', madePt))
-  return els
+  for (const part of ORDER) if (isOn(part)) out = setBackPart(part, true, items)(out)
+
+  const now = backParts(out, items), saved = out.backCover ?? {}
+  const off = ORDER.filter((p) => look.off?.includes(p) && !stays.includes(p))
+  const waits = (p: BackPart) => !now[p].on && !off.includes(p) && (saved.taken?.includes(p) || now[p].problem === 'No room with this design' || (p === 'photos' && beside))
+  return withBackChoice(out, {
+    ...saved, off, taken: own ? ORDER.filter(waits) : undefined, ...(beside ? { strip: look.strip && isOn('photos') ? true as const : undefined } : {}),
+  })
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// Another design
+
+
+/** An app-made text or barcode of the back moved from one style's and cover's colours and fonts to another's; the owner's own stay. */
+export function restyleBackElement(e: Element, from: StyledCover, to: StyledCover): Element {
+  if (isBackText(e)) return restyleText(e, from, to, 'back')
+  if (e.type !== 'doodle' || e.role !== 'back-barcode') return e
+  const was = roleDefault(from.style, from.cover, 'back-line', 'back').color, now = roleDefault(to.style, to.cover, 'back-line', 'back').color
+  if (sameColour(was, now) || !e.strokes.some((st) => sameColour(st.color, was))) return e
+  return { ...e, strokes: e.strokes.map((st) => (sameColour(st.color, was) ? { ...st, color: now } : st)) }
+}
+
+/** The bars for a box of another size, each as thick as before; the owner's own strokes just stretch with it. */
+function movedBars(book: Book, strokes: Stroke[], from: Box | null, to: Box): Stroke[] {
+  const was = from ? barStrokes(book, from) : []
+  const own = strokes.length !== was.length || strokes.some((st, i) => !near(st.width, was[i].width) || st.pts.some((v, j) => !near(v, was[i].pts[j])))
+  return own ? strokes : barStrokes(book, to).map((st, i) => ({ ...st, color: strokes[i].color }))
+}
+
+/** Whether a line still says and looks as the app made it for `cover`. */
+function isAppLine(book: Book, e: TextEl, piece: Piece, cover: CoverChoice): boolean {
+  const { font, color } = roleDefault(book.theme, cover, e.role ?? null, 'back')
+  if (e.font !== font || !sameColour(e.color, color)) return false
+  if (piece === 'year') return e.text === book.dateRange?.[0].slice(0, 4)
+  return e.said ? e.text === rendered(book, e.said) : partOfWords(e.text) === piece
+}
+
+/** The strip on the page of `b` as the owner arranged it, the page that was for, and whether the owner edited it. */
+function ownStrip(b: Book, { keptStrip, keptOn, partsOn }: BackChoice, strip: Element[], on: BackPage | undefined, side: Side): { home: Element[]; homeOn: BackPage; edited: boolean } {
+  const row = findRow(strip, [onPartPage(b, on, 'photos')], side), homeOn = row?.on ?? partsOn?.photos ?? on ?? pageOf(b)
+  // In a row for the design's sake, it has the owner's places in what is kept.
+  if (keptStrip && row?.all) return { home: withPlaces(strip, keptStrip), homeOn: keptOn ?? homeOn, edited: true }
+  return { home: strip, homeOn, edited: !!keptStrip || isEditedStrip(strip, row) }
+}
+
+/**
+ * The back page, laid out in `old`, changed to what the choice of `b` says. Without `photos` its design and area are
+ * what they were, and only what is still in the app's colours is recoloured. Otherwise `photos` take the place of
+ * those its design showed, and the parts still where and as big as the app put them move to the places the new design
+ * gives them; wording, fonts and colours the owner set stay, and so does everything the owner moved, sized or added.
+ * On a back with its own design, an untouched line the design has no room for goes and is noted as taken, to come back
+ * with a design that has. A strip without room is put away.
+ */
+export function relayBack(old: Book, b: Book, photos: Element[] | null, items: MediaItem[]): Book {
+  const page = backPage(old)
+  if (!page) return b
+  const { i, side, pieces } = page
+  const from = effectiveBack(old), to = effectiveBack(b), own = !!b.backCover?.design
+  const recoloured = (e: Element) => restyleBackElement(e, { style: b.theme, cover: from }, { style: b.theme, cover: to })
+  if (!photos) {
+    const els = page.els.map(recoloured)
+    const laidOn = own && !b.backCover?.laidOn ? laidPage(old, page) : undefined
+    const next = laidOn ? withBackChoice(b, { ...b.backCover, laidOn }) : b
+    return els.every((e, j) => e === page.els[j]) ? next : withElements(next, i, els)
+  }
+
+  const on = laidPage(old, page), here = pageOf(b)
+  const words = pageWords(b, pieces)
+  const now = backSpots(b, to, side, words)
+  const saved = b.backCover ?? {}
+  const taken = new Set(saved.taken), laid = { ...saved.laid }
+  let { strip: hasStrip, keptStrip, keptOn } = saved
+
+  let els = page.els
+  const at = els.findIndex(isCoverPhoto)
+  els = els.filter((e) => !isCoverPhoto(e))
+  els.splice(Math.max(0, at), 0, ...photos)
+
+  // Between two designs that leave the whole page, a strip has no place only because the blurb has longer words now:
+  // both stay as they are then, unless the page itself has changed.
+  const strip = els.filter((e) => pieces.get(e) === 'photos')
+  const cramped = strip.length > 0 && !hasOwnArea(from) && !hasOwnArea(to) && !now.photos && !!on && samePage(on, here)
+  // One the owner deleted from a design that showed it stays away until it is ticked.
+  const isOff = !!saved.off?.includes('photos')
+  const deleted = !!keptStrip && !strip.length && !!old.backCover?.design && !taken.has('photos') && !isOff
+  if (deleted && !own) keptStrip = keptOn = undefined
+  if (strip.length && !cramped) {
+    const { home, homeOn, edited } = ownStrip(old, saved, strip, on, side)
+    keptStrip = keptOn = undefined
+    if (now.photos && (!showsPhoto(to) || edited || hasStrip)) {
+      if (edited && showsPhoto(to)) hasStrip = true
+      const back = broughtBack(b, home, homeOn, to, now.photos, side)
+      if (back.keep) { keptStrip = home; keptOn = homeOn }
+      back.els.forEach((e) => pieces.set(e, 'photos'))
+      els = els.map((e) => back.els[strip.indexOf(e)] ?? e)
+    } else {
+      if (edited) hasStrip = true
+      if (!own || edited || !isPlainStrip(strip)) { keptStrip = home; keptOn = homeOn }
+      if (own) taken.add('photos')
+      els = els.filter((e) => !strip.includes(e))
+    }
+  }
+
+  const firsts = new Map([...firstLines(els, pieces)].map(([e, piece]) => [e, e.type === 'text' || e.type === 'doodle' ? appFactor([onPartPage(old, on, piece)], e, piece, from, side, saved.laid) : null]))
+  els = els.flatMap((e): Element[] => {
+    const piece = pieces.get(e), factor = firsts.get(e)
+    let out = own && e.type === 'text' && piece && !e.part ? { ...e, part: partOfPiece(piece) } : e
+    if (piece && piece !== 'photos' && !(cramped && piece === 'blurb') && factor) {
+      const z = spotOf(now, piece)
+      if (!z && own && e.type === 'text' && isAppLine(b, e, piece, from)) { taken.add(partOfPiece(piece)); return [] }
+      if (z && !sameBox(e.box, z.box)) out = out.type === 'doodle' ? { ...out, box: z.box, strokes: movedBars(b, out.strokes, out.box, z.box) } : { ...out, box: z.box }
+      if (z?.pt !== undefined && out.type === 'text') {
+        if (!near(out.sizePt, z.pt * factor)) out = { ...out, sizePt: z.pt * factor }
+        if (piece !== 'year' && piece !== 'barcode') {
+          if (z === now.tightMade || !appTexts(b, piece, out.said).includes(out.text)) laid[piece] = { box: z.box, pt: z.pt }
+          else delete laid[piece]
+        }
+      }
+    }
+    out = recoloured(out)
+    if (piece) pieces.set(out, piece)
+    return [out]
+  })
+
+  const isThere = (part: BackPart) => els.some((e) => { const p = pieces.get(e); return p && partOfPiece(p) === part })
+  const settled = withBackChoice(b, { ...saved, strip: hasStrip })
+  for (const part of ORDER) {
+    const away = part === 'photos' && !deleted ? keptStrip : undefined
+    if ((!taken.has(part) && !away) || !now[part] || !isWanted(settled, to, part) || isThere(part)) continue
+    const back = away ? broughtBack(b, away, keptOn, to, now.photos!, side) : null
+    if (back && !back.keep) keptStrip = keptOn = undefined
+    // With the photos of the new design on the page, those of the old one are free for the strip.
+    const made = back?.els ?? makePart(withElements(settled, i, els), to, part, now, items)
+    if (!made.length) continue
+    els = withPart(els, pieces, part, made)
+    for (const e of made) pieces.set(e, part === 'barcode' && e.type === 'text' ? 'year' : part)
+  }
+  for (const part of ORDER) if (isThere(part)) taken.delete(part)
+  if (own && keptStrip && !deleted && !isOff && !isThere('photos')) taken.add('photos')
+  for (const line of BACK_LINES) if (!isThere(line)) delete laid[line]
+  const next = withBackChoice(b, { ...saved, strip: hasStrip, keptStrip, keptOn, laidOn: here, partsOn: undefined, taken: ORDER.filter((p) => taken.has(p)), laid: Object.keys(laid).length ? laid : undefined })
+  return els.length === page.els.length && els.every((e, j) => e === page.els[j]) ? next : withElements(next, i, els)
+}
+
+// ---------------------------------------------------------------------------------------------------------------
+// Keeping up with the trip
 
 /**
  * After a crew edit (`before` to `after`): each blurb on the back still as the app wrote it for `before` (its record
@@ -205,41 +406,65 @@ export function refreshBackBlurb(before: Book, after: Book): Book {
     isBackText(e) && e.role === 'back-blurb' && e.text !== now && (e.said ? e.text === rendered(before, e.said) : e.text === english)
   const page = after.pages[i]
   if (!page.elements.some(stale)) return after
-  const { k, rowTop } = frame(after, pageSide(i))
+  const side = pageSide(i), choice = effectiveBack(after)
+  // Fitted for the page the blurb has its place on, so that it is still known as the app's.
+  const on = onPartPage(after, laidPage(before, backPage(before)!), 'blurb')
+  const own = hasOwnArea(choice)
+  const s = own ? ownArea(on, choice, side) : safeBox(on, side)
+  const k = own ? Math.max(LEAST_SCALE, Math.min(scaleOf(s), s.h / PARTS_H)) : scaleOf(s)
+  const rowTop = backSpots(on, choice, side, appWords(on)).barcode.y
   const elements = page.elements.map((e): Element => {
     if (!stale(e)) return e
     const factor = sizeFactor('back-blurb', e.font)
-    const { pt, h } = fitBlurb(now, factor, e.box.w, e.box.y, rowTop, k)
+    // In a design's own area the blurb's place has a fixed height, and only its size follows its length.
+    const { pt, h } = own ? { pt: blurbPt(now, factor, e.box.w, e.box.h, k), h: e.box.h } : fitBlurb(now, factor, e.box.w, e.box.y, rowTop, k)
     return { ...e, text: now, said, sizePt: pt * factor, box: { ...e.box, h } }
   })
-  const pages = after.pages.slice()
-  pages[i] = { ...page, elements }
-  return { ...after, pages }
+  return withElements(after, i, elements)
 }
 
-const isBackPhoto = (e: Element): boolean => e.type === 'photo' && e.role === 'back-photo'
-
-/** Whether the back cover's fill made this element: a back role, or the tape of a back photo (`<photo id>.tape`). */
-export const isBackElement = (e: Element): boolean =>
-  isBackText(e)
-  || isBackPhoto(e)
-  || (e.type === 'doodle' && e.role === 'back-barcode')
-  || (e.type === 'tape' && e.id.endsWith('.tape'))
+/**
+ * The book ready for its back to be made anew. A strip the design shows in a row while the owner's arrangement is kept is
+ * kept as it is now, in the owner's places.
+ */
+export function withKeptStrip(b: Book): Book {
+  const page = b.backCover?.keptStrip && backPage(b), strip = page ? page.els.filter((e) => page.pieces.get(e) === 'photos') : []
+  if (!page || !strip.length) return b
+  return withBackChoice(b, { ...b.backCover, keptStrip: withPlaces(strip, b.backCover!.keptStrip!) })
+}
 
 /**
  * Fill the back page from the trip, as one op: what an earlier fill made (back roles, the tapes of the back photos
- * it removes and any back tape left without its photo) goes, and a fresh set goes in beneath the owner's elements,
- * which stay as they are. No back page returns the same book.
+ * it removes and any back tape left without its photo) goes, and a fresh set of every part the owner has not
+ * unticked goes in beneath the owner's elements, which stay as they are. A strip that was put away comes back if there
+ * is room for it, else it stays so. The photos of the back's design stay too.
+ * No back page returns the same book.
  */
 export const fillBackCover = (items: MediaItem[]): Op => b => {
   const i = b.pages.findIndex((p) => p.kind === 'back')
   if (i < 0) return b
-  const page = b.pages[i]
+  const page = b.pages[i], choice = effectiveBack(b)
   // Back tapes go with their back photos, and so does one whose photo is no longer on the page (the owner deleted
   // it); a tape whose photo stays is kept with it.
   const staying = new Set(page.elements.filter((e) => e.type === 'photo' && !isBackPhoto(e)).map((e) => `${e.id}.tape`))
   const kept = page.elements.filter((e) => (e.type === 'tape' ? !isBackElement(e) || staying.has(e.id) : !isBackElement(e)))
-  const pages = b.pages.slice()
-  pages[i] = { ...page, elements: [...backElements(b, items, pageSide(i)), ...kept] }
-  return { ...b, pages }
+  const own = !!b.backCover?.design
+  // The design's photos stay as the owner left them, with the app's where one is missing.
+  const boxes = own ? photoBoxes(b, choice, 'back').photos : []
+  const { ids, notes } = laidPhotos(b, 'back', choice, items, true)
+  const photos = placedPhotos(coverSlots(b, 'back').els, ids, boxes, choice.design, choice.design, 'back', b.backCover?.photoLooks)
+  const withPhotos = withElements(b, i, [...photos, ...kept])
+  const { keptStrip, keptOn, laid: _laid, partsOn: _pages, ...saved } = withKeptStrip(b).backCover ?? {}
+  void _laid; void _pages
+  const side = pageSide(i)
+  const room = keptStrip && isWanted(b, choice, 'photos') ? backSpots(b, choice, side, appWords(b)).photos : null
+  const back = keptStrip && room ? broughtBack(b, keptStrip, keptOn, choice, room, side) : null
+  const parts = backElements(withPhotos, items, side, back?.els)
+  const filled = withElements(b, i, [...photos, ...parts, ...kept])
+  const next: BackChoice = { ...saved, laidOn: pageOf(b), ...(!back || back.keep ? { keptStrip, keptOn } : {}) }
+  if (!own) return b.backCover ? withBackChoice(filled, next) : filled
+  // What a design leaves out may come back with another; a part with nothing to show was not taken.
+  const missing = backParts(filled, items), off = b.backCover?.off ?? []
+  const taken = ORDER.filter((p) => !off.includes(p) && !missing[p].on && missing[p].problem !== NO_CONTENT && missing[p].problem !== ALL_USED)
+  return withBackChoice(filled, { ...next, ...(photos.length ? { photoIds: undefined, ...notes } : {}), taken })
 }

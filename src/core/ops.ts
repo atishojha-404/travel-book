@@ -1,3 +1,7 @@
+import { isBackText, partOfText } from './backRoles'
+import { isColourDesign } from './coverColour'
+import { withPageNoted } from './layout/backCover'
+import { refitWords } from './layout/coverWords'
 import { fillForPanoramas, isPanoramaHalf, panoramaPartner, startsPair, repairPanoramas } from './layout/panorama'
 import { pageSide, repad } from './layout/spreads'
 import type { Book, Box, Element, FilterId, FrameId, Page, PageKind, PrintShop } from './model'
@@ -35,16 +39,24 @@ function withPage(b: Book, pageId: string, fn: (p: Page) => Page): Book {
   return { ...b, pages }
 }
 
-export const updateElement = (pageId: string, elId: string, patch: Partial<Element>): Op => b =>
-  withPage(b, pageId, p => {
+export const updateElement = (pageId: string, elId: string, patch: Partial<Element>): Op => b => {
+  const out = withPage(b, pageId, p => {
     const i = p.elements.findIndex(e => e.id === elId)
     if (i < 0) return p
     const elements = p.elements.slice()
     const next = { ...p.elements[i], ...patch } as Element
     if (next.type === 'text' && 'text' in patch) delete next.noteBy // edited text is the owner's now
+    const old = p.elements[i]
+    if (next.type === 'text' && 'text' in patch && isBackText(old) && !old.said && !old.part) {
+      // Only its words said which line of the back cover this is.
+      const part = partOfText(old)
+      if (part) next.part = part
+    }
     elements[i] = next
     return { ...p, elements }
   })
+  return 'text' in patch ? refitWords(b, out) : out
+}
 
 /** Set one text field of a piece, or remove it when `value` is ''. A key the piece's kind does not have is ignored. */
 export const setPieceField = (pageId: string, elId: string, key: string, value: string): Op => b =>
@@ -270,13 +282,15 @@ export const addUserSticker = (s: { id: string; relPath: string }): Op => b =>
 
 /** Page (trim) size. Does not touch the layout; re-run autoLayout for pages already built. */
 export const setTrim = (trim: Book['trim']): Op => b =>
-  b.trim.w === trim.w && b.trim.h === trim.h && b.trim.preset === trim.preset ? b : repairPanoramas({ ...b, trim: { ...trim } }, true)
+  b.trim.w === trim.w && b.trim.h === trim.h && b.trim.preset === trim.preset ? b : repairPanoramas({ ...withPageNoted(b), trim: { ...trim } }, true)
 
 export class History {
   private past: Book[] = []
   private future: Book[] = []
   private cur: Book
   private last: { key: string; at: number } | null = null
+  /** What Redo had before the merged edits in progress, for when they come to nothing. */
+  private undone: Book[] = []
   private readonly now: () => number
 
   constructor(b: Book, now: () => number = Date.now) { this.cur = b; this.now = now }
@@ -290,9 +304,16 @@ export class History {
     if (next === this.cur) return // no-op: nothing to undo
     const at = this.now()
     const merge = opts.mergeKey !== undefined && this.last?.key === opts.mergeKey && (opts.gesture || at - this.last.at <= MERGE_WINDOW_MS) && this.past.length > 0
+    if (merge && next === this.past.at(-1)) { // a gesture back where it began leaves no step
+      this.cur = this.past.pop()!
+      this.future = this.undone
+      this.last = null
+      return
+    }
     if (!merge) {
       this.past.push(this.cur)
       if (this.past.length > HISTORY_LIMIT) this.past.shift()
+      this.undone = this.future
     }
     this.cur = next
     this.future = []
@@ -307,6 +328,7 @@ export class History {
     this.cur = fn(this.cur)
     this.past = this.past.map(fn)
     this.future = this.future.map(fn)
+    this.undone = this.undone.map(fn)
   }
 
   undo(): boolean {
@@ -347,7 +369,7 @@ type Margins = { bleed: number; safe: number; gutterSafe: number }
 
 /** Bleed and safe-zone sizes (mm), clamped to PRINT_MARGIN_LIMITS; unchanged values keep the same book. */
 export const setPrintMargins = (m: Partial<Margins>): Op => b => {
-  const next = { ...b }
+  const next = { ...withPageNoted(b) }
   let changed = false
   for (const k of Object.keys(PRINT_MARGIN_LIMITS) as (keyof Margins)[]) {
     const v = m[k]
@@ -411,13 +433,24 @@ function mapPhotos(b: Book, fn: (e: PhotoEl, p: Page) => PhotoEl): Book {
   return changed ? { ...b, pages } : b
 }
 
-/** "Use on all photos": one frame for every photo except crew faces. One undo step. */
+/** The same, and to the back cover's small photos while they are put away. */
+function mapAllPhotos(b: Book, fn: (e: PhotoEl) => PhotoEl): Book {
+  const out = mapPhotos(b, fn), strip = b.backCover?.keptStrip
+  const kept = strip?.map(e => (e.type === 'photo' ? fn(e) : e))
+  return !strip || !kept || kept.every((e, i) => e === strip[i]) ? out : { ...out, backCover: { ...out.backCover, keptStrip: kept } }
+}
+
+/** Whether one of the six colour designs placed this photo on a cover: its frame is part of the design. */
+const inColourDesign = (b: Book, e: PhotoEl): boolean =>
+  e.role === 'cover-extra' || e.role === 'back-hero' || (e.role === 'cover-hero' && !!b.cover && isColourDesign(b.cover.design))
+
+/** "Use on all photos": one frame for every photo except crew faces and those a colour design of a cover places. One undo step. */
 export const setAllPhotoFrames = (frame: FrameId): Op => b =>
-  mapPhotos(b, e => (e.panorama || e.frame === frame ? e : { ...e, frame }))
+  mapAllPhotos(b, e => (e.panorama || e.frame === frame || inColourDesign(b, e) ? e : { ...e, frame }))
 
 /** "Use on all photos": one filter (or none) for every photo except crew faces. One undo step. */
 export const setAllPhotoFilters = (filter: FilterId | null): Op => b =>
-  mapPhotos(b, e => withFilter(e, filter))
+  mapAllPhotos(b, e => withFilter(e, filter))
 
 /** Merges into the print-shop settings; null clears them, and an explicitly undefined key removes that value. */
 export const setPrintShop = (patch: Partial<PrintShop> | null): Op => b => {

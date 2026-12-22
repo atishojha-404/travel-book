@@ -66,7 +66,7 @@ describe('language-ui', () => {
     expect(within(panel).getByText(HINT)).toBeTruthy()
     // Under the style choice, before the cover section.
     const styles = panel.querySelector('.tb-bookstyle__styles')!
-    const cover = within(panel).getByRole('heading', { name: 'Cover' })
+    const cover = within(panel).getByRole('heading', { name: 'Front cover' })
     expect(styles.compareDocumentPosition(select) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
     expect(select.compareDocumentPosition(cover) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
   })

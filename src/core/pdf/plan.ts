@@ -1,14 +1,14 @@
 // What an export makes: which copies, their file names and pages. Kept free of the PDF and font
 // code so the Export screen can show the plan without loading HarfBuzz.
-import { COVER_STICKER_MARGIN_MM, COVER_STICKER_MM, coverSpots, estimateTextHeightMm, layoutDedicationPage, text } from '../layout/diary'
+import { coverSpots, hasLinePlaces, linePt } from '../layout/coverLayout'
+import { fitsLine, layoutDedicationPage, text } from '../layout/diary'
+import { cutGraphemes, graphemes } from '../graphemes'
 import { copyLine, langOf, type LangId } from '../lang'
 import { padToMultipleOf4 } from '../layout/spreads'
 import { coverHeroId, setCoverPhoto } from '../look'
-import { BAND_FRACTION } from '../paper'
-import { LINE_HEIGHT, PT_TO_MM } from '../style'
-import { currentCover, stylePaper } from '../styles'
-import { safeBox } from '../units'
-import { uid, type Book, type Box, type CrewMember, type ExportSettings, type Page } from '../model'
+import { coverChoice, currentCover, stylePaper } from '../styles'
+import { uid, type Book, type CrewMember, type ExportSettings, type Page } from '../model'
+import { onPage } from '../units'
 import { volumePages } from './volumes'
 
 /** The book's pages for one copy: the cover and the dedication placeholder become `member`'s (plain copy: as is). */
@@ -29,47 +29,28 @@ export function pagesForCopy(book: Book, member: CrewMember | null): Page[] {
 // ---- A friend's cover ----------------------------------------------------------------------------
 
 const COPY_NAME_MAX = 30
-/** The copy line in `lang` with the name cut to its first `n` code points, trailing spaces dropped, plus "…". */
-const cutCopyLine = (lang: LangId, cps: string[], n: number) => copyLine(lang, `${cps.slice(0, n).join('').trimEnd()}…`)
+/** The copy line in `lang` with the name cut to at most its first `n` visible characters, trailing spaces dropped, plus "…". */
+const cutCopyLine = (lang: LangId, chars: string[], n: number) => copyLine(lang, `${cutGraphemes(chars, n)}…`)
 
-/** "Asha's copy" (in `lang`): the name trimmed, always 's in English; over 30 code points it is cut to 29 plus "…". */
+/** How many visible characters of a name the copy line shows at most: all of 30 code points, else what 29 of them hold (one at least). */
+function shownChars(chars: string[]): number {
+  let n = 0, points = 0
+  const most = Array.from(chars.join('')).length > COPY_NAME_MAX ? COPY_NAME_MAX - 1 : COPY_NAME_MAX
+  while (n < chars.length && (points += Array.from(chars[n]).length) <= most) n++
+  return Math.max(n, Math.min(1, chars.length))
+}
+
+/** "Asha's copy" (in `lang`): the name trimmed, always 's in English; over 30 code points it is cut to 29 at most plus "…". */
 export function copyNameText(name: string, lang: LangId = 'en'): string {
-  const cps = Array.from(name.trim())
-  return cps.length > COPY_NAME_MAX ? cutCopyLine(lang, cps, COPY_NAME_MAX - 1) : copyLine(lang, cps.join(''))
+  const chars = graphemes(name.trim()), n = shownChars(chars)
+  return n < chars.length ? cutCopyLine(lang, chars, n) : copyLine(lang, chars.join(''))
 }
-
-/** One line's drawn height at `sizePt` (both renderers centre a LINE_HEIGHT-em line in the box). */
-const lineMm = (sizePt: number) => sizePt * PT_TO_MM * LINE_HEIGHT
-
-/** Where the friend's name goes: from the design's spots, never from where the owner has moved things. */
-function copyNameBox(book: Book, cover: Page): Box {
-  const s = safeBox(book, 'right')
-  const design = currentCover(book)
-  if (design === 'photo') {
-    const hasDates = cover.elements.some((e) => e.type === 'text' && e.role === 'dates')
-    const spots = coverSpots(book, 'photo', hasDates)
-    const above = hasDates ? spots.dates : spots.title
-    // Under the spot, at most 10 mm, ending 1 mm above the darkened band's bottom so the name stays readable.
-    const y = above.y + above.h, bottom = Math.min(y + 10, BAND_FRACTION * book.trim.h - 1)
-    // Too little room for even a 7 pt line: one such line ending at the same place (it may overlap the dates a little).
-    if (bottom - y < lineMm(7)) return { x: s.x, y: bottom - lineMm(7), w: s.w, h: lineMm(7) }
-    return { x: s.x, y, w: s.w, h: bottom - y }
-  }
-  // Between the two corner stickers, centred on them; on a narrow cover, a full-width line just above them.
-  const st = COVER_STICKER_MM, m = COVER_STICKER_MARGIN_MM, h = 12
-  const x = s.x + m + st + 2, w = s.x + s.w - m - st - 2 - x
-  if (w < 40) return { x: s.x, y: s.y + s.h - m - st - h, w: s.w, h }
-  return { x, y: s.y + s.h - m - st / 2 - h / 2, w, h }
-}
-
-/** One line across the box, and that line no taller than the box. */
-const fits = (t: string, sizePt: number, box: Box) =>
-  lineMm(sizePt) <= box.h && estimateTextHeightMm(t, sizePt, box.w) <= estimateTextHeightMm('x', sizePt, box.w)
 
 /**
  * The cover page of `member`'s copy (`undefined` when the book has no cover). Their own cover photo, when it is in
- * the book and differs from the book's, goes where the book's is (background, hero, or a new hero); then, unless
- * the book turns it off, "<name>'s copy" is added last on one line. The book itself is never changed.
+ * the book and differs from the book's, goes where the book's is (background, hero, or a new hero; the first photo of a
+ * collage, where one already shown changes places); a design without photos shows none of it. Then, unless the book turns
+ * it off, "<name>'s copy" is added last on one line. The book itself is never changed.
  */
 export function coverForCopy(book: Book, member: CrewMember | null): Page | undefined {
   const own = book.pages.find((p) => p.kind === 'cover')
@@ -79,16 +60,23 @@ export function coverForCopy(book: Book, member: CrewMember | null): Page | unde
   const cover = swap ? setCoverPhoto(id)(book).pages.find((p) => p.kind === 'cover') ?? own : own
   if (book.copyNameOnCover === false) return cover
 
-  const box = copyNameBox(book, cover)
+  // Where the design keeps a place for it, never by where the owner has moved things.
+  const choice = { ...coverChoice(book), design: currentCover(book) }
+  // With the title and the dates, on the page these were laid out for.
+  const box = coverSpots(hasLinePlaces(choice) ? onPage(book, choice.wordsOn) : book, choice, cover.elements.some((e) => e.type === 'text' && e.role === 'dates')).copyName
   const lang = langOf(book)
-  const el = text(book, box, copyNameText(member.name, lang), 'copy-name', 22, {}, currentCover(book))
-  // Step down 1 pt to 10 pt, then on to 7 pt; then cut the name a code point at a time. Never a second line.
+  const el = text(book, box, copyNameText(member.name, lang), 'copy-name', 22, {}, coverChoice(book))
+  // Smaller, to 7 pt; then the name is cut a visible character at a time. Never a second line.
   let size = el.sizePt
-  while (size > 7 && !fits(el.text, size, box)) size = Math.max(7, size - 1)
+  let fits = (line: string) => fitsLine(line, size, box)
+  if (hasLinePlaces(choice)) {
+    size = linePt(el.text, el.font, box, size).pt
+    fits = (line) => linePt(line, el.font, box, size).fits
+  } else while (size > 7 && !fits(el.text)) size = Math.max(7, size - 1)
   let t = el.text
-  const cps = Array.from(member.name.trim())
-  // `n`: the code points `t` shows now (copyNameText has already cut a long name to 29).
-  for (let n = cps.length > COPY_NAME_MAX ? COPY_NAME_MAX - 1 : cps.length; n > 0 && !fits(t, size, box);) t = cutCopyLine(lang, cps, --n)
+  const chars = graphemes(member.name.trim())
+  // `n`: the visible characters `t` shows now (copyNameText has already cut a long name).
+  for (let n = shownChars(chars); n > 0 && !fits(t);) t = cutCopyLine(lang, chars, --n)
   return { ...cover, elements: [...cover.elements, { ...el, text: t, sizePt: size }] }
 }
 

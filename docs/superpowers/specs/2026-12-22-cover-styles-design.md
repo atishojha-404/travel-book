@@ -153,8 +153,10 @@ Photos marked *to the bleed* run off the page by the book's bleed on the outer e
 - A line stays known as its part whatever its words, language, size or place. The Barcode and year box is ticked while
   the bars or the year the app made are there. With only a year the owner re-worded it is not ticked, and ticking puts
   the bars beside that year. Unticking removes the bars and the year, as with every other part.
-- Choosing the design a back already has puts right a page that does not match it (from a damaged file), and otherwise
-  changes nothing.
+- Choosing a design when the page size or a margin has changed since the back was laid out lays it out again, also when it
+  is the design the back shows already. Lines the owner moved stay, and a moved photo stays as far out of its place.
+- Otherwise choosing the design a back already has puts right a page that does not match it (from a damaged file), and
+  changes nothing else.
 - **Refill the back cover** stays, now under the tick boxes, and leaves out only the unticked parts.
 - The spine keeps today's rule: the back's colour, or the front's when the back is a photo.
 

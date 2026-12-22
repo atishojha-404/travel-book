@@ -76,8 +76,8 @@ export interface CoverChoice {
   photoIds?: string[]
   /** What each photo slot had when the app last placed them, the cover photo's first, also those the design now does not show. A photo on the page that differs is one the owner swapped in. */
   placedIds?: string[]
-  /** The page a collage was laid out for. */
-  placedOn?: LaidPage
+  /** The page a collage was laid out for, and with how many photos. */
+  placedOn?: LaidPage & { count?: 2 | 3 | 4 }
   /** How many photos a collage has. */
   photoCount?: 2 | 3 | 4
   /** The cover photo, remembered while the design shows none. */
@@ -103,8 +103,8 @@ export type BackChoice = Partial<Omit<CoverChoice, 'titleAt' | 'stickersOff' | '
   keptOn?: BackPage
   /** The page the parts were laid out for. */
   laidOn?: BackPage
-  /** The pages of the parts ticked since, when the page had changed. */
-  partsOn?: Partial<Record<BackPart, BackPage>>
+  /** The pages of the parts ticked since, when the page had changed, and of a year that was there before its bars were ticked. */
+  partsOn?: Partial<Record<BackPart | 'year', BackPage>>
   /** Where the app last put a line that no longer says the app's words, by which it knows the place and size (pt, in Diary's fonts) as its own. */
   laid?: Partial<Record<BackLine, { box: Box; pt: number }>>
 }

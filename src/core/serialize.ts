@@ -388,7 +388,7 @@ function cleanBackPage(v: unknown): BackPage | undefined {
 }
 
 function cleanPartsOn(v: unknown): BackChoice['partsOn'] {
-  const out = isObj(v) ? BACK_PARTS.flatMap((p) => { const page = cleanBackPage(v[p]); return page ? [[p, page]] : [] }) : []
+  const out = isObj(v) ? ([...BACK_PARTS, 'year'] as const).flatMap((p) => { const page = cleanBackPage(v[p]); return page ? [[p, page]] : [] }) : []
   return out.length ? Object.fromEntries(out) : undefined
 }
 
@@ -405,7 +405,8 @@ function cleanCoverFields(v: Record<string, unknown>, photoIds: Set<string>): Om
   // Each id belongs to its own slot, so with a bad one none can be trusted; the picks above still are.
   const placed = Array.isArray(v.placedIds) ? v.placedIds.slice(0, MAX_COVER_PHOTOS) : []
   if (placed.length && placed.every((id) => isStr(id) && photoIds.has(id))) out.placedIds = placed
-  setOrDrop(out, 'placedOn', cleanLaidPage(v.placedOn))
+  const on = cleanLaidPage(v.placedOn), count = isObj(v.placedOn) ? v.placedOn.count : undefined
+  setOrDrop(out, 'placedOn', on && (count === 2 || count === 3 || count === 4) ? { ...on, count } : on)
   if (v.photoCount === 2 || v.photoCount === 3 || v.photoCount === 4) out.photoCount = v.photoCount
   if (isStr(v.keptPhotoId) && photoIds.has(v.keptPhotoId)) out.keptPhotoId = v.keptPhotoId
   setOrDrop(out, 'photoLooks', cleanPhotoLooks(v.photoLooks, photoIds))

@@ -11,7 +11,7 @@ import { backParts, fillBackCover, setBackPart } from '../../src/core/layout/bac
 import { photoBoxes } from '../../src/core/layout/coverLayout'
 import { rotatedBounds, tapeFit } from '../../src/core/layout/diary'
 import { pageSide } from '../../src/core/layout/spreads'
-import { applyStyle, coverPhotoIds, setBackColor, setBackDesign, setCoverColor, setCoverDesign } from '../../src/core/look'
+import { applyStyle, coverPhotoIds, setBackColor, setBackDesign, setBackPattern, setCoverColor, setCoverDesign } from '../../src/core/look'
 import type { MediaItem } from '../../src/core/media'
 import { BACK_PARTS, newBook, type BackPart, type Book, type Box, type CoverDesign, type Element, type Page } from '../../src/core/model'
 import { brightenPhotos, History, removeElement, setAllPhotoFilters, setAllPhotoFrames, setPrintMargins, setTrim, updateElement, type Op } from '../../src/core/ops'
@@ -438,6 +438,72 @@ describe('the page the back was laid out for', () => {
     for (const bad of [7, {}, { until: { w: 0 } }]) expect(read(bad)).toBeUndefined()
   })
 
+  it('a re-worded year is known by its own page once bars are ticked back beside it', () => {
+    const margins = [setPrintMargins({ safe: 10 }), setPrintMargins({ safe: 5, gutterSafe: 15 }), setPrintMargins({ safe: 8, gutterSafe: 20 })]
+    const b0 = to('kraft')(built()), year = line(b0, 'year')
+    const worded = patch(b0, year.id, { text: 'Summer 2024' })
+    const bars2 = (b: Book) => setBackPart('barcode', true, its)(drop(b, bars(b)!.id))
+    const orders: [string, Op][] = [
+      ['one change', (b) => bars2(margins[0](b))], ['two changes', (b) => bars2(margins[2](bars2(margins[0](b))))],
+      ['there and back', (b) => bars2(margins[1](bars2(margins[0](b))))], ['another part after', (b) => setBackPart('until', true, its)(margins[2](setBackPart('until', false, its)(bars2(margins[0](b)))))],
+    ]
+    for (const [name, op] of orders) for (const open of [false, true]) for (const d of ['split', 'window', 'illustrated'] as const) {
+      const b = op(worded)
+      const x = to(d)(open ? fromJson(toJson(b)) : b), want = to(d)(built('8in', { safe: b.safe, gutterSafe: b.gutterSafe }))
+      expect(text(x, year.id)!.text).toBe('Summer 2024')
+      const at = text(x, year.id)!.box, w = line(want, 'year').box
+      for (const k of ['x', 'y', 'w', 'h'] as const) expect(at[k], `${name} ${d} ${k}`).toBeCloseTo(w[k], 6)
+    }
+    // A year made after the bars were ticked, on a page of its own: its bars and it, both ticked anew.
+    const anew = setBackPart('barcode', true, its)(margins[0](setBackPart('barcode', false, its)(bars2(margins[2](worded)))))
+    expect(line(to('split')(anew), 'year').box).toEqual(line(to('split')(built('8in', { safe: 10, gutterSafe: 20 })), 'year').box)
+    // A year the owner moved stays all the same.
+    const moved = patch(worded, year.id, { box: { ...year.box, x: year.box.x - 9 } })
+    for (const [, op] of orders) expect(text(to('split')(op(moved)), year.id)!.box).toEqual({ ...year.box, x: year.box.x - 9 })
+  })
+
+  it('choosing a design lays the back out again when the page has changed since, also the design it shows', () => {
+    const wider = setPrintMargins({ safe: 12, gutterSafe: 24 })
+    const boxes = (b: Book) => (['blurb', 'until', 'facts', 'madeWith', 'year'] as const).map((k) => line(b, k)?.box)
+    const fresh = (d: CoverDesign | 'same', f: CoverDesign) => boxes(to(d)(front(f)(built('8in', { safe: 12, gutterSafe: 24 }))))
+    const near = (a: ReturnType<typeof boxes>, b: ReturnType<typeof boxes>, at: string) => a.forEach((box, i) => { for (const k of ['x', 'y', 'w', 'h'] as const) expect(box?.[k] ?? 0, `${at} ${i} ${k}`).toBeCloseTo(b[i]?.[k] ?? 0, 5) })
+    // The design it shows by following the front.
+    const follows = wider(front('split')(built()))
+    near(boxes(to('plain')(follows)), fresh('plain', 'split'), 'following')
+    near(boxes(to('same')(follows)), fresh('same', 'split'), 'still following')
+    expect(to('same')(follows).backCover!.design).toBeUndefined()
+    for (const d of ALL) {
+      const own = to(d)(built()), b = wider(own), x = to(d)(b)
+      near(boxes(x), fresh(d, 'kraft'), d)
+      expect(to(d)(x), d).toBe(x)
+      // With no page difference nothing happens, and a colour or a pattern still moves nothing.
+      expect(to(d)(own), d).toBe(own)
+      for (const op of [setBackColor('#ffffff', its), setBackPattern('stripes', its)]) expect(back(op(b)).elements.map((e) => e.box), d).toEqual(back(b).elements.map((e) => e.box))
+      // Lines and photos the owner moved stay, and so does everything else of the owner's.
+      const l = line(b, 'blurb'), hero = back(b).elements.find((e): e is PhotoEl => e.type === 'photo' && e.role === 'back-hero')
+      let m = patch(b, l.id, { box: { ...l.box, x: l.box.x + 7 } })
+      if (hero) m = patch(m, hero.id, { box: { ...hero.box, x: hero.box.x + 9 }, filter: 'bw' })
+      const y = to(d)(m)
+      expect(text(y, l.id)!.box, d).toEqual({ ...l.box, x: l.box.x + 7 })
+      if (hero) expect(byId(y, hero.id), d).toMatchObject({ box: { ...hero.box, x: hero.box.x + 9 }, filter: 'bw' })
+    }
+  })
+
+  it('choosing a collage again on another page size keeps its photos in their cells, a moved one just as far out of its own', () => {
+    const b0 = to('collage')(built()), photos = (b: Book) => back(b).elements.filter((e): e is PhotoEl => e.type === 'photo' && e.role === 'back-hero')
+    for (const slot of [0, 1, 2]) for (const size of ['A4', 'A4-landscape', 'A5'] as const) {
+      const e = photos(b0)[slot], b = patch(b0, e.id, { box: { ...e.box, x: e.box.x + e.box.w * 0.2, w: e.box.w * 0.7 } })
+      const x = to('collage')(setTrim(trimOf(size))(b)), cells = photoBoxes(x, effectiveBack(x), 'back').photos
+      expect(photos(x).map((p) => p.id)).toEqual(photos(b).map((p) => p.id))
+      photos(x).forEach((p, i) => {
+        const c = cells[i], want = i === slot ? { ...c, x: c.x + c.w * 0.2, w: c.w * 0.7 } : c
+        for (const k of ['x', 'y', 'w', 'h'] as const) expect(p.box[k], `${size} ${slot} ${i}`).toBeCloseTo(want[k], 6)
+      })
+      expect(coverPhotoIds(x, 'back')).toEqual(coverPhotoIds(b, 'back'))
+      expect(to('collage')(x)).toBe(x)
+    }
+  })
+
   it('is noted by the back\'s own ops and rebuilds only, and read back cleaned', () => {
     const b0 = built(), page = { w: b0.trim.w, h: b0.trim.h, bleed: b0.bleed, safe: b0.safe, gutterSafe: b0.gutterSafe }
     expect(b0.backCover).toBeUndefined()
@@ -656,7 +722,7 @@ describe('any order of changes', () => {
         // Half of them start with changes by hand and of the margins, on a back that follows the front.
         const k = seed % 2 && i < 3 ? 0.66 + 0.16 * r() : r(), was = b, before = ticks(b)
         let off: BackPart | null = null, fresh = false, gone: string | null = null
-        if (k < 0.3) { const d = pick([...ALL, 'same'] as const); log.push(d); b = to(d)(b); expect(to(d)(b), log.join(' > ')).toBe(b) }
+        if (k < 0.3) { const d = pick([...ALL, 'same'] as const); log.push(d); b = to(d)(b); expect(to(d)(b), log.join(' > ')).toBe(b); stale = false }
         else if (k < 0.4) { const d = pick(ALL); log.push(`front ${d}`); b = front(d)(b) }
         else if (k < 0.45) { const c = pick(['#ffffff', '#123456', '#b5d3e2']); log.push(c); b = setCoverColor(c)(setBackColor(c, its)(b)) }
         else if (k < 0.52) { const s = pick(['diary', 'minimal', 'vintage', 'scrapbook'] as const); log.push(s); b = applyStyle(s)(b); if (b !== was) for (const e of edits.values()) delete e.sizePt /* it is scaled to the new font */ }

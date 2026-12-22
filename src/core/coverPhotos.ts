@@ -60,13 +60,16 @@ function inCells(els: readonly PhotoEl[], cells: readonly Box[], placed: readonl
 }
 
 /** `b` with the page size and bleed a side's collage was laid out for, which may have changed since. */
-export const asLaid = (b: Book, side: CoverSide): Book => onPage(b, savedChoice(b, side).placedOn)
+export function asLaid(b: Book, side: CoverSide): Book {
+  const on = savedChoice(b, side).placedOn
+  return onPage(b, on && { w: on.w, h: on.h, bleed: on.bleed })
+}
 
-/** The cells a collage was laid out in: of its number of photos now, unless the page was laid out for another one before the book grew. */
+/** The cells a collage was laid out in: of the number it notes, else of its number now, unless its photos are in the cells of another one. */
 function collageCellsOf(b: Book, choice: CoverChoice, side: CoverSide, els: readonly PhotoEl[]): Box[] {
-  const laid = asLaid(b, side)
+  const laid = asLaid(b, side), noted = savedChoice(b, side).placedOn?.count
   let best: Box[] = [], most = -1
-  for (const photoCount of [collageCount(b, choice), 4, 3, 2] as const) {
+  for (const photoCount of [...(noted ? [noted] : []), collageCount(b, choice), 4, 3, 2] as const) {
     const cells = photoBoxes(laid, { ...choice, photoCount }, side).photos
     const exact = els.filter((e) => cells.some((c) => sameBox(e.box, c))).length
     if (exact > most) { best = cells; most = exact }
@@ -88,9 +91,11 @@ export function putAt(list: readonly (string | undefined)[], slot: number, id: s
 export function coverSlots(b: Book, side: CoverSide = 'front'): CoverSlots {
   const page = coverPage(b, side), choice = shownChoice(b, side), saved = savedChoice(b, side)
   const placed = saved.placedIds ?? [], chosen = saved.photoIds ?? []
+  const missing = (there: readonly (string | undefined)[] = []) => chosen.filter((id) => !placed.includes(id) && !there.includes(id))
   if (!page || hasNoPhoto(choice.design, side)) {
-    const list = placed.length ? placed : chosen
-    const ids = saved.keptPhotoId === undefined ? [...list] : putAt(list, 0, saved.keptPhotoId)
+    // A damaged file may list fewer than there were: a pick that is not there comes after them.
+    const list = [...placed, ...missing()]
+    const ids = saved.keptPhotoId === undefined ? list : putAt(list, 0, saved.keptPhotoId)
     return { els: [], shown: [], ids, picks: chosen.filter((id) => ids.includes(id)) }
   }
   const all = coverPhotoEls(page)
@@ -98,9 +103,10 @@ export function coverSlots(b: Book, side: CoverSide = 'front'): CoverSlots {
   const shown = els.map((e, i) => e?.photoId ?? (i ? undefined : all.length ? undefined : page.bgPhotoId))
   const picks = new Set(chosen)
   // What a slot shows, else what was there before the owner deleted it, unless that is in another slot now.
-  let ids: (string | undefined)[] = shown.map((id, i) => id ?? (shown.includes(placed[i]) ? undefined : placed[i]))
-  if (saved.placedIds) ids.push(...placed.slice(shown.length))
-  else ids.push(...chosen.filter((id) => !ids.includes(id)))
+  // One there twice and deleted comes back once.
+  const back = shown.map((id, i) => (id !== undefined || shown.includes(placed[i]) || placed.some((x, j) => j < i && x === placed[i] && shown[j] === undefined) ? undefined : placed[i]))
+  let ids: (string | undefined)[] = shown.map((id, i) => id ?? back[i])
+  ids.push(...placed.slice(shown.length).map((id) => (back.includes(id) ? undefined : id)), ...missing(ids))
   shown.forEach((id, i) => {
     if (id === undefined || placed[i] === undefined || id === placed[i]) return
     picks.add(id)
@@ -194,9 +200,9 @@ function noted(slots: readonly string[], picks: readonly string[]): Noted {
   const photoIds = slots.filter((id, i) => picks.includes(id) && slots.indexOf(id) === i)
   return { ...(photoIds.length ? { photoIds } : {}), ...(slots.length ? { placedIds: [...slots] } : {}) }
 }
-/** The page size and bleed a side is laid out for, noted for a collage, whose cells its photos are matched to later. */
-const laidFor = ({ trim, bleed }: Book, design: CoverDesign): Pick<CoverChoice, 'placedOn'> =>
-  (design === 'collage' ? { placedOn: { w: trim.w, h: trim.h, bleed } } : {})
+/** The page size, the bleed and the number of photos a collage is laid out for, whose cells its photos are matched to later. */
+const laidFor = ({ trim, bleed }: Book, design: CoverDesign, cells: number): Pick<CoverChoice, 'placedOn'> =>
+  (design === 'collage' ? { placedOn: { w: trim.w, h: trim.h, bleed, count: cells as 2 | 3 | 4 } } : {})
 
 /**
  * The photos of a side laid out for the choice `to`: per cell the photo it shows (a photo cover's is on its paper,
@@ -221,7 +227,7 @@ export function laidPhotos(b: Book, side: CoverSide, to: CoverChoice, items: rea
   if (first !== null && !slots.includes(first)) slots[0] = first
   const all = (cells && fill) || slots.some(isId) ? filled(b, side, slots, cells, items) : []
   const ids = Array.from({ length: cells }, (_, i) => (fill || there[i] ? all[i] : undefined))
-  return { ids: to.design === 'photo' ? [] : ids, heroId: ids[0] ?? null, notes: { ...noted(all, s.picks), ...laidFor(b, to.design) } }
+  return { ids: to.design === 'photo' ? [] : ids, heroId: ids[0] ?? null, notes: { ...noted(all, s.picks), ...laidFor(b, to.design, cells) } }
 }
 
 /** What a side's choice notes once the owner puts `id` in `slot`; a photo already in another slot changes places. */
@@ -229,6 +235,15 @@ export function pickedInto(b: Book, side: CoverSide, slot: number, id: string): 
   const { ids, picks } = coverSlots(b, side)
   return noted(filled(b, side, putAt(ids, slot, id), 0, []), [...picks, id])
 }
+
+/** `made`, the photos of `old` in the cells of another page, but each that the owner had moved, sized or turned in its cell of `cells` just so in its new one. */
+export const asMoved = (old: CoverSlots['els'], cells: readonly Box[], made: readonly PhotoEl[]): PhotoEl[] => made.map((e) => {
+  const i = old.findIndex((o) => o?.id === e.id), was = old[i], c = cells[i], { box: z } = e
+  if (!was || !c || (near(was.rotation, 0) && sameBox(was.box, c))) return e
+  if (sameBox(c, z)) return { ...e, box: was.box, rotation: was.rotation }
+  const kx = z.w / c.w, ky = z.h / c.h
+  return { ...e, box: { x: z.x + (was.box.x - c.x) * kx, y: z.y + (was.box.y - c.y) * ky, w: was.box.w * kx, h: was.box.h * ky }, rotation: was.rotation }
+})
 
 /** The photos `ids` in a colour design's `boxes`: those on the cover already, laid out for the design `from`, with their own crop, filter and brightening, the others as remembered in `looks`. */
 export function placedPhotos(old: CoverSlots['els'], ids: readonly (string | undefined)[], boxes: readonly Box[], design: CoverDesign, from: CoverDesign, side: CoverSide, looks: CoverChoice['photoLooks']): PhotoEl[] {
@@ -311,7 +326,7 @@ function builtChoice(b: Book, side: CoverSide, choice: CoverChoice, auto: string
   const photoIds = all.slice(0, cells)
   const design = fallbackDesign(choice.design, photoIds.length)
   return {
-    choice: { ...choice, ...noted(all, picks), ...laidFor(b, design), design, ...(hasNoPhoto(design, side) && all.length ? { keptPhotoId: all[0] } : {}) },
+    choice: { ...choice, ...noted(all, picks), ...laidFor(b, design, cells), design, ...(hasNoPhoto(design, side) && all.length ? { keptPhotoId: all[0] } : {}) },
     photoIds,
   }
 }

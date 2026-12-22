@@ -121,8 +121,12 @@ function laidPage(b: Book, { els, pieces, side }: Laid): BackPage | undefined {
   const page = guessedPage(b, lines, side)
   return page ? pageOf(page) : here ? now : undefined
 }
-/** The book with the page `part` was laid out for, `on` being that of the back. */
-const onPartPage = (b: Book, on: BackPage | undefined, part: BackPart): Book => onPage(b, b.backCover?.partsOn?.[part] ?? on)
+/** The page `piece` was laid out for, `on` being that of the back. A year has its bars' unless it notes its own. */
+const partPage = ({ partsOn }: BackChoice, on: BackPage | undefined, piece: Piece): BackPage | undefined => partsOn?.[piece] ?? partsOn?.[partOfPiece(piece)] ?? on
+const onPartPage = (b: Book, on: BackPage | undefined, piece: Piece): Book => onPage(b, partPage(b.backCover ?? {}, on, piece))
+/** Whether the back, or a part ticked since, was laid out for another page than the book has now, as far as it notes that. */
+export const isBackStale = (b: Book): boolean =>
+  [b.backCover?.laidOn, ...Object.values(b.backCover?.partsOn ?? {})].some((on) => on && !samePage(on, pageOf(b)))
 
 /** The book with the page its back was laid out for noted, before a change of the page that does not lay it out again. */
 export function withPageNoted(b: Book): Book {
@@ -161,9 +165,17 @@ export const setBackPart = (part: BackPart, on: boolean, items: MediaItem[]): Op
   const isPart = (e: Element) => { const p = pieces.get(e); return p !== undefined && partOfPiece(p) === part }
   const choice = effectiveBack(b), saved: BackChoice = { ...b.backCover, laidOn: laidPage(b, page) }
   // A part ticked after the page changed is on the page as it is now.
-  const here = pageOf(b), { [part]: _on, ...otherPages } = saved.partsOn ?? {}
-  void _on
-  const isNow = saved.laidOn && samePage(saved.laidOn, here), pages = { ...otherPages, ...(on && !isNow ? { [part]: here } : {}) }
+  const here = pageOf(b), pages = { ...saved.partsOn }
+  const isNow = saved.laidOn && samePage(saved.laidOn, here)
+  const hasYear = els.some((e) => pieces.get(e) === 'year')
+  if (part === 'barcode') {
+    // A year that stays while its bars come back stays on its own page.
+    const yearOn = on && hasYear ? partPage(saved, saved.laidOn, 'year') : undefined
+    if (yearOn && !samePage(yearOn, here)) pages.year = yearOn
+    else delete pages.year
+  }
+  if (on && !isNow) pages[part] = here
+  else delete pages[part]
   saved.partsOn = Object.keys(pages).length ? pages : undefined
   if (!on) {
     const next = withBackChoice(b, { ...saved, off: [...without(saved.off, part), part], taken: without(saved.taken, part), ...(part === 'photos' ? { strip: undefined, keptStrip: undefined, keptOn: undefined } : {}) })
@@ -171,7 +183,6 @@ export const setBackPart = (part: BackPart, on: boolean, items: MediaItem[]): Op
   }
   const spots = backSpots(b, choice, side, pageWords(b, pieces))
   const back = part === 'photos' && saved.keptStrip ? broughtBack(b, saved.keptStrip, saved.keptOn, choice, spots.photos!, side) : null
-  const hasYear = els.some((e) => pieces.get(e) === 'year')
   const made = back?.els ?? makePart(b, choice, part, spots, items).filter((e) => part !== 'barcode' || !hasYear || e.type === 'doodle')
   const next = withBackChoice(b, {
     ...saved, off: without(saved.off, part), taken: without(saved.taken, part),
@@ -272,7 +283,7 @@ export function relayBack(old: Book, b: Book, photos: Element[] | null, items: M
     }
   }
 
-  const firsts = new Map([...firstLines(els, pieces)].map(([e, piece]) => [e, e.type === 'text' || e.type === 'doodle' ? appFactor([onPartPage(old, on, partOfPiece(piece))], e, piece, from, side, saved.laid) : null]))
+  const firsts = new Map([...firstLines(els, pieces)].map(([e, piece]) => [e, e.type === 'text' || e.type === 'doodle' ? appFactor([onPartPage(old, on, piece)], e, piece, from, side, saved.laid) : null]))
   els = els.flatMap((e): Element[] => {
     const piece = pieces.get(e), factor = firsts.get(e)
     let out = own && e.type === 'text' && piece && !e.part ? { ...e, part: partOfPiece(piece) } : e

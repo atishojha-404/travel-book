@@ -200,6 +200,61 @@ describe.each(['front', 'back'] as const)('the photos of the %s', (side: CoverSi
     expect(cells(C.put('p7', 1)(twice))).toEqual([was[0], 'p7', was[2]])
   })
 
+  it('photos moved or resized by hand in a collage of two stay in their cells once the book has more', () => {
+    const two = C.to('collage', items(2))(built(2)), was = coverPhotoIds(two, side)
+    const grown = (b: Book): Book => ({ ...b, photos: unbuilt().photos, picks: unbuilt().picks })
+    const byHand: [string, (e: Box, i: number) => Box][] = [
+      ['nudged', (e, i) => ({ ...e, x: e.x + (i ? -5 : 5), y: e.y + 5 })], ['nudged far', (e, i) => ({ ...e, x: e.x + (i ? -10 : 10), y: e.y + 10 })],
+      ['resized', (e) => ({ ...e, w: e.w * 0.9, h: e.h * 0.9 })], ['resized low', (e) => ({ ...e, y: e.y + e.h * 0.4, h: e.h * 0.6 })],
+    ]
+    for (const [name, change] of byHand) for (const open of [false, true]) {
+      const moved = [0, 1].reduce((b, i) => patch(b, i, { box: change(els(b)[i].box, i) }), two)
+      const b = grown(open ? fromJson(toJson(moved)) : moved)
+      expect(coverPhotoIds(b, side), name).toEqual(was)
+      expect(C.saved(autoLayout(b, its)).photoIds, name).toBeUndefined()
+      expect(cells(C.count(3)(b)).slice(0, 2), name).toEqual(was)
+      // One the owner swapped in is a pick, in its own cell.
+      for (const slot of [0, 1]) {
+        const re = autoLayout(swap(b, slot, 'p7'), its)
+        expect(cells(re)[slot], `${name} ${slot}`).toBe('p7')
+        expect(C.saved(re).photoIds, `${name} ${slot}`).toEqual(['p7'])
+      }
+    }
+    // The number is read back only when it is one a collage has.
+    for (const [count, want] of [[2, 2], [4, 4], [5, undefined], ['2', undefined]] as const) {
+      const o = JSON.parse(toJson(two))
+      o[side === 'back' ? 'backCover' : 'cover'].placedOn.count = count
+      expect(C.saved(fromJson(JSON.stringify(o))).placedOn).toEqual({ w: two.trim.w, h: two.trim.h, bleed: two.bleed, ...(want ? { count: want } : {}) })
+    }
+  })
+
+  it('a photo the owner had there twice and deleted is not filled in twice', () => {
+    const b0 = collage(), was = cells(b0)
+    const twice = C.count(3)(C.count(4)(swap(b0, 1, was[0]!)))
+    expect(cells(twice)).toEqual([was[0], was[0], was[2]])
+    const fills: Op[] = [C.to('collage'), C.count(3), (x) => C.to('collage')(C.to('framed')(x)), (x) => C.to('collage')(C.to('plain')(x)), (x) => autoLayout(x, its), ...(side === 'back' ? [fillBackCover(its)] : [])]
+    const framed = C.to('framed')(twice)
+    for (const op of fills) for (const [name, b] of [['one', drop(twice, 1)], ['the other', drop(twice, 0)], ['both', drop(drop(twice, 1), 0)], ['as the only photo', C.to('framed')(drop(framed, 0))]] as const) {
+      const x = C.to('collage')(op(b)), now = cells(x)
+      expect(now.every(Boolean), name).toBe(true)
+      expect(new Set(now).size, `${name} ${JSON.stringify(now)}`).toBe(3)
+      expect(now, name).toContain(was[2])
+    }
+  })
+
+  it('a list of placed photos that is too short loses no pick while the design shows fewer', () => {
+    const b0 = collage(), [r, s] = others(b0), b = C.put(s, 2)(C.put(r, 1)(b0)), was = cells(b)
+    for (const d of ['framed', 'photo', 'plain', 'pattern'] as const) for (const n of [1, 2]) {
+      const o = JSON.parse(toJson(C.to(d)(b))), saved = o[side === 'back' ? 'backCover' : 'cover']
+      saved.placedIds = saved.placedIds.slice(0, n)
+      const open = fromJson(JSON.stringify(o))
+      for (const x of [open, C.to('split')(open), C.to('plain')(open)]) expect(cells(C.to('collage')(x)), `${d} ${n}`).toEqual(was)
+      const re = C.to('collage')(autoLayout(open, its))
+      expect(cells(re).slice(1), `${d} ${n}`).toEqual([r, s])
+      expect(C.saved(re).photoIds, `${d} ${n}`).toEqual([r, s])
+    }
+  })
+
   it('a photo picked again comes back as it looked, and one never seen starts whole', () => {
     const look = { crop: { x: 0.1, y: 0.2, w: 0.5, h: 0.6 }, filter: 'bw' as const, brighten: true as const }
     const four = C.count(4)(collage())

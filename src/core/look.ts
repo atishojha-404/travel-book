@@ -3,20 +3,21 @@
 import { isBackElement } from './backRoles'
 import { DEFAULT_COVER_COLOUR, isColourDesign } from './coverColour'
 import {
-  asLaid, coverHeroId, coverPage, coverPhotoEls, coverPhotoIds, coverSlots, designProblem, hasGaps, isCoverPhoto, laidPhotos, pickedInto, placedPhotos, rememberLooks,
+  asLaid, asMoved, coverHeroId, coverPage, coverPhotoEls, coverPhotoIds, coverSlots, designProblem, hasGaps, isCoverPhoto, laidPhotos, pickedInto, placedPhotos, rememberLooks,
   savedChoice, shownChoice, withLook, type CoverSlots, type PhotoEl,
 } from './coverPhotos'
 import { sameBox } from './layout/backPlaces'
-import { relayBack, restyleBackElement, withBackChoice } from './layout/backCover'
+import { isBackStale, relayBack, restyleBackElement, withBackChoice } from './layout/backCover'
 import {
   collageCount, cornerStickers, coverHero, coverPhotoEl, coverSpots, coverTextPt, hasNoPhoto, hasPolaroid, photoBoxes, titleAtOf, titlePlaces, type CoverSide,
 } from './layout/coverLayout'
 import { rotatedBounds } from './layout/diary'
 import type { MediaItem } from './media'
-import type { BackChoice, Book, CoverChoice, CoverDesign, Element, IllustrationId, Page, PatternId, StyleId, TitlePlace } from './model'
+import type { BackChoice, Book, Box, CoverChoice, CoverDesign, Element, IllustrationId, Page, PatternId, StyleId, TitlePlace } from './model'
 import { FULL_CROP, setPagePaper, withPaper, type Op } from './ops'
 import { CLOTH_COLOURS } from './style'
 import { STYLES, coverChoice, coverPaper, effectiveBack, patternOf, pickTapeColor, placeOf, restyleText, samePaper, sizeFactor, splitBack, stylePaper } from './styles'
+import { onPage } from './units'
 
 type TextEl = Extract<Element, { type: 'text' }>
 
@@ -193,16 +194,27 @@ function changeCover(b: Book, page: Page, to: CoverChoice, items: readonly Media
 
 /**
  * The back changed to the saved choice `to`: its paper, its words' colours and, for a new design or number of
- * photos or with `refill`, where its parts are and its photos, which are remembered as the front's are.
+ * photos or with `refill`, where its parts are and its photos, which are remembered as the front's are. With 'page', for
+ * the same design on a page changed since, the photos the owner moved stay so in their cells.
  */
-function changeBack(b: Book, page: Page, to: BackChoice, items: readonly MediaItem[], refill = false): Book {
+function changeBack(b: Book, page: Page, to: BackChoice, items: readonly MediaItem[], refill: boolean | 'page' = false): Book {
   const from = effectiveBack(b)
   const now = effectiveBack({ ...b, backCover: to })
   if (!refill && now.design === from.design && now.photoCount === from.photoCount) return dressBack(b, withBackChoice(b, to), null, page.bgPhotoId ?? null, items)
   const { ids, heroId, notes } = laidPhotos(b, 'back', now, items, true)
-  const placed = placedPhotos(coverSlots(b, 'back').els, ids, photoBoxes(b, now, 'back').photos, now.design, from.design, 'back', b.backCover?.photoLooks)
+  const { els } = coverSlots(b, 'back')
+  const made = placedPhotos(els, ids, photoBoxes(b, now, 'back').photos, now.design, from.design, 'back', b.backCover?.photoLooks)
+  const placed = refill === 'page' ? asMoved(els, laidCells(b, from), made) : made
   const gone = goneFrom(coverPhotoEls(page), ids)
   return dressBack(b, withBackChoice(b, { ...withoutPhotos(to), ...notes, ...remembered(b, 'back', now.design, gone, ids) }), placed, heroId, items)
+}
+
+/** The cells the back's photos were laid out in. */
+function laidCells(b: Book, choice: CoverChoice): Box[] {
+  const { laidOn, placedOn } = b.backCover ?? {}
+  const count = choice.design === 'collage' ? placedOn?.count ?? coverSlots(b, 'back').shown.length as 2 | 3 | 4 : undefined
+  const on = choice.design === 'collage' && placedOn ? asLaid(b, 'back') : onPage(b, laidOn)
+  return photoBoxes(on, { ...choice, ...(count ? { photoCount: count } : {}) }, 'back').photos
 }
 
 /** The back page of `old` made to show what the choice of `b` says: its paper, pattern, picture, parts and, when given, its design's photos. */
@@ -292,20 +304,23 @@ function designChoice(was: CoverChoice, page: Page, design: CoverDesign, opts: C
  * design leaves free; edited wording, fonts, colours and sizes and everything the owner added stay, and its photos,
  * colour and pattern are remembered from design to design. What is chosen already returns the same book, unless a photo
  * was deleted from it, whose place is then filled, or the page does not match the choice, and so does a design the book
- * has too few photos for.
+ * has too few photos for. When the page size or a margin has changed since the back was laid out, choosing a design, also
+ * the one it shows, lays it out again; a change of only a colour, pattern or illustration never does.
  */
 export const setBackDesign = (design: CoverDesign | 'same', items: readonly MediaItem[], opts: Omit<CoverOpts, 'items'> = {}): Op => b => {
   const page = coverPage(b, 'back')
   const { design: own, ...saved } = b.backCover ?? {}
-  if (!page || (design === 'same' ? !own : design !== own && designProblem(b, design, 'back'))) return b
-  if (design === 'same') return changeBack(b, page, saved, items)
+  if (!page || (design !== 'same' && design !== own && designProblem(b, design, 'back'))) return b
+  const stale = isBackStale(b) && (design !== own || !Object.keys(opts).length)
+  const again = (shows: CoverDesign): boolean | 'page' => (!stale ? false : shows === effectiveBack(b).design ? 'page' : true)
+  if (design === 'same') return own || stale ? changeBack(b, page, saved, items, again(effectiveBack({ ...b, backCover: saved }).design)) : b
   const front = coverChoice(b)
   // An illustrated back starts with the front's picture, if it has one.
   const illustration = opts.illustration ?? (own !== 'illustrated' && front.design === 'illustrated' ? front.illustration : undefined)
   const { choice, same } = designChoice(own ? effectiveBack(b) : startingBack(b), page, design, { ...opts, illustration })
-  const repair = design === own && (!showsChoice(b, page) || (same && hasGaps(b, 'back')))
-  if (own && same && !repair) return b
-  return changeBack(b, page, { ...choice, ...splitBack(saved).parts }, items, repair)
+  const mismatch = design === own && !showsChoice(b, page), repair = mismatch || (design === own && same && hasGaps(b, 'back'))
+  if (own && same && !repair && !stale) return b
+  return changeBack(b, page, { ...choice, ...splitBack(saved).parts }, items, mismatch || again(design) || repair)
 }
 
 /** The designs with photos in places of their own. */

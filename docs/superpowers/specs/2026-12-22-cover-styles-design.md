@@ -86,7 +86,8 @@ Photos marked *to the bleed* run off the page by the book's bleed on the outer e
 - **From your photo:** up to five clearly different colours worked out on the computer from that side's cover photo.
   Hidden when there is no photo or it can't be read.
 - **Any colour:** the browser's colour box. Dragging in it shows live but makes one undo step.
-- Cloth offers its six colours, then the same three groups. Kraft, Photo and Illustrated have no colour.
+- Cloth offers its six colours, then the same three groups, with Ready-made leaving out the five that are cloth colours
+  too, so one colour has one tick. Kraft, Photo and Illustrated have no colour.
 - A first switch to a colour design starts from the cloth colour when the cover has one, else Navy. Later switches
   between colour designs keep the colour.
 - **Text colour:** on a colour design, the style's ink or the app's cream, whichever contrasts more with the colour; if
@@ -130,7 +131,8 @@ Photos marked *to the bleed* run off the page by the book's bleed on the outer e
   and Fill works on an empty back.
 - The parts are laid out in the design's free area, with a place kept for every part whether ticked or not, so parts
   never overlap when one comes back. A part that has no room or no content (no facts known, no photos) is greyed out
-  with the reason: "No room with this design" or "Nothing to show yet".
+  with the reason: "No room with this design", "All your photos are already on the covers" (Photos, when the book has
+  photos but none is left for the strip) or "Nothing to show yet".
 - The small photo strip starts unticked when the back's own design shows a photo. A strip the owner edited (a photo
   swapped, captioned, cropped, coloured, turned or moved) is kept where the design has room for it. Where there is none
   it is put away whole, as the owner left it, and comes back with a design that has room, or when ticked; it is never
@@ -167,7 +169,8 @@ Photos marked *to the bleed* run off the page by the book's bleed on the outer e
 The Book style panel's Cover section becomes **Front cover** and **Back cover**, each with the same controls in this
 order: Design, Colour, Pattern or Illustration, Title place (front), photo buttons, What's on it (back). Only the
 controls the chosen design uses are shown. The design tiles show the design itself with the book's colour and photo.
-"Open Book style" on a cover page opens the panel at that cover's section and shows that page behind it.
+"Open Book style" on a cover page opens the panel at that cover's section and shows that page behind it. Using a control
+of either section turns to that cover, and the panel moves to the side that leaves the page in view.
 
 Order of designs: Kraft, Cloth, Plain colour, Photo, Colour and photo, Framed photo, Round photo, Photo collage,
 Pattern, Illustrated.

@@ -169,3 +169,88 @@ test('the panel works from the keyboard alone, on a phone-width screen', async (
   await expect(open).toBeFocused()
   expect(errors).toEqual([])
 })
+
+const spreadPage = (page: Page, kind: 'cover' | 'back') => page.getByTestId('spread').locator(`[data-kind="${kind}"]`)
+/** Whether the panel leaves the whole of the page in view. */
+async function isClear(page: Page, kind: 'cover' | 'back') {
+  const p = (await spreadPage(page, kind).boundingBox())!, panel = (await panelOf(page).boundingBox())!
+  return panel.x >= p.x + p.width || panel.x + panel.width <= p.x
+}
+const scrolled = (page: Page) => panelOf(page).evaluate((e) => e.scrollTop)
+
+test('using a cover\'s controls turns to that cover and leaves it in view', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const errors = await start(page)
+  await openTrip(page)
+  await build(page)
+  await page.getByRole('button', { name: 'Book style', exact: true }).click()
+
+  const plain = radio(back(page), 'Design', 'Plain colour')
+  await plain.scrollIntoViewIfNeeded()
+  const from = await scrolled(page)
+  expect(from).toBeGreaterThan(0)
+  await plain.click()
+  await expect(spreadPage(page, 'back')).toBeVisible()
+  await expect.poll(() => isClear(page, 'back')).toBe(true)
+  await expect(plain).toBeFocused()
+  expect(await scrolled(page)).toBe(from)
+
+  // The front's colour box: the page turns at the first colour, and the panel moves once the box is done with.
+  await radio(front(page), 'Design', 'Plain colour').click()
+  await expect.poll(() => isClear(page, 'cover')).toBe(true)
+  await plain.scrollIntoViewIfNeeded()
+  const box = back(page).getByLabel('Any colour')
+  await box.click()
+  const pick = (value: string, change = false) => box.evaluate((el: HTMLInputElement, [v, c]) => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, v)
+    el.dispatchEvent(new Event('input', { bubbles: true }))
+    if (c) el.dispatchEvent(new Event('change', { bubbles: true }))
+  }, [value, change] as const)
+  const before = await panelOf(page).boundingBox()
+  // As a browser does that says "changed" at each colour while its colour window stays open.
+  for (const hex of ['#884422', '#b9c8ab', '#336699']) await pick(hex, true)
+  await expect(spreadPage(page, 'back')).toHaveCSS('background-color', 'rgb(51, 102, 153)')
+  expect(await panelOf(page).boundingBox()).toEqual(before)
+  await page.mouse.move(700, 860)
+  await expect.poll(() => isClear(page, 'back')).toBe(true)
+  await expect(box).toBeFocused()
+
+  // The whole visit was one step.
+  await panelOf(page).getByRole('button', { name: 'Done' }).click()
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(spreadPage(page, 'back')).toHaveCSS('background-color', 'rgb(44, 62, 92)')
+
+  // The toolbar's button on the back page.
+  await page.getByRole('button', { name: 'Book style', exact: true }).click()
+  await expect(panelOf(page)).toBeFocused()
+  expect(await isClear(page, 'back')).toBe(true)
+  expect(errors).toEqual([])
+})
+
+test('a double click on a design leaves the panel open', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await start(page)
+  await openTrip(page)
+  await build(page)
+  await page.getByRole('button', { name: 'Book style', exact: true }).click()
+  await radio(back(page), 'Design', 'Pattern').dblclick()
+  await expect.poll(() => isClear(page, 'back')).toBe(true)
+  await expect(radio(back(page), 'Design', 'Pattern')).toBeChecked()
+})
+
+test('nothing in the panel is wider than a 320 px screen', async ({ page }) => {
+  test.setTimeout(60_000)
+  await page.setViewportSize({ width: 320, height: 640 })
+  await start(page)
+  await openTrip(page)
+  await build(page)
+  await page.getByRole('button', { name: 'Book style', exact: true }).click()
+  const wider = () => panelOf(page).evaluate((e) => e.scrollWidth - e.clientWidth)
+  expect(await wider()).toBe(0)
+  for (const design of ['Cloth', 'Photo collage', 'Pattern', 'Illustrated']) {
+    await radio(front(page), 'Design', design).click()
+    await radio(back(page), 'Design', design).click()
+    expect(await wider(), design).toBe(0)
+  }
+})

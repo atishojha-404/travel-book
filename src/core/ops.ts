@@ -286,6 +286,8 @@ export class History {
   private future: Book[] = []
   private cur: Book
   private last: { key: string; at: number } | null = null
+  /** What Redo had before the merged edits in progress, for when they come to nothing. */
+  private undone: Book[] = []
   private readonly now: () => number
 
   constructor(b: Book, now: () => number = Date.now) { this.cur = b; this.now = now }
@@ -301,12 +303,14 @@ export class History {
     const merge = opts.mergeKey !== undefined && this.last?.key === opts.mergeKey && (opts.gesture || at - this.last.at <= MERGE_WINDOW_MS) && this.past.length > 0
     if (merge && next === this.past.at(-1)) { // a gesture back where it began leaves no step
       this.cur = this.past.pop()!
+      this.future = this.undone
       this.last = null
       return
     }
     if (!merge) {
       this.past.push(this.cur)
       if (this.past.length > HISTORY_LIMIT) this.past.shift()
+      this.undone = this.future
     }
     this.cur = next
     this.future = []
@@ -321,6 +325,7 @@ export class History {
     this.cur = fn(this.cur)
     this.past = this.past.map(fn)
     this.future = this.future.map(fn)
+    this.undone = this.undone.map(fn)
   }
 
   undo(): boolean {

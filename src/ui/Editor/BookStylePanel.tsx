@@ -60,9 +60,47 @@ interface Props {
   items: MediaItem[]
   /** The cover whose section the panel opens at; left out, it opens at the top. */
   at?: CoverSide | null
+  /** The cover the panel must leave in view when it opens: a front is a right-hand page, a back a left-hand one. */
+  inView?: CoverSide
+  /** A control of a cover's section is used: that cover should be the one shown. */
+  onUseCover?(side: CoverSide): void
 }
 
-export function BookStylePanel({ onClose, returnFocusTo, items, at = null }: Props) {
+const isColourBox = (t: EventTarget | null) => t instanceof HTMLInputElement && t.type === 'color'
+
+/**
+ * The cover the panel stays off, and how to change it. The panel moves at once, except from under a pressed pointer or
+ * an open colour box: then when the press is over or the box is done with. No event tells for sure that a colour box has
+ * closed (some browsers say "change" at every colour), so it is left be until focus leaves it or, after a "change",
+ * the pointer or a key is back on the page.
+ */
+function useClearOf(start: CoverSide): [side: CoverSide, use: (side: CoverSide) => void] {
+  const [side, setSide] = useState(start)
+  const state = useRef({ wanted: start, pressed: false, box: null as 'open' | 'changed' | null })
+  const settle = () => { const s = state.current; if (!s.pressed && !s.box) setSide(s.wanted) }
+  useEffect(() => {
+    const s = state.current
+    const backOnPage = () => { if (s.box === 'changed' && document.hasFocus()) s.box = null; settle() }
+    const on: { [K in keyof WindowEventMap]?: (e: WindowEventMap[K]) => void } = {
+      pointerdown: () => { s.pressed = true },
+      // After the click that follows, which must find its control where it was.
+      pointerup: () => { s.pressed = false; setTimeout(settle) },
+      pointercancel: () => { s.pressed = false; settle() },
+      pointermove: (e) => { s.pressed = e.buttons !== 0; if (!s.pressed) backOnPage() },
+      keyup: backOnPage,
+      click: (e) => { if (isColourBox(e.target)) s.box = 'open' },
+      input: (e) => { if (isColourBox(e.target)) s.box = 'open' },
+      change: (e) => { if (isColourBox(e.target)) s.box = 'changed' },
+      focusout: (e) => { if (isColourBox(e.target) && document.activeElement !== e.target) { s.box = null; settle() } },
+    }
+    const all = Object.entries(on) as [string, EventListener][]
+    for (const [name, fn] of all) window.addEventListener(name, fn, true)
+    return () => { for (const [name, fn] of all) window.removeEventListener(name, fn, true) }
+  }, [])
+  return [side, (to) => { state.current.wanted = to; settle() }]
+}
+
+export function BookStylePanel({ onClose, returnFocusTo, items, at = null, inView = at ?? 'front', onUseCover }: Props) {
   const { book, apply, keepVersion } = useBook()
   const titleId = useId()
   // A style or cover change keeps the book as a version first, throttled (in the provider, so closing the panel does
@@ -73,6 +111,9 @@ export function BookStylePanel({ onClose, returnFocusTo, items, at = null }: Pro
     void keepVersion('before-style', undefined, { throttleMs: STYLE_VERSION_MS })
     apply((b) => (b === book ? next : op(b)), opts)
   }
+  const [clearOf, keepClearOf] = useClearOf(inView)
+  const showCover = (side: CoverSide) => { onUseCover?.(side); keepClearOf(side) }
+  const pickPhoto = (side: CoverSide) => (slot: number, opener: HTMLElement) => { showCover(side); setPicking({ side, slot, opener }) }
   /** The cover photo being picked: its cover, its slot and the button that asked. */
   const [picking, setPicking] = useState<{ side: CoverSide; slot: number; opener: HTMLElement } | null>(null)
   /** The last "Put place names" click: how many headings it changed and how many were left to change after it. */
@@ -117,7 +158,7 @@ export function BookStylePanel({ onClose, returnFocusTo, items, at = null }: Pro
 
   return (
     <>
-      <Modal labelledBy={titleId} className="tb-bookstyle" backdropClassName={cx('tb-dialog-backdrop--clear tb-bookstyle-backdrop', at === 'back' && 'tb-bookstyle-backdrop--end')}
+      <Modal labelledBy={titleId} className="tb-bookstyle" backdropClassName={cx('tb-dialog-backdrop--clear tb-bookstyle-backdrop', clearOf === 'back' && 'tb-bookstyle-backdrop--end')}
         backdropStyle={{ '--tb-panel-top': `${top}px` } as CSSProperties}
         onClose={onClose} returnFocusTo={returnFocusTo}>
         <div className="tb-bookstyle__head">
@@ -155,9 +196,9 @@ export function BookStylePanel({ onClose, returnFocusTo, items, at = null }: Pro
           <p id={langNoteId} className="tb-hint">Pages built before this version keep their headings. Rebuild layout to write them in {LANG_NAME[lang]}.</p>
         )}
 
-        <CoverSection side="front" headingId={frontId} items={items} restyle={restyle} onPickPhoto={(slot, opener) => setPicking({ side: 'front', slot, opener })} />
+        <CoverSection side="front" headingId={frontId} items={items} restyle={restyle} onUse={() => showCover('front')} onPickPhoto={pickPhoto('front')} />
         {book.pages.some((p) => p.kind === 'back') && (
-          <CoverSection side="back" headingId={backId} items={items} restyle={restyle} onPickPhoto={(slot, opener) => setPicking({ side: 'back', slot, opener })} />
+          <CoverSection side="back" headingId={backId} items={items} restyle={restyle} onUse={() => showCover('back')} onPickPhoto={pickPhoto('back')} />
         )}
 
         <h3 className="tb-editor__section">Day headings</h3>

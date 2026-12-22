@@ -54,12 +54,16 @@ interface Props {
   items: MediaItem[]
   /** Applies a change of how the book looks, after keeping a version of it. */
   restyle(op: Op, opts?: ApplyOptions): void
+  /** Called with each use of a control that changes this cover. */
+  onUse(): void
   /** Opens the photo picker for photo `slot` of this cover. */
   onPickPhoto(slot: number, opener: HTMLElement): void
 }
 
-export function CoverSection({ side, headingId, items, restyle, onPickPhoto }: Props) {
-  const { book, apply } = useBook()
+export function CoverSection({ side, headingId, items, restyle: restyleBook, onUse, onPickPhoto }: Props) {
+  const { book, apply: applyToBook } = useBook()
+  const restyle = (op: Op, opts?: ApplyOptions) => { onUse(); restyleBook(op, opts) }
+  const apply = (op: Op) => { onUse(); applyToBook(op) }
   const reasonId = useId()
   const front = side === 'front'
   const page = book.pages.find((p) => p.kind === (front ? 'cover' : 'back'))
@@ -81,7 +85,9 @@ export function CoverSection({ side, headingId, items, restyle, onPickPhoto }: P
     return {
       value: d, label, style: {},
       icon: shown?.page && !problem
-        ? <PageView page={shown.page} book={shown.book} scale={TILE / Math.max(book.trim.w, book.trim.h)} data-testid="design-preview" className="tb-bookstyle__page" />
+        ? <PageView page={shown.page} book={shown.book} scale={TILE / Math.max(book.trim.w, book.trim.h)}
+            // A whole page of the pattern this small is a blur, hard to tell from the plain colour.
+            style={d === 'pattern' ? background(shown.page, shown.book, PATTERN_SCALE) : undefined} data-testid="design-preview" className="tb-bookstyle__page" />
         : <ImageIcon className="tb-paper__icon" />,
       ...(problem ? { disabled: true, title: problem } : {}),
     }
@@ -149,7 +155,7 @@ export function CoverSection({ side, headingId, items, restyle, onPickPhoto }: P
           ))}
         </div>
       )}
-      {!front && <BackContents items={items} />}
+      {!front && <BackContents items={items} apply={apply} />}
     </section>
   )
 }
@@ -166,8 +172,8 @@ function ButtonPhoto({ id }: { id: string | undefined }) {
 }
 
 /** What's on the back: a tick box for each part the app makes, and Fill or Refill under them. */
-function BackContents({ items }: { items: MediaItem[] }) {
-  const { book, apply } = useBook()
+function BackContents({ items, apply }: { items: MediaItem[]; apply(op: Op): void }) {
+  const { book } = useBook()
   const id = useId(), hintId = useId()
   const parts = useMemo(() => backParts(book, items), [book, items])
   const filled = !!book.pages.find((p) => p.kind === 'back')?.elements.some(isBackElement)

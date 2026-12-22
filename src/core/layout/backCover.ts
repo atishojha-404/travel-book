@@ -2,7 +2,7 @@
 // up with the trip and refilling. Where they go is in backPlaces.ts, making them in backMake.ts, and the strip of small
 // photos in backStrip.ts.
 import { isBackElement, isBackPhoto, isBackText, partOfText, partOfWords } from '../backRoles'
-import { coverSlots, isCoverPhoto, laidPhotos, placedPhotos } from '../coverPhotos'
+import { coverHeroId, coverPhotoIds, coverSlots, isCoverPhoto, laidPhotos, placedPhotos } from '../coverPhotos'
 import { rendered } from '../language'
 import type { MediaItem } from '../media'
 import { BACK_LINES, type BackChoice, type BackPage, type BackPart, type Book, type Box, type CoverChoice, type Element, type Stroke } from '../model'
@@ -135,6 +135,9 @@ export function withPageNoted(b: Book): Book {
 }
 const withElements = (b: Book, i: number, elements: Element[]): Book => ({ ...b, pages: b.pages.map((p, j) => (j === i ? { ...p, elements } : p)) })
 
+/** Why a part has nothing to show, which is not the owner having taken it off. */
+const NO_CONTENT = 'Nothing to show yet', ALL_USED = 'All your photos are already on the covers'
+
 export type BackParts = Record<BackPart, { on: boolean; problem: string | null }>
 
 /** For each part, whether it is on the back page and, when it isn't, why it can't be. */
@@ -145,7 +148,11 @@ export function backParts(book: Book, items: MediaItem[]): BackParts {
   const on = new Set([...page?.pieces ?? []].filter(([e, p]) => !isOwnYear(e, p)).map(([, p]) => partOfPiece(p)))
   const spots = backSpots(book, choice, page?.side ?? 'left', page ? pageWords(book, page.pieces) : appWords(book))
   const problem = (part: BackPart): string | null => {
-    if ((part === 'facts' && !backFacts(book)) || (part === 'photos' && !book.backCover?.keptStrip && !stripPhotos(book, choice, items).length)) return 'Nothing to show yet'
+    if (part === 'facts' && !backFacts(book)) return NO_CONTENT
+    if (part === 'photos' && !book.backCover?.keptStrip && !stripPhotos(book, choice, items).length) {
+      const used = [coverHeroId(book), ...coverPhotoIds(book, 'back')]
+      return book.photos.length && book.photos.every((p) => used.includes(p.id)) ? ALL_USED : NO_CONTENT
+    }
     return spots[part] ? null : 'No room with this design'
   }
   return Object.fromEntries(ORDER.map((part) => [part, on.has(part) ? { on: true, problem: null } : { on: false, problem: problem(part) }])) as BackParts
@@ -456,6 +463,6 @@ export const fillBackCover = (items: MediaItem[]): Op => b => {
   if (!own) return b.backCover ? withBackChoice(filled, next) : filled
   // What a design leaves out may come back with another; a part with nothing to show was not taken.
   const missing = backParts(filled, items), off = b.backCover?.off ?? []
-  const taken = ORDER.filter((p) => !off.includes(p) && !missing[p].on && missing[p].problem !== 'Nothing to show yet')
+  const taken = ORDER.filter((p) => !off.includes(p) && !missing[p].on && missing[p].problem !== NO_CONTENT && missing[p].problem !== ALL_USED)
   return withBackChoice(filled, { ...next, ...(photos.length ? { photoIds: undefined, ...notes } : {}), taken })
 }

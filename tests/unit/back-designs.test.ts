@@ -220,7 +220,15 @@ describe('where the parts go', () => {
     expect(backParts(none, []).blurb).toEqual({ on: true, problem: null })
     // A strip needs photos that are not already on a cover.
     const two = setBackDesign('split', items(2))(built(2))
-    expect(backParts(two, items(2)).photos.problem).toBe('Nothing to show yet')
+    expect(backParts(two, items(2)).photos.problem).toBe('All your photos are already on the covers')
+    expect(backParts(built(1), items(1)).photos.problem).toBe('All your photos are already on the covers')
+    // Photos the trip folder no longer has are not on the covers.
+    expect(backParts(setBackPart('photos', false, its)(built()), []).photos.problem).toBe('Nothing to show yet')
+  })
+
+  it('photos that were all on the covers were not taken off: they come when there are more', () => {
+    const two = fillBackCover(items(2))(setBackDesign('split', items(2))(built(2)))
+    expect(two.backCover!.taken ?? []).not.toContain('photos')
   })
 
   it('has every part on the usual page sizes in the usual layout, and only a strip may lack room elsewhere', () => {

@@ -2479,7 +2479,7 @@ input[type='radio'] {
   outline: none;
 }
 
-/* The back cover is a left-hand page: opened for it, the panel sits at the other edge so the page stays in view. */
+/* The back cover is a left-hand page: while it is the one in use, the panel sits at the other edge so the page stays in view. */
 .tb-bookstyle-backdrop--end {
   place-items: start end;
 }
@@ -2510,7 +2510,8 @@ input[type='radio'] {
 
 .tb-bookstyle__styles {
   display: grid;
-  grid-template-columns: repeat(2, 1fr);
+  /* Two in a row where two pages fit side by side in each. */
+  grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
   gap: var(--tb-space-2);
   margin-bottom: var(--tb-space-3);
 }

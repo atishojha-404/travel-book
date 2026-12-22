@@ -84,9 +84,8 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const openPicker = (mode: 'replace' | 'add' | 'paper', opener: HTMLElement) => { pickerOpener.current = opener; setPicker(mode) }
   // The Book style panel, the cover it was opened for (from the Inspector, whose page is in view), and the button that
   // opened it (the toolbar's or the Inspector's): focus goes back there.
-  const [bookStyle, setBookStyle] = useState<{ at: CoverSide | null } | null>(null)
+  const [bookStyle, setBookStyle] = useState<{ at: CoverSide | null; inView: CoverSide } | null>(null)
   const bookStyleOpener = useRef<HTMLElement | null>(null)
-  const openBookStyle = (opener: HTMLElement, at: CoverSide | null = null) => { bookStyleOpener.current = opener; setBookStyle({ at }) }
   const [qrForm, setQrForm] = useState(false)
   const qrButton = useRef<HTMLButtonElement>(null)
   const [promptsOpen, setPromptsOpen] = useState(false)
@@ -210,6 +209,19 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   function go(to: number, pages = book.pages.length) {
     const n = Math.max(0, Math.min(spreadCount(pages) - 1, to))
     setSpread(n); setSelection(null); setDrawing(false); onSpreadChange?.(n)
+  }
+
+  function openBookStyle(opener: HTMLElement, atSection: boolean) {
+    const inView: CoverSide = targetPage()?.kind === 'back' ? 'back' : 'front'
+    bookStyleOpener.current = opener
+    setBookStyle({ at: atSection ? inView : null, inView })
+  }
+  /** Turns to a cover, so that a change made to it in Book style is seen. */
+  function showCover(side: CoverSide) {
+    const i = book.pages.findIndex((p) => p.kind === (side === 'back' ? 'back' : 'cover'))
+    if (i < 0) return
+    if (spreadOf(i) !== cur) go(spreadOf(i))
+    setActivePage(book.pages[i].id)
   }
 
   /** Insert pages after the current spread (before the back page at the latest) with `make`; shows the first new one. */
@@ -340,7 +352,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
                 ? 'Blank notes pages at the end keep the book a multiple of 4 pages' : 'The cover, crew, dedication and back pages stay in the book'}>Delete page</Button>
           </div>
           <div className="tb-editor__group">
-            <Button size="sm" variant="ghost" icon={<Palette />} onClick={(e) => { stopDrawing(); openBookStyle(e.currentTarget) }}>Book style</Button>
+            <Button size="sm" variant="ghost" icon={<Palette />} onClick={(e) => { stopDrawing(); openBookStyle(e.currentTarget, false) }}>Book style</Button>
           </div>
           <div className="tb-editor__group">
             <label className="tb-editor__toggle">
@@ -370,7 +382,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
               drawing={drawing ? { color: penHex(book.theme, penColor), widthMm: PEN_WIDTHS.find((w) => w.id === penWidth)!.mm, onStroke } : null} />
           </div>
           <Inspector selection={selected} onReplacePhoto={(opener) => openPicker('replace', opener)}
-            page={target} pageNumber={targetNo} onOpenBookStyle={(opener) => openBookStyle(opener, target?.kind === 'back' ? 'back' : 'front')} items={items} onFinishAnswer={finishWriting}
+            page={target} pageNumber={targetNo} onOpenBookStyle={(opener) => openBookStyle(opener, true)} items={items} onFinishAnswer={finishWriting}
             onChoosePaperPhoto={(opener) => { if (target) { paperPage.current = target.id; openPicker('paper', opener) } }} onDelete={() => {
             if (!selected) return
             apply(removeElement(selected.pageId, selected.elId))
@@ -386,7 +398,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
           onAdd={(url, caption) => { setQrForm(false); addCentred((cx, cy) => newQrEl(url, caption, { x: cx, y: cy }, langOf(book))) }} />}
         {promptsOpen && day !== undefined && <PromptDialog prompts={prompts.all} returnFocusTo={writeButton} onCancel={() => setPromptsOpen(false)}
           onChoose={(p) => { setPromptsOpen(false); writePrompt(day, p) }} />}
-        {bookStyle && <BookStylePanel items={items} at={bookStyle.at} onClose={() => setBookStyle(null)} returnFocusTo={bookStyleOpener} />}
+        {bookStyle && <BookStylePanel items={items} at={bookStyle.at} inView={bookStyle.inView} onUseCover={showCover} onClose={() => setBookStyle(null)} returnFocusTo={bookStyleOpener} />}
         {confirmDelete && (
           <ConfirmDialog title={`Delete page ${confirmDelete.number}?`} confirmLabel="Delete page"
             message={`Page ${confirmDelete.number} and everything on it is removed. The book stays a multiple of 4 pages (blank notes pages are added or dropped at the end). You can undo it.`}

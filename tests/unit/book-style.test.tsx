@@ -530,6 +530,7 @@ describe('the covers in Book style', () => {
           expect(kindOf(t.api().book, kind).paperColor).toBe(hex)
         }
         fireEvent.change(box, { target: { value: '#884422' } }) // the colour box closes
+        fireEvent.blur(box)
         expect(t.checked(s, 'Ready-made')).toEqual([])
         expect(within(t.side(s)).getByText('In use: #884422')).toBeTruthy()
         act(() => t.api().undo())
@@ -542,12 +543,59 @@ describe('the covers in Book style', () => {
       const t = covers([setCoverDesign('plain')])
       const start = t.api().book
       const box = t.colour('front')
+      fireEvent.click(box)
       fireEvent.input(box, { target: { value: '#223344' } }); fireEvent.input(box, { target: { value: '#2c3e5c' } }); fireEvent.change(box)
       expect(t.api().book).toBe(start)
       expect(t.api().canUndo).toBe(false)
+      fireEvent.click(box) // the press or key that opens it
       fireEvent.input(box, { target: { value: '#223344' } }); fireEvent.change(box)
+      fireEvent.click(box)
       fireEvent.input(box, { target: { value: '#556677' } }); fireEvent.change(box)
       expect(t.steps()).toBe(2)
+    })
+
+    it('is one step in a browser that says "changed" at every colour while the box stays open', () => {
+      const t = covers([setCoverDesign('plain')])
+      const start = t.api().book
+      const box = t.colour('front')
+      const pick = (value: string) => { fireEvent.input(box, { target: { value } }); fireEvent.change(box) }
+      fireEvent.click(box)
+      for (const hex of ['#223344', '#eeeeee', '#884422']) pick(hex)
+      fireEvent.click(box)
+      for (const hex of ['#112233', '#445566']) pick(hex)
+      act(() => t.api().undo())
+      expect(kindOf(t.api().book, 'cover').paperColor).toBe('#884422')
+      act(() => t.api().undo())
+      expect(t.api().book).toBe(start)
+      expect(t.api().canUndo).toBe(false)
+      // Leaving it for another control ends a visit too, and so does another change in between.
+      pick('#223344'); fireEvent.blur(box); pick('#445566')
+      t.choose('front', 'Ready-made', 'Sage')
+      pick('#667788')
+      expect(t.steps()).toBe(4)
+    })
+
+    it("the browser's window going behind the colour window does not end a visit", () => {
+      const t = covers([setCoverDesign('plain')])
+      const box = t.colour('front')
+      box.focus()
+      fireEvent.click(box)
+      fireEvent.input(box, { target: { value: '#223344' } })
+      fireEvent.blur(box) // still the focused element: only the window lost focus
+      fireEvent.input(box, { target: { value: '#445566' } })
+      expect(t.steps()).toBe(1)
+    })
+
+    it('cancelling gives Redo back', () => {
+      const t = covers([setCoverDesign('plain')])
+      t.choose('front', 'Ready-made', 'Sage')
+      act(() => t.api().undo())
+      const box = t.colour('front')
+      fireEvent.click(box)
+      fireEvent.input(box, { target: { value: '#223344' } }); fireEvent.input(box, { target: { value: '#2c3e5c' } }); fireEvent.change(box)
+      expect(t.api().canRedo).toBe(true)
+      act(() => { t.api().redo() })
+      expect(t.checked('front', 'Ready-made')).toEqual(['Sage'])
     })
 
     it("passing over a pale colour does not take the owner's own ink for the app's", () => {
@@ -569,6 +617,148 @@ describe('the covers in Book style', () => {
       t.choose('front', 'Ready-made', 'Sage')
       expect(t.checked('front', 'Cloth colour')).toEqual([])
       expect(t.checked('front', 'Ready-made')).toEqual(['Sage'])
+    })
+  })
+
+  it('on cloth each colour is offered once, so one swatch has the tick', () => {
+    const t = covers([setCoverDesign('cloth'), setBackDesign('cloth', items)])
+    for (const s of ['front', 'back'] as const) {
+      const names = (g: string) => within(t.group(s, g)!).getAllByRole('radio').map(nameOf)
+      expect(names('Cloth colour')).toEqual(['Navy', 'Forest', 'Burgundy', 'Mustard', 'Charcoal', 'Taupe'])
+      expect(names('Ready-made')).toEqual(['White', 'Cream', 'Sand', 'Blush', 'Butter', 'Sage', 'Sky', 'Lilac', 'Terracotta', 'Teal', 'Olive'])
+      for (const name of names('Cloth colour')) {
+        t.choose(s, 'Cloth colour', name)
+        expect([...t.checked(s, 'Cloth colour'), ...t.checked(s, 'Ready-made')]).toEqual([name])
+      }
+      t.choose(s, 'Design', 'Plain colour')
+      expect(names('Ready-made')).toHaveLength(16)
+    }
+  })
+
+  it("the Pattern tile draws its pattern as large as the pattern swatches; the cover's own keeps its size", () => {
+    const t = covers([setCoverDesign('pattern'), setBackDesign('pattern', items)])
+    for (const s of ['front', 'back'] as const) {
+      const tile = within(t.radio(s, 'Design', 'Pattern')).getByTestId('design-preview')
+      const swatch = t.radio(s, 'Pattern', 'Contours').querySelector<HTMLElement>('.tb-paper__swatch')!
+      expect(tile.style.backgroundImage).toContain('url(')
+      expect(tile.style.backgroundSize).toBe(swatch.style.backgroundSize)
+    }
+    const { trim, bleed } = t.api().book
+    const cover = t.getByTestId('spread').querySelector<HTMLElement>('[data-kind="cover"]')!
+    expect(parseFloat(cover.style.backgroundSize)).toBeCloseTo((trim.w + 2 * bleed) * 2)
+  })
+
+  describe('the cover in use is the one in view', () => {
+    const shown = (t: ReturnType<typeof covers>) => (t.getByTestId('spread').querySelector('[data-kind="back"]') ? 'back' : t.getByTestId('spread').querySelector('[data-kind="cover"]') ? 'front' : null)
+    const atEnd = (panel: HTMLElement) => panel.parentElement!.className.includes('tb-bookstyle-backdrop--end')
+
+    it('each control turns to its cover, moves the panel off it, keeps focus and adds only its own step', () => {
+      const t = covers([setBackDesign('collage', items)])
+      const uses: [string, () => HTMLElement][] = [
+        ['design', () => t.radio('back', 'Design', 'Framed photo')], ['colour', () => t.radio('back', 'Ready-made', 'Sage')],
+        ['part', () => t.tick('Blurb')], ['refill', () => within(t.side('back')).getByRole('button', { name: FILL })],
+      ]
+      for (const [name, control] of uses) {
+        t.choose('front', 'Design', 'Plain colour'); t.choose('front', 'Design', 'Kraft')
+        expect([shown(t), atEnd(t.panel)], name).toEqual(['front', false])
+        while (t.api().canUndo) act(() => t.api().undo())
+        const el = control()
+        el.focus()
+        fireEvent.click(el)
+        expect([shown(t), atEnd(t.panel)], name).toEqual(['back', true])
+        expect(document.activeElement, name).toBe(el)
+        expect(t.steps(), name).toBeLessThanOrEqual(1)
+      }
+    })
+
+    it('by arrow key too, but not by a greyed control or by Tab', () => {
+      const t = covers([setBackDesign('collage', items)])
+      t.tick('Photos').focus()
+      fireEvent.click(t.tick('Photos'))
+      expect([shown(t), atEnd(t.panel)]).toEqual(['front', false])
+      const at = t.radio('back', 'Design', 'Photo collage')
+      at.focus()
+      expect(shown(t)).toBe('front')
+      fireEvent.keyDown(at, { key: 'ArrowRight' })
+      expect([shown(t), atEnd(t.panel)]).toEqual(['back', true])
+      expect(document.activeElement).toBe(t.radio('back', 'Design', 'Pattern'))
+    })
+
+    it('a photo button turns to its cover, and focus comes back to it', () => {
+      const t = covers([setBackDesign('window', items)])
+      const button = within(t.side('back')).getByRole('button', { name: 'Back cover photo' })
+      fireEvent.click(button)
+      fireEvent.click(within(t.getByRole('dialog', { name: 'Choose a photo' })).getByRole('button', { name: 'p7.jpg' }))
+      expect([shown(t), atEnd(t.panel)]).toEqual(['back', true])
+      expect(document.activeElement).toBe(button)
+      expect(t.steps()).toBe(1)
+    })
+
+    it('the panel stays where it is while the colour box is open or a pointer is down', () => {
+      const t = covers([setBackDesign('plain', items)])
+      const box = t.colour('back')
+      box.focus()
+      fireEvent.click(box)
+      for (const value of ['#223344', '#884422']) {
+        fireEvent.input(box, { target: { value } })
+        fireEvent.pointerMove(document.body, { buttons: 0 })
+        expect([shown(t), atEnd(t.panel)]).toEqual(['back', false])
+      }
+      fireEvent.change(box)
+      expect(atEnd(t.panel)).toBe(false)
+      fireEvent.pointerMove(document.body, { buttons: 1 })
+      expect(atEnd(t.panel)).toBe(false)
+      fireEvent.pointerMove(document.body, { buttons: 0 }) // the page has the pointer again
+      expect(atEnd(t.panel)).toBe(true)
+      expect(document.activeElement).toBe(box)
+      expect(t.steps()).toBe(1)
+    })
+
+    it('leaving the colour box by pressing another control moves the panel only after the press', async () => {
+      const t = covers([setBackDesign('plain', items)])
+      const box = t.colour('back'), next = t.tick('Blurb')
+      box.focus()
+      fireEvent.click(box)
+      fireEvent.input(box, { target: { value: '#223344' } })
+      fireEvent.pointerDown(next, { buttons: 1 })
+      act(() => next.focus())
+      expect(atEnd(t.panel)).toBe(false)
+      fireEvent.pointerUp(next)
+      expect(atEnd(t.panel)).toBe(false)
+      fireEvent.click(next)
+      expect(atEnd(t.panel)).toBe(true)
+      expect(next.isConnected && !t.tick('Blurb').checked).toBe(true)
+    })
+
+    it('the second click of a double click does not close the panel that moved from under it', () => {
+      const t = covers()
+      t.choose('back', 'Design', 'Pattern')
+      const backdrop = t.panel.parentElement!
+      fireEvent.pointerDown(backdrop); fireEvent.click(backdrop, { detail: 2 })
+      expect(t.panel.isConnected).toBe(true)
+      fireEvent.pointerDown(backdrop); fireEvent.click(backdrop, { detail: 1 })
+      expect(t.panel.isConnected).toBe(false)
+    })
+
+    it('opened from the toolbar on the back page, the panel leaves that page in view and starts at its top', () => {
+      const book = built()
+      const t = show(book, { spread: Math.floor(book.pages.length / 2), items })
+      const panel = t.open()
+      expect(atEnd(panel)).toBe(true)
+      expect(document.activeElement).toBe(panel)
+      fireEvent.click(within(within(front(panel)).getByRole('radiogroup', { name: 'Design' })).getByRole('radio', { name: 'Pattern' }))
+      expect(atEnd(panel)).toBe(false)
+      expect(t.getByTestId('spread').querySelector('[data-kind="cover"]')).toBeTruthy()
+    })
+
+    it("closing gives focus back to the Inspector's button, also after turning to the other cover", () => {
+      const t = show(built(), { items })
+      const button = t.getByRole('button', { name: 'Open Book style' })
+      button.focus(); fireEvent.click(button)
+      const panel = t.getByRole('dialog', { name: 'Book style' })
+      fireEvent.click(within(within(back(panel)).getByRole('radiogroup', { name: 'Design' })).getByRole('radio', { name: 'Pattern' }))
+      fireEvent.click(within(panel).getByRole('button', { name: 'Done' }))
+      expect(document.activeElement).toBe(t.getByRole('button', { name: 'Open Book style' }))
     })
   })
 
@@ -692,6 +882,9 @@ describe('the covers in Book style', () => {
       const none = covers([], { n: 0 })
       const reason = (c: HTMLElement) => document.getElementById(c.getAttribute('aria-describedby') ?? '')?.textContent
       expect(reason(none.tick('Photos'))).toBe('Nothing to show yet')
+      cleanup()
+      const one = covers([], { n: 1 })
+      expect(reason(one.tick('Photos'))).toBe('All your photos are already on the covers')
     })
 
     it('Refill leaves out what was unticked', () => {

@@ -27,7 +27,8 @@ export interface ModalProps {
 
 /**
  * A modal dialog: the box takes focus on open, Tab and Shift+Tab stay inside, Escape closes, and so does a
- * click on the backdrop that also started there (so dragging a slider out of the box does not close it). Escape
+ * click on the backdrop that also started there (so dragging a slider out of the box does not close it), unless it is
+ * the second of a double click, whose first may have moved the box from under the pointer. Escape
  * pressed inside an element marked `data-own-escape` is left to that element.
  */
 export function Modal({ label, labelledBy, className, backdropClassName, backdropStyle, onClose, returnFocusTo, children, 'data-testid': testId }: ModalProps) {
@@ -87,7 +88,7 @@ export function Modal({ label, labelledBy, className, backdropClassName, backdro
       onClick={(e) => {
         const started = downOnBackdrop.current
         downOnBackdrop.current = false
-        if (started && e.target === e.currentTarget) onClose()
+        if (started && e.target === e.currentTarget && e.detail < 2) onClose()
       }}>
       <div ref={box} tabIndex={-1} role="dialog" aria-modal="true" aria-label={label} aria-labelledby={labelledBy}
         data-testid={testId} className={cx('tb-dialog', className)}>

@@ -44,41 +44,32 @@ export interface CoverSlots {
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-6
 const sameBox = (a: Box, b: Box): boolean => near(a.x, b.x) && near(a.y, b.y) && near(a.w, b.w) && near(a.h, b.h)
 
-/** The smallest box around `boxes`. */
-function around(boxes: readonly Box[]): Box {
-  const x = Math.min(...boxes.map((b) => b.x)), y = Math.min(...boxes.map((b) => b.y))
-  return { x, y, w: Math.max(...boxes.map((b) => b.x + b.w)) - x, h: Math.max(...boxes.map((b) => b.y + b.h)) - y }
-}
-
 /**
- * The photos of a collage in the cells they belong to: the cell a photo is exactly in, else the one the app put it in,
- * else the nearest free one. On the front the cover photo's own role also tells its cell.
+ * The photos of a collage in the cells they are in, or nearest to when the owner moved them: the closest pair first,
+ * each cell holding one. Of two photos as close, the one the app put in the cell gets it.
  */
-function inCells(els: readonly PhotoEl[], cells: readonly Box[], placed: readonly string[], side: CoverSide): (PhotoEl | undefined)[] {
+function inCells(els: readonly PhotoEl[], cells: readonly Box[], placed: readonly string[]): (PhotoEl | undefined)[] {
   const out: (PhotoEl | undefined)[] = cells.map(() => undefined)
-  if (!els.length) return out
-  // With no photo exactly in a cell the page's size has changed since, so places are compared by their share of the whole.
-  const scaled = !els.some((e) => cells.some((c) => sameBox(e.box, c)))
-  const middle = (b: Box, all: Box) => (scaled ? { x: (b.x + b.w / 2 - all.x) / all.w, y: (b.y + b.h / 2 - all.y) / all.h } : { x: b.x + b.w / 2, y: b.y + b.h / 2 })
-  const page = around(els.map((e) => e.box)), grid = around(cells)
-  const cost = (e: PhotoEl, i: number): number => {
-    if (side === 'front' && isHero(e) !== (i === 0)) return 1e6 + i
-    if (sameBox(e.box, cells[i])) return 0
-    if (e.photoId === placed[i]) return 0.5
-    const a = middle(e.box, page), z = middle(cells[i], grid)
-    return 1 + Math.hypot(a.x - z.x, a.y - z.y)
-  }
-  const pairs = els.flatMap((e) => cells.map((_, i) => ({ e, i, cost: cost(e, i) }))).sort((a, z) => a.cost - z.cost)
+  const apart = (a: Box, z: Box) => (sameBox(a, z) ? -1 : Math.hypot(a.x + a.w / 2 - z.x - z.w / 2, a.y + a.h / 2 - z.y - z.h / 2))
+  const pairs = els.flatMap((e) => cells.map((c, i) => ({ e, i, apart: apart(e.box, c), own: e.photoId === placed[i] })))
+    .sort((a, z) => (near(a.apart, z.apart) ? Number(z.own) - Number(a.own) : a.apart - z.apart))
   const done = new Set<PhotoEl>()
   for (const { e, i } of pairs) if (!done.has(e) && !out[i]) { out[i] = e; done.add(e) }
   return out
 }
 
-/** The cells a collage's photos are in: those of its number now, unless the page was laid out for another one before the book grew. */
+/** `b` with the page size and bleed a side's collage was laid out for, which may have changed since. */
+export function asLaid(b: Book, side: CoverSide): Book {
+  const on = savedChoice(b, side).placedOn
+  return on ? { ...b, trim: { ...b.trim, w: on.w, h: on.h }, bleed: on.bleed } : b
+}
+
+/** The cells a collage was laid out in: of its number of photos now, unless the page was laid out for another one before the book grew. */
 function collageCellsOf(b: Book, choice: CoverChoice, side: CoverSide, els: readonly PhotoEl[]): Box[] {
+  const laid = asLaid(b, side)
   let best: Box[] = [], most = -1
   for (const photoCount of [collageCount(b, choice), 4, 3, 2] as const) {
-    const cells = photoBoxes(b, { ...choice, photoCount }, side).photos
+    const cells = photoBoxes(laid, { ...choice, photoCount }, side).photos
     const exact = els.filter((e) => cells.some((c) => sameBox(e.box, c))).length
     if (exact > most) { best = cells; most = exact }
   }
@@ -105,7 +96,7 @@ export function coverSlots(b: Book, side: CoverSide = 'front'): CoverSlots {
     return { els: [], shown: [], ids, picks: chosen.filter((id) => ids.includes(id)) }
   }
   const all = coverPhotoEls(page)
-  const els = choice.design === 'collage' ? inCells(all, collageCellsOf(b, choice, side, all), placed, side) : [all[0]]
+  const els = choice.design === 'collage' ? inCells(all, collageCellsOf(b, choice, side, all), placed) : [all[0]]
   const shown = els.map((e, i) => e?.photoId ?? (i ? undefined : all.length ? undefined : page.bgPhotoId))
   const picks = new Set(chosen)
   // What a slot shows, else what was there before the owner deleted it, unless that is in another slot now.
@@ -200,12 +191,14 @@ function filled(b: Book, side: CoverSide, slots: readonly (string | undefined)[]
 }
 
 type Noted = Pick<CoverChoice, 'photoIds' | 'placedIds'>
-/** What a choice notes about its slots. An old front design with only the app's photo in it notes nothing, as before. */
-function noted(b: Book, side: CoverSide, design: CoverDesign, slots: readonly string[], picks: readonly string[]): Noted {
+/** What a choice notes about its slots, whatever its design: a front without `placedIds` is taken for an older book's. */
+function noted(slots: readonly string[], picks: readonly string[]): Noted {
   const photoIds = slots.filter((id, i) => picks.includes(id) && slots.indexOf(id) === i)
-  const needed = side === 'back' || isColourDesign(design) || photoIds.length || slots.length > 1 || savedChoice(b, side).placedIds
-  return { ...(photoIds.length ? { photoIds } : {}), ...(needed && slots.length ? { placedIds: [...slots] } : {}) }
+  return { ...(photoIds.length ? { photoIds } : {}), ...(slots.length ? { placedIds: [...slots] } : {}) }
 }
+/** The page size and bleed a side is laid out for, noted for a collage, whose cells its photos are matched to later. */
+const laidFor = ({ trim, bleed }: Book, design: CoverDesign): Pick<CoverChoice, 'placedOn'> =>
+  (design === 'collage' ? { placedOn: { w: trim.w, h: trim.h, bleed } } : {})
 
 /**
  * The photos of a side laid out for the choice `to`: per cell the photo it shows (a photo cover's is on its paper,
@@ -213,7 +206,7 @@ function noted(b: Book, side: CoverSide, design: CoverDesign, slots: readonly st
  * Photos on the cover keep their slots; only one without a cell any more moves into an empty cell. With `fill` the
  * empty cells get the photo remembered for them, else one of the app's; without it they stay empty.
  */
-export function laidPhotos(b: Book, side: CoverSide, to: CoverChoice, items: readonly MediaItem[], fill: boolean): { ids: (string | undefined)[]; heroId: string | null; notes: Noted } {
+export function laidPhotos(b: Book, side: CoverSide, to: CoverChoice, items: readonly MediaItem[], fill: boolean): { ids: (string | undefined)[]; heroId: string | null; notes: Noted & Pick<CoverChoice, 'placedOn'> } {
   const known = new Set(b.photos.map((p) => p.id))
   const s = coverSlots(b, side)
   const cells = hasNoPhoto(to.design, side) ? 0 : to.design === 'collage' ? collageCount(b, to) : 1
@@ -225,16 +218,18 @@ export function laidPhotos(b: Book, side: CoverSide, to: CoverChoice, items: rea
     ;[slots[hole], slots[j], there[hole], there[j]] = [slots[j], slots[hole], true, false]
   }
   slots = slots.map((id, i) => (there[i] || (id !== undefined && known.has(id)) ? id : undefined))
-  if (cells && fill && side === 'back' && slots[0] === undefined) slots = putAt(slots, 0, autoBackPhoto(b, items) ?? '').map((id) => id || undefined)
+  // The back's first photo is the one the app gives any design, unless another slot has it.
+  const first = cells && fill && side === 'back' && slots[0] === undefined ? autoBackPhoto(b, items) : null
+  if (first !== null && !slots.includes(first)) slots[0] = first
   const all = (cells && fill) || slots.some(isId) ? filled(b, side, slots, cells, items) : []
   const ids = Array.from({ length: cells }, (_, i) => (fill || there[i] ? all[i] : undefined))
-  return { ids: to.design === 'photo' ? [] : ids, heroId: ids[0] ?? null, notes: noted(b, side, to.design, all, s.picks) }
+  return { ids: to.design === 'photo' ? [] : ids, heroId: ids[0] ?? null, notes: { ...noted(all, s.picks), ...laidFor(b, to.design) } }
 }
 
 /** What a side's choice notes once the owner puts `id` in `slot`; a photo already in another slot changes places. */
 export function pickedInto(b: Book, side: CoverSide, slot: number, id: string): Noted {
   const { ids, picks } = coverSlots(b, side)
-  return noted(b, side, shownChoice(b, side).design, filled(b, side, putAt(ids, slot, id), 0, []), [...picks, id])
+  return noted(filled(b, side, putAt(ids, slot, id), 0, []), [...picks, id])
 }
 
 /** The photos `ids` in a colour design's `boxes`: those on the cover already, laid out for the design `from`, with their own crop, filter and brightening, the others as remembered in `looks`. */
@@ -318,7 +313,7 @@ function builtChoice(b: Book, side: CoverSide, choice: CoverChoice, auto: string
   const photoIds = all.slice(0, cells)
   const design = fallbackDesign(choice.design, photoIds.length)
   return {
-    choice: { ...choice, ...noted(b, side, design, all, picks), design, ...(hasNoPhoto(design, side) && all.length ? { keptPhotoId: all[0] } : {}) },
+    choice: { ...choice, ...noted(all, picks), ...laidFor(b, design), design, ...(hasNoPhoto(design, side) && all.length ? { keptPhotoId: all[0] } : {}) },
     photoIds,
   }
 }
@@ -329,8 +324,8 @@ function builtChoice(b: Book, side: CoverSide, choice: CoverChoice, auto: string
  * picks were recorded counts its cover photo as picked when it is neither the app's choice now nor the last build's.
  */
 export function coverForBuild(b: Book, items: readonly MediaItem[], autoId: string | undefined): { choice: CoverChoice; photoIds: string[] } {
-  const { photoIds: saved, placedIds, keptPhotoId: _kept, fitted: _fitted, stickersOff, titleAt, ...choice } = coverChoice(b)
-  void _kept; void _fitted
+  const { photoIds: saved, placedIds, placedOn: _on, keptPhotoId: _kept, fitted: _fitted, stickersOff, titleAt, ...choice } = coverChoice(b)
+  void _on; void _kept; void _fitted
   let { picks } = coverSlots(b)
   const shown = coverHeroId(b) ?? undefined
   if (!placedIds && shown !== undefined && !saved?.includes(shown)) {
@@ -357,8 +352,8 @@ export function coverForBuild(b: Book, items: readonly MediaItem[], autoId: stri
 export function backForBuild(b: Book, items: readonly MediaItem[]): { choice: BackChoice | undefined; photoIds: string[] } {
   if (!b.backCover) return { choice: undefined, photoIds: [] }
   const { look, parts: { laid: _laid, keptStrip, ...kept } } = splitBack(b.backCover)
-  const { photoIds: _ids, placedIds: _placed, keptPhotoId: _kept, ...saved } = look
-  void _ids; void _placed; void _kept; void _laid
+  const { photoIds: _ids, placedIds: _placed, placedOn: _on, keptPhotoId: _kept, ...saved } = look
+  void _ids; void _placed; void _on; void _kept; void _laid
   // A photo no longer in the book leaves a strip that is put away, with its tape.
   const known = new Set(b.photos.map((p) => p.id)), lost = new Set(keptStrip?.flatMap((e) => (e.type === 'photo' && !known.has(e.photoId) ? [e.id, `${e.id}.tape`] : [])))
   const away = keptStrip?.filter((e) => !lost.has(e.id))

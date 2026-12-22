@@ -389,11 +389,11 @@ function cleanCoverFields(v: Record<string, unknown>, photoIds: Set<string>): Om
   if (inList(PATTERN_IDS, v.pattern)) out.pattern = v.pattern
   const ids = Array.isArray(v.photoIds) ? [...new Set(v.photoIds)].filter((id) => isStr(id) && photoIds.has(id)).slice(0, MAX_COVER_PHOTOS) : []
   if (ids.length) out.photoIds = ids
-  // Each id belongs to its own slot, so a bad one ends the list instead of moving the others up.
+  // Each id belongs to its own slot, so with a bad one none can be trusted; the picks above still are.
   const placed = Array.isArray(v.placedIds) ? v.placedIds.slice(0, MAX_COVER_PHOTOS) : []
-  const bad = placed.findIndex((id) => !isStr(id) || !photoIds.has(id))
-  const good = bad < 0 ? placed : placed.slice(0, bad)
-  if (good.length) out.placedIds = good
+  if (placed.length && placed.every((id) => isStr(id) && photoIds.has(id))) out.placedIds = placed
+  const on = v.placedOn
+  if (isObj(on) && isNum(on.w) && isNum(on.h) && isNum(on.bleed) && on.w > 0 && on.h > 0 && on.bleed >= 0) out.placedOn = { w: on.w, h: on.h, bleed: on.bleed }
   if (v.photoCount === 2 || v.photoCount === 3 || v.photoCount === 4) out.photoCount = v.photoCount
   if (isStr(v.keptPhotoId) && photoIds.has(v.keptPhotoId)) out.keptPhotoId = v.keptPhotoId
   setOrDrop(out, 'photoLooks', cleanPhotoLooks(v.photoLooks, photoIds))

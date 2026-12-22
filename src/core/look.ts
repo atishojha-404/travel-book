@@ -3,7 +3,7 @@
 import { isBackElement } from './backRoles'
 import { DEFAULT_COVER_COLOUR, isColourDesign } from './coverColour'
 import {
-  coverHeroId, coverPage, coverPhotoEls, coverPhotoIds, coverSlots, designProblem, hasGaps, isCoverPhoto, laidPhotos, pickedInto, placedPhotos, rememberLooks,
+  asLaid, coverHeroId, coverPage, coverPhotoEls, coverPhotoIds, coverSlots, designProblem, hasGaps, isCoverPhoto, laidPhotos, pickedInto, placedPhotos, rememberLooks,
   savedChoice, shownChoice, withLook, type CoverSlots, type PhotoEl,
 } from './coverPhotos'
 import { sameBox } from './layout/backPlaces'
@@ -155,9 +155,9 @@ const withFrontPage = (b: Book, cover: CoverChoice, page: Page, next: Page): Boo
   ({ ...b, cover, pages: b.pages.map((p) => (p === page ? next : p)) })
 
 /** A side's choice without what the last design left it to remember: its photos and how they looked. */
-function withoutPhotos<C extends BackChoice>(choice: C): Omit<C, 'photoIds' | 'placedIds' | 'keptPhotoId' | 'photoLooks'> {
-  const { photoIds: _ids, placedIds: _placed, keptPhotoId: _kept, photoLooks: _looks, ...rest } = choice
-  void _ids; void _placed; void _kept; void _looks
+function withoutPhotos<C extends BackChoice>(choice: C): Omit<C, 'photoIds' | 'placedIds' | 'placedOn' | 'keptPhotoId' | 'photoLooks'> {
+  const { photoIds: _ids, placedIds: _placed, placedOn: _on, keptPhotoId: _kept, photoLooks: _looks, ...rest } = choice
+  void _ids; void _placed; void _on; void _kept; void _looks
   return rest
 }
 
@@ -417,7 +417,9 @@ function putPhoto(b: Book, side: CoverSide, photoId: string, slot: number): Book
   }
   const hasDates = page.elements.some((e) => e.type === 'text' && e.role === 'dates')
   const laid: CoverChoice = design === 'collage' ? { ...cover, photoCount: shown.length as 2 | 3 | 4 } : cover
-  const box = (side === 'back' ? photoBoxes(b, laid, 'back') : coverSpots(b, laid, hasDates)).photos[slot]
+  // Between the others, also when the page's size has changed since they were laid out.
+  const on = design === 'collage' ? asLaid(b, side) : b
+  const box = (side === 'back' ? photoBoxes(on, laid, 'back') : coverSpots(on, laid, hasDates)).photos[slot]
   const made: Element[] | null = box ? [coverPhotoEl(design, photoId, box, slot, side)] : coverHero(b, cover, { id: photoId }, hasDates)
   if (!made) return b
   const spot = made[0] as PhotoEl

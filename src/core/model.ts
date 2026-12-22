@@ -72,6 +72,8 @@ export interface CoverChoice {
   photoIds?: string[]
   /** What each photo slot had when the app last placed them, the cover photo's first, also those the design now does not show. A photo on the page that differs is one the owner swapped in. */
   placedIds?: string[]
+  /** The page size and bleed (mm) a collage was laid out for. */
+  placedOn?: { w: Mm; h: Mm; bleed: Mm }
   /** How many photos a collage has. */
   photoCount?: 2 | 3 | 4
   /** The cover photo, remembered while the design shows none. */

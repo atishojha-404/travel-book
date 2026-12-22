@@ -122,7 +122,7 @@ describe('look', () => {
   it('illustrated sets the illustration and makes untouched title ink-coloured', () => {
     const b = laidOut()
     const il = setCoverDesign('illustrated')(b)
-    expect(il.cover).toEqual({ design: 'illustrated', illustration: 'mountains' })
+    expect(il.cover).toEqual({ design: 'illustrated', illustration: 'mountains', placedIds: ['p0'] })
     const c = cover(il)
     expect([c.background, c.paperColor, c.illustration]).toEqual(['plain', PAPER, 'mountains'])
     expect([back(il).background, back(il).paperColor]).toEqual(['plain', PAPER])
@@ -263,7 +263,7 @@ describe('look', () => {
       const m = h.current
       expect(m).not.toBe(withStamp)
       expect(m.theme).toBe('minimal')
-      expect(m.cover).toEqual({ design: 'cloth', clothColor: CLOTH_COLOURS.charcoal })
+      expect(m.cover).toEqual({ design: 'cloth', clothColor: CLOTH_COLOURS.charcoal, placedIds: ['p0'] })
       expect([cover(m).background, cover(m).paperColor]).toEqual(['cloth', CLOTH_COLOURS.charcoal])
       expect([back(m).background, back(m).paperColor]).toEqual(['cloth', CLOTH_COLOURS.charcoal])
       for (const p of m.pages.filter((p) => p.kind !== 'cover' && p.kind !== 'back')) expect(paper(p), p.kind).toEqual({ background: 'plain', paperColor: undefined, bgPhotoId: undefined, bgFade: undefined })
@@ -293,7 +293,7 @@ describe('look', () => {
     it('untouched cover text ends at the new (style, cover) defaults; hand-changed properties stay', () => {
       const b = withTitle(laidOut(), { color: '#ff0000' })
       const s = applyStyle('scrapbook')(b)
-      expect(s.cover).toEqual({ design: 'illustrated', illustration: 'mountains' })
+      expect(s.cover).toEqual({ design: 'illustrated', illustration: 'mountains', placedIds: ['p0'] })
       expect(cover(s).illustration).toBe('mountains')
       // title: font follows the style, hand-picked colour stays
       expect(title(s)).toMatchObject({ font: 'amatic', color: '#ff0000' })
@@ -384,7 +384,7 @@ describe('look', () => {
       expect(s.theme).toBe('scrapbook')
       const d = applyStyle('diary')(s)
       expect(d.theme).toBe('diary')
-      expect(d.cover).toEqual({ design: 'kraft' })
+      expect(d.cover).toEqual({ design: 'kraft', placedIds: ['p0'] })
 
       const sizes = (x: Book) => x.pages.flatMap((p) => p.elements.map((e) => (e.type === 'text' ? e.sizePt : 0)))
       const noSize = (x: Book) => x.pages.map((p) => ({ ...p, elements: p.elements.map((e) => (e.type === 'text' ? { ...e, sizePt: 0 } : e)) }))

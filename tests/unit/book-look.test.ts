@@ -282,8 +282,8 @@ describe('saving', () => {
   test('setCoverDesign records clothColor on book.cover', () => {
     const b0 = laidOut()
     const out = setCoverDesign('cloth', { clothColor: CLOTH_COLOURS.navy })(b0)
-    expect(out.cover).toEqual({ design: 'cloth', clothColor: CLOTH_COLOURS.navy })
-    expect(setCoverDesign('kraft')(out).cover).toEqual({ design: 'kraft' })
+    expect(out.cover).toEqual({ design: 'cloth', clothColor: CLOTH_COLOURS.navy, placedIds: ['p0'] })
+    expect(setCoverDesign('kraft')(out).cover).toEqual({ design: 'kraft', placedIds: ['p0'] })
   })
 
   test('a book with pageLook and cover.clothColor round-trips; bad kinds/frames/filters/colours are dropped', () => {

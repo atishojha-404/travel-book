@@ -463,6 +463,13 @@ describe('a rebuild', () => {
       if (d === 'collage') b = setCollageCount(4, its)(b)
       const re = autoLayout({ ...b, picks: b.picks.filter((id) => id !== 'p5') }, its)
       // The app chooses its own photos of a collage again, and p5 is no longer one of the book's best.
+      if (d === 'collage') {
+        const slots = coverPhotoIds(re)
+        expect(slots).toHaveLength(4)
+        expect(new Set(slots).size).toBe(4)
+        expect(slots.slice(1).every((id) => its.some((i) => i.id === id))).toBe(true)
+        expect(re.cover!.placedIds).toEqual(slots)
+      }
       const placedIds = d === 'collage' ? ['p5', ...re.cover!.placedIds!.slice(1)] : b.cover!.placedIds
       expect(re.cover, d).toEqual({ ...b.cover, placedIds, ...(OLD.includes(d as (typeof OLD)[number]) ? { stickersOff: undefined } : {}) })
       expect(coverHeroId(re)).toBe('p5')
@@ -485,9 +492,10 @@ describe('a rebuild', () => {
   })
 
   it('an older book\'s cover photo counts as chosen when it is not the automatic one', () => {
-    const b = built()
+    // Books made before covers noted their photos have no such note.
+    const { cover: note, ...b } = built()
+    expect(note).toEqual({ design: 'kraft', placedIds: ['p0'] })
     const older = setPhoto(cover(b).id, hero(b)!.id, 'p5')(b)
-    expect(older.cover).toBeUndefined()
     expect(hero(autoLayout(older, its))!.photoId).toBe('p5')
     const ph = to('photo')(b)
     const olderPhoto = setPagePaper(cover(ph).id, { background: 'photo', bgPhotoId: 'p5', bgFade: 0 })(ph)

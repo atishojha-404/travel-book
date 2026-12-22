@@ -268,7 +268,8 @@ function switchDesign(b: Book, design: CoverDesign, opts: CoverOpts, place: Titl
 function designChoice(was: CoverChoice, page: Page, design: CoverDesign, opts: CoverOpts): { choice: CoverChoice; same: boolean } {
   const { illustration: oldArt, clothColor: oldCloth, ...kept } = was
   const from = was.design
-  const curCloth = from === 'cloth' ? page.paperColor : undefined
+  // The page tells an older book's cloth colour; a back that is not cloth, as its choice says, is a half-saved one.
+  const curCloth = from === 'cloth' ? (page.kind === 'back' && page.background !== 'cloth' ? oldCloth : page.paperColor) : undefined
   const curIllustration = from === 'illustrated' ? oldArt ?? page.illustration : undefined
   const onColour = isColourDesign(design)
   const clothColor = design === 'cloth' ? opts.clothColor ?? curCloth ?? (isColourDesign(from) ? oldCloth : undefined) ?? CLOTH_COLOURS.charcoal

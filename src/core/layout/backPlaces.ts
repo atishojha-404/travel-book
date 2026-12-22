@@ -7,7 +7,7 @@ import type { BackChoice, BackLine, BackPart, Book, Box, CoverChoice, CoverDesig
 import { BACK_BAND_FRACTION } from '../paper'
 import { PT_TO_MM } from '../style'
 import { STYLES, roleDefault, sizeFactor } from '../styles'
-import { safeBox } from '../units'
+import { PAGE_PRESETS, safeBox } from '../units'
 import { evenBox, hasNoPhoto, photoBoxes, rows } from './coverLayout'
 import { POLAROID_ASPECT, TAPE_H, estimateTextHeightMm } from './diary'
 import { fitWidth } from './specialCommon'
@@ -229,8 +229,13 @@ export const spotOf = (spots: BackSpots, piece: Exclude<Piece, 'photos'>): { box
   (piece === 'barcode' ? { box: spots.barcode } : piece === 'made' ? spots.made ?? spots.tightMade : spots[piece])
 
 /** One design for each of the different areas (a collage has the split's). */
-const AREAS: readonly CoverDesign[] = ['kraft', 'photo', 'illustrated', 'split', 'framed', 'window']
+export const AREAS: readonly CoverDesign[] = ['kraft', 'photo', 'illustrated', 'split', 'framed', 'window']
 const STYLE_IDS = Object.keys(STYLES) as StyleId[]
+/** How much bigger than Diary's the blurb is in each of the styles. */
+export const BODY_FACTORS: readonly number[] = [...new Set(STYLE_IDS.map(blurbFactor))]
+/** Texts of one line and more, for a blurb of any height. */
+export const LINES: readonly string[] = Array.from({ length: 12 }, (_, i) => Array<string>(i + 1).fill('x').join('\n'))
+export const otherSide = (side: Side): Side => (side === 'left' ? 'right' : 'left')
 
 /** What the app says, or said, in a line in any language: by its own record and by the trip as it is now. */
 export function appTexts(book: Book, line: BackLine, said: Said | undefined): string[] {
@@ -241,10 +246,12 @@ export function appTexts(book: Book, line: BackLine, said: Said | undefined): st
 /**
  * Whether a line, the year or the barcode is still where and as big as the app put it, in any design, language or
  * style, or where it `laid` the owner's words: its size over the diary size of that place, or null when the owner
- * moved, turned or resized it. The design `first` and the page's side are the likeliest.
+ * moved, turned or resized it. `pages` are the book with each page it may have been laid out for. The first of them, the
+ * design `first` and the page's side are the likeliest. With `anySize` only the place counts, not the size of the letters.
  */
-export function appFactor(book: Book, e: Extract<Element, { type: 'text' }> | DoodleEl, piece: Exclude<Piece, 'photos'>, first: CoverChoice, side: Side, laid: BackChoice['laid']): number | null {
+export function appFactor(pages: readonly Book[], e: Extract<Element, { type: 'text' }> | DoodleEl, piece: Exclude<Piece, 'photos'>, first: CoverChoice, side: Side, laid: BackChoice['laid'], anySize = false): number | null {
   if (!near(e.rotation, 0)) return null
+  const [book] = pages
   const factors = [1]
   if (e.type === 'text') {
     // A font the owner chose keeps the size the line had in whichever style it was chosen, until a crew change fits the blurb to it.
@@ -253,7 +260,7 @@ export function appFactor(book: Book, e: Extract<Element, { type: 'text' }> | Do
     factors.splice(0, 1, ...fonts.map((f) => sizeFactor(e.role ?? null, f)))
   }
   const match = (at: { box: Box; pt?: number } | null | undefined): number | undefined =>
-    (at && sameBox(at.box, e.box) ? factors.find((f) => e.type !== 'text' || at.pt === undefined || near(e.sizePt, at.pt * f)) : undefined)
+    (at && sameBox(at.box, e.box) ? factors.find((f) => e.type !== 'text' || anySize || at.pt === undefined || near(e.sizePt, at.pt * f)) : undefined)
 
   const line = piece === 'barcode' || piece === 'year' ? null : piece
   const noted = line && match(laid?.[line])
@@ -261,15 +268,41 @@ export function appFactor(book: Book, e: Extract<Element, { type: 'text' }> | Do
   const says = line && e.type === 'text' ? [...new Set([e.text, ...appTexts(book, line, e.said)])] : ['']
   // Every line has its place whatever the others say, so they are left out here.
   const words = (t: string): Words => ({ blurb: '', facts: '-', until: '', made: '', ...(line ? { [line]: t } : {}) })
-  const blurbFactors = new Set([...[book.theme, ...STYLE_IDS].map(blurbFactor), ...(e.type === 'text' ? [sizeFactor('back-blurb', e.font)] : [])])
-  for (const s of [side, side === 'left' ? 'right' : 'left'] as const) for (const choice of [first, ...AREAS.map((design) => ({ design }))]) {
+  const blurbFactors = new Set([blurbFactor(book.theme), ...BODY_FACTORS, ...(e.type === 'text' ? [sizeFactor('back-blurb', e.font)] : [])])
+  for (const page of pages) for (const s of [side, otherSide(side)]) for (const choice of [first, ...AREAS.map((design) => ({ design }))]) {
     if (piece !== 'blurb') {
-      for (const t of says) { const f = match(spotOf(backSpots(book, choice, s, words(t)), piece)); if (f) return f }
+      for (const t of says) { const f = match(spotOf(backSpots(page, choice, s, words(t)), piece)); if (f) return f }
       continue
     }
-    const { box } = backSpots(book, choice, s, words('')).blurb
+    const { box } = backSpots(page, choice, s, words('')).blurb
     if (!near(box.x, e.box.x) || !near(box.y, e.box.y) || !near(box.w, e.box.w)) continue
-    for (const t of says) for (const b of blurbFactors) { const f = match(backSpots(book, choice, s, words(t), b).blurb); if (f) return f }
+    // A re-worded blurb may have its height from words the trip no longer gives, so on a whole page any number of lines
+    // will do. In a design's own area only the size tells, which the owner may have chosen.
+    for (const t of hasOwnArea(choice) ? says : [...says, ...LINES]) for (const b of blurbFactors) { const f = match(backSpots(page, choice, s, words(t), b).blurb); if (f) return f }
   }
   return null
+}
+
+/**
+ * The page a back that follows the front was laid out for, worked out from the barcode in its corner, for books from
+ * before the back noted it: one on which the blurb and all the lines but one at most are in the app's places. Undefined when
+ * there is none, as when the owner moved them.
+ */
+export function guessedPage(book: Book, lines: ReadonlyMap<Element, Exclude<Piece, 'photos'>>, side: Side): Book | undefined {
+  const all = [...lines].filter((l): l is [Extract<Element, { type: 'text' }> | DoodleEl, Exclude<Piece, 'photos'>] => l[0].type === 'text' || l[0].type === 'doodle')
+  const bars = all.find(([, p]) => p === 'barcode')?.[0].box, blurb = all.find(([, p]) => p === 'blurb')?.[0]
+  if (!bars || !blurb) return undefined
+  const foot = bars.y + bars.h + (book.dateRange ? (YEAR_H * bars.w) / BAR.w : 0)
+  const mm = (v: number) => +v.toFixed(6)
+  const lefts = new Set([book.gutterSafe, ...all.filter(([, p]) => p === 'until' || p === 'facts').map(([e]) => mm(e.box.x))])
+  for (const trim of [book.trim, ...Object.values(PAGE_PRESETS)]) {
+    const safe = mm(trim.h - foot), right = mm(trim.w - bars.x - bars.w)
+    if (safe < 0 || right < 0) continue
+    for (const s of [side, otherSide(side)]) for (const gutterSafe of s === 'left' ? [right] : near(right, safe) ? lefts : []) {
+      const page: Book = { ...book, trim: { ...book.trim, w: trim.w, h: trim.h }, safe, gutterSafe }
+      const is = ([e, p]: (typeof all)[number]) => appFactor([page], e, p, { design: 'kraft' }, s, undefined, true) !== null
+      if (is([blurb, 'blurb']) && all.filter((l) => !is(l)).length <= 1) return page
+    }
+  }
+  return undefined
 }

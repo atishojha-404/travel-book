@@ -135,13 +135,20 @@ Photos marked *to the bleed* run off the page by the book's bleed on the outer e
   swapped, captioned, cropped, coloured, turned or moved) is kept where the design has room for it. Where there is none
   it is put away whole, as the owner left it, and comes back with a design that has room, or when ticked; it is never
   drawn over a photo. Filters, frames and brightening set for the whole book, fewer or more photos, and photos whose
-  size isn't known are not edits of the strip.
+  size isn't known are not edits of the strip. Whole-book frames and filters reach a strip that is put away too.
+- Under a photo the strip is shown in an even row. A photo the owner moved within it gets its place back with a design
+  that leaves the whole page.
+- A strip that is put away survives a change of the page size and its rebuild. On the new page it comes back inside the
+  safe area, moved as a group, and made smaller if the page is, with the owner's arrangement within it kept.
 - Changing the back's design moves the parts the app made to the new free area and recolours them. Wording, fonts and
   colours the owner changed are kept. A line the owner moved, turned or resized stays where it is, and so do things the
   owner added. An untouched line the new design has no room for goes, and comes back with a design that has room.
+  The book notes the page size and margins the back was laid out for, so after a change of these the app's lines are
+  still told from the owner's.
 - A change of only the front, the book style, the language or a colour never moves or removes anything on the back.
 - A line stays known as its part whatever its words, language, size or place. The Barcode and year box is ticked while
-  either is there; ticking adds what is missing of the bars and keeps a year the owner re-worded.
+  the bars or the year the app made are there. With only a year the owner re-worded it is not ticked, and ticking puts
+  the bars beside that year. Unticking removes the bars and the year, as with every other part.
 - Choosing the design a back already has puts right a page that does not match it (from a damaged file), and otherwise
   changes nothing.
 - **Refill the back cover** stays, now under the tick boxes, and leaves out only the unticked parts.

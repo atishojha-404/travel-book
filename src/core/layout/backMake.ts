@@ -79,10 +79,10 @@ function partElements(book: Book, choice: CoverChoice, part: BackPart, spots: Ba
 export const isWanted = (book: Book, choice: CoverChoice, part: BackPart): boolean =>
   !book.backCover?.off?.includes(part) && (part !== 'photos' || !showsPhoto(choice) || !!book.backCover?.strip)
 
-/** The parts a build or refill puts on a back page on `side`, each in its place. On a back that follows the front the lines are as they always were. */
-export function backElements(book: Book, items: MediaItem[], side: Side): Element[] {
+/** The parts a build or refill puts on a back page on `side`, each in its place. On a back that follows the front the lines are as they always were. `strip` are the photos to use instead of new ones. */
+export function backElements(book: Book, items: MediaItem[], side: Side, strip?: Element[]): Element[] {
   const choice = effectiveBack(book)
   const spots = backSpots(book, choice, side, appWords(book))
   const make = book.backCover?.design ? makePart : partElements
-  return ORDER.filter((part) => isWanted(book, choice, part)).flatMap((part) => make(book, choice, part, spots, items))
+  return ORDER.filter((part) => isWanted(book, choice, part)).flatMap((part) => (part === 'photos' && strip ? strip : make(book, choice, part, spots, items)))
 }

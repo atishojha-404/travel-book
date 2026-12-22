@@ -60,6 +60,10 @@ export const BACK_LINES: readonly BackLine[] = ['blurb', 'facts', 'until', 'made
 export interface PhotoLook { crop: Box; filter?: FilterId; brighten?: true; caption?: string; captionSaid?: Said }
 /** The most photo looks a cover remembers: the latest ones. */
 export const MAX_PHOTO_LOOKS = 200
+/** The page size and bleed (mm) something was laid out for, which the book may have changed since. */
+export interface LaidPage { w: Mm; h: Mm; bleed: Mm }
+/** The same with the safe margins, which the back cover's parts keep to. */
+export interface BackPage extends LaidPage { safe: Mm; gutterSafe: Mm }
 /** What a cover looks like. Colours are '#rrggbb'. */
 export interface CoverChoice {
   design: CoverDesign; illustration?: IllustrationId
@@ -72,8 +76,8 @@ export interface CoverChoice {
   photoIds?: string[]
   /** What each photo slot had when the app last placed them, the cover photo's first, also those the design now does not show. A photo on the page that differs is one the owner swapped in. */
   placedIds?: string[]
-  /** The page size and bleed (mm) a collage was laid out for. */
-  placedOn?: { w: Mm; h: Mm; bleed: Mm }
+  /** The page a collage was laid out for. */
+  placedOn?: LaidPage
   /** How many photos a collage has. */
   photoCount?: 2 | 3 | 4
   /** The cover photo, remembered while the design shows none. */
@@ -93,8 +97,12 @@ export type BackChoice = Partial<Omit<CoverChoice, 'titleAt' | 'stickersOff' | '
   strip?: true
   /** The parts the app left out for the design's sake, so it may put them back with another. */
   taken?: BackPart[]
-  /** The small photos and their tapes, put away as the owner left them while the design has no room for them. */
+  /** The small photos and their tapes as the owner left them, while the design has no room for them or shows them in a row. */
   keptStrip?: Element[]
+  /** The page `keptStrip` was arranged on. */
+  keptOn?: BackPage
+  /** The page the parts were laid out for. */
+  laidOn?: BackPage
   /** Where the app last put a line that no longer says the app's words, by which it knows the place and size (pt, in Diary's fonts) as its own. */
   laid?: Partial<Record<BackLine, { box: Box; pt: number }>>
 }

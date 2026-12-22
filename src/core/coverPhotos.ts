@@ -7,6 +7,7 @@ import type { MediaItem } from './media'
 import { MAX_PHOTO_LOOKS, type BackChoice, type Book, type Box, type CoverChoice, type CoverDesign, type Element, type Page, type PhotoLook } from './model'
 import { FULL_CROP } from './ops'
 import { coverChoice, effectiveBack, splitBack } from './styles'
+import { onPage } from './units'
 
 export type PhotoEl = Extract<Element, { type: 'photo' }>
 
@@ -59,10 +60,7 @@ function inCells(els: readonly PhotoEl[], cells: readonly Box[], placed: readonl
 }
 
 /** `b` with the page size and bleed a side's collage was laid out for, which may have changed since. */
-export function asLaid(b: Book, side: CoverSide): Book {
-  const on = savedChoice(b, side).placedOn
-  return on ? { ...b, trim: { ...b.trim, w: on.w, h: on.h }, bleed: on.bleed } : b
-}
+export const asLaid = (b: Book, side: CoverSide): Book => onPage(b, savedChoice(b, side).placedOn)
 
 /** The cells a collage was laid out in: of its number of photos now, unless the page was laid out for another one before the book grew. */
 function collageCellsOf(b: Book, choice: CoverChoice, side: CoverSide, els: readonly PhotoEl[]): Box[] {
@@ -351,13 +349,13 @@ export function coverForBuild(b: Book, items: readonly MediaItem[], autoId: stri
  */
 export function backForBuild(b: Book, items: readonly MediaItem[]): { choice: BackChoice | undefined; photoIds: string[] } {
   if (!b.backCover) return { choice: undefined, photoIds: [] }
-  const { look, parts: { laid: _laid, keptStrip, ...kept } } = splitBack(b.backCover)
+  const { look, parts: { laid: _laid, laidOn: _page, keptStrip, keptOn, ...kept } } = splitBack(b.backCover)
   const { photoIds: _ids, placedIds: _placed, placedOn: _on, keptPhotoId: _kept, ...saved } = look
-  void _ids; void _placed; void _on; void _kept; void _laid
+  void _ids; void _placed; void _on; void _kept; void _laid; void _page
   // A photo no longer in the book leaves a strip that is put away, with its tape.
   const known = new Set(b.photos.map((p) => p.id)), lost = new Set(keptStrip?.flatMap((e) => (e.type === 'photo' && !known.has(e.photoId) ? [e.id, `${e.id}.tape`] : [])))
   const away = keptStrip?.filter((e) => !lost.has(e.id))
-  const parts: BackChoice = { ...kept, ...(away?.length ? { keptStrip: away } : {}) }
+  const parts: BackChoice = { ...kept, ...(away?.length ? { keptStrip: away, ...(keptOn ? { keptOn } : {}) } : {}) }
   const { ids: [hero], picks } = coverSlots(b, 'back')
   const leftOut = hero !== undefined && !b.picks.includes(hero)
     && b.pages.some((p) => p.kind === 'content' && p.elements.some((e) => e.type === 'photo' && e.photoId === hero))

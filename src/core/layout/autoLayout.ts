@@ -14,7 +14,7 @@ import { backForBuild, coverForBuild } from '../coverPhotos'
 import { coverPaper, effectiveBack, patternOf, stylePaper } from '../styles'
 import { paperOf } from '../ops'
 import { applyPageLook } from '../bookLook'
-import { fillBackCover, withBackChoice } from './backCover'
+import { fillBackCover, withBackChoice, withKeptStrip } from './backCover'
 import { coverPhotoEl, layoutCover, photoBoxes } from './coverLayout'
 import { cellsFor, generatedPage, layoutCrewPage, layoutDedicationPage, polaroid, saidText } from './diary'
 import { heroPage, HERO_MIN_PHOTOS, pickHero } from './hero'
@@ -123,7 +123,7 @@ export function autoLayout(book: Book, items: MediaItem[], features?: Map<string
     })
   }
   // The back's own choice, whose photos leave those of the new front to it.
-  const back = backForBuild({ ...next, pages: [cover, ...book.pages.filter((p) => p.kind !== 'cover')] }, items)
+  const back = backForBuild(withKeptStrip({ ...next, pages: [cover, ...book.pages.filter((p) => p.kind !== 'cover')] }), items)
   next = withBackChoice(next, back.choice ?? {})
   const own = effectiveBack({ ...next, pages: [cover] }), pattern = patternOf(own)
   const spots = photoBoxes(next, own, 'back').photos

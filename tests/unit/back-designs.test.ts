@@ -600,7 +600,7 @@ describe('older books', () => {
 
   it('a back with only unticked parts still follows the front', () => {
     const b = setBackPart('made', false, its)(built())
-    expect(b.backCover).toEqual({ off: ['made'] })
+    expect(b.backCover).toEqual({ off: ['made'], laidOn: { w: b.trim.w, h: b.trim.h, bleed: b.bleed, safe: b.safe, gutterSafe: b.gutterSafe } })
     expect(back(setCoverDesign('illustrated')(b)).paperColor).toBe(PAPER)
     expect(NO_PHOTO.every((d) => strip(to(d)(b)).length === (d === 'illustrated' ? 0 : 3))).toBe(true)
   })

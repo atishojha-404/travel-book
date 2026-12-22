@@ -111,13 +111,16 @@ export const currentCover = (book: Book): CoverDesign => book.cover?.design ?? '
 /** The front cover's whole choice: Kraft in a book without one. */
 export const coverChoice = (book: Book): CoverChoice => book.cover ?? { design: 'kraft' }
 
-type BackKeeping = Pick<BackChoice, 'off' | 'strip' | 'taken' | 'keptStrip' | 'laid'>
+type BackKeeping = Pick<BackChoice, 'off' | 'strip' | 'taken' | 'keptStrip' | 'keptOn' | 'laid' | 'laidOn'>
 /** The back's saved choice in two: how it looks, and what it keeps about its parts. */
 export function splitBack(saved: BackChoice): { look: Omit<BackChoice, keyof BackKeeping>; parts: BackKeeping } {
-  const { off, strip, taken, keptStrip, laid, ...look } = saved
+  const { off, strip, taken, keptStrip, keptOn, laid, laidOn, ...look } = saved
   return {
     look,
-    parts: { ...(off ? { off } : {}), ...(strip ? { strip } : {}), ...(taken ? { taken } : {}), ...(keptStrip ? { keptStrip } : {}), ...(laid ? { laid } : {}) },
+    parts: {
+      ...(off ? { off } : {}), ...(strip ? { strip } : {}), ...(taken ? { taken } : {}), ...(keptStrip ? { keptStrip } : {}), ...(keptOn ? { keptOn } : {}),
+      ...(laid ? { laid } : {}), ...(laidOn ? { laidOn } : {}),
+    },
   }
 }
 

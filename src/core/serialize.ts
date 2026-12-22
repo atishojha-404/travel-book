@@ -9,7 +9,7 @@ import type { Look } from './bookLook'
 import { LANGS, SAY_KEYS, type LangId, type Said, type SayArg, type SayKey } from './lang'
 import { DOODLE_MAX_NUMBERS, DOODLE_MAX_STROKES, DOODLE_PT_MARGIN } from './doodle'
 import { isBackPhoto } from './backRoles'
-import { BACK_LINES, BACK_PARTS, FILTER_IDS, FRAMES, LOOK_KINDS, MAX_PHOTO_LOOKS, PATTERN_IDS, PIECE_KINDS, PLACE_MAX_CHARS, TITLE_PLACES, type BackChoice, type BackPart, type Book, type Box, type CoverChoice, type CrewMember, type Element, type PageLook, type PhotoLook, type PhotoRef, type PieceKind, type Stroke } from './model'
+import { BACK_LINES, BACK_PARTS, FILTER_IDS, FRAMES, LOOK_KINDS, MAX_PHOTO_LOOKS, PATTERN_IDS, PIECE_KINDS, PLACE_MAX_CHARS, TITLE_PLACES, type BackChoice, type BackPage, type BackPart, type Book, type Box, type CoverChoice, type CrewMember, type Element, type LaidPage, type PageLook, type PhotoLook, type PhotoRef, type PieceKind, type Stroke } from './model'
 import { QR_CAPTION_MM, QR_MIN_W, cleanQrCaption, cleanQrLink, qrBoxHeight } from './qrCode'
 import { MOOD, PIECE_FIELDS, WEATHER } from './pieces'
 import { MAX_TRIM_MM, MIN_TRIM_MM, PRINT_MARGIN_LIMITS, PRINT_SHOP_LIMITS, SIZE_PT_LIMITS } from './units'
@@ -379,6 +379,14 @@ function cleanPhotoLooks(v: unknown, photoIds: Set<string>): Record<string, Phot
   return out.length ? Object.fromEntries(out.reverse()) : undefined
 }
 
+/** The page something was laid out for, or undefined when it is not one. */
+const cleanLaidPage = (v: unknown): LaidPage | undefined =>
+  (isObj(v) && isNum(v.w) && isNum(v.h) && isNum(v.bleed) && v.w > 0 && v.h > 0 && v.bleed >= 0 ? { w: v.w, h: v.h, bleed: v.bleed } : undefined)
+function cleanBackPage(v: unknown): BackPage | undefined {
+  const page = cleanLaidPage(v)
+  return page && isObj(v) && isNum(v.safe) && isNum(v.gutterSafe) && v.safe >= 0 && v.gutterSafe >= 0 ? { ...page, safe: v.safe, gutterSafe: v.gutterSafe } : undefined
+}
+
 /** The fields the front and the back cover share, each kept only when it is usable. */
 function cleanCoverFields(v: Record<string, unknown>, photoIds: Set<string>): Omit<BackChoice, 'off'> {
   const out: Record<string, unknown> = {}
@@ -392,8 +400,7 @@ function cleanCoverFields(v: Record<string, unknown>, photoIds: Set<string>): Om
   // Each id belongs to its own slot, so with a bad one none can be trusted; the picks above still are.
   const placed = Array.isArray(v.placedIds) ? v.placedIds.slice(0, MAX_COVER_PHOTOS) : []
   if (placed.length && placed.every((id) => isStr(id) && photoIds.has(id))) out.placedIds = placed
-  const on = v.placedOn
-  if (isObj(on) && isNum(on.w) && isNum(on.h) && isNum(on.bleed) && on.w > 0 && on.h > 0 && on.bleed >= 0) out.placedOn = { w: on.w, h: on.h, bleed: on.bleed }
+  setOrDrop(out, 'placedOn', cleanLaidPage(v.placedOn))
   if (v.photoCount === 2 || v.photoCount === 3 || v.photoCount === 4) out.photoCount = v.photoCount
   if (isStr(v.keptPhotoId) && photoIds.has(v.keptPhotoId)) out.keptPhotoId = v.keptPhotoId
   setOrDrop(out, 'photoLooks', cleanPhotoLooks(v.photoLooks, photoIds))
@@ -437,10 +444,11 @@ function cleanBackCover(v: unknown, photoIds: Set<string>): BackChoice | undefin
   if (!isObj(v)) return undefined
   const parts = (list: unknown) => (Array.isArray(list) ? [...new Set(list.filter((p): p is BackPart => inList(BACK_PARTS, p)))] : [])
   const off = parts(v.off), taken = parts(v.taken), keptStrip = cleanStrip(v.keptStrip, photoIds), laid = cleanLaid(v.laid)
+  const keptOn = keptStrip && cleanBackPage(v.keptOn), laidOn = cleanBackPage(v.laidOn)
   return {
     ...cleanCoverFields(v, photoIds), ...(off.length ? { off } : {}),
     ...(v.strip === true ? { strip: true } : {}), ...(taken.length ? { taken } : {}),
-    ...(keptStrip ? { keptStrip } : {}), ...(laid ? { laid } : {}),
+    ...(keptStrip ? { keptStrip } : {}), ...(keptOn ? { keptOn } : {}), ...(laid ? { laid } : {}), ...(laidOn ? { laidOn } : {}),
   }
 }
 

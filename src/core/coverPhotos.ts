@@ -337,8 +337,8 @@ function builtChoice(b: Book, side: CoverSide, choice: CoverChoice, auto: string
  * picks were recorded counts its cover photo as picked when it is neither the app's choice now nor the last build's.
  */
 export function coverForBuild(b: Book, items: readonly MediaItem[], autoId: string | undefined): { choice: CoverChoice; photoIds: string[] } {
-  const { photoIds: saved, placedIds, placedOn: _on, keptPhotoId: _kept, fitted: _fitted, stickersOff, titleAt, ...choice } = coverChoice(b)
-  void _on; void _kept; void _fitted
+  const { photoIds: saved, placedIds, placedOn: _on, keptPhotoId: _kept, fitted: _fitted, wordsOn: _words, stickersOff, titleAt, ...choice } = coverChoice(b)
+  void _on; void _kept; void _fitted; void _words
   let { picks } = coverSlots(b)
   const shown = coverHeroId(b) ?? undefined
   if (!placedIds && shown !== undefined && !saved?.includes(shown)) {

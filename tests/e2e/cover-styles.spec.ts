@@ -358,3 +358,64 @@ test("cancelling the browser's colour box lets the panel off the page at once", 
   await radio(front(page), 'Design', 'Cloth').click()
   await expect.poll(() => isClear(page, 'cover')).toBe(true)
 })
+
+/** The title and the dates as drawn on the cover: their lines, in screen pixels. */
+async function coverWords(page: Page) {
+  return spreadPage(page, 'cover').locator('[data-type="text"]').evaluateAll((els) => els.slice(0, 2).map((el) => {
+    const range = document.createRange()
+    range.selectNodeContents(el)
+    const lines = Array.from(range.getClientRects()).filter((r) => r.width > 0)
+    return { text: el.textContent, top: Math.min(...lines.map((r) => r.top)), bottom: Math.max(...lines.map((r) => r.bottom)), size: Math.max(...lines.map((r) => r.height)) }
+  }))
+}
+const LONG_TITLE = 'Three Weeks Across the Himalayas and Back'
+
+test('renaming the trip on the Crew screen fits the title on the cover again', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  const errors = await start(page)
+  await openTrip(page)
+  await build(page)
+  await page.getByRole('button', { name: 'Book style', exact: true }).click()
+  await radio(front(page), 'Design', 'Plain colour').click()
+  await panelOf(page).getByRole('button', { name: 'Done' }).click()
+
+  const rename = async (title: string) => {
+    await page.getByRole('button', { name: 'Crew', exact: true }).click()
+    await page.getByRole('textbox', { name: 'Title', exact: true }).fill(title)
+    await page.getByRole('button', { name: 'Edit', exact: true }).click()
+    await expect(spreadPage(page, 'cover')).toContainText(title)
+    return coverWords(page)
+  }
+  const [short] = await rename('trip')
+  const [title, dates] = await rename(LONG_TITLE)
+  expect(title.text).toBe(LONG_TITLE)
+  expect(title.bottom).toBeLessThanOrEqual(dates.top + 1)
+  expect(title.size).toBeLessThan(short.size)
+  const [again] = await rename('trip')
+  expect(again.size).toBeCloseTo(short.size, 0)
+  expect(errors).toEqual([])
+})
+
+test('typing a new title on the cover fits it, and one Undo brings the old one back', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  const errors = await start(page)
+  await openTrip(page)
+  await build(page)
+  await page.getByRole('button', { name: 'Book style', exact: true }).click()
+  await radio(front(page), 'Design', 'Plain colour').click()
+  await panelOf(page).getByRole('button', { name: 'Done' }).click()
+
+  const before = await coverWords(page)
+  await spreadPage(page, 'cover').getByText(before[0].text!, { exact: true }).dblclick()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.type(LONG_TITLE)
+  await page.mouse.click(5, 895)
+  await expect(spreadPage(page, 'cover')).toContainText(LONG_TITLE)
+  const [title, dates] = await coverWords(page)
+  expect(title.text).toBe(LONG_TITLE)
+  expect(title.bottom).toBeLessThanOrEqual(dates.top + 1)
+  await page.getByRole('button', { name: 'Undo' }).click()
+  await expect(spreadPage(page, 'cover')).not.toContainText(LONG_TITLE)
+  expect(await coverWords(page)).toEqual(before)
+  expect(errors).toEqual([])
+})

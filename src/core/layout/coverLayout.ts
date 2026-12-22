@@ -9,8 +9,9 @@ import type { Said } from '../lang'
 import { BAND_FRACTION } from '../paper'
 import { isColourDesign } from '../coverColour'
 import { CLOTH_COLOURS, LINE_HEIGHT, PT_TO_MM } from '../style'
-import { FONT_SCALE, coverPaper, patternOf, sizeFactor } from '../styles'
+import { FONT_SCALE, STYLES, coverPaper, patternOf, sizeFactor } from '../styles'
 import { safeBox } from '../units'
+import { sameBox } from './backPlaces'
 import { estimateTextHeightMm, polaroid, saidText, text } from './diary'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
@@ -319,24 +320,33 @@ function balancedBox(t: string, box: Box, pt: number, style: StyleId): Box {
   return { ...box, x: box.x + (box.w - w) / 2, w }
 }
 
+/** Whether `box` may be one balancedBox made narrower from `full`: about the same middle, by whole millimetres. */
+export function isNarrowed(box: Box, full: Box): boolean {
+  const by = full.w - box.w
+  return by > 0.5 && Math.abs(by - Math.round(by)) < 1e-6 && sameBox({ ...full, x: full.x + by / 2, w: box.w }, box)
+}
+
 /** The diary size of the title or the dates before any fitting. */
 const fullPt = (box: Box, role: 'title' | 'dates', scale: number): number =>
   (role === 'title' ? Math.min(scale * 48, box.h * 2.2) : Math.min(datesScale(scale) * 24, box.h * 2))
 
 /**
  * The diary size the app gives a cover's title or dates saying `t`. The old designs with the title at the top never
- * shrink a long one, as they always were; everywhere else it fits its box.
+ * shrink a long one, as they always were; everywhere else it fits its box, in the style's font or in `font`, the owner's.
  */
-export function coverTextPt(book: Book, choice: CoverChoice, hasDates: boolean, role: 'title' | 'dates', t: string): number {
+export function coverTextPt(book: Book, choice: CoverChoice, hasDates: boolean, role: 'title' | 'dates', t: string, font: FontId = STYLES[book.theme].headingFont): number {
   const box = coverSpots(book, choice, hasDates)[role]
   const full = fullPt(box, role, textScale(book, choice, hasDates))
-  return !isColourDesign(choice.design) && titleAtOf(choice) === 'top' ? full : fitPt(t, box, full)
+  // A font of the owner's is drawn at the style's size, which makes it look bigger or smaller than the style's.
+  const looks = sizeFactor(role, STYLES[book.theme].headingFont) / sizeFactor(role, font)
+  return !isColourDesign(choice.design) && titleAtOf(choice) === 'top' ? full : fitPt(t, box, full * looks) / looks
 }
 
 /** Where the title saying `t` goes when it has the size the app gives it (coverTextPt). */
-export function titleBox(book: Book, choice: CoverChoice, hasDates: boolean, t: string): Box {
+export function titleBox(book: Book, choice: CoverChoice, hasDates: boolean, t: string, font: FontId = STYLES[book.theme].headingFont): Box {
   const { title } = coverSpots(book, choice, hasDates)
-  return isColourDesign(choice.design) ? balancedBox(t, title, coverTextPt(book, choice, hasDates, 'title', t), book.theme) : title
+  // How wide words are is known for the styles' fonts only.
+  return isColourDesign(choice.design) && font === STYLES[book.theme].headingFont ? balancedBox(t, title, coverTextPt(book, choice, hasDates, 'title', t), book.theme) : title
 }
 
 /** Whether a cover keeps a place for the lines an export adds. The old designs with the title at the top never did. */

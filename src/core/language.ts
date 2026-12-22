@@ -3,6 +3,7 @@
 // is rewritten in the new one, any other loses its record so later changes leave it alone. Nothing moves.
 import { langOf, say, type LangId, type Said } from './lang'
 import { isBackText, partOfRecord } from './backRoles'
+import { refitWords } from './layout/coverWords'
 import type { BackChoice, Book, Element, Page, PhotoLook } from './model'
 import type { Op } from './ops'
 
@@ -92,16 +93,16 @@ const rewriteStrip = (c: BackChoice, from: LangId, to: LangId): BackChoice =>
 /**
  * Change the book language in one Op: recorded values still as the app wrote them are rewritten, edited ones keep
  * their text and lose their record. Only recorded values and `book.lang` change (absent for English); nothing is
- * moved, resized or laid out, and `langReady` is left as it is. The current language returns the same book.
+ * moved, resized or laid out but the cover's dates, which are fitted to their new words, and `langReady` is left as it is. The current language returns the same book.
  */
 export const setLanguage = (lang: LangId): Op => b => {
   const from = langOf(b)
   if (from === lang) return b
   const { lang: _old, ...rest } = b
   void _old
-  return {
+  return refitWords(b, {
     ...rest, ...(lang !== 'en' ? { lang } : {}),
     ...(b.cover ? { cover: rewriteLooks(b.cover, from, lang) } : {}), ...(b.backCover ? { backCover: rewriteStrip(rewriteLooks(b.backCover, from, lang), from, lang) } : {}),
     pages: b.pages.map((p) => rewritePage(p, from, lang)),
-  }
+  })
 }

@@ -7,7 +7,7 @@ import { rendered } from '../language'
 import type { MediaItem } from '../media'
 import { BACK_LINES, type BackChoice, type BackPage, type BackPart, type Book, type Box, type CoverChoice, type Element, type Stroke } from '../model'
 import type { Op } from '../ops'
-import { effectiveBack, restyleText, roleDefault, sizeFactor, type StyledCover } from '../styles'
+import { coverChoice, effectiveBack, restyleText, roleDefault, sizeFactor, type StyledCover } from '../styles'
 import { onPage, pageOf, safeBox, samePage } from '../units'
 import { backElements, barStrokes, isWanted, makePart, showsPhoto, stripPhotos } from './backMake'
 import {
@@ -128,10 +128,12 @@ const onPartPage = (b: Book, on: BackPage | undefined, piece: Piece): Book => on
 export const isBackStale = (b: Book): boolean =>
   [b.backCover?.laidOn, ...Object.values(b.backCover?.partsOn ?? {})].some((on) => on && !samePage(on, pageOf(b)))
 
-/** The book with the page its back was laid out for noted, before a change of the page that does not lay it out again. */
+/** The book with the page its covers were laid out for noted, before a change of the page that does not lay them out again. */
 export function withPageNoted(b: Book): Book {
   const page = !b.backCover?.laidOn && backPage(b)
-  return page ? withBackChoice(b, { ...b.backCover, laidOn: laidPage(b, page) ?? pageOf(b) }) : b
+  const out = page ? withBackChoice(b, { ...b.backCover, laidOn: laidPage(b, page) ?? pageOf(b) }) : b
+  const front = coverChoice(b)
+  return front.wordsOn || !b.pages.some((p) => p.kind === 'cover') ? out : { ...out, cover: { ...front, wordsOn: pageOf(b) } }
 }
 const withElements = (b: Book, i: number, elements: Element[]): Book => ({ ...b, pages: b.pages.map((p, j) => (j === i ? { ...p, elements } : p)) })
 

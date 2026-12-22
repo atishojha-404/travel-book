@@ -63,6 +63,10 @@ Photos marked *to the bleed* run off the page by the book's bleed on the outer e
 - **Title size:** alone on the page the title is 1.4 times its usual size; beside a photo it grows as far as the page has
   room, to the same size on A4 portrait. The dates grow a quarter as much. A title that would end in a short last line
   gets a narrower box in the six new designs, so that its lines are more even.
+- **New words:** a title or dates still as big and where the app put them are fitted again when their words change (a
+  rename, typing on the page, another language), in the same undo step, on the page they were laid out for. Words the
+  owner sized, moved or widened stay. The old designs with the title at Top never fit it, as before. Choosing a design
+  again also fits a title that was saved before this and does not fit its place.
 - **Photo band:** the dark band keeps today's opacity and height. At Bottom it covers the same share at the foot; at
   Middle it is centred.
 - **Old designs with a new title place:** at Top, Kraft, Cloth and Photo are exactly as today. Kraft and Cloth at Bottom
@@ -195,6 +199,8 @@ minutes).
   the owner re-worded, moved or coloured stays and stays ticked, and an edited strip is put away, to come back when ticked.
 - Using a look whose cover design and title place the book has already lays nothing out again (a collage with another number of photos is laid out again): a title or photo the owner
   moved stays where it is, and only the colours, pattern and ticks change.
+- A paper the owner put on a cover stays when the look has the design that cover has already, and so does the cover's own
+  colour, which its words are made to read on.
 - A look in another language changes the language first, so the parts are ticked by the words the book gets.
 - New saved fields: on `book.cover`, `color`, `pattern`, `titleAt`, `photoIds`; and `book.backCover` with the same fields
   plus `design`, `illustration`, `clothColor` and `off` (parts unticked); the remembered photo settings; and a mark that the app took the corner

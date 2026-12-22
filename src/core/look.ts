@@ -9,24 +9,22 @@ import {
 import { sameBox } from './layout/backPlaces'
 import { isBackStale, relayBack, restyleBackElement, withBackChoice } from './layout/backCover'
 import {
-  collageCount, cornerStickers, coverHero, coverPhotoEl, coverSpots, coverTextPt, hasNoPhoto, hasPolaroid, photoBoxes, titleAtOf, titleBox, titlePlaces, type CoverSide,
+  collageCount, cornerStickers, coverHero, coverPhotoEl, coverSpots, hasNoPhoto, hasPolaroid, photoBoxes, titleAtOf, titlePlaces, type CoverSide,
 } from './layout/coverLayout'
+import { isCoverText, refitWords, relaidText } from './layout/coverWords'
 import { rotatedBounds } from './layout/diary'
 import type { MediaItem } from './media'
 import type { BackChoice, Book, Box, CoverChoice, CoverDesign, Element, IllustrationId, Page, PatternId, StyleId, TitlePlace } from './model'
 import { FULL_CROP, setPagePaper, withPaper, type Op } from './ops'
 import { CLOTH_COLOURS } from './style'
-import { STYLES, coverChoice, coverPaper, effectiveBack, patternOf, pickTapeColor, placeOf, restyleText, samePaper, sizeFactor, splitBack, stylePaper } from './styles'
+import { STYLES, coverChoice, coverPaper, effectiveBack, patternOf, pickTapeColor, placeOf, restyleText, samePaper, splitBack, stylePaper } from './styles'
 import { onPage } from './units'
 
-type TextEl = Extract<Element, { type: 'text' }>
 
 export { coverHeroId, coverPhotoIds, designProblem }
 
 /** How far (mm) beyond the hero's rotated bounds the centre of its tape may lie. */
 const TAPE_REACH = 10
-
-const isCoverText = (e: Element): e is TextEl & { role: 'title' | 'dates' } => e.type === 'text' && (e.role === 'title' || e.role === 'dates')
 
 /** Index of the hero's tape: the element right after the hero, if it is tape centred on (or near) the hero. */
 function heroTapeIndex(els: Element[], heroIdx: number): number {
@@ -46,27 +44,6 @@ function aboveTexts(els: Element[]): number {
 }
 
 const near = (a: number, b: number) => Math.abs(a - b) < 1e-6
-
-/**
- * The title or the dates restyled for the new cover, in their new place, and resized when they were still at a size
- * the app gave them. Also that size (pt, in Diary's fonts) when it is not the usual one.
- */
-function relaidText(b: Book, e: TextEl & { role: 'title' | 'dates' }, from: CoverChoice, to: CoverChoice, hasDates: boolean): { e: TextEl; fitted?: number } {
-  const restyled = restyleText(e, { style: b.theme, cover: from }, { style: b.theme, cover: to }, 'cover')
-  const box = coverSpots(b, to, hasDates)[e.role]
-  // The app sized it for its own wording, for the title it was built with, for a short one, or for wording since
-  // changed, which is noted; with the dates there or since deleted; and in the style's font.
-  const factor = sizeFactor(e.role, STYLES[b.theme].headingFont)
-  const was = [e.text, b.title, ''].flatMap((t) => [true, false].map((dates) => coverTextPt(b, from, dates, e.role, t)))
-  const note = from.fitted?.[e.role]
-  if (![...was, ...(note === undefined ? [] : [note])].some((pt) => near(pt * factor, e.sizePt))) return { e: { ...restyled, box } }
-  const now = coverTextPt(b, to, hasDates, e.role, e.text)
-  const at = e.role === 'title' ? titleBox(b, to, hasDates, e.text) : box
-  return {
-    e: { ...restyled, box: at, ...(near(now * factor, e.sizePt) ? {} : { sizePt: now * factor }) },
-    ...(near(now, coverTextPt(b, to, hasDates, e.role, '')) ? {} : { fitted: now }),
-  }
-}
 
 /** The corner stickers still exactly where the app put them on this cover: per corner, the sticker or undefined. */
 function untouchedStickers(b: Book, els: Element[], cover: CoverChoice): (Element | undefined)[] {
@@ -182,8 +159,8 @@ function changeCover(b: Book, page: Page, to: CoverChoice, items: readonly Media
 
   const slots = coverSlots(b), laid = slots.shown.length
   const fill = newDesign ? coverHeroId(b) !== null : newCount || refill
-  const { stickersOff: _off, fitted: _fitted, ...bare } = withoutPhotos(to)
-  void _off; void _fitted
+  const { stickersOff: _off, fitted: _fitted, wordsOn: _on, ...bare } = withoutPhotos(to)
+  void _off; void _fitted; void _on
   // A collage made before the book grew keeps its number of photos when only its title moves.
   const choice: CoverChoice = !fill && to.design === 'collage' && laid !== collageCount(b, to) ? { ...bare, photoCount: laid as 2 | 3 | 4 } : bare
   const { ids, notes } = laidPhotos(b, 'front', choice, items, fill)
@@ -288,7 +265,10 @@ function switchDesign(b: Book, design: CoverDesign, opts: CoverOpts, place: Titl
   const titleAt = place && titlePlaces(design).includes(place) ? place : undefined
   const { choice, same } = designChoice(from, page, design, opts)
   const to = withCount(b, was, { ...choice, ...(titleAt ? { titleAt } : {}) }, opts.photoCount)
-  if (same && to.photoCount === was.photoCount && titleAtOf(to) === titleAtOf(was)) return hasGaps(b, 'front') ? changeCover(b, page, to, opts.items, true) : b
+  if (same && to.photoCount === was.photoCount && titleAtOf(to) === titleAtOf(was)) {
+    // A book saved before renamed titles were fitted may have one over its dates.
+    return hasGaps(b, 'front') ? changeCover(b, page, to, opts.items, true) : refitWords(b, b)
+  }
   return repaper(b, changeCover(b, page, to, opts.items), page, coverHeroId(b), opts.items)
 }
 

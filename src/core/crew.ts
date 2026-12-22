@@ -2,6 +2,7 @@
 // page, the dedication placeholder, the cover title, the back cover's blurb) and never re-run autoLayout, so the user's
 // edits on every other page survive.
 import { refreshBackBlurb } from './layout/backCover'
+import { refitWords } from './layout/coverWords'
 import { layoutCrewPage, layoutDedicationPage } from './layout/diary'
 import { rendered } from './language'
 import type { Op } from './ops'
@@ -47,12 +48,12 @@ export const setBookInfo = (info: { title?: string; author?: string }): Op => (b
   if (title === b.title && author === b.author) return b
   let next: Book = { ...b, title, author }
   if (title !== b.title) {
-    next = {
+    next = refitWords(b, {
       ...next,
       pages: next.pages.map((p) => (p.kind !== 'cover' ? p : {
         ...p, elements: p.elements.map((e) => (e.type === 'text' && e.role === 'title' ? { ...e, text: title } : e)),
       })),
-    }
+    })
   }
   if (author !== b.author) next = refresh(next, 'dedication', layoutDedicationPage(next, null), isDedicationGenerated)
   return next

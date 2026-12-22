@@ -1,6 +1,7 @@
 import { isBackText, partOfText } from './backRoles'
 import { isColourDesign } from './coverColour'
 import { withPageNoted } from './layout/backCover'
+import { refitWords } from './layout/coverWords'
 import { fillForPanoramas, isPanoramaHalf, panoramaPartner, startsPair, repairPanoramas } from './layout/panorama'
 import { pageSide, repad } from './layout/spreads'
 import type { Book, Box, Element, FilterId, FrameId, Page, PageKind, PrintShop } from './model'
@@ -38,8 +39,8 @@ function withPage(b: Book, pageId: string, fn: (p: Page) => Page): Book {
   return { ...b, pages }
 }
 
-export const updateElement = (pageId: string, elId: string, patch: Partial<Element>): Op => b =>
-  withPage(b, pageId, p => {
+export const updateElement = (pageId: string, elId: string, patch: Partial<Element>): Op => b => {
+  const out = withPage(b, pageId, p => {
     const i = p.elements.findIndex(e => e.id === elId)
     if (i < 0) return p
     const elements = p.elements.slice()
@@ -54,6 +55,8 @@ export const updateElement = (pageId: string, elId: string, patch: Partial<Eleme
     elements[i] = next
     return { ...p, elements }
   })
+  return 'text' in patch ? refitWords(b, out) : out
+}
 
 /** Set one text field of a piece, or remove it when `value` is ''. A key the piece's kind does not have is ignored. */
 export const setPieceField = (pageId: string, elId: string, key: string, value: string): Op => b =>

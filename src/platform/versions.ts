@@ -6,6 +6,7 @@
 import { createStore, del, delMany, entries, get, keys, set, type UseStore } from 'idb-keyval'
 import type { Book } from '../core/model'
 import { isDeviceKey } from './folder'
+import { withRoom } from '../offline/room'
 import { isFull, putSafely } from './idbWrite'
 import { photosAllIn, sameBook, sharesPhotos } from '../core/serialize'
 
@@ -267,7 +268,7 @@ async function storeOne(v: NewVersion): Promise<{ result: AddResult; tidy?: () =
     if (plan.relabel) {
       const { id, reason } = plan.relabel
       const old = await get<Version>(keyOf(id), versionStore())
-      if (old) await putVersion(keyOf(id), { ...old, reason })
+      if (old) await withRoom(() => putVersion(keyOf(id), { ...old, reason }))
     }
     const { add } = plan
     if (!add) return { result: { stored: false } }
@@ -275,7 +276,7 @@ async function storeOne(v: NewVersion): Promise<{ result: AddResult; tidy?: () =
     const over = plan.drop.map(keyOf)
     let gone: string[] = []
     try {
-      await putVersion(key, add)
+      await withRoom(() => putVersion(key, add)) // before any older version has to go
     } catch (e) {
       if (!isFull(e)) throw e
       gone = await makeRoomAndPut(key, add, (plan.own ?? []).slice(0, -VERSION_LIMITS.floor).map(keyOf), e)

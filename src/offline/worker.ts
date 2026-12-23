@@ -7,7 +7,7 @@
 //     hash; the record that it is complete is written last.
 //  3. The page is answered from here at once only if it is the version this worker came with, complete, and its last
 //     start went well. In every other case it comes from the internet as without a worker, and from here only if that
-//     fails: then the last version that is known to have started. So nobody stays on an old version that could not be
+//     fails: this version if it ever started, else the last that has. So nobody stays on an old version that could not be
 //     replaced, or on one that does not start.
 //  4. All other files have an address of their own per content (scripts/offline-release.ts), so a window finds the files
 //     of its version by asking for them, whichever worker answers, until no window needs them. No list of who has which
@@ -18,12 +18,17 @@
 // talk to it, so the messages (Ask, Status) only ever gain fields.
 
 import { storePrefix, type Release, type ReleaseFile } from './release'
+import { removeStore } from './removeStore'
 
 export type { Release, ReleaseFile } from './release'
 
 /**
- * What a page asks, with its own version. keep: load some more of the files; state: only tell; started: the page works;
- * distrust: the server seems to have no worker any more, so ask the internet for the next page; tidy: remove versions no window uses. Each gets a Status back.
+ * What a page asks, with its own version; it gets a Status back.
+ * - keep: load some more of the files
+ * - state: only tell
+ * - started: the page works
+ * - distrust: the server seems to have no worker any more; ask the internet for the next page
+ * - tidy: remove versions no window uses
  */
 export interface Ask { type: 'keep' | 'state' | 'started' | 'distrust' | 'tidy'; version: string }
 export interface Status {
@@ -114,8 +119,13 @@ export function startWorker(sw: WorkerWorld, release: Release): void {
         if (hit) return hit
       }
     }
-    // A store that can't be read: as if there were none.
-    return await limited(kept()).catch(() => undefined) ?? sw.fetch(r)
+    // A store that can't be read: as if there were none. One that is only slow is all there is without internet.
+    const hit = kept().catch(() => undefined)
+    return await limited(hit).catch(() => undefined) ?? sw.fetch(r).catch(async (e) => {
+      const late = await hit
+      if (late) return late
+      throw e
+    })
   }
 
   async function page(url: string): Promise<Response> {
@@ -136,7 +146,8 @@ export function startWorker(sw: WorkerWorld, release: Release): void {
     if (mine) await Promise.race([check().catch(() => {}), late])
     const fallback = async () => {
       const whole = (await versions()).filter((v) => v.at), started = whole.filter((v) => v.started)
-      const last = started.find((v) => v.name !== own) ?? started[0] ?? whole[0]
+      // This one if it ever worked: its last start may only have been cut short.
+      const last = started.find((v) => v.name === own) ?? started[0] ?? whole.find((v) => v.name !== own) ?? whole[0]
       return last && { page: await look(last.name, at('')), started: last.started }
     }
     const last = await limited(fallback()).catch(() => undefined)
@@ -193,25 +204,27 @@ export function startWorker(sw: WorkerWorld, release: Release): void {
     if (await complete(own)) return
     const { files, bytes } = await missing()
     const { quota, usage } = await sw.estimate().catch(() => ({ quota: undefined, usage: undefined }))
-    if (quota !== undefined && quota - (usage ?? 0) < bytes + SPARE_BYTES) { await caches.delete(own); return 'full' }
-    const cache = await caches.open(own), until = sw.now() + STEP_MS
+    if (quota !== undefined && quota - (usage ?? 0) < bytes + SPARE_BYTES) { await removeStore(caches, own); return 'full' }
+    const until = sw.now() + STEP_MS
+    // Opened for each, as it may be removed meanwhile to make room for a book.
+    const put = async (url: string, res: Response) => (await caches.open(own)).put(url, res)
     let failed: Status['failed']
     await Promise.all(Array.from({ length: LANES }, async () => {
       while (files.length && failed !== 'full' && sw.now() < until) {
         const next = files.shift()!
         let res: Response
         try { res = await get(next) } catch (e) { failed ??= e instanceof Mismatch ? 'mismatch' : 'network'; continue }
-        try { await cache.put(at(next[0]), res) } catch { failed = 'full' }
+        try { await put(at(next[0]), res) } catch { failed = 'full' }
       }
     }))
     if (!failed && !files.length) {
       try {
-        await cache.put(TRUSTED, new Response(''))
-        await cache.put(COMPLETE, new Response(String(sw.now())))
+        await put(TRUSTED, new Response(''))
+        await put(COMPLETE, new Response(String(sw.now())))
       } catch { failed = 'full' }
     }
     // Half a version is of no use where there is no room for the rest.
-    if (failed === 'full') await caches.delete(own)
+    if (failed === 'full') await removeStore(caches, own)
     return failed
   }
   /** One for all windows. */
@@ -238,7 +251,7 @@ export function startWorker(sw: WorkerWorld, release: Release): void {
       const most = stay.size + (last && stay.has(last.name) && last.name !== prefix + asking ? 1 : 2)
       if (!alone) for (const v of rest) if (stay.size < most) stay.add(v.name)
     }
-    for (const name of await names()) if (!stay.has(name)) await caches.delete(name)
+    for (const name of await names()) if (!stay.has(name)) await removeStore(caches, name)
     // The version of a page that has one may still be in use; else nothing is left to do here.
     if (release.withdrawn && !asking) await sw.registration.unregister()
   }
@@ -292,7 +305,7 @@ export function startWorker(sw: WorkerWorld, release: Release): void {
           if (type === 'distrust' && status.ready) await (await caches.open(own)).delete(TRUSTED)
           status.doubtful = status.ready && !(await look(own, TRUSTED)) && !(await look(own, STARTED))
         }
-      } catch { status.failed ??= 'full' } // the store refuses: nothing can be kept here for now
+      } catch { if (type === 'keep') status.failed ??= 'full' } // the store refuses: nothing can be kept here for now
       e.ports[0]?.postMessage(status)
     })())
   })

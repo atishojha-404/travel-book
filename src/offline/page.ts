@@ -58,7 +58,7 @@ export function createOffline({ container, version, scope, saveData, idle, pause
   }
   /** Has the browser look for a new worker, and waits until one that is found has taken over. */
   async function newest(reg: ServiceWorkerRegistration): Promise<ServiceWorker | null> {
-    try { await reg.update(); if (doubted) { doubted = false; if (reg.active) await say(reg.active, 'started') } } catch {
+    try { await reg.update(); doubted = false } catch {
       // Without internet that is nothing. But a server that answers and has no good worker may have gone back to a
       // release from before there was one, and nobody may be held here by that: the next visit asks it for the page.
       if (reg.active && await served().catch(() => false)) { doubted = true; await say(reg.active, 'distrust') }
@@ -79,7 +79,7 @@ export function createOffline({ container, version, scope, saveData, idle, pause
   let doubted = false
   /** Asked for by a press. */
   let pressed = false
-  let looked = -Infinity, looking = false
+  let looked = -Infinity, looking = false, givenUp = false
   async function look() {
     if (looking) return
     looking = true
@@ -87,9 +87,11 @@ export function createOffline({ container, version, scope, saveData, idle, pause
     try {
       const worker = await newest(await container!.register(`${scope}sw.js`, { scope, updateViaCache: 'none' }))
       const rest = !pressed && wasFull(now()), allowed = pressed || (!saveData && !rest)
+      givenUp = false
       let tries = 0, left = Infinity
       for (let ask: Ask['type'] = 'state'; worker; ask = 'keep') {
         const s = await say(worker, ask)
+        if (givenUp) return // its room is for the person's own things
         if (s?.failed === 'full') noteFull(now())
         else if (s?.failed) {
           if (s.bytes < left) tries = 0
@@ -100,6 +102,8 @@ export function createOffline({ container, version, scope, saveData, idle, pause
         if (!s || s.failed) { set({ kind: s?.kept ? 'ready' : 'none' }); return }
         if (s.ready) {
           set({ kind: 'ready', update: s.version !== version && !s.doubtful })
+          // Also on the first visit, whose page came without the worker.
+          if (s.version === version && !doubted) await say(worker, 'started')
           await say(worker, 'tidy')
           return
         }
@@ -119,7 +123,7 @@ export function createOffline({ container, version, scope, saveData, idle, pause
     if (worker) await say(worker, 'tidy', '')
   }
 
-  onGivenUp(() => { if (state.kind !== 'off') set({ kind: 'none', update: false }) })
+  onGivenUp(() => { givenUp = true; if (state.kind !== 'off') set({ kind: 'none', update: false }) })
 
   let started = false
   /** To be called when the app is on screen: that is what tells the worker that this version works. */

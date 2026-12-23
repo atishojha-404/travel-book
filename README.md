@@ -189,7 +189,7 @@ starts with the rules it follows) with the list and the hashes of all files. `sr
   workflow stops when the file is missing.
 - Files of `public/` get a folder name that changes with their contents: always use `publicUrl()` for them.
 
-To take the feature back, build with `WITHDRAW_OFFLINE=1` (`0` or nothing means no) (on GitHub: set the repository variable of that name to `1` and
+To take the feature back, build with `WITHDRAW_OFFLINE=1`; `0` or nothing means no (on GitHub: set the repository variable of that name to `1` and
 run the workflow again). Everyone who then visits gets the app from the internet only, and what it kept of its own files
 is removed; trips and books stay.
 

@@ -4,7 +4,7 @@
 import { clear, createStore, del, delMany, entries, get, keys, set, type UseStore } from 'idb-keyval'
 import type { Backup } from '../core/backup'
 import type { Book } from '../core/model'
-import { giveUpKeptApp } from '../offline/room'
+import { withRoom } from '../offline/room'
 import { isDeviceKey } from './folder'
 import { isFull, putSafely } from './idbWrite'
 import type { Thumb } from './thumbnail'
@@ -55,12 +55,8 @@ export function autosave(folderKey: string, book: Book, backup?: Backup): Promis
     if (!isFull(e)) throw e
     // Thumbnails can be made again, the book cannot.
     await clear(thumbStore())
-    await putSafely(saveStore(), folderKey, draft).catch(async (e) => {
-      if (!isFull(e)) throw e
-      // Nor does anyone want the app kept for later at the price of their book.
-      await giveUpKeptApp().catch(() => {})
-      await putSafely(saveStore(), folderKey, draft)
-    })
+    // Nor does anyone want the app kept for later at the price of their book.
+    await withRoom(() => putSafely(saveStore(), folderKey, draft))
   })
 }
 
@@ -114,7 +110,7 @@ export async function clearFolderAutosaves(folderName: string, folderKey: string
 
 /** User-uploaded sticker image (also the only copy when the trip folder is read-only). */
 export function putUserSticker(folderKey: string, id: string, blob: Blob): Promise<void> {
-  return set(`${folderKey}/${id}`, blob, stickerStore())
+  return withRoom(() => putSafely(stickerStore(), `${folderKey}/${id}`, blob))
 }
 
 /** Sticker ids are random UUIDs: one stored under an older key of the folder is still this sticker. */

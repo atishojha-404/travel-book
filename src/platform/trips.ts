@@ -3,6 +3,7 @@
 // before it is recorded, so one that got in half-way is never listed. The draft, stickers, thumbnails and versions are
 // where a folder's are (store.ts, versions.ts), under the trip's key.
 import { createStore, del, delMany, get, keys, values, type UseStore } from 'idb-keyval'
+import { withRoom } from '../offline/room'
 import { deviceKeyOf } from './folder'
 import { changeSafely, isFull, putSafely } from './idbWrite'
 import { clearTripData, loadAutosave } from './store'
@@ -55,7 +56,7 @@ export async function getTrip(id: string): Promise<DeviceTrip | null> {
 /** Makes a trip with no photos yet, under `name` or, when that is taken, one near it. */
 export async function createTrip(name: string): Promise<DeviceTrip> {
   const trip: DeviceTrip = { id: crypto.randomUUID(), name: freeName(name, (await listTrips()).map((t) => t.name)), createdAt: new Date().toISOString(), photos: [] }
-  await putSafely(tripStore(), trip.id, trip)
+  await withRoom(() => putSafely(tripStore(), trip.id, trip))
   return trip
 }
 
@@ -66,7 +67,7 @@ export async function lastChanged(t: DeviceTrip): Promise<string> {
 
 /** Changes a trip's record as it is now; false when the trip is gone. */
 export function updateTrip(id: string, change: Partial<DeviceTrip> | ((t: DeviceTrip) => DeviceTrip)): Promise<boolean> {
-  return changeSafely<DeviceTrip>(tripStore(), id, (t) => (typeof change === 'function' ? change(t) : { ...t, ...change }))
+  return withRoom(() => changeSafely<DeviceTrip>(tripStore(), id, (t) => (typeof change === 'function' ? change(t) : { ...t, ...change })))
 }
 
 /** The trip was deleted, in another tab, while it was being copied into. */
@@ -88,11 +89,12 @@ export function withTrip<T>(id: string, run: () => Promise<T>): Promise<T> {
 export async function putPhoto(id: string, file: Blob, meta: TripPhoto): Promise<void> {
   const k = photoKey(id, meta.relPath)
   try {
-    await putSafely(photoStore(), k, file)
+    await withRoom(() => putSafely(photoStore(), k, file))
   } catch (e) {
     if (isFull(e)) throw e
     // Safari has had versions that refuse to keep a file ("Error preparing Blob/File data"); its bytes they do keep.
-    await putSafely(photoStore(), k, { bytes: await file.arrayBuffer() })
+    const bytes = await file.arrayBuffer()
+    await withRoom(() => putSafely(photoStore(), k, { bytes }))
   }
   try {
     if (!(await updateTrip(id, (t) => ({ ...t, photos: [...t.photos.filter((p) => p.relPath !== meta.relPath), meta] })))) throw new TripGone()

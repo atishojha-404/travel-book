@@ -177,8 +177,8 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
   lineDone.current = downloadedAt !== null
   useLayoutEffect(() => { if (lineDone.current) setLineSince(null) }, [tab])
 
-  // The line that a new version is ready, never together with the one above, which goes first. It comes as a trip or a screen opens, or while the app is out of sight, and
-  // once closed not again: the next start uses the new version anyway.
+  // The line that a new version is ready. It comes as a trip or a screen opens, or while the app is out of sight; never
+  // beside the one above, which goes first; and once closed not again, as the next start uses the new version anyway.
   const { update } = useOffline()
   const [updateLine, setUpdateLine] = useState<'none' | 'shown' | 'closed'>('none')
   const showUpdate = () => { if (update) setUpdateLine((l) => (l === 'closed' ? l : 'shown')) }

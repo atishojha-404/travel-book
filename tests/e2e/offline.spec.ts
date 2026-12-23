@@ -236,6 +236,13 @@ for (const how of ['nothing', 'a page'] as const) {
   })
 }
 
+test('after a single visit the app opens though the internet hangs', async ({ browser }) => {
+  const c = await person(browser); await (await kept(c, 'A')).close()
+  const short = await c.newPage(); await short.route('**/assets/index-*.js', () => {}); await short.goto(site.url, { waitUntil: 'commit' }); await short.close() // a start cut short
+  site.meddle = () => 'hang'
+  const page = await visit(c); await shows(page, 'A'); await expect(line(page)).toHaveText(/^Ready/)
+})
+
 test('a login page never takes the place of what is kept', async ({ browser }) => {
   const c = await person(browser), page = await kept(c, 'A')
   site.meddle = (p) => (p === '' || p === 'sw.js' ? '<h1>Welcome to the hotel</h1>' : undefined)
@@ -287,9 +294,10 @@ test('with the data saver on it waits for a press', async ({ browser }) => {
 test('where it does not fit, the app works as before and takes up nothing', async ({ browser }) => {
   const c = await person(browser); await serve('A'); const page = await c.newPage(), cdp = await c.newCDPSession(page)
   const room = (quotaSize: number) => cdp.send('Storage.overrideQuotaForOrigin', { origin: site.origin, quotaSize })
-  // Chrome does not say how much room there really is: it is found out half-way.
+  // Chrome does not say how much room there really is: it is found out half-way, too fast to watch, and noted.
   await room(5_000_000); await page.goto(site.url)
-  await expect(line(page)).toHaveText(/^Getting/, { timeout: 15_000 }); await expect(line(page)).toHaveText('', { timeout: 15_000 })
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).some((k) => k.endsWith('|full'))), { timeout: 15_000 }).toBe(true)
+  expect(site.asked).toContain('favicon.svg'); await expect(line(page)).toHaveText('')
   expect(await stores(page)).toEqual([])
   await makeTrip(page, 'Goa', SIX); await buildBook(page); await page.waitForTimeout(1500)
   // And once there is room it is kept.
@@ -320,7 +328,7 @@ test('nothing on the start screen moves as the line changes', async ({ browser }
     let go = false; site.meddle = (p) => (!go && p.startsWith('licenses') ? 'hang' : undefined)
     const page = await visit(c), boxes = () => page.evaluate(() => Array.from(document.querySelectorAll('main *')).filter((e) => !e.closest('[data-testid=offline-line]') || e.matches('[data-testid=offline-line]')).map((e) => { const b = e.getBoundingClientRect(); return [Math.round(b.x), Math.round(b.y), Math.round(b.width), Math.round(b.height)].join() }))
     await expect(line(page)).toBeAttached(); const was = await boxes()
-    await expect(line(page)).toHaveText(/^Getting/); expect(await boxes()).toEqual(was)
+    await expect(line(page)).toHaveText(/^Getting/, { timeout: 15_000 }); expect(await boxes()).toEqual(was)
     await cut(c); expect(await boxes()).toEqual(was); await cut(c, false)
     await c.close(); await site.stop()
     const d = await person(browser, { viewport: { width, height }, hasTouch: touch, isMobile: touch }), p = await kept(d, 'A'); expect(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)

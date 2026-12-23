@@ -2,6 +2,7 @@
 // cover, page size, papers, frame and filter, print-shop settings: never anything about a trip.
 // Whatever is read back is untrusted and checked like a book is, so a damaged record is left out.
 import { createStore, del, delMany, getMany, keys, set, type UseStore } from 'idb-keyval'
+import { withRoom } from '../offline/room'
 import type { Look } from '../core/bookLook'
 import { lookOf } from '../core/bookLook'
 import type { MediaItem } from '../core/media'
@@ -49,7 +50,7 @@ export async function saveLook(name: string, look: Look): Promise<SavedLook> {
   if (bad.length) await delMany(bad, lookStore())
   if (ks.length - bad.length >= LOOKS_MAX) throw new Error(LOOKS_FULL)
   const saved: SavedLook = { id: crypto.randomUUID(), name: n, savedAt: Date.now(), look }
-  await set(saved.id, saved, lookStore())
+  await withRoom(() => set(saved.id, saved, lookStore()))
   return saved
 }
 
@@ -58,7 +59,7 @@ export async function renameLook(id: string, name: string): Promise<void> {
   if (!n) throw new Error('A look needs a name.')
   const [old] = await getMany<unknown>([id], lookStore())
   const rec = readRecord(old)
-  if (rec) await set(id, { ...rec, name: n }, lookStore())
+  if (rec) await withRoom(() => set(id, { ...rec, name: n }, lookStore()))
 }
 
 export async function deleteLook(id: string): Promise<void> {

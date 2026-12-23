@@ -2,6 +2,7 @@
 // names that say little (image.jpg for each, or another number each time), so a name never decides: the same photo is
 // known by what is in it, and another of the same name is kept under a new one.
 import { isMediaPath, isVideoPath } from '../core/media'
+import { freeRoom } from '../offline/room'
 import { isFull } from './idbWrite'
 import { TripGone, getPhoto, getTrip, putPhoto, removePhotos, updateTrip, withTrip, type DeviceTrip } from './trips'
 
@@ -136,8 +137,13 @@ async function copyInto(id: string, files: readonly File[], { signal, onProgress
 /** Whether so many photos of so many bytes fit in what the browser still gives, with what is kept besides them. */
 export async function spaceFor(bytes: number, photos: number, room: Room = ROOM): Promise<{ fits: boolean; needed: number; free: number | null }> {
   const needed = Math.ceil(bytes * 1.05) + photos * room.perPhoto + room.book
-  const e = await navigator.storage?.estimate?.().catch(() => null)
-  const free = e?.quota === undefined ? null : Math.max(0, e.quota - (e.usage ?? 0))
+  const left = async () => {
+    const e = await navigator.storage?.estimate?.().catch(() => null)
+    return e?.quota === undefined ? null : Math.max(0, e.quota - (e.usage ?? 0))
+  }
+  // What the app keeps of itself counts as used, but trips come first.
+  await freeRoom(async () => { const free = await left(); return free === null ? 0 : needed - free })
+  const free = await left()
   return { fits: free === null || needed <= free, needed, free }
 }
 

@@ -52,6 +52,10 @@ const browserShare = (items: MediaItem[], folder: TripFolder | null, folderKey: 
   return makeShare(kind, book, deps, folder, onProgress, { signal })
 }
 
+/** A part of the app that could not be loaded, in the words of Chrome, Firefox and Safari: a newer release has other files. */
+const LACKS_PART = /dynamically imported module|Importing a module script failed/i
+const NEWER = 'A newer version of the app is out. Your book is safe: reload the page, then export again.'
+
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const mb = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`
 const mm = (v: number) => `${+v.toFixed(2)} mm`
@@ -293,8 +297,8 @@ export function ExportScreen({ items, folder, folderKey, run, share, onShow, act
         </div>
       )}
       {status.state === 'cancelled' && <div className="tb-export__notice"><Callout tone="info"><p data-testid="export-status" className="tb-export__flat">Export cancelled.</p></Callout></div>}
-      {status.state === 'error' && <div className="tb-export__notice"><Callout tone="error"><p data-testid="export-status" className="tb-export__flat">Export failed: {status.message}</p>
-        {folder?.device && <p className="tb-export__flat">Your book is safe. The Screen quality takes less of this device&apos;s memory, and may work.</p>}</Callout></div>}
+      {status.state === 'error' && <div className="tb-export__notice"><Callout tone="error"><p data-testid="export-status" className="tb-export__flat">{LACKS_PART.test(status.message) ? NEWER : `Export failed: ${status.message}`}</p>
+        {folder?.device && !LACKS_PART.test(status.message) && <p className="tb-export__flat">Your book is safe. The Screen quality takes less of this device&apos;s memory, and may work.</p>}</Callout></div>}
       {status.state === 'done' && <ResultSummary result={status.result} made={status.made} folder={folder} />}
 
       <Card title="Share without printing">
@@ -316,7 +320,7 @@ export function ExportScreen({ items, folder, folderKey, run, share, onShow, act
           </div>
         )}
         {status.state === 'share-cancelled' && <div className="tb-export__notice"><Callout tone="info"><p data-testid="share-notice" className="tb-export__flat">Cancelled. Nothing was made.</p></Callout></div>}
-        {status.state === 'share-error' && <div className="tb-export__notice"><Callout tone="error"><p data-testid="share-notice" className="tb-export__flat">Making the {status.kind === 'flipbook' ? 'flipbook' : 'spread images'} failed: {status.message}</p></Callout></div>}
+        {status.state === 'share-error' && <div className="tb-export__notice"><Callout tone="error"><p data-testid="share-notice" className="tb-export__flat">{LACKS_PART.test(status.message) ? NEWER : `Making the ${status.kind === 'flipbook' ? 'flipbook' : 'spread images'} failed: ${status.message}`}</p></Callout></div>}
         {status.state === 'shared' && (
           <div data-testid="share-result" className="tb-export__result">
             <p className="tb-export__result-head"><CircleCheck className="tb-export__ok" aria-hidden="true" /><span>

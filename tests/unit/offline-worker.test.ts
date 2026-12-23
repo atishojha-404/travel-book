@@ -16,23 +16,24 @@ const siteOf = (v: string, more: Site = {}): Site => ({ '': `${TAG}page ${v}`, '
 const releaseOf = (version: string, site: Site): Release => ({ version, files: Object.entries(site).map(([p, s]) => [p, s.length, sha(s)]) })
 
 const boxes = new Map<string, Map<string, Response>>()
-let room = Infinity
+let room = Infinity, held = 0
 const fakeCache = (m: Map<string, Response>) => ({
   match: async (k: string) => m.get(k)?.clone(),
   put: async (k: string, r: Response) => { if (m.size >= room) throw new DOMException('', 'QuotaExceededError'); m.set(k, r.clone()) },
-  delete: async (k: string) => m.delete(k),
+  delete: async (k: string | Request) => m.delete(typeof k === 'string' ? k : k.url),
   keys: async () => [...m.keys()].map((url) => new Request(url)),
 })
 const caches = {
   open: async (n: string) => { if (!boxes.has(n)) boxes.set(n, new Map()); return fakeCache(boxes.get(n)!) },
   has: async (n: string) => boxes.has(n),
-  delete: async (n: string) => boxes.delete(n),
+  // As Chrome does: what is in a store that is removed takes up room for as long as anyone has it open.
+  delete: async (n: string) => { held += boxes.get(n)?.size ?? 0; return boxes.delete(n) },
   keys: async () => [...boxes.keys()],
 }
 
 let site: Site, offline: boolean, asked: { path: string; cache?: string }[], windows: { id: string; url: string }[]
 let clock = 0, hang = false, late: Promise<void> | null = null, dead = false, free = Infinity
-beforeEach(() => { boxes.clear(); room = Infinity; free = Infinity; site = siteOf('A'); offline = hang = dead = false; late = null; asked = []; windows = [{ id: 'w1', url: SCOPE }]; clock = 1_000_000 })
+beforeEach(() => { boxes.clear(); held = 0; room = Infinity; free = Infinity; site = siteOf('A'); offline = hang = dead = false; late = null; asked = []; windows = [{ id: 'w1', url: SCOPE }]; clock = 1_000_000 })
 
 async function fakeFetch(input: string | Request, init?: RequestInit): Promise<Response> {
   const url = new URL(typeof input === 'string' ? input : input.url), path = url.pathname.replace('/travel-book/', '')
@@ -151,7 +152,7 @@ describe('keeping a version', () => {
     boxes.set('someone else', new Map()); boxes.set('travel-book-offline|/|A', new Map())
     room = 2
     expect(await worker(A()).keep()).toMatchObject({ ready: false, failed: 'full' })
-    expect([...boxes.keys()]).toEqual(['someone else', 'travel-book-offline|/|A'])
+    expect([...boxes.keys()]).toEqual(['someone else', 'travel-book-offline|/|A']); expect(held).toBe(0)
   })
   it('does not start where it would take the last room from the trips', async () => {
     free = 20_000_000
@@ -275,6 +276,18 @@ describe('doubt', () => {
     caches.has = caches.keys = () => new Promise<never>(() => {})
     try { expect(await a.open()).toBe('page A'); expect(await a.get('assets/index-A.js')).toBe('app A'); expect(asked).toHaveLength(2) } finally { caches.has = has; caches.keys = keys }
   })
+  it('waits for a slow store after all when there is no internet', async () => {
+    const a = await keptA(), has = caches.has, { p, ok } = promised(); dead = true; offline = true
+    caches.has = async (n) => { await p; return has(n) }
+    try {
+      const got = a.get('assets/index-A.js'); await new Promise((r) => setTimeout(r, 80)); ok()
+      expect(await got).toBe('app A')
+    } finally { caches.has = has }
+  })
+  it('does not take a store that fails for one that is full, unless it was to keep something', async () => {
+    const a = await keptA(), has = caches.has; caches.has = async () => { throw new DOMException('', 'UnknownError') }
+    try { for (const t of ['state', 'started', 'distrust', 'tidy']) expect((await a.send(t, 'A')).failed, t).toBeUndefined() } finally { caches.has = has }
+  })
   it('notices files that are gone, and loads them again', async () => {
     const a = await keptA(); boxes.get(NAME('A'))!.delete(`${SCOPE}favicon.svg`)
     expect(await a.send('state', 'A')).toMatchObject({ ready: false, kept: false, bytes: 'mark A'.length })
@@ -334,6 +347,14 @@ describe('a new version', () => {
     offline = true
     expect(await b.open()).toBe('page A')
     await b.send('tidy', 'A'); expect(boxes.has(NAME('A'))).toBe(true)
+  })
+  it('that works is what opens offline, also when its last start was cut short and an older one is still kept', async () => {
+    windows = [{ id: 'w1', url: SCOPE }, { id: 'w2', url: SCOPE }]
+    const a = await keptA(); await a.open(); await a.send('started', 'A'); clock += 10
+    site = siteOf('B'); const b = worker(B()); await b.keep('A'); await b.open(); await b.send('started', 'B'); await b.send('tidy', 'B')
+    await b.open(); offline = true // and closed at once
+    expect(boxes.has(NAME('A'))).toBe(true); expect(await b.open()).toBe('page B')
+    await b.send('started', 'B'); await b.send('distrust', 'B'); expect(await b.open()).toBe('page B')
   })
   it('falls back on the last whole version, however many there were', async () => {
     await keptA(); clock += 10

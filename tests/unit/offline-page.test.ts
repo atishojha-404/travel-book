@@ -53,7 +53,7 @@ describe('the page and its worker', () => {
     go(); await until(() => expect(idles).toBe(3)); go()
     expect(o.state().kind).toBe('getting') // from the first, long step on
     await until(() => expect(o.state().kind).toBe('ready'))
-    await until(() => expect(types()).toEqual(['state', 'keep', 'keep', 'keep', 'tidy']))
+    await until(() => expect(types()).toEqual(['state', 'keep', 'keep', 'keep', 'started', 'tidy']))
     expect(said.every((a) => a.version === 'A')).toBe(true)
   })
   it('tells a worker that is there at once that the page works, and shows what it knows', async () => {
@@ -140,6 +140,12 @@ describe('the page and its worker', () => {
     const o = make(); o.start(); await until(() => expect(types()).toContain('tidy')); expect(o.state().kind).toBe('ready')
     vi.stubGlobal('caches', { keys: async () => ['travel-book-offline|/|A'], delete: async () => true })
     await giveUpKeptApp(); expect(o.state()).toMatchObject({ kind: 'none', update: false })
+  })
+  it('stops loading once the files were given up', async () => {
+    answers = (a) => { if (a.type === 'keep') void giveUpKeptApp(); return {} }
+    vi.stubGlobal('caches', { keys: async () => [], delete: async () => true })
+    const o = make(); o.start(); await until(() => expect(types()).toContain('keep')); await new Promise((r) => setTimeout(r, 30))
+    expect(types()).toEqual(['state', 'keep']); expect(o.state().kind).toBe('none')
   })
   it('says nothing once it is all withdrawn', async () => {
     answers = () => ({ withdrawn: true })

@@ -36,8 +36,8 @@ account to make, and your photos are never uploaded.
 - **Keeps your work.** The book is saved next to your photos as `travelbook.json`, with an
   autosave in the browser, so you can come back and keep editing later.
 - **Fits phones and tablets.** The book gets the screen, and what stands beside it on a laptop comes in drawers.
-  Tap to select, drag to move, swipe to turn the page, and zoom in with two fingers. The photos still have to be in
-  a folder on the device.
+  Tap to select, drag to move, swipe to turn the page, and zoom in with two fingers. Choose photos from
+  the phone's gallery and give the trip a name: copies are kept in the browser, where you find the book again.
 
 Works in Chrome and Edge (best), Firefox and Safari; see [Browser support](#browser-support).
 
@@ -64,6 +64,11 @@ press Save.
   which can clear it if you don't come back for a while. Press Save to download a copy; the words
   beside the button say whether you have one ("Not backed up", "Downloaded today at 14:05",
   "Changed since your download"). The app also asks the browser to keep what it has stored.
+
+- **Trips on this device** (from **Choose photos**, in any browser): the browser keeps copies of the photos, and may
+  clear them when the app was not opened for a while; Safari does so after about a week of use without a visit. Keep
+  your own photos. **Save** downloads the book, without them. Private windows keep nothing. A phone may leave out the
+  places photos were taken at; the app says so, as the route map and place names need them.
 
 ## How to use
 

@@ -40,6 +40,29 @@ const result: ExportResult = {
   missing: ['RAW_0007.DNG'], missingStickers: ['stickers/u1.png'], missingLetters: ['𓀀 Asha'], target: 'download', downloadName: 'Langtang.zip', ms: 4200,
 }
 
+describe('exporting a trip kept in the browser', () => {
+  const device: TripFolder = { ...writable, canWrite: false, device: 'id' }
+  const go = () => fireEvent.click(screen.getByRole('button', { name: 'Export PDFs' }))
+  it('that fails says that the book is safe, and what may work', async () => {
+    const fails = () => vi.fn(async () => { throw new Error('out of memory') })
+    setup(fails(), book(), undefined, device); go()
+    expect((await screen.findByRole('alert')).textContent).toContain('Your book is safe. The Screen quality takes less')
+    cleanup(); setup(fails()); go()
+    expect((await screen.findByRole('alert')).textContent).not.toContain('Your book is safe')
+  })
+  it('keeps the screen on while it runs, and no longer', async () => {
+    const release = vi.fn(async () => {}), request = vi.fn(async () => ({ release }))
+    Object.defineProperty(navigator, 'wakeLock', { value: { request }, configurable: true })
+    try {
+      let end!: (r: ExportResult) => void
+      setup(vi.fn(() => new Promise<ExportResult>((ok) => { end = ok })), book(), undefined, device); go()
+      await waitFor(() => expect(request).toHaveBeenCalled()); expect(release).not.toHaveBeenCalled()
+      await act(async () => { end(result) })
+      await waitFor(() => expect(release).toHaveBeenCalledTimes(1))
+    } finally { Reflect.deleteProperty(navigator, 'wakeLock') }
+  })
+})
+
 describe('ExportScreen', () => {
   it('summarises the files to be made from the settings', () => {
     setup(vi.fn())

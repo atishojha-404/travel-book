@@ -30,6 +30,7 @@ import { MoreMenu, StepMenu } from './HeaderMenus'
 import { MAX_PER_DAY, MIN_PER_DAY, PICKS_PER_DAY, PickScreen } from './PickScreen'
 import { X } from 'lucide-react'
 import { Button, IconButton, Stepper } from './kit'
+import { PlaceNote } from './PlaceNote'
 import { RelinkSummary, type RelinkInfo } from './RelinkSummary'
 import { SaveControls, useSaveWords } from './SaveControls'
 import { UndoRedo } from './UndoRedo'
@@ -268,7 +269,7 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
         {compact && <div className="tb-header__line">{status}{projectError && <span role="alert" className="tb-header__error">{projectError}</span>}</div>}
         {lineSince !== null && <BackupLine downloadedAt={downloadedAt} onClose={() => { lineClosed.current = true; setLineSince(null); if (!downloadedAt) closeReminder() }} />}
         {notice && (
-          <div className="tb-notice">
+          <div data-testid="copy-notice" className="tb-notice">
             <p role="status">{notice}</p>
             <IconButton size="sm" label="Close this note" icon={<X />} onClick={onNoticeClose} />
           </div>
@@ -276,6 +277,7 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
         {relinkShown && <RelinkSummary key={restored?.n ?? 0} info={relinkShown} />}
         {findingPlaces && <p role="status" className="tb-hint" style={{ margin: '8px 16px' }}>Finding place names…</p>}
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+          {tab === 'pick' && folder?.device && <PlaceNote tripId={folder.device} items={items} done={!busy} />}
           {tab === 'pick' && (
             <PickScreen items={items} videos={videos} perDay={perDay} busy={busy || findingPlaces} hasPages={hasPages}
               onPerDay={(n) => { setPerDay(n); rePick(n, 'repick-slider') }}

@@ -81,6 +81,30 @@ describe('Choose photos', () => {
   })
 })
 
+describe('photos without their places', () => {
+  const agent = (ua: string) => Object.defineProperty(navigator, 'userAgent', { value: ua, configurable: true })
+  afterEach(() => { Reflect.deleteProperty(navigator, 'userAgent') })
+  it('on Android can be chosen as files instead, before anything is copied', async () => {
+    agent('Mozilla/5.0 (Linux; Android 16) Chrome/145 Mobile')
+    render(<App />)
+    await choose([jpg('a.jpg')])
+    const d = await screen.findByRole('dialog', { name: 'Name your trip' })
+    fireEvent.click(await within(d).findByRole('button', { name: 'Choose them as files instead' }))
+    const input = document.querySelector<HTMLInputElement>('[data-testid="photos-input"]')!
+    expect(input.accept).toBe('image/*,application/octet-stream')
+    Object.defineProperty(input, 'files', { value: [jpg('b.jpg'), jpg('cc.jpg')], configurable: true })
+    await act(async () => { input.dispatchEvent(new Event('change')) })
+    await waitFor(() => expect(screen.getByRole('dialog').textContent).toContain('2 photos'))
+    expect(within(screen.getByRole('dialog')).queryByRole('button', { name: 'Choose them as files instead' })).toBeNull() // that was it
+  })
+  it('elsewhere there is no other way to offer', async () => {
+    agent('Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)')
+    render(<App />)
+    await choose([jpg('a.jpg')]); await act(async () => { await new Promise((r) => setTimeout(r, 50)) })
+    expect(screen.queryByRole('button', { name: 'Choose them as files instead' })).toBeNull()
+  })
+})
+
 describe('Trips on this device', () => {
   it('are not spoken of when there are none', async () => {
     render(<App />); await act(async () => {})

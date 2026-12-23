@@ -1,9 +1,10 @@
 // Trips made of chosen photos, whose copies the browser keeps: made, continued, added to and deleted.
 import { expect, test, type Browser, type Page } from '@playwright/test'
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { copyFileSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { unzipSync } from 'fflate'
 import { PDFDocument } from 'pdf-lib'
+import { small, sticksOut } from './controls'
 
 const TRIP = fileURLToPath(new URL('../fixtures/trip', import.meta.url))
 const P = (n: string) => `${TRIP}/${n}`
@@ -130,7 +131,7 @@ test('a store that fills up keeps what is in, and names the rest', async ({ brow
   // A megabyte each: what follows a picture's end is not looked at.
   const large = SIX.map((f, i) => { const to = info.outputPath(`IMG_${i}.JPG`); writeFileSync(to, Buffer.concat([readFileSync(f), Buffer.alloc(1_000_000, i)])); return to })
   await choose(page, large); await make(page); await opened(page)
-  const said = await page.locator('.tb-notice').textContent()
+  const said = await page.getByTestId('copy-notice').textContent()
   const added = Number(/^(\d) photos? added\. There was no room for (\d) more: IMG_/.exec(said!)?.[1])
   expect(added).toBeGreaterThan(0); expect(added).toBeLessThan(6)
   await expect(page.getByTestId('thumb')).toHaveCount(added)
@@ -193,7 +194,7 @@ test('photos added to a trip that is open leave its book as it is', async ({ bro
     const pages = await page.getByTestId('editor').getAttribute('data-pages'), undo = page.getByRole('button', { name: 'Undo' })
     await goTo(page, 'Pick')
     await choose(page, [...SIX.slice(2), P('RAW_0007.DNG')], 'Add photos')
-    await expect(page.locator('.tb-notice')).toContainText('4 photos added. 1 was there already.')
+    await expect(page.getByTestId('copy-notice')).toContainText('4 photos added. 1 was there already.')
     await opened(page)
     await expect(count).toHaveText(picks!.replace(' of 3 ', ' of 6 ')) // on their days, not picked; the DNG has none
     await expect(page.getByTestId('photo-missing')).toHaveCount(0)
@@ -210,7 +211,7 @@ test('photos added to a trip that is open leave its book as it is', async ({ bro
     await goTo(page, 'Pick')
     await expect(page.getByRole('button', { name: /^IMG_0006\.JPG, picked/ })).toBeVisible()
     await choose(page, SIX.slice(0, 2), 'Add photos')
-    await expect(page.locator('.tb-notice')).toContainText('No photos added. 2 were there already.')
+    await expect(page.getByTestId('copy-notice')).toContainText('No photos added. 2 were there already.')
     await page.context().close()
   }
 })
@@ -225,9 +226,46 @@ test('photos can be added while the first are still being read, and stopping kee
   const d = page.getByRole('dialog', { name: 'Adding photos' })
   await expect(d).toContainText(/^.*[1-3] of 4 photos copied/)
   await d.getByRole('button', { name: 'Stop' }).click()
-  await expect(page.locator('.tb-notice')).toContainText(/^[1-3] photos? added before you stopped/)
+  await expect(page.getByTestId('copy-notice')).toContainText(/^[1-3] photos? added before you stopped/)
   await opened(page)
-  const n = Number((await page.locator('.tb-notice').textContent())![0]) + 2
+  const n = Number((await page.getByTestId('copy-notice').textContent())![0]) + 2
   await expect(page.getByTestId('pick-count')).toContainText(` of ${n} photos`)
   await page.context().close()
+})
+
+test('photos that came without their places are spoken of once, unless one has its place', async ({ browser }) => {
+  const NOTE = /These photos came without the places they were taken at/
+  const page = await start(browser)
+  await choose(page, SIX.slice(0, 2)); await make(page, 'Goa'); await opened(page)
+  await expect(page.getByText(NOTE)).toBeVisible()
+  await page.getByRole('button', { name: 'Close the note about places' }).click()
+  await expect(page.getByText(NOTE)).toHaveCount(0)
+  await page.reload(); await trip(page, 'Goa').getByRole('button', { name: 'Continue' }).click(); await opened(page); await goTo(page, 'Pick')
+  await expect(page.getByText(NOTE)).toHaveCount(0)
+  await yourTrips(page)
+  const gps = fileURLToPath(new URL('../fixtures/trip-gps', import.meta.url))
+  await choose(page, readdirSync(gps).filter((f) => /jpe?g$/i.test(f)).slice(0, 4).map((f) => `${gps}/${f}`)); await make(page, 'Nepal'); await opened(page)
+  await expect(page.getByText(NOTE)).toHaveCount(0)
+  await page.context().close()
+})
+
+test('the start screen, its questions and the copying fit a phone, with controls for a finger', async ({ browser }) => {
+  for (const dim of [[320, 640], PHONE, [844, 390]] as Dim[]) {
+    const page = await start(browser, dim)
+    const look = async (where: string) => {
+      await page.waitForTimeout(150)
+      expect(await small(page), `${where} ${dim}`).toEqual([])
+      expect(await sticksOut(page), `${where} ${dim}`).toBeLessThanOrEqual(0)
+    }
+    await look('Start')
+    await choose(page, SIX); await look('Name'); await make(page, 'A very long name for a trip to the mountains and back 2024'); await opened(page)
+    await look('Pick'); await page.getByRole('button', { name: 'Close the note about places' }).click()
+    await yourTrips(page); await expect(trips(page)).toBeVisible(); await look('Trips')
+    await trips(page).getByRole('button', { name: /^Delete/ }).click(); await look('Delete')
+    await page.getByRole('button', { name: 'Cancel' }).click()
+    await slow(page); await page.reload()
+    await choose(page, SIX.slice(0, 2)); await make(page); await look('Copying'); await opened(page)
+    await choose(page, SIX.slice(2), 'Add photos'); await look('Adding')
+    await page.context().close()
+  }
 })

@@ -188,6 +188,8 @@ export const canPickFolder = (): boolean => hasFolderWriteAccess() || 'webkitdir
 
 /** What to choose from: pictures, which brings a phone's gallery. */
 export const PHOTO_ACCEPT = 'image/*'
+/** Reported to open Android's file chooser, which hands over photos with their places, rather than the gallery, which takes them out. */
+export const PHOTO_FILES_ACCEPT = 'image/*,application/octet-stream'
 
 /** The device's own chooser for photos, many at once. Must be called from a press. Rejects with an AbortError on cancel. */
 export function pickPhotos(accept = PHOTO_ACCEPT): Promise<File[]> {

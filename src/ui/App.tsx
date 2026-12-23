@@ -6,7 +6,8 @@ import { Check, FileUp } from 'lucide-react'
 import { doneSummary } from '../core/progress'
 import { copyPhotos, copySummary, spaceFor } from '../platform/copyPhotos'
 import { deviceFolder } from '../platform/deviceFolder'
-import { canPickFolder, hasFolderWriteAccess, pickFolder, pickFolderReadOnly, pickPhotos, type TripFolder } from '../platform/folder'
+import { PHOTO_ACCEPT, PHOTO_FILES_ACCEPT, canPickFolder, hasFolderWriteAccess, pickFolder, pickFolderReadOnly, pickPhotos, type TripFolder } from '../platform/folder'
+import { keepAwake } from '../platform/keepAwake'
 import { askToKeepStorage } from '../platform/keepStorage'
 import { createTrip, deleteTrip, type DeviceTrip } from '../platform/trips'
 import { ChangeFolderDialog } from './ChangeFolderDialog'
@@ -41,14 +42,15 @@ export function App() {
   const changeFrom = useRef<HTMLElement | null>(null)
 
   // Photos chosen for a new trip, until it has a name; then their copying.
-  const [naming, setNaming] = useState<File[] | null>(null)
+  const [naming, setNaming] = useState<{ files: File[]; asFiles: boolean } | null>(null)
   const [copying, setCopying] = useState<{ name: string; done: number; total: number; stop: AbortController } | null>(null)
   /** What came of copying, where there is more to say than that all went well. */
   const [notice, setNotice] = useState<string | null>(null)
 
-  async function choosePhotos() {
+  /** `asFiles`: from the file chooser, for what the gallery leaves out. */
+  async function choosePhotos(asFiles = false) {
     setError(null)
-    try { setNaming(await pickPhotos()) } catch (e) {
+    try { setNaming({ files: await pickPhotos(asFiles ? PHOTO_FILES_ACCEPT : PHOTO_ACCEPT), asFiles }) } catch (e) {
       if (!(e instanceof DOMException && e.name === 'AbortError')) setError(String(e))
     }
   }
@@ -56,7 +58,7 @@ export function App() {
   async function makeTrip(name: string, files: File[]) {
     void askToKeepStorage() // in the press
     setNaming(null)
-    const stop = new AbortController()
+    const stop = new AbortController(), sleep = keepAwake()
     let made: DeviceTrip | null = null
     try {
       made = await createTrip(name)
@@ -75,6 +77,7 @@ export function App() {
       setError(made ? `The photos could not be copied: ${e instanceof Error ? e.message || e.name : String(e)}`
         : `This browser can't keep photos here, as in a private window.${canPickFolder() ? " Open the trip's folder instead." : ''}`)
     } finally {
+      sleep()
       setCopying(null)
     }
   }
@@ -87,12 +90,14 @@ export function App() {
     const stop = new AbortController(), bytes = files.reduce((n, f) => n + f.size, 0), room = await spaceFor(bytes)
     if (!room.fits) { setNotice(`These photos need ${sizeText(room.needed)}, and this browser has room for ${sizeText(room.free ?? 0)}. None were added.`); return }
     setAdding({ done: 0, total: files.length, stop })
+    const sleep = keepAwake()
     try {
       const result = await trip.addPhotos(files, { signal: stop.signal, onProgress: (done, total) => setAdding({ done, total, stop }) })
       if (result) setNotice(copySummary(result))
     } catch (e) {
       setNotice(`The photos could not be added: ${e instanceof Error ? e.message || e.name : String(e)}`)
     } finally {
+      sleep()
       setAdding(null)
     }
   }
@@ -211,7 +216,10 @@ export function App() {
     <>
       <StartScreen error={error} onOpen={(readOnly) => void open(readOnly)} onChoosePhotos={() => void choosePhotos()} chooser={chooser} status={folder && status}
         onContinue={(t) => { void askToKeepStorage(); void trip.openTrip(deviceFolder(t)) }} />
-      {naming && <NewTripDialog files={naming} onCancel={() => setNaming(null)} onMake={(name) => void makeTrip(name, naming)} />}
+      {naming && (
+        <NewTripDialog files={naming.files} onCancel={() => setNaming(null)} onMake={(name) => void makeTrip(name, naming.files)}
+          onChooseFiles={/Android/.test(navigator.userAgent) && !naming.asFiles ? () => void choosePhotos(true) : undefined} />
+      )}
     </>
   )
 }

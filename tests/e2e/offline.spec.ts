@@ -297,7 +297,8 @@ test('where it does not fit, the app works as before and takes up nothing', asyn
   // Chrome does not say how much room there really is: it is found out half-way, too fast to watch, and noted.
   await room(5_000_000); await page.goto(site.url)
   await expect.poll(() => page.evaluate(() => Object.keys(localStorage).some((k) => k.endsWith('|full'))), { timeout: 15_000 }).toBe(true)
-  expect(site.asked).toContain('favicon.svg'); await expect(line(page)).toHaveText('')
+  // It did begin: this is among the first files the worker asks for. Which others come before the room is used up differs.
+  expect(site.asked).toContain('apple-touch-icon.png'); await expect(line(page)).toHaveText('')
   expect(await stores(page)).toEqual([])
   await makeTrip(page, 'Goa', SIX); await buildBook(page); await page.waitForTimeout(1500)
   // And once there is room it is kept.

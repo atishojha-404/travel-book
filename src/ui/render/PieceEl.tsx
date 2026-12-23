@@ -1,7 +1,7 @@
 // A travel piece on screen: the same parts the PDF draws (pieceParts), as one SVG in mm. Text is the glyph
 // outlines fitSlot gives the PDF, so lines break and cut identically; until HarfBuzz and the fonts are loaded,
 // the shapes and icons are drawn without text.
-import { useMemo, type SVGProps } from 'react'
+import { Fragment, useMemo, type SVGProps } from 'react'
 import type { LangId } from '../../core/lang'
 import type { PieceEl as Piece, StyleId } from '../../core/model'
 import { icon, pieceParts, type Part } from '../../core/pieces'
@@ -9,6 +9,7 @@ import { PT_TO_MM } from '../../core/style'
 import { mmToPt } from '../../core/units'
 import { bundledStickerUrl } from '../stickers'
 import { fill } from './common'
+import { FONT_STACK } from './fonts'
 import { fitPieceSlot, usePieceFonts } from './pieceFonts'
 
 type Stroke = { fill?: string; stroke?: string; strokeW?: number; dash?: number[] }
@@ -58,10 +59,18 @@ function PartView({ p, fit }: { p: Part; fit: ReturnType<typeof fitPieceSlot> })
       const y0 = mmToPt(p.box.y + fit.top) + fit.baselinePt
       return (
         <g data-font={p.font} fill={p.color}>
-          {fit.lines.map((l, i) => (
-            <path key={i} data-slot={p.key} d={l.d}
-              transform={`scale(${PT_TO_MM}) translate(${mmToPt(p.box.x) + l.x} ${y0 + i * fit.lineHeightPt})`} />
-          ))}
+          {fit.lines.map((l, i) => {
+            const at = `scale(${PT_TO_MM}) translate(${mmToPt(p.box.x) + l.x} ${y0 + i * fit.lineHeightPt})`
+            return (
+              <Fragment key={i}>
+                <path data-slot={p.key} d={l.d} transform={at} />
+                {/* Letters the app's fonts lack: the device's own, as the PDF gets them. */}
+                {l.pics?.map((t, k) => (
+                  <text key={k} transform={at} x={t.x + t.width / 2} textAnchor="middle" fontFamily={FONT_STACK[p.font]} fontSize={fit.sizePt} style={{ whiteSpace: 'pre' }}>{t.text}</text>
+                ))}
+              </Fragment>
+            )
+          })}
         </g>
       )
     }

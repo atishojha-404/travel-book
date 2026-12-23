@@ -1,15 +1,17 @@
 // What an export makes: which copies, their file names and pages. Kept free of the PDF and font
 // code so the Export screen can show the plan without loading HarfBuzz.
-import { coverSpots, hasLinePlaces, linePt } from '../layout/coverLayout'
+import { LEAST_PT, copyNameText, cutToFit, nameLine, placed, readsAsIs } from '../layout/addedLines'
+import { coverSpots, hasLinePlaces } from '../layout/coverLayout'
 import { fitsLine, layoutDedicationPage, text } from '../layout/diary'
-import { cutGraphemes, graphemes } from '../graphemes'
-import { copyLine, langOf, type LangId } from '../lang'
+import { langOf } from '../lang'
 import { padToMultipleOf4 } from '../layout/spreads'
 import { coverHeroId, setCoverPhoto } from '../look'
 import { coverChoice, currentCover, stylePaper } from '../styles'
-import { uid, type Book, type CrewMember, type ExportSettings, type Page } from '../model'
+import { uid, type Book, type CrewMember, type Element, type ExportSettings, type Page } from '../model'
 import { onPage } from '../units'
 import { volumePages } from './volumes'
+
+export { copyNameText } from '../layout/addedLines'
 
 /** The book's pages for one copy: the cover and the dedication placeholder become `member`'s (plain copy: as is). */
 export function pagesForCopy(book: Book, member: CrewMember | null): Page[] {
@@ -28,29 +30,11 @@ export function pagesForCopy(book: Book, member: CrewMember | null): Page[] {
 
 // ---- A friend's cover ----------------------------------------------------------------------------
 
-const COPY_NAME_MAX = 30
-/** The copy line in `lang` with the name cut to at most its first `n` visible characters, trailing spaces dropped, plus "…". */
-const cutCopyLine = (lang: LangId, chars: string[], n: number) => copyLine(lang, `${cutGraphemes(chars, n)}…`)
-
-/** How many visible characters of a name the copy line shows at most: all of 30 code points, else what 29 of them hold (one at least). */
-function shownChars(chars: string[]): number {
-  let n = 0, points = 0
-  const most = Array.from(chars.join('')).length > COPY_NAME_MAX ? COPY_NAME_MAX - 1 : COPY_NAME_MAX
-  while (n < chars.length && (points += Array.from(chars[n]).length) <= most) n++
-  return Math.max(n, Math.min(1, chars.length))
-}
-
-/** "Asha's copy" (in `lang`): the name trimmed, always 's in English; over 30 code points it is cut to 29 at most plus "…". */
-export function copyNameText(name: string, lang: LangId = 'en'): string {
-  const chars = graphemes(name.trim()), n = shownChars(chars)
-  return n < chars.length ? cutCopyLine(lang, chars, n) : copyLine(lang, chars.join(''))
-}
-
 /**
  * The cover page of `member`'s copy (`undefined` when the book has no cover). Their own cover photo, when it is in
  * the book and differs from the book's, goes where the book's is (background, hero, or a new hero; the first photo of a
  * collage, where one already shown changes places); a design without photos shows none of it. Then, unless the book turns
- * it off, "<name>'s copy" is added last on one line. The book itself is never changed.
+ * it off, "<name>'s copy" is added last on one line, on a paper label where it would not read (see addedLines). The book itself is never changed.
  */
 export function coverForCopy(book: Book, member: CrewMember | null): Page | undefined {
   const own = book.pages.find((p) => p.kind === 'cover')
@@ -67,18 +51,15 @@ export function coverForCopy(book: Book, member: CrewMember | null): Page | unde
   const lang = langOf(book)
   const el = text(book, box, copyNameText(member.name, lang), 'copy-name', 22, {}, coverChoice(book))
   // Smaller, to 7 pt; then the name is cut a visible character at a time. Never a second line.
+  if (hasLinePlaces(choice)) return withLine(cover, { ...el, ...sized(nameLine(member.name, lang, el.font)(box, el.sizePt)) })
   let size = el.sizePt
-  let fits = (line: string) => fitsLine(line, size, box)
-  if (hasLinePlaces(choice)) {
-    size = linePt(el.text, el.font, box, size).pt
-    fits = (line) => linePt(line, el.font, box, size).fits
-  } else while (size > 7 && !fits(el.text)) size = Math.max(7, size - 1)
-  let t = el.text
-  const chars = graphemes(member.name.trim())
-  // `n`: the visible characters `t` shows now (copyNameText has already cut a long name).
-  for (let n = shownChars(chars); n > 0 && !fits(t);) t = cutCopyLine(lang, chars, --n)
-  return { ...cover, elements: [...cover.elements, { ...el, text: t, sizePt: size }] }
+  while (size > LEAST_PT && !fitsLine(el.text, size, box)) size = Math.max(LEAST_PT, size - 1)
+  const line = { ...el, text: cutToFit(member.name, lang, (t) => fitsLine(t, size, box)), sizePt: size }
+  // Whatever is under it: on the plain cover it stays as it is, elsewhere it goes on a label.
+  return withLine(cover, readsAsIs(book, cover, line) ? line : placed(book, cover, el, nameLine(member.name, lang, el.font)))
 }
+const sized = ({ text: t, pt }: { text: string; pt: number }) => ({ text: t, sizePt: pt })
+const withLine = (cover: Page, line: Element): Page => ({ ...cover, elements: [...cover.elements, line] })
 
 // ---- Files ---------------------------------------------------------------------------------------
 
@@ -169,6 +150,8 @@ export interface ExportResult {
   missing: string[]
   /** Stickers left out because their image could not be found or read (path of a user sticker, else its id). */
   missingStickers: string[]
+  /** Texts with letters neither the app's fonts nor the device can draw, shortened to the part with the first of them. */
+  missingLetters: string[]
   target: 'folder' | 'download'
   /** The downloaded file (one PDF, or a zip of several). */
   downloadName?: string

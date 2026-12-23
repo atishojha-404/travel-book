@@ -316,6 +316,7 @@ export function ExportScreen({ items, folder, folderKey, run, share, onShow, act
             {status.result.overSize && <p className="tb-hint">It's over 20 MB, so some chat apps won't send it; send the spread images a few at a time instead.</p>}
             {status.result.missing.length > 0 && <p className="tb-hint">{plural(status.result.missing.length, 'photo')} missing, shown as a grey “Photo missing” box: {status.result.missing.join(', ')}</p>}
             {status.result.missingStickers.length > 0 && <p className="tb-hint">{plural(status.result.missingStickers.length, 'sticker')} missing, left out: {status.result.missingStickers.join(', ')}</p>}
+            <LostLetters texts={status.result.missingLetters} />
           </div>
         )}
       </Card>
@@ -355,6 +356,18 @@ function madeLine(count: number, made: Made): string {
   return `${plural(count, 'file')}: inside and cover${each},`
 }
 
+const TEXTS_SHOWN = 8
+/** The texts with letters that neither the app nor this device can draw. */
+function LostLetters({ texts }: { texts: string[] }) {
+  if (!texts.length) return null
+  const more = texts.length - TEXTS_SHOWN
+  return (
+    <p role="status" data-testid="missing-letters" className="tb-export__missing">
+      Some letters can't be printed: {texts.slice(0, TEXTS_SHOWN).join(', ')}{more > 0 ? ` and ${plural(more, 'more text')}` : ''}
+    </p>
+  )
+}
+
 function ResultSummary({ result, made, folder }: { result: ExportResult; made: Made; folder: TripFolder | null }) {
   const n = madeLine(result.files.length, made)
   const where = result.target === 'folder' ? `saved to ${folder?.name ?? 'the trip folder'}/exports/` : `downloaded as ${result.downloadName}`
@@ -386,6 +399,7 @@ function ResultSummary({ result, made, folder }: { result: ExportResult; made: M
           </ul>
         </div>
       )}
+      <LostLetters texts={result.missingLetters} />
     </div>
   )
 }

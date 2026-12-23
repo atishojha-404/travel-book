@@ -10,6 +10,7 @@ import { downloadBlob } from '../../platform/download'
 import type { TripFolder } from '../../platform/folder'
 import { buildCoverPdf } from './coverSheet'
 import { EXPORT_DPI, JPEG_QUALITY, drawBackground, drawElement, newAssetCache, type AssetCache, type ExportDeps } from './draw'
+import { shownText } from './text'
 import { fileNameFor, pagesForCopy, pdfTitle, plannedFiles, type ExportProgress, type ExportResult } from './plan'
 
 export type { ExportDeps, StickerSource, TraceEvent } from './draw'
@@ -63,10 +64,12 @@ export async function exportAll(
   const cache = newAssetCache()
   const missingIds = new Set<string>()
   const missingStickers = new Set<string>()
+  const missingLetters = new Set<string>()
   const runDeps: ExportDeps = {
     ...deps,
     onMissing: (id) => { missingIds.add(id); deps.onMissing?.(id) },
     onMissingSticker: (id) => { missingStickers.add(id); deps.onMissingSticker?.(id) },
+    onMissingLetters: (text) => { missingLetters.add(shownText(text, deps.fonts)); deps.onMissingLetters?.(text) },
   }
   const toFolder = !!folder?.canWrite
   const download = opts.download ?? downloadBlob
@@ -113,6 +116,7 @@ export async function exportAll(
   return {
     files, missing: [...missingIds].map((id) => byId.get(id) ?? id),
     missingStickers: [...missingStickers].map((id) => stickerPath.get(id) ?? id),
+    missingLetters: [...missingLetters],
     target: toFolder ? 'folder' : 'download', downloadName, ms: performance.now() - t0 }
 }
 

@@ -1,7 +1,8 @@
 // Golden record of the covers as they were before the cover styles project: the four old designs in the four book
 // styles must keep building, switching, restyling and printing exactly as recorded in tests/fixtures/cover-golden.json.
 // The record is hashes, one per book, step and page, so a failure names all three. It is never re-recorded to make
-// a change pass. (It was written by running this file with RECORD_COVER_GOLDEN=1.)
+// a change pass. (It was written by running this file with RECORD_COVER_GOLDEN=1.) Only the friends' copies of Kraft and
+// Illustrated were recorded anew, when the name on them got its paper label; every other entry is as first written.
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream, type PDFObject } from 'pdf-lib'

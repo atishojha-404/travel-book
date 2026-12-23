@@ -80,8 +80,17 @@ describe('makeShare', () => {
     expect(Object.keys(entries)).toEqual(['01 Cover.jpg', '02 Pages 2-3.jpg', '03 Back cover.jpg'])
     expect(asked).toEqual([[1000, 0.82], [2000, 0.82], [1000, 0.82]])
     expect(renderer.render.mock.calls.map(([i, px]) => [i, px])).toEqual([[0, 1000], [1, 1000], [2, 1000], [3, 1000]])
-    expect(res).toMatchObject({ name, size: blob.size, target: 'download', overSize: false, missing: ['IMG_0009.JPG'], missingStickers: [] })
+    expect(res).toMatchObject({ name, size: blob.size, target: 'download', overSize: false, missing: ['IMG_0009.JPG'], missingStickers: [], missingLetters: [] })
     expect(renderer.destroy).toHaveBeenCalledTimes(1)
+  })
+
+  test('letters no font has are named by their text', async () => {
+    const b = book()
+    b.pages[1].elements.push({ id: 't', type: 'text', box: { x: 20, y: 90, w: 60, h: 20 }, rotation: 0, text: 'Hi 你好', font: 'kalam', sizePt: 12, color: '#000000', align: 'left' })
+    for (const kind of ['spreads', 'flipbook'] as const) {
+      const res = await makeShare(kind, b, deps(), null, () => {}, { download: vi.fn(), openRenderer: fakeRenderer().openRenderer, encode: smallJpeg() })
+      expect(res.missingLetters).toEqual(['Hi 你好'])
+    }
   })
 
   test('flipbook: one HTML download, not over size when small', async () => {

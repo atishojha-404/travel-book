@@ -64,12 +64,12 @@ describe('photos taken for screenshots by their shape (features cached before sa
   }
   test.each<[string, number, number, boolean]>([
     ['IMG-20241105-WA0001.jpg', 1600, 900, true], ['IMG-20241105-WA0001.jpg', 900, 1600, true], ['viber_image_2024-11-05_10-23-45.jpg', 1600, 900, true],
-    ['photo.jpg', 1600, 900, false], ['IMG-20241105-WA0001.jpg', 739, 1600, false], ['IMG-20241105-WA0001.jpg', 1600, 739, true], ['photo.jpg', 2532, 1170, true], ['photo.jpg', 1170, 2532, false],
+    ['photo.jpg', 1600, 900, false], ['IMG-20241105-WA0001.jpg', 739, 1600, false], ['IMG-20241105-WA0001.jpg', 1600, 739, true], ['photo.jpg', 2532, 1170, false], ['photo.jpg', 1170, 2532, false],
     ['Screenshots/IMG-20241105-WA0001.jpg', 1600, 900, false], ['Screenshot_20241105.png', 2532, 1170, false],
   ])('%s at %i x %i is picked: %s', (name, w, h, picked) => { expect(one(name, w, h)).toBe(picked) })
   test('upright counts the turn the camera noted', () => {
-    expect(one('photo.jpg', 2532, 1170, { orientation: 6 })).toBe(false)
-    expect(one('photo.jpg', 1170, 2532, { orientation: 6 })).toBe(true)
+    expect(one('IMG-20241105-WA0001.jpg', 1600, 739, { orientation: 6 })).toBe(false)
+    expect(one('IMG-20241105-WA0001.jpg', 739, 1600, { orientation: 6 })).toBe(true)
   })
 })
 

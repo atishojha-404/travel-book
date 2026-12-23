@@ -30,17 +30,22 @@ export const DUP_HAMMING_BURST = 8
 export const DUP_BURST_SECONDS = 10
 
 const WIDE_RATIO = 16 / 9
-/** Phones are this tall now; a camera's wide photo can be this wide, so only upright pictures count. */
+/** Phones are this tall now. */
 const TALL_RATIOS = [19.5 / 9, 2.16]
 const SCREEN_TOLERANCE = 0.01
 
 const hasRatio = ({ width: w, height: h }: MediaItem, s: number): boolean =>
   w > 0 && h > 0 && Math.abs(Math.max(w, h) / Math.min(w, h) - s) / s <= SCREEN_TOLERANCE
 
-/** Whether a picture has a screen's shape; one a chat app named has lost its camera, and 16:9 is a camera's shape too. */
+/**
+ * Whether a picture has a screen's shape. One a chat app named has lost its camera, and a camera's photo can be 16:9 or
+ * as wide as a phone on its side, so of those only the tall upright ones count.
+ */
 function looksLikeScreen(item: MediaItem): boolean {
+  const tall = TALL_RATIOS.some((s) => hasRatio(item, s))
+  if (!isChatName(item.relPath)) return tall || hasRatio(item, WIDE_RATIO)
   const upright = item.orientation >= 5 && item.orientation <= 8 ? item.width > item.height : item.height > item.width
-  return (hasRatio(item, WIDE_RATIO) && !isChatName(item.relPath)) || (upright && TALL_RATIOS.some((s) => hasRatio(item, s)))
+  return tall && upright
 }
 
 export function isScreenshotItem(item: MediaItem): boolean {

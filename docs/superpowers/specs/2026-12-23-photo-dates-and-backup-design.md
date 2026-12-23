@@ -40,8 +40,8 @@ or when the photo is already picked, so that one camera photo added to a book of
 Outside that, the photo stays under "No date", with the guess offered. With no such days at all, all guesses count.
 A photo dated by its name alone changes the book's dates only when it is picked. The rebuild question says how many
 picked photos have no date.
-**Auto-pick.** A 16:9 photo named by a chat app is not taken for a screenshot by its shape, and tall phone shapes count
-only upright.
+**Auto-pick.** A photo named by a chat app is taken for a screenshot by its shape only when it is tall and upright, never
+for being 16:9. Other photos without a camera are judged as before.
 
 **By hand.** On the Pick screen the "No date" photos can be selected, one or many, and put on a day: a list of the trip's
 days ("Day 3 · 7 Nov 2024") or another date. A guessed or hand-set date can be changed or taken away the same way.

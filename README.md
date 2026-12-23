@@ -48,6 +48,8 @@ page itself (GitHub Pages cannot send it as a header), so it covers the page but
 workers that decode photos and build PDFs; those only ever load the app's own files. The dev server
 (`npm run dev`) leaves it out. The book is
 saved as `travelbook.json` in your trip folder (and, as a backup, in your browser's own storage).
+Where the browser can't write into the folder, your browser's storage is the only place until you
+press Save.
 
 ## Browser support
 
@@ -55,7 +57,10 @@ saved as `travelbook.json` in your trip folder (and, as a backup, in your browse
   trip folder (File System Access API): `travelbook.json` is saved there, and PDFs go to
   `<trip>/exports/`.
 - **Firefox and Safari:** the folder is opened read-only. Save downloads `travelbook.json`, and
-  the PDFs download (several at once come as one `.zip`).
+  the PDFs download (several at once come as one `.zip`). Until then a book is kept in your browser,
+  which can clear it if you don't come back for a while. Press Save to download a copy; the words
+  beside the button say whether you have one ("Not backed up", "Downloaded today at 14:05",
+  "Changed since your download"). The app also asks the browser to keep what it has stored.
 
 ## How to use
 

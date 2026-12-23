@@ -1328,6 +1328,47 @@ input[type='radio'] {
   font-size: var(--tb-fs-sm);
 }
 
+/* The words beside Save where it downloads. The unseen line holds the room of the longest of them. */
+.tb-header__copy {
+  display: inline-grid;
+  justify-items: start;
+}
+
+.tb-header__copy::after {
+  content: 'Changed since travelbook.json';
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  padding-inline: calc(var(--tb-space-2) + 1px);
+  font-size: var(--tb-fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The line that says a book is only in the browser. */
+.tb-backup {
+  display: flex;
+  align-items: center;
+  gap: var(--tb-space-3);
+  flex: none;
+  box-sizing: border-box;
+  padding: var(--tb-space-2) var(--tb-space-4);
+  background: var(--tb-warning-tint);
+  color: var(--tb-warning-ink);
+  border-bottom: 1px solid var(--tb-warning-border);
+  font-size: var(--tb-fs-sm);
+}
+
+.tb-backup__icon {
+  flex: none;
+}
+
+.tb-backup__text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
 /* ---------- Photo grid and thumbnails (windowed: tile size and gaps come from PhotoGrid's cellW/cellH/gap props) ---------- */
 .tb-grid {
   flex: 1;
@@ -1780,7 +1821,7 @@ input[type='radio'] {
   }
 
   .tb-pick:has(.tb-datebar) {
-    scroll-padding-bottom: 150px;
+    scroll-padding-bottom: 200px; /* the bar at its tallest */
   }
 
   .tb-pick > .tb-grid {

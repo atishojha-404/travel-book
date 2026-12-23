@@ -74,7 +74,7 @@ async function fullJourney(page: Page, tag: string) {
   const download = page.waitForEvent('download')
   await page.keyboard.press('Control+s')
   expect((await download).suggestedFilename()).toBe('travelbook.json')
-  await expect(page.getByTestId('project-status')).toHaveText('Downloaded travelbook.json')
+  await expect(page.getByTestId('project-status')).toHaveText(/^Downloaded today at/)
   // Wait until the browser's autosave record really holds the edited caption (not just a 'saved' label).
   await expect.poll(() => page.evaluate(() => new Promise<boolean>((resolve) => {
     const open = indexedDB.open('travel-book-autosave')

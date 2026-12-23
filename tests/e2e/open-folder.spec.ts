@@ -72,7 +72,7 @@ test('a folder the browser refuses opens read-only from the link, and a saved tr
     await expect(page.getByText(/saved book for this trip \(travelbook\.json\)/)).toBeVisible({ timeout: 20_000 })
     await page.getByRole('button', { name: 'Continue where you left off' }).click()
     await expect(page.getByTestId('editor')).toBeVisible()
-    await expect(page.getByTestId('project-status')).toHaveText('Matches travelbook.json')
+    await expect(page.getByTestId('project-status')).toHaveText(/^Downloaded today at/) // this browser knows it for its own download
   } finally { rmSync(tmp, { recursive: true, force: true }) }
   expect(errors).toEqual([])
 })

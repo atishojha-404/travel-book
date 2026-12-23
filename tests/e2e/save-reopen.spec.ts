@@ -36,21 +36,21 @@ test('read-only browser: Save downloads travelbook.json; a reload offers the aut
   await openFolder(page, TRIP)
   await buildBook(page)
 
-  await expect(page.getByTestId('project-status')).toHaveText('Unsaved changes')
+  await expect(page.getByTestId('project-status')).toHaveText('Not backed up')
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Save', exact: true }).click()
   const d = await download
   expect(d.suggestedFilename()).toBe('travelbook.json')
   const saved = LOCAL + 'task-10-downloaded-travelbook.json'
   await d.saveAs(saved)
-  await expect(page.getByTestId('project-status')).toHaveText('Downloaded travelbook.json')
+  await expect(page.getByTestId('project-status')).toHaveText(/^Downloaded today at \d\d:\d\d$/)
   const json = JSON.parse(readFileSync(saved, 'utf8'))
   expect(json.version).toBe(1)
   expect(json.pages.length).toBeGreaterThan(4)
   expect(typeof json.savedAt).toBe('string')
 
   // Reload: the browser's autosave is offered, and the book is back with its pages.
-  await expect.poll(() => page.getByTestId('project-status').textContent()).toBe('Downloaded travelbook.json')
+  await expect.poll(() => page.getByTestId('project-status').textContent()).toMatch(/^Downloaded today/)
   await autosaved(page)
   await page.reload()
   await openFolder(page, TRIP)
@@ -58,6 +58,7 @@ test('read-only browser: Save downloads travelbook.json; a reload offers the aut
   await page.getByRole('button', { name: 'Continue where you left off' }).click()
   await expect(page.getByTestId('editor')).toBeVisible()
   await expect(page.getByTestId('relink-summary')).toHaveCount(0)
+  await expect(page.getByTestId('project-status')).toHaveText(/^Downloaded today/) // still the downloaded book
 
   // A friend with the same photos and the downloaded file: choose the file, then the folder.
   const friend = await browser.newContext()
@@ -114,7 +115,7 @@ test('a renamed photo is relinked and a deleted one is reported and shown as a p
   await expect(page.getByTestId('relinked')).toHaveText('IMG_0002.JPG → Goa_sunrise.JPG')
   await expect(page.getByTestId('relink-missing')).toHaveText('IMG_0004.JPG')
   // Relinking changed the book, so it differs from the file until saved again.
-  await expect(page.getByTestId('project-status')).toHaveText('Unsaved changes')
+  await expect(page.getByTestId('project-status')).toHaveText('Changed since travelbook.json')
 
   // The missing photo is a grey placeholder somewhere in the book; the relinked one shows its picture.
   const next = page.getByRole('button', { name: /Next/ })

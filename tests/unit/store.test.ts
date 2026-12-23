@@ -46,6 +46,11 @@ describe('chooseAutosave (the folder key changes when photos are added or remove
   })
 })
 
+test('what is known of the last download comes with the autosave found', () => {
+  const backup = { copy: { at: '2024-11-01T00:00:00Z', key: 'k', by: 'download' as const } }
+  expect(chooseAutosave('Goa', 'Goa|9|9', [['Goa|2|2', { ...save('goa', '2024-11-01T00:00:00Z'), backup }]])).toMatchObject({ backup })
+})
+
 describe('folderAutosaveKeys (Start fresh discards every draft of this folder)', () => {
   test('the exact key and each same-name draft that belongs, not other trips', () => {
     const e: [IDBValidKey, Autosave][] = [

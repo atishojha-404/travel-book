@@ -597,7 +597,8 @@ a {
   box-shadow: var(--tb-shadow-sm);
 }
 
-.tb-step[aria-current='step'] .tb-step__num {
+.tb-step[aria-current='step'] .tb-step__num,
+.tb-step__num--on {
   background: var(--tb-accent);
   border-color: var(--tb-accent);
   color: var(--tb-on-accent);
@@ -1242,6 +1243,14 @@ input[type='radio'] {
 }
 
 /* ---------- Workspace header ---------- */
+.tb-workspace {
+  display: flex;
+  flex-direction: column;
+  height: 100svh;
+  height: 100dvh;
+  text-align: left;
+}
+
 .tb-header {
   position: sticky;
   top: 0;
@@ -1281,46 +1290,67 @@ input[type='radio'] {
   margin-inline-start: auto;
 }
 
-/* Narrow screens: the header is two or three compact rows and scrolls away instead of covering the page. */
-.tb-header__collapse .tb-btn__icon {
+/* Phones and tablets: one row, which leaves the screen to the book. */
+.tb-header--compact {
+  flex-wrap: nowrap;
+  gap: var(--tb-space-3);
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 6px max(var(--tb-space-3), env(safe-area-inset-right)) 6px max(var(--tb-space-3), env(safe-area-inset-left));
+  padding-top: max(6px, env(safe-area-inset-top));
+}
+
+.tb-header--compact .tb-header__actions {
+  flex-wrap: nowrap;
+  gap: var(--tb-space-1);
+}
+
+.tb-header--compact .tb-header__brand {
+  flex: none;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .tb-header--compact .tb-header__brand {
+    display: none;
+  }
+}
+
+.tb-header__line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tb-space-1) var(--tb-space-3);
+  flex: none;
+  max-height: 40svh;
+  overflow-y: auto;
+  padding-inline: var(--tb-space-3);
+  background: var(--tb-surface);
+}
+
+.tb-header__line .tb-status__summary {
   display: none;
 }
 
-@media (max-width: 600px) {
-  .tb-header {
-    position: static;
-    gap: var(--tb-space-1) var(--tb-space-3);
-    padding: var(--tb-space-1) var(--tb-space-3);
-  }
-  .tb-header__actions {
-    gap: var(--tb-space-1);
-  }
-  .tb-header__actions .tb-status__summary {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
-  .tb-header__collapse {
-    width: 30px;
-    padding: 0;
-  }
-  .tb-header__collapse .tb-btn__icon {
-    display: inline-flex;
-    margin: 0;
-  }
-  .tb-header__label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
+/* How the book stands to its saved copy, where there is no room for the words. */
+.tb-savedot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-inline: 2px 6px;
+  border-radius: 50%;
+  background: var(--tb-border-strong);
+}
+
+.tb-savedot[data-state='unsaved'] {
+  background: var(--tb-accent);
+}
+
+.tb-savedot[data-state='saved'] {
+  background: var(--tb-success);
+}
+
+.tb-savedot[data-state='error'] {
+  background: var(--tb-danger-ink);
 }
 
 .tb-header__error {
@@ -3407,6 +3437,20 @@ input[type='radio'] {
   border: 1px solid var(--tb-border);
   border-radius: var(--tb-radius-control);
   box-shadow: var(--tb-shadow-md);
+}
+
+.tb-menu__list--end {
+  left: auto;
+  right: 0;
+}
+
+.tb-menu__head {
+  max-width: 60vw;
+  padding: 6px var(--tb-space-3);
+  border-bottom: 1px solid var(--tb-border);
+  color: var(--tb-muted);
+  font-size: var(--tb-fs-sm);
+  overflow-wrap: anywhere;
 }
 
 .tb-menu__item {

@@ -1,5 +1,4 @@
-import { useEffect, useRef, useState, type RefObject } from 'react'
-import { Info } from 'lucide-react'
+import { useEffect, useRef, useState, type Ref, type RefObject } from 'react'
 import { Button, Modal } from './kit'
 
 const dir = `${import.meta.env.BASE_URL}licenses/`
@@ -10,15 +9,17 @@ export function CreditsLink() {
   const opener = useRef<HTMLButtonElement>(null)
   return (
     <>
-      <Button variant="ghost" size="sm" ref={opener} className="tb-header__collapse" icon={<Info size={16} />} title="Credits & licences" onClick={() => setOpen(true)}>
-        <span className="tb-header__label">Credits &amp; licences</span>
-      </Button>
+      <CreditsButton ref={opener} onClick={() => setOpen(true)} />
       {open && <CreditsDialog opener={opener} onClose={() => setOpen(false)} />}
     </>
   )
 }
 
-function CreditsDialog({ opener, onClose }: { opener: RefObject<HTMLButtonElement | null>; onClose(): void }) {
+export const CreditsButton = ({ ref, onClick }: { ref?: Ref<HTMLButtonElement>; onClick(): void }) => (
+  <Button variant="ghost" size="sm" ref={ref} title="Credits & licences" onClick={onClick}>Credits &amp; licences</Button>
+)
+
+export function CreditsDialog({ opener, onClose }: { opener: RefObject<HTMLButtonElement | null>; onClose(): void }) {
   const [text, setText] = useState<string | null>(null)
   const [failed, setFailed] = useState(false)
   useEffect(() => {

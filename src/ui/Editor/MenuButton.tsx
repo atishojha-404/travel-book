@@ -13,6 +13,8 @@ export interface MenuItem<K extends string> {
   disabled?: string | null
   /** A note shown under the label while the item can be chosen. */
   hint?: string | null
+  /** The step this item stands for is the one shown now. */
+  current?: boolean
 }
 
 interface Props<K extends string> {
@@ -28,9 +30,17 @@ interface Props<K extends string> {
   buttonRef?: RefObject<HTMLButtonElement | null>
   /** On opening, scroll the whole list into view (for a menu near the bottom of a scrolling panel). */
   revealOnOpen?: boolean
+  /** The button's accessible name, where its label alone would not say enough. */
+  ariaLabel?: string
+  /** Shows the icon only; `ariaLabel` or the label is still its name. */
+  hideLabel?: boolean
+  /** Lines the list up with the button's far edge, for a button at the end of a row. */
+  alignEnd?: boolean
+  /** Words above the items, which cannot be chosen. */
+  head?: ReactNode
 }
 
-export function MenuButton<K extends string>({ label, icon, items, title, disabled, onOpen, onChoose, buttonRef, revealOnOpen }: Props<K>) {
+export function MenuButton<K extends string>({ label, icon, items, title, disabled, onOpen, onChoose, buttonRef, revealOnOpen, ariaLabel, hideLabel, alignEnd, head }: Props<K>) {
   const [open, setOpen] = useState<number | null>(null) // the item to focus on opening
   const own = useRef<HTMLButtonElement>(null)
   const button = buttonRef ?? own
@@ -72,14 +82,15 @@ export function MenuButton<K extends string>({ label, icon, items, title, disabl
 
   return (
     <div className="tb-menu">
-      <Button ref={button} id={buttonId} size="sm" variant="ghost" icon={icon} title={title} disabled={disabled}
+      <Button ref={button} id={buttonId} size="sm" variant="ghost" icon={icon} title={title} disabled={disabled} aria-label={ariaLabel ?? (hideLabel ? label : undefined)}
         aria-haspopup="menu" aria-expanded={open !== null} aria-controls={open !== null ? menuId : undefined}
         onClick={() => (open === null ? show(0) : setOpen(null))}
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); show(e.key === 'ArrowDown' ? 0 : items.length - 1) }
-        }}>{label}</Button>
+        }}>{hideLabel ? null : label}</Button>
       {open !== null && (
-        <div id={menuId} role="menu" aria-labelledby={buttonId} className="tb-menu__list" data-own-escape="">
+        <div id={menuId} role="menu" aria-labelledby={buttonId} className={alignEnd ? 'tb-menu__list tb-menu__list--end' : 'tb-menu__list'} data-own-escape="">
+          {head && <div role="presentation" className="tb-menu__head">{head}</div>}
           {items.map((item, i) => (
             <MenuEntry key={item.key} item={item} setRef={(el) => { refs.current[i] = el }}
               onClick={() => choose(item)} onKeyDown={(e) => onMenuKey(e, i)} />
@@ -100,6 +111,7 @@ function MenuEntry<K extends string>({ item, setRef, onClick, onKeyDown }: {
     <div role="menuitem" tabIndex={-1} ref={setRef} onClick={onClick} onKeyDown={onKeyDown}
       className={off ? 'tb-menu__item tb-menu__item--disabled' : 'tb-menu__item'}
       {...(off ? { 'aria-disabled': true } : {})}
+      {...(item.current ? { 'aria-current': 'step' as const } : {})}
       {...(note ? { 'aria-label': item.label, 'aria-describedby': reasonId } : {})}>
       {note ? <><span>{item.label}</span><span id={reasonId} className="tb-menu__reason">{note}</span></> : item.label}
     </div>

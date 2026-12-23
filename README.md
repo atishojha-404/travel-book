@@ -40,7 +40,7 @@ Works in Chrome and Edge (best), Firefox and Safari; see [Browser support](#brow
 
 ## Privacy
 
-Your photos never leave your computer. The app is just files served by a web page, and it only
+Your photos never leave your device. The app is just files served by a web page, and it only
 ever fetches its own files (fonts, stickers, the HEIC and text-shaping WebAssembly), never anything
 from another site, and nothing is uploaded anywhere. As a second line of defence, the built site's page
 carries a Content-Security-Policy that has the browser block requests to other sites. It is set in the

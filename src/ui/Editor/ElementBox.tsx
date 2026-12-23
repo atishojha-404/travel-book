@@ -67,19 +67,21 @@ interface Props {
   /** Open the inline editor now (a new writing answer); `onAutoEdit` clears the request once editing starts. */
   autoEdit?: boolean
   onAutoEdit?(): void
+  /** Where text is typed beside the page: asked for by a double press or `autoEdit`, in place of typing on the page. */
+  onEditText?(): void
   onSelect(): void
   /** Ends typing in a writing prompt's answer (see finishAnswer); without it the answer is finished here. */
   onFinishAnswer?(value: string | null): void
   children: ReactNode
 }
 
-export function ElementBox({ el, pageId, scale, selected, drawing = false, dim, autoEdit = false, onAutoEdit, onSelect, onFinishAnswer, children }: Props) {
+export function ElementBox({ el, pageId, scale, selected, drawing = false, dim, autoEdit = false, onAutoEdit, onEditText, onSelect, onFinishAnswer, children }: Props) {
   const { apply, book } = useBook()
   const root = useRef<HTMLDivElement>(null)
   const gesture = useRef<Gesture | null>(null)
   const [preview, setPreview] = useState<{ box: Box; rotation: number } | null>(null)
   const [editing, setEditing] = useState(false)
-  useEffect(() => { if (autoEdit) { setEditing(true); onAutoEdit?.() } }, [autoEdit]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (autoEdit) { if (onEditText) onEditText(); else setEditing(true); onAutoEdit?.() } }, [autoEdit]) // eslint-disable-line react-hooks/exhaustive-deps
   const box = preview?.box ?? el.box
   const rotation = preview?.rotation ?? el.rotation
 
@@ -173,7 +175,7 @@ export function ElementBox({ el, pageId, scale, selected, drawing = false, dim, 
       data-testid="el" data-id={el.id} data-type={el.type} data-selected={selected || undefined}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
       onPointerCancel={() => { gesture.current = null; setPreview(null) }}
-      onDoubleClick={(e) => { if (canEditInline) { e.stopPropagation(); setEditing(true) } }}
+      onDoubleClick={(e) => { if (onEditText) { e.stopPropagation(); onEditText() } else if (canEditInline) { e.stopPropagation(); setEditing(true) } }}
       style={{
         ...boxStyle(box, rotation, scale), cursor: editing ? 'text' : locked ? 'pointer' : 'move', touchAction: 'none', outline: 'none',
         pointerEvents: drawing ? 'none' : undefined,

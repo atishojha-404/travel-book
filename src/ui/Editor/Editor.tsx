@@ -8,7 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { PIECE_KINDS, uid, type Element, type Page } from '../../core/model'
 import type { MediaItem } from '../../core/media'
 import { isPanoramaHalf } from '../../core/layout/panorama'
-import { addElement, addUserSticker, canDeletePage, deletePage, insertPageAfter, moveElement, removeElement, setPagePaper, setPhoto, type Op } from '../../core/ops'
+import { addElement, addUserSticker, canDeletePage, deletePage, insertPageAfter, moveElement, removeElement, setPagePaper, setPhoto, type ApplyOptions, type Op } from '../../core/ops'
 import type { CoverSide } from '../../core/layout/coverLayout'
 import { photoForPage } from '../../core/layout/diary'
 import { SPECIAL_LABEL, insertSpecial, specialDisabled, specialHint, type SpecialKind } from '../../core/layout/specialPages'
@@ -28,12 +28,13 @@ import { installFonts } from '../render/fonts'
 import { ensurePieceFonts } from '../render/pieceFonts'
 import { useStickerManifest, type StickerDef } from '../stickers'
 import { useBook } from '../useBook'
+import { useKeyboardInset } from '../useKeyboardInset'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { dialogOpen, isTyping } from '../keys'
 import type { EditorActions, EditorView } from './actions'
 import { BookStylePanel } from './BookStylePanel'
 import { DrawBar, penHex, type PenWidthId } from './DrawBar'
-import { CompactBar, PageTurner, type DrawerId } from './CompactBar'
+import { CompactBar, PageTurner, isAboutElement, type DrawerId } from './CompactBar'
 import { AddDrawer, MoreDrawer, PageDrawer } from './CompactDrawers'
 import { EditorToolbar, SaveState } from './EditorToolbar'
 import { Inspector, PagePanel } from './Inspector'
@@ -42,6 +43,7 @@ import { photoPatch } from './PagePaper'
 import { PhotoPicker } from './PhotoPicker'
 import { PromptDialog } from './PromptDialog'
 import { QrForm } from './QrForm'
+import { SelectionBar, selectionActions, textLabel } from './SelectionBar'
 import { SpreadView, spreadCount, spreadPages, type Selection } from './SpreadView'
 import { StickerTray } from './StickerTray'
 
@@ -147,6 +149,10 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const [drawer, setDrawer] = useState<DrawerId | null>(null)
   const drawerOpener = useRef<HTMLElement | null>(null)
   const takeFocus = useRef(false)
+  // The element whose words are to be typed in as soon as its drawer opens.
+  const typeInto = useRef<string | null>(null)
+  const covered = useKeyboardInset()
+  const inset = compact ? covered : 0
   useEffect(() => { if (!compact) setDrawer(null) }, [compact])
   const scale = fixedScale ?? fitScale
   const count = spreadCount(book.pages.length)
@@ -159,18 +165,28 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
     if (fixedScale !== undefined || !stage.current || !main.current || typeof ResizeObserver === 'undefined') return
     // The height without a drawer: one that comes from the bottom covers part of the page, which then scrolls, but does
     // not make it smaller.
-    const el = stage.current, whole = main.current
+    const el = stage.current, whole = main.current // `inset`: nor does the keyboard
     const fit = () => {
       const pad = 2 * (size === 'small' ? STAGE_PAD.small : STAGE_PAD.other)
       const w = (el.clientWidth - pad) / ((show === 'one' ? 1 : 2) * book.trim.w + 2 * book.bleed)
-      const h = (whole.clientHeight - pad) / (book.trim.h + 2 * book.bleed)
+      const h = (whole.clientHeight + inset - pad) / (book.trim.h + 2 * book.bleed)
       setFitScale(Math.max(0.5, Math.min(w, h)))
     }
     fit()
     const ro = new ResizeObserver(fit)
     ro.observe(el); ro.observe(whole)
     return () => ro.disconnect()
-  }, [fixedScale, book.trim.w, book.trim.h, book.bleed, show, size])
+  }, [fixedScale, book.trim.w, book.trim.h, book.bleed, show, size, inset])
+
+  /** Scrolls the stage so that the selected element is seen beside the drawer. */
+  const showSelected = useCallback(() => {
+    const box = stage.current, el = box?.querySelector('[data-testid="el"][data-selected]')
+    if (!box || !el) return
+    const b = box.getBoundingClientRect(), e = el.getBoundingClientRect()
+    const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+    box.scrollTo?.({ top: box.scrollTop + e.top + e.height / 2 - b.top - b.height / 2, left: box.scrollLeft + e.left + e.width / 2 - b.left - b.width / 2, behavior: calm ? 'auto' : 'smooth' })
+  }, [])
+  useEffect(() => { if (compact && drawer) showSelected() }, [compact, drawer, selection?.elId, inset, sideways, scale, showSelected])
 
   // Drop a selection whose element no longer exists (undo, delete).
   const selected = selection && book.pages.find((p) => p.id === selection.pageId)?.elements.some((e) => e.id === selection.elId) ? selection : null
@@ -276,10 +292,10 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   function writePrompt(day: number, prompt: string) {
     stopDrawing()
     const ids = { block: uid(), prompt: uid(), answer: uid() }
-    const op = addPrompt(day, prompt, ids)
-    const next = op(book)
+    // Worked out once: a page it makes gets an id of its own each time.
+    const next = addPrompt(day, prompt, ids)(book)
     if (next === book) return
-    apply(op)
+    apply(() => next)
     const found = findElement(next, ids.answer)
     if (!found) return
     const at = next.pages.findIndex((p) => p.id === found.pageId)
@@ -292,13 +308,13 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   /** Ends typing in an answer (inline or in the Inspector). While the answer is still the selection, the selection
    * follows it to the page it is on now, or goes when the answer does. The commit comes on blur, after a press
    * elsewhere may already have selected something else (or nothing), and that choice is kept. */
-  function finishWriting(pageId: string, elId: string, value: string | null) {
+  function finishWriting(pageId: string, elId: string, value: string | null, opts?: ApplyOptions) {
     let at: string | null = null
     apply((b) => {
       const out = finishAnswer(pageId, elId, value)(b)
       at = findElement(out, elId)?.pageId ?? null
       return out
-    })
+    }, opts)
     const where: string | null = at
     if (selectionRef.current?.elId !== elId) return
     setSelection(where === null ? null : { pageId: where, elId })
@@ -374,7 +390,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
     canGoBack: stepPage(targetNo - 1, -1, book.pages.length, show) !== null, canGoOn: stepPage(targetNo - 1, 1, book.pages.length, show) !== null,
     target, targetNo, fixed, day, drawing, guides: showGuides, printPreview, show, saveState, writeItems, pieceItems, specialItems,
   }
-  const selectedPhoto = selected && book.pages.find((p) => p.id === selected.pageId)?.elements.find((e) => e.id === selected.elId)
+  const selectedEl = selected && book.pages.find((p) => p.id === selected.pageId)?.elements.find((e) => e.id === selected.elId)
 
   const choosePaperPhoto = (opener: HTMLElement) => { if (target) { paperPage.current = target.id; openPicker('paper', opener) } }
   function deleteSelected() {
@@ -383,23 +399,51 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
     setSelection(null)
   }
 
-  const open = compact ? drawer : null
+  /** Selects by a press on the page. A drawer about the last element stays for one that has the same. */
+  function select(s: Selection | null) {
+    if (drawing) return
+    const el = s && book.pages.find((p) => p.id === s.pageId)?.elements.find((e) => e.id === s.elId)
+    if (!(el && isAboutElement(drawer) && (selectionActions(el) as string[]).includes(drawer!))) setDrawer(null)
+    setSelection(s)
+    if (s) setActivePage(s.pageId)
+  }
+  function openText(elId: string) {
+    typeInto.current = elId
+    drawerOpener.current = null
+    setDrawer('text')
+  }
+  const onOpen = (d: DrawerId, button: HTMLButtonElement) => {
+    if (d === 'text') typeInto.current = selected?.elId ?? null
+    drawerOpener.current = button
+    setDrawer(open === d ? null : d)
+  }
+
+  // A drawer about an element goes with it.
+  const open = !compact || (isAboutElement(drawer) && !selectedEl) ? null : drawer
+  useEffect(() => { if (isAboutElement(drawer) && !selectedEl) setDrawer(null) }, [drawer, selectedEl])
+  // An answer to a writing prompt that nothing was written in goes when its drawer does.
+  const writing = useRef<Selection | null>(null)
+  const typing = open === 'text' ? selected : null
+  useEffect(() => {
+    const was = writing.current
+    writing.current = typing
+    if (was && was.elId !== typing?.elId) finishWriting(was.pageId, was.elId, null)
+  }, [typing?.elId]) // eslint-disable-line react-hooks/exhaustive-deps
   const drawBar = drawing && <DrawBar theme={book.theme} color={penColor} widthId={penWidth} onColor={setPenColor} onWidth={setPenWidth} onDone={stopDrawing} />
   // Under the thumb on a phone held upright; elsewhere above the pages, or beside them.
   const barFirst = !(size === 'small' && !sideways)
-  const bar = !compact ? drawBar : drawBar || (
-    <CompactBar actions={actions} open={open} takeFocus={takeFocus}
-      onOpen={(d, button) => { drawerOpener.current = button; setDrawer(open === d ? null : d) }}>
-      {(size === 'medium' || sideways) && <PageTurner actions={actions} view={view} />}
-    </CompactBar>
-  )
+  const turner = <PageTurner actions={actions} view={view} />
+  const bar = !compact ? drawBar : drawBar || (selectedEl
+    ? <SelectionBar el={selectedEl} open={open} onOpen={onOpen} takeFocus={takeFocus} onReplace={(opener) => { setDrawer(null); openPicker('replace', opener) }}
+        onDelete={deleteSelected} onDone={() => { setDrawer(null); setSelection(null) }}>{size === 'medium' && turner}</SelectionBar>
+    : <CompactBar actions={actions} open={open} onOpen={onOpen} takeFocus={takeFocus}>{barFirst && turner}</CompactBar>)
 
   return (
     <AssetContext.Provider value={assets}>
-      <div data-testid="editor" data-pages={book.pages.length} className="tb-editor">
+      <div data-testid="editor" data-pages={book.pages.length} className="tb-editor" style={inset ? { paddingBottom: inset } : undefined}>
         {!compact && <EditorToolbar actions={actions} view={view} drawButton={drawButton} />}
         {compact && saveState === 'error' && <p role="alert" className="tb-editor__failed"><SaveState state={saveState} /></p>}
-        {size === 'small' && !sideways && <PageTurner actions={actions} view={view} />}
+        {!barFirst && turner}
         {barFirst && bar}
         {/* The stage is the same element in every arrangement, so what is typed on a page lives through a change. */}
         <div ref={main} className="tb-editor__main">
@@ -407,7 +451,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
             {!compact && <StickerTray stickers={stickers} userStickers={book.userStickers} onAdd={(id) => addSticker(id)} onUpload={upload} />}
             <div key="stage" ref={stage} className="tb-editor__stage" onPointerDown={(e) => { if (e.target === e.currentTarget) setDrawer(null) }}>
               <SpreadView book={book} spread={cur} scale={scale} only={show === 'one' ? target?.id : null} showGuides={showGuides} selection={selected} active={target?.id ?? null} printPreview={printPreview} autoEdit={autoEdit} onAutoEdit={() => setAutoEdit(null)} onFinishAnswer={finishWriting}
-                onSelect={(s) => { if (drawing) return; setDrawer(null); setSelection(s); if (s) setActivePage(s.pageId) }} onPageDown={setActivePage}
+                onSelect={select} onEditText={compact ? (el) => { if (textLabel(el)) openText(el.id) } : undefined} onPageDown={setActivePage}
                 onDropSticker={(pageId, id, x, y) => add(pageId, stickerAt(id, x, y))}
                 drawing={drawing ? { color: penHex(book.theme, penColor), widthMm: PEN_WIDTHS.find((w) => w.id === penWidth)!.mm, onStroke } : null} />
             </div>
@@ -416,7 +460,8 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
               onChoosePaperPhoto={choosePaperPhoto} onDelete={deleteSelected} />}
           </div>
           {open && (
-            <Drawer key={open} title={DRAWER_TITLE[open](targetNo)} from={sideways ? 'side' : 'bottom'} onClose={() => setDrawer(null)} returnFocusTo={drawerOpener}>
+            <Drawer key={open} tall={open === 'crop' && size === 'small'} onResize={showSelected}
+              title={(open === 'text' && selectedEl && textLabel(selectedEl)) || DRAWER_TITLE[open](targetNo)} from={sideways ? 'side' : 'bottom'} onClose={() => setDrawer(null)} returnFocusTo={drawerOpener}>
               {open === 'add' && <AddDrawer actions={actions} view={view} opener={drawerOpener.current} onDone={() => setDrawer(null)} />}
               {open === 'stickers' && <StickerTray bare stickers={stickers} userStickers={book.userStickers} onAdd={(id) => { setDrawer(null); addSticker(id) }} onUpload={async (f) => { await upload(f); setDrawer(null) }} />}
               {open === 'page' && (
@@ -424,13 +469,17 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
                   {target && <PagePanel page={target} pageNumber={targetNo} items={items} onChoosePaperPhoto={choosePaperPhoto} onOpenBookStyle={(opener) => openBookStyle(opener, true)} />}
                 </PageDrawer>
               )}
+              {(open === 'text' || open === 'look' || open === 'crop') && (
+                <Inspector part={open} selection={selected} onDelete={deleteSelected} items={items} onFinishAnswer={finishWriting}
+                  takeFocus={open === 'text' && typeInto.current === selected?.elId} />
+              )}
               {open === 'more' && <MoreDrawer actions={actions} view={view} canShowOne={size === 'small'} />}
             </Drawer>
           )}
         </div>
         {!barFirst && bar}
         {picker && (
-          <PhotoPicker photos={book.photos} items={items} current={picker === 'replace' && selectedPhoto?.type === 'photo' ? selectedPhoto.photoId
+          <PhotoPicker photos={book.photos} items={items} current={picker === 'replace' && selectedEl?.type === 'photo' ? selectedEl.photoId
               : picker === 'paper' ? book.pages.find((p) => p.id === paperPage.current)?.bgPhotoId : undefined}
             onPick={picked} onCancel={() => setPicker(null)} returnFocusTo={pickerOpener} />
         )}

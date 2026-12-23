@@ -8,7 +8,7 @@ import { isPanoramaHalf, makePanorama, unmakePanorama } from '../../core/layout/
 import { applyLayout } from '../../core/layout/pageLayouts'
 import { filtersForAll, framesForAll } from '../../core/bookLook'
 import { recolourDoodle, doodleColours } from '../../core/doodle'
-import { setCrop, setPhotoBrighten, setPhotoFilter, setPhotoFrame, setPieceField, updateElement } from '../../core/ops'
+import { setCrop, setPhotoBrighten, setPhotoFilter, setPhotoFrame, setPieceField, updateElement, type ApplyOptions } from '../../core/ops'
 import { PIECE_LABEL } from '../../core/pieces'
 import { finishAnswer } from '../../core/prompts'
 import { QR_CAPTION_MAX, QR_LINK_MESSAGE, cleanQrLink, qrPatch } from '../../core/qrCode'
@@ -37,10 +37,15 @@ function Select<T extends string>({ label, value, options, onChange, optionStyle
   )
 }
 
+const stampLines = (v: string): string[] => v.split('\n').map((l) => l.trim()).filter(Boolean)
+
 const num = (s: string, lo: number, hi: number): number | null => {
   const n = Number(s)
   return s.trim() !== '' && Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : null
 }
+
+/** The words; frame, filter, font and the like; the crop tool. Every control is in one of them. */
+export type FieldsPart = 'text' | 'look' | 'crop'
 
 interface InspectorProps {
   selection: Selection | null
@@ -56,7 +61,11 @@ interface InspectorProps {
   /** The trip's photos, so a layout can fit a whole photo at its own shape. */
   items?: MediaItem[]
   /** Stores a writing prompt's edited answer (see finishAnswer); without it the answer is finished here. */
-  onFinishAnswer?(pageId: string, elId: string, value: string): void
+  onFinishAnswer?(pageId: string, elId: string, value: string, opts?: ApplyOptions): void
+  /** Only these controls of the selected element, for a drawer; without it all of them, in the panel. */
+  part?: FieldsPart
+  /** The part's first field takes the focus. */
+  takeFocus?: boolean
 }
 
 /** A page's layout and paper. */
@@ -72,10 +81,11 @@ export function PagePanel({ page, pageNumber, items, onChoosePaperPhoto, onOpenB
   )
 }
 
-export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumber, onChoosePaperPhoto, onOpenBookStyle, items, onFinishAnswer }: InspectorProps) {
-  const { book, apply } = useBook()
+export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumber, onChoosePaperPhoto, onOpenBookStyle, items, onFinishAnswer, part, takeFocus }: InspectorProps) {
+  const { book } = useBook()
   const el = selection ? book.pages.find((p) => p.id === selection.pageId)?.elements.find((e) => e.id === selection.elId) : undefined
 
+  if (part) return el && selection ? <SelectedFields key={el.id} {...{ el, selection, items, onDelete, onReplacePhoto, onFinishAnswer, part, takeFocus }} /> : null
   return (
     <aside aria-label="Inspector" className="tb-editor__panel tb-editor__panel--inspector">
       <h2 className="tb-editor__title">{el ? label(el) : 'Nothing selected'}</h2>
@@ -87,24 +97,31 @@ export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumbe
             </div>
             {page && <PagePanel page={page} pageNumber={pageNumber} items={items} onChoosePaperPhoto={onChoosePaperPhoto} onOpenBookStyle={onOpenBookStyle} />}
           </>
-        : <Fields key={el.id} el={el} patch={(p) => apply(updateElement(selection.pageId, el.id, p))} onDelete={onDelete}
-            onText={el.type === 'text' && el.role === 'prompt-answer'
-              // An answer's text restacks its page (and a blank one removes its block), as typing it in place does.
-              ? (text) => (onFinishAnswer ? onFinishAnswer(selection.pageId, el.id, text) : apply(finishAnswer(selection.pageId, el.id, text)))
-              : undefined}
-            onRecolour={(name) => apply(recolourDoodle(selection.pageId, el.id, doodleColours(book.theme).find((c) => c.name === name)!.hex))}
-            theme={book.theme}
-            onPieceField={(key, value) => apply(setPieceField(selection.pageId, el.id, key, value))}
-            onBackToOnePage={() => apply(unmakePanorama(selection.pageId, el.id))}
-            onReplacePhoto={onReplacePhoto} onCrop={(crop) => apply(setCrop(selection.pageId, el.id, crop))}
-            look={{
-              onFrame: (frame) => apply(setPhotoFrame(selection.pageId, el.id, frame)),
-              onFilter: (filter) => apply(setPhotoFilter(selection.pageId, el.id, filter)),
-              onBrighten: (on) => apply(setPhotoBrighten(selection.pageId, el.id, on)),
-              onAllFrames: (frame) => apply(framesForAll(frame)),
-              onAllFilters: (filter) => apply(filtersForAll(filter)),
-            }} />}
+        : <SelectedFields key={el.id} {...{ el, selection, items, onDelete, onReplacePhoto, onFinishAnswer }} />}
     </aside>
+  )
+}
+
+function SelectedFields({ el, selection, onDelete, onReplacePhoto, onFinishAnswer, part, takeFocus }: Omit<InspectorProps, 'selection'> & { el: Element; selection: Selection }) {
+  const { book, apply } = useBook()
+  return (
+    <Fields el={el} patch={(p, opts) => apply(updateElement(selection.pageId, el.id, p), opts)} onDelete={onDelete} part={part} takeFocus={takeFocus}
+      onText={el.type === 'text' && el.role === 'prompt-answer'
+        // An answer's text restacks its page (and a blank one removes its block), as typing it in place does.
+        ? (text, opts) => (onFinishAnswer ? onFinishAnswer(selection.pageId, el.id, text, opts) : apply(finishAnswer(selection.pageId, el.id, text), opts))
+        : undefined}
+      onRecolour={(name) => apply(recolourDoodle(selection.pageId, el.id, doodleColours(book.theme).find((c) => c.name === name)!.hex))}
+      theme={book.theme}
+      onPieceField={(key, value, opts) => apply(setPieceField(selection.pageId, el.id, key, value), opts)}
+      onBackToOnePage={() => apply(unmakePanorama(selection.pageId, el.id))}
+      onReplacePhoto={onReplacePhoto} onCrop={(crop) => apply(setCrop(selection.pageId, el.id, crop))}
+      look={{
+        onFrame: (frame) => apply(setPhotoFrame(selection.pageId, el.id, frame)),
+        onFilter: (filter) => apply(setPhotoFilter(selection.pageId, el.id, filter)),
+        onBrighten: (on) => apply(setPhotoBrighten(selection.pageId, el.id, on)),
+        onAllFrames: (frame) => apply(framesForAll(frame)),
+        onAllFilters: (filter) => apply(filtersForAll(filter)),
+      }} />
   )
 }
 
@@ -113,38 +130,49 @@ const label = (el: Element): string =>
     : el.type === 'piece' ? PIECE_LABEL[el.kind] : el.type === 'doodle' ? 'Doodle' : el.type === 'qr' ? 'QR code' : 'Stamp'
 
 interface FieldsProps {
-  el: Element; theme: StyleId; onRecolour(name: string): void; patch(p: Partial<Element>): void; onPieceField(key: string, value: string): void; onDelete(): void; onBackToOnePage(): void; onReplacePhoto?(opener: HTMLElement): void; onCrop(crop: Box): void
+  el: Element; theme: StyleId; onRecolour(name: string): void; patch(p: Partial<Element>, opts?: ApplyOptions): void; onPieceField(key: string, value: string, opts?: ApplyOptions): void; onDelete(): void; onBackToOnePage(): void; onReplacePhoto?(opener: HTMLElement): void; onCrop(crop: Box): void
   look: Omit<PhotoLookProps, 'el'>
   /** Stores edited text in place of patch({ text }). */
-  onText?(text: string): void
+  onText?(text: string, opts?: ApplyOptions): void
+  part?: FieldsPart
+  takeFocus?: boolean
 }
 
-function Fields({ el, theme, onRecolour, patch, onPieceField, onDelete, onBackToOnePage, onReplacePhoto, onCrop, look, onText }: FieldsProps) {
+function Fields({ el, theme, onRecolour, patch, onPieceField, onDelete, onBackToOnePage, onReplacePhoto, onCrop, look, onText, part, takeFocus }: FieldsProps) {
   const half = isPanoramaHalf(el)
-  const [cropping, setCropping] = useState(false)
+  const [cropping, setCropping] = useState(part === 'crop')
+  const text = !part || part === 'text', lookPart = !part || part === 'look'
+  /** In a drawer the page shows each letter as it is typed; the panel's fields wait for the end. */
+  const live = part === 'text'
   return (
     <div>
       {el.type === 'text' && (
         <>
-          <Field label="Text" multiline maxLength={LIMITS.stringChars} value={el.text} onCommit={(text) => (onText ? onText(text) : patch({ text }))} />
-          <Select<FontId> label="Font" value={el.font} options={(Object.keys(FONT_LABEL) as FontId[]).map((f) => [f, FONT_LABEL[f]])} onChange={(font) => patch({ font })} optionStyle={(f) => ({ fontFamily: FONT_STACK[f] })} />
-          <Field label="Size (pt)" type="number" min={4} max={200} step={1} value={String(el.sizePt)}
-            onCommit={(v) => { const n = num(v, 4, 200); if (n !== null) patch({ sizePt: n }) }} />
-          <Field label="Colour" type="color" value={el.color} onCommit={(color) => patch({ color })} />
-          <Select<'left' | 'center' | 'right'> label="Align" value={el.align} options={[['left', 'Left'], ['center', 'Centre'], ['right', 'Right']]} onChange={(align) => patch({ align })} />
+          {text && <Field label="Text" multiline takeFocus={takeFocus} maxLength={LIMITS.stringChars} value={el.text} live={live ? (text, opts) => patch({ text }, opts) : undefined}
+            onCommit={(text, opts) => (onText ? onText(text, opts) : patch({ text }, opts))} />}
+          {lookPart && (
+            <>
+              <Select<FontId> label="Font" value={el.font} options={(Object.keys(FONT_LABEL) as FontId[]).map((f) => [f, FONT_LABEL[f]])} onChange={(font) => patch({ font })} optionStyle={(f) => ({ fontFamily: FONT_STACK[f] })} />
+              <Field label="Size (pt)" type="number" min={4} max={200} step={1} value={String(el.sizePt)}
+                onCommit={(v) => { const n = num(v, 4, 200); if (n !== null) patch({ sizePt: n }) }} />
+              <Field label="Colour" type="color" value={el.color} onCommit={(color) => patch({ color })} />
+              <Select<'left' | 'center' | 'right'> label="Align" value={el.align} options={[['left', 'Left'], ['center', 'Centre'], ['right', 'Right']]} onChange={(align) => patch({ align })} />
+            </>
+          )}
         </>
       )}
       {el.type === 'photo' && (
         <>
-          {el.role !== 'crew-face' && <PhotoLook el={el} {...look} hideFrames={half} />}
-          {el.frame === 'polaroid' && el.role !== 'crew-face' && (
-            <Field label="Caption" maxLength={LIMITS.stringChars} value={el.caption ?? ''} onCommit={(caption) => patch({ caption })} />
+          {lookPart && el.role !== 'crew-face' && <PhotoLook el={el} {...look} hideFrames={half} />}
+          {text && el.frame === 'polaroid' && el.role !== 'crew-face' && (
+            <Field label="Caption" takeFocus={takeFocus} maxLength={LIMITS.stringChars} value={el.caption ?? ''} live={live ? (caption, opts) => patch({ caption }, opts) : undefined}
+              onCommit={(caption, opts) => patch({ caption }, opts)} />
           )}
-          {el.role !== 'crew-face' && (
+          {el.role !== 'crew-face' && (!part || (lookPart && half)) && (
             // A crew face is chosen (and cropped) on the Crew screen.
             <div className="tb-editor__actions">
-              {onReplacePhoto && <Button size="sm" icon={<Replace />} onClick={(e) => onReplacePhoto(e.currentTarget)}>Replace photo</Button>}
-              <Button size="sm" icon={<Crop />} aria-expanded={cropping} onClick={() => setCropping((c) => !c)}>Adjust crop</Button>
+              {!part && onReplacePhoto && <Button size="sm" icon={<Replace />} onClick={(e) => onReplacePhoto(e.currentTarget)}>Replace photo</Button>}
+              {!part && <Button size="sm" icon={<Crop />} aria-expanded={cropping} onClick={() => setCropping((c) => !c)}>Adjust crop</Button>}
               {half && <Button size="sm" onClick={onBackToOnePage}>Back to one page</Button>}
             </div>
           )}
@@ -153,31 +181,31 @@ function Fields({ el, theme, onRecolour, patch, onPieceField, onDelete, onBackTo
       )}
       {el.type === 'stamp' && (
         <>
-          <Field label="Stamp lines (one per line)" multiline maxLength={1000} value={el.lines.join('\n')}
-            onCommit={(v) => patch({ lines: v.split('\n').map((l) => l.trim()).filter(Boolean) })} />
-          <Field label="Colour" type="color" value={el.color} onCommit={(color) => patch({ color })} />
+          {text && <Field label="Stamp lines (one per line)" multiline takeFocus={takeFocus} maxLength={1000} value={el.lines.join('\n')} live={live ? (v, opts) => patch({ lines: stampLines(v) }, opts) : undefined}
+            onCommit={(v, opts) => patch({ lines: stampLines(v) }, opts)} />}
+          {lookPart && <Field label="Colour" type="color" value={el.color} onCommit={(color) => patch({ color })} />}
         </>
       )}
-      {el.type === 'qr' && <QrFields el={el} patch={patch} />}
-      {el.type === 'piece' && <PieceFields el={el} onField={onPieceField} onColor={(color) => patch({ color })} />}
-      {el.type === 'tape' && <Field label="Colour" type="color" value={el.color} onCommit={(color) => patch({ color })} />}
-      {el.type === 'doodle' && <DoodleColour el={el} theme={theme} onPick={onRecolour} />}
-      {!half && <Field label="Rotation (°)" type="number" min={-180} max={180} step={0.5} value={String(el.rotation)}
+      {text && el.type === 'qr' && <QrFields el={el} patch={patch} takeFocus={takeFocus} />}
+      {text && el.type === 'piece' && <PieceFields el={el} onField={onPieceField} live={live} onColor={(color) => patch({ color })} />}
+      {lookPart && el.type === 'tape' && <Field label="Colour" type="color" value={el.color} onCommit={(color) => patch({ color })} />}
+      {lookPart && el.type === 'doodle' && <DoodleColour el={el} theme={theme} onPick={onRecolour} />}
+      {lookPart && !half && <Field label="Rotation (°)" type="number" min={-180} max={180} step={0.5} value={String(el.rotation)}
         onCommit={(v) => { const n = num(v, -180, 180); if (n !== null) patch({ rotation: n }) }} />}
-      <div className="tb-editor__foot">
+      {!part && <div className="tb-editor__foot">
         <Button size="sm" variant="ghost" icon={<Trash2 />} className="tb-editor__delete" onClick={onDelete}>Delete element</Button>
-      </div>
+      </div>}
     </div>
   )
 }
 
 /** A code's Link and Caption: a link that cannot be a code is not saved, and the message shows until it is fixed. */
-function QrFields({ el, patch }: { el: QrEl; patch(p: Partial<Element>): void }) {
+function QrFields({ el, patch, takeFocus }: { el: QrEl; patch(p: Partial<Element>): void; takeFocus?: boolean }) {
   const [bad, setBad] = useState(false)
   const msg = useId()
   return (
     <>
-      <Field label="Link" invalid={bad} describedBy={msg} value={el.url} onDraft={(v) => setBad(!cleanQrLink(v))}
+      <Field label="Link" takeFocus={takeFocus} invalid={bad} describedBy={msg} value={el.url} onDraft={(v) => setBad(!cleanQrLink(v))}
         onCommit={(url) => { const p = qrPatch(el, { url }); if (!p) return false; patch(p) }} />
       {bad && <p id={msg} role="alert" className="tb-hint">{QR_LINK_MESSAGE}</p>}
       <Field label="Caption" maxLength={QR_CAPTION_MAX} value={el.caption ?? ''}

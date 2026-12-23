@@ -55,6 +55,17 @@ describe('ArrangementProvider', () => {
     await act(async () => { screen.getByLabelText('field').blur() })
     expect(shown()).toBe('small sideways')
   })
+  it('goes by the layout, not by the wider window a phone reports while something sticks out of the page', () => {
+    size(1180, 820)
+    const root = document.documentElement
+    Object.defineProperty(root, 'clientWidth', { value: 1180, configurable: true })
+    Object.defineProperty(root, 'clientHeight', { value: 820, configurable: true })
+    try {
+      render(<ArrangementProvider><Show /></ArrangementProvider>)
+      size(1230, 855)
+      expect(shown()).toBe('medium sideways')
+    } finally { Reflect.deleteProperty(root, 'clientWidth'); Reflect.deleteProperty(root, 'clientHeight') }
+  })
   it('follows a turn of the device while typing', () => {
     size(820, 1180)
     render(<ArrangementProvider><Show /></ArrangementProvider>)

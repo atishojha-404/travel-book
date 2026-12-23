@@ -23,7 +23,11 @@ export function arrangementFor(w: number, h: number): Arrangement {
 export const ArrangementContext = createContext<Arrangement>(WIDE)
 export const useArrangement = (): Arrangement => useContext(ArrangementContext)
 
-const windowSize = () => ({ w: window.innerWidth, h: window.innerHeight })
+/** The layout's size. A phone's window.innerWidth grows while anything sticks out of the page, so it is only for where the layout has none (tests). */
+const windowSize = () => {
+  const { clientWidth, clientHeight } = document.documentElement
+  return { w: clientWidth || window.innerWidth, h: clientHeight || window.innerHeight }
+}
 
 export function ArrangementProvider({ children }: { children: ReactNode }) {
   const [at, setAt] = useState(() => { const { w, h } = windowSize(); return arrangementFor(w, h) })

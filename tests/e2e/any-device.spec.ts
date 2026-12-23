@@ -93,3 +93,80 @@ test('no drawer makes a 320 px screen scroll sideways, whatever the page size', 
     await page.context().close()
   }))
 })
+
+const selected = (page: Page) => page.getByRole('toolbar', { name: 'Selected' })
+/** Whether the selected element is inside the part of the stage that is seen, by its middle. */
+const inStage = (page: Page) => page.evaluate(() => {
+  const s = document.querySelector('.tb-editor__stage')!.getBoundingClientRect(), e = document.querySelector('[data-testid=el][data-selected]')!.getBoundingClientRect()
+  const x = e.x + e.width / 2, y = e.y + e.height / 2
+  return x > s.left && x < s.right && y > s.top && y < s.bottom
+})
+/** A day's page with photos on it, and one of them selected. */
+async function selectPhoto(page: Page, which: 'first' | 'last' = 'first') {
+  const photo = page.getByTestId('spread').locator('[data-testid=el][data-type=photo]')
+  for (let i = 0; i < 3 || (await photo.count()) === 0; i++) await page.getByRole('button', { name: /^Next (page|spread)$/ }).click()
+  await photo[which]().click()
+  await expect(selected(page)).toBeVisible()
+}
+
+for (const dim of [PHONE, PHONE_SIDEWAYS]) {
+  test(`a photo is changed from the bar at ${dims(dim)}, in view all the while`, async ({ browser }) => {
+    const page = await openAt(browser, dim)
+    await build(page)
+    await selectPhoto(page, 'last')
+    const press = (name: string) => selected(page).getByRole('button', { name, exact: true }).click()
+    await press('Look')
+    await expect.poll(() => inStage(page)).toBe(true)
+    await drawer(page).getByRole('radio', { name: 'Sepia' }).click()
+    await press('Caption')
+    await expect(drawer(page).getByRole('textbox', { name: 'Caption' })).toBeFocused()
+    await page.keyboard.press('Control+a')
+    await page.keyboard.type('Up we go')
+    await expect(page.locator('[data-selected]').getByTestId('caption')).toHaveText('Up we go')
+    await expect.poll(() => inStage(page)).toBe(true)
+    await press('Crop')
+    await expect(drawer(page).getByTestId('crop-frame')).toBeInViewport({ ratio: 0.9 })
+    await press('Replace')
+    await page.getByRole('dialog', { name: 'Choose a photo' }).getByRole('button').nth(1).click()
+    await fits(page, dims(dim))
+    const n = await page.getByTestId('spread').getByTestId('el').count()
+    await press('Delete')
+    await expect(page.getByTestId('spread').getByTestId('el')).toHaveCount(n - 1)
+    await expect(bar(page)).toBeVisible()
+    await page.context().close()
+  })
+}
+
+test('turning the phone keeps the page, the selection and the drawer', async ({ browser }) => {
+  const page = await openAt(browser, PHONE)
+  await build(page)
+  await selectPhoto(page)
+  const id = await page.locator('[data-selected]').getAttribute('data-id')
+  await selected(page).getByRole('button', { name: 'Caption' }).click()
+  await page.keyboard.press('Control+a')
+  await page.keyboard.type('Half')
+  for (const [width, height] of [PHONE_SIDEWAYS, PHONE]) {
+    await page.setViewportSize({ width, height })
+    await expect(page.locator('[data-selected]')).toHaveAttribute('data-id', id!)
+    await expect(drawer(page).getByRole('textbox', { name: 'Caption' })).toHaveValue('Half')
+    await expect.poll(() => inStage(page)).toBe(true)
+  }
+  await page.context().close()
+})
+
+test('every drawer stays open on a tablet, either way up', async ({ browser }) => {
+  await Promise.all([TABLET, TABLET_SIDEWAYS].map(async (dim) => {
+    const page = await openAt(browser, dim)
+    await build(page)
+    const stays = async (name: string) => {
+      await page.getByRole('toolbar').getByRole('button', { name, exact: true }).click()
+      await page.waitForTimeout(400) // the slide, and any change of the window it brings
+      await expect(drawer(page), `${dims(dim)}, ${name}`).toBeVisible()
+      await expect(page.locator('html')).toHaveAttribute('data-size', 'medium')
+    }
+    for (const name of ['Add', 'Stickers', 'Page', 'More']) await stays(name)
+    await selectPhoto(page)
+    for (const name of ['Caption', 'Look', 'Crop']) await stays(name)
+    await page.context().close()
+  }))
+})

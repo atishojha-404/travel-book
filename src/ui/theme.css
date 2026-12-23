@@ -2668,6 +2668,10 @@ input[type='radio'] {
   min-height: 0;
 }
 
+html:not([data-size='wide']) .tb-editor__main {
+  overflow: hidden; /* a drawer sliding in */
+}
+
 /* A side drawer lies beside the pages, one from the bottom under them. */
 [data-sideways]:not([data-size='wide']) .tb-editor__main {
   flex-direction: row;

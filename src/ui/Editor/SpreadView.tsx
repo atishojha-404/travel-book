@@ -2,7 +2,7 @@
 // so only their photos' thumbnails are loaded.
 import type { DragEvent } from 'react'
 import type { StrokeMm } from '../../core/doodle'
-import type { Book, Page } from '../../core/model'
+import type { Book, Element, Page } from '../../core/model'
 import { isPanoramaHalf } from '../../core/layout/panorama'
 import { PageView, PRINT_PREVIEW_FILTER } from '../render/PageView'
 import { STICKER_MIME } from '../stickers'
@@ -38,13 +38,15 @@ interface Props {
   /** The element whose inline editor should open now, and the call that clears the request once it has. */
   autoEdit?: string | null
   onAutoEdit?(): void
+  /** Where text is typed beside the page (see ElementBox). */
+  onEditText?(el: Element): void
   /** Ends typing in a writing prompt's answer `elId` on `pageId` (see finishAnswer). */
   onFinishAnswer?(pageId: string, elId: string, value: string | null): void
   /** "How it will print": dim the pages (paper and content, not the selection chrome). */
   printPreview?: boolean
 }
 
-export function SpreadView({ book, spread, scale, showGuides, selection, active = null, onSelect, onPageDown, onDropSticker, drawing = null, printPreview = false, only = null, autoEdit = null, onAutoEdit, onFinishAnswer }: Props) {
+export function SpreadView({ book, spread, scale, showGuides, selection, active = null, onSelect, onPageDown, onDropSticker, drawing = null, printPreview = false, only = null, autoEdit = null, onAutoEdit, onEditText, onFinishAnswer }: Props) {
   const [l, r] = spreadPages(book.pages.length, spread)
   const dim = printPreview ? PRINT_PREVIEW_FILTER : undefined
   const blank = <div style={{ width: book.trim.w * scale, height: book.trim.h * scale, flex: 'none' }} />
@@ -69,7 +71,7 @@ export function SpreadView({ book, spread, scale, showGuides, selection, active 
       }}
       renderElement={(el, content) => (
         <ElementBox el={el} pageId={page.id} scale={scale}
-          selected={selection?.pageId === page.id && selection.elId === el.id} drawing={!!drawing} dim={dim} autoEdit={autoEdit === el.id} onAutoEdit={onAutoEdit}
+          selected={selection?.pageId === page.id && selection.elId === el.id} drawing={!!drawing} dim={dim} autoEdit={autoEdit === el.id} onAutoEdit={onAutoEdit} onEditText={onEditText && (() => onEditText(el))}
           onSelect={() => onSelect({ pageId: page.id, elId: el.id })}
           onFinishAnswer={onFinishAnswer && ((v) => onFinishAnswer(page.id, el.id, v))}>
           {content}

@@ -11,20 +11,44 @@ const item = (relPath: string, takenAt: string | null = null, extra: Partial<Med
   id: relPath, relPath, size: relPath.length * 100, kind: 'jpg', takenAt, camera: null, orientation: 1, width: 1600, height: 1200, ...extra,
 })
 const ref = (i: MediaItem, extra: Partial<PhotoRef> = {}): PhotoRef => ({ id: i.id, relPath: i.relPath, size: i.size, takenAt: i.takenAt, ...extra })
-const dates = (items: MediaItem[], photos: PhotoRef[] = [], offsets = {}) => datedItems(items, photos, offsets, LAST)
+const dates = (items: MediaItem[], photos: PhotoRef[] = [], offsets = {}, picks: string[] = []) => datedItems(items, { photos, picks, cameraOffsetsMin: offsets }, LAST)
 const dayMap = (items: MediaItem[], offsets = {}) => Object.fromEntries(items.map((i) => [i.id, dayOf(i, offsets)]))
 
 describe('dateFromName', () => {
-  test.each([
-    ['IMG_20241105_102345.jpg', '10:23:45'], ['20241105_102345.jpg', '10:23:45'], ['IMG20241105102345.jpg', '10:23:45'],
-    ['MVIMG_20241105_102345.jpg', '10:23:45'], ['IMG_20241105_102345123.jpg', '10:23:45'], ['IMG_20241105_102345_HDR.jpg', '10:23:45'],
-    ['IMG_20241105_102345 (1).jpg', '10:23:45'], ['Copy of IMG_20241105_102345.jpg', '10:23:45'], ['2024-11-05 10.23.45.jpg', '10:23:45'],
-    ['day 1/IMG_20241105_102345.jpg', '10:23:45'],
-  ])('a camera name with a time: %s', (name, time) => {
-    expect(from(name)).toEqual({ day: '2024-11-05', time, sure: true })
-  })
-  test.each(['Screenshot_20241105-102345.png', 'Screenshot_20241105-102345_Maps.jpg', 'Screenshot 2024-11-05 at 10.23.45.png'])('a screenshot has its time but is no camera photo: %s', (name) => {
-    expect(from(name)).toEqual({ day: '2024-11-05', time: '10:23:45', sure: false })
+  // name, time, and whether the name was given by a camera on taking the photo; every name's day is 5 Nov 2024 unless given.
+  const T = '10:23:45'
+  test.each<[string, string | null, 'sure' | 'guess', string?]>([
+    // Cameras: a known name with a time, a camera's own additions, or a bare date and time.
+    ['IMG_20241105_102345.jpg', T, 'sure'], ['IMG_20241105_102345_1.jpg', T, 'sure'], ['IMG_20241105_102345~2.jpg', T, 'sure'], ['IMG_20241105_102345_BURST001.jpg', T, 'sure'],
+    ['IMG_20241105_102345_123.jpg', T, 'sure'], ['IMG_20241105_102345123.jpg', T, 'sure'], ['IMG_20241105_102345_HDR.jpg', T, 'sure'], ['IMG_20241105_102345 (1).jpg', T, 'sure'],
+    ['IMG_20241105_102345 2.jpg', T, 'sure'], ['IMG20241105102345.jpg', T, 'sure'], ['MVIMG_20241105_102345.jpg', T, 'sure'], ['DSC20241105102345.jpg', T, 'sure'],
+    ['DSC_20241105_102345.JPG', T, 'sure'], ['P_20241105_102345.jpg', T, 'sure'], ['P20241105_102345.jpg', T, 'sure'], ['WP_20241105_10_23_45_Pro.jpg', T, 'sure'],
+    ['C360_2024-11-05-10-23-45-123.jpg', T, 'sure'], ['20241105_102345.jpg', T, 'sure'], ['2024-11-05 10.23.45.jpg', T, 'sure'], ['2024-11-05T10-23-45.jpg', T, 'sure'],
+    ['2024_11_05_10_23_45.jpg', T, 'sure'], ['day 1/IMG_20241105_102345.jpg', T, 'sure'],
+    ['IMG_20020101_000000.jpg', '00:00:00', 'sure', '2002-01-01'], ['20000101_000012.jpg', '00:00:12', 'sure', '2000-01-01'],
+    // A bare date and time with anything after it is a guess, though its time is one.
+    ['20241105_102345(0).jpg', T, 'guess'], ['20241105_102345-1.jpg', T, 'guess'], ['20241105_102345_HDR.jpg', T, 'guess'], ['2024-11-05 10.23.45-1.jpg', T, 'guess'], ['2024-11-05 10.23.45 HDR.jpg', T, 'guess'],
+    ['Screenshot_20241105-102345.png', T, 'guess'], ['Screenshot_20241105-102345_Maps.jpg', T, 'guess'], ['Screenshot 2024-11-05 at 10.23.45.png', T, 'guess'],
+    ['Screenshot_2024-11-05-10-23-45-123_com.whatsapp.jpg', T, 'guess'], ['Screenshot_20241105_102345_WhatsApp.jpg', T, 'guess'],
+    // Everything else: only the day, and only as a guess.
+    ...['IMG_20241105_102345-COLLAGE.jpg', 'Copy of IMG_20241105_102345.jpg', 'original_abc_IMG_20241105_102345.jpg', '2024-11-05 IMG_20241105_102345.jpg', 'WIN_20241105_10_23_45_Pro.jpg',
+      'PXL_20241105_102345678.jpg', 'PXL_20241105_102345678.MP.jpg', 'PXL_20241105_102345678.PORTRAIT.jpg', 'PXL_20241105_102345678~2.jpg',
+      'IMG_20241105.jpg', 'IMG_2024_11_05.jpg', 'Image(20241105).jpg', '20241105.jpg', '2024-11-05 beach.jpg', 'beach 2024-11-05.jpg', 'beach_20241105_2.jpg', '2024.11.05.jpg',
+      '2024-11-05-1.jpg', '2024-11-05 (2).jpg', '2024-11-05-0001.jpg', '2024-11-05-1234.jpg', 'download 20241105.jpg', '12345678_20241105.jpg', 'Untitled_20241105-2.jpg',
+      'IMG-20241105-WA0003.jpg', 'IMG-20241105-WA0003 (1).jpg', 'IMG-20241105-WA0003~2.jpg', 'IMG-20241105-WA0003-01.jpeg', 'AUD-20241105-WA0001.jpg', 'STK-20241105-WA0003.jpg',
+      'WhatsApp Image 2024-11-05 at 10.23.45.jpeg', 'WhatsApp Image 2024-11-05 at 9.03.45 PM (1).jpeg', 'WhatsApp Image 2024-11-05 at 10.23.45_a1b2c3d4.jpg', 'WhatsApp Image 2024-11-05 at 10.23.45_12345678.jpg',
+      'Immagine WhatsApp 2024-11-05 ore 10.23.45.jpeg', 'WhatsApp Görsel 2024-11-05 saat 10.23.45.jpg', 'WhatsApp Image 2024-11-05 à 10.23.45.jpeg', 'Изображение WhatsApp 2024-11-05 в 10.23.45.jpg',
+      'WhatsApp 图像2024-11-05于10.23.45.jpg', 'WhatsApp-Bild 2024-11-05 um 10.23.45.jpeg', 'WhatsApp Image 2024-11-05 at 10.23.45 PM.jpeg',
+      'signal-2024-11-05-102345.jpg', 'signal-2024-11-05-102345_002.jpeg', 'signal-2024-11-05-10-23-45-123.jpg', 'photo_2024-11-05 10.23.45.jpeg', 'photo_2024-11-05_10-23-45.jpg', 'photo_2024-11-05_10-23-45 (2).jpg',
+      'viber_image_2024-11-05_10-23-45-123.jpg', 'viber image 2024-11-05 , 10.23.45.jpg', 'KakaoTalk_20241105_102345678.jpg', 'KakaoTalk_Photo_2024-11-05-10-23-45.jpeg', 'LINE_ALBUM_20241105_241105_1.jpg',
+      'Skype_Picture_2024_11_05T10_23_45.jpg', 'InShot_20241105_102345123.jpg', 'Collage 2024-11-05 10_23_45.jpg', 'Polish_20241105_102345678.jpg', 'Lightroom_20241105.jpg', 'image-20241105-102345.png',
+    ].map((n): [string, null, 'guess'] => [n, null, 'guess']),
+    ...['Scan_20250110.jpg', 'Scan 2025-01-10 10.23.45.jpg', 'CamScanner 2025-01-10 10.23.jpg', 'Adobe Scan 2025-01-10.jpg', 'IMG_20250110_0001.jpg'].map((n): [string, null, 'guess', string] => [n, null, 'guess', '2025-01-10']),
+    ...['Bildschirmfoto 2024-10-05 um 10.23.45.png', 'Captura de pantalla 2024-10-05 102345.png', 'Captura de Pantalla 2024-10-05 a la(s) 10.23.45.png', 'Capture d’écran 2024-10-05 à 10.23.45.png',
+      'Schermafbeelding 2024-10-05 om 10.23.45.png', 'スクリーンショット 2024-10-05 10.23.45.png', 'Screen_Recording_20241005_102345.jpg'].map((n): [string, null, 'guess', string] => [n, null, 'guess', '2024-10-05']),
+    ['Snapchat-20111213.jpg', null, 'guess', '2011-12-13'], ['+977 20111213.jpg', null, 'guess', '2011-12-13'],
+  ])('%s: time %s, %s', (name, time, sure, day = '2024-11-05') => {
+    expect(from(name)).toEqual({ day, ...(time ? { time } : {}), sure: sure === 'sure' })
   })
   test('12-hour screenshot times', () => {
     expect(from('Screenshot 2024-11-05 at 1.23.45 PM.png')?.time).toBe('13:23:45')
@@ -32,24 +56,12 @@ describe('dateFromName', () => {
     expect(from('Screenshot 2024-11-05 at 13.23.45 PM.png')?.time).toBeUndefined()
   })
   test.each([
-    'IMG-20241105-WA0003.jpg', 'IMG-20241105-WA0003 (1).jpg', 'signal-2024-11-05-102345.jpg', 'signal-2024-11-05-10-23-45-123.jpg',
-    'photo_2024-11-05_10-23-45.jpg', 'photo_2024-11-05_10-23-45 (2).jpg', 'WhatsApp Image 2024-11-05 at 10.23.45.jpeg',
-    'WhatsApp Image 2024-11-05 at 10.23.45 AM.jpeg', 'WhatsApp Image 2024-11-05 at 9.03.45 PM (1).jpeg', 'WhatsApp Bild 2024-11-05 um 10.23.45.jpeg',
-  ])('a chat name tells the day it was sent, never the time it was taken: %s', (name) => {
-    expect(from(name)).toEqual({ day: '2024-11-05', sure: false })
-  })
-  test('a Pixel name is in world time: its day is only near, and its time is no local time', () => {
-    expect(from('PXL_20241105_102345678.jpg')).toEqual({ day: '2024-11-05', sure: false })
-    expect(from('PXL_20241105_102345678.MP.jpg')).toEqual({ day: '2024-11-05', sure: false })
-  })
-  test.each(['2024-11-05 beach.jpg', 'beach 2024-11-05.jpg', '20241105.jpg', 'beach_20241105_2.jpg', '2024.11.05.jpg', '2024-11-05-1.jpg', '2024-11-05 (2).jpg'])('a day only: %s', (name) => {
-    expect(from(name)).toEqual({ day: '2024-11-05', sure: true })
-  })
-  test.each([
     'IMG_0001.JPG', 'IMG_20241305_102345.jpg', '20240230.jpg', '2023-02-29 lake.jpg', '19891231.jpg', '20261225.jpg', '20991231.jpg',
     '1720241105.jpg', '202411051.jpg', 'FB_IMG_1699170000000.jpg', 'x20241105y.jpg', '20241105beach.jpg', '555-2024-11-05.jpg', '2024-11-055.jpg',
     '2024-1105.jpg', '2024-11-05 to 2024-11-07.jpg', '20241105999999.jpg', 'order 20241105123.jpg', '', '.jpg', '2024-11-05/IMG_0001.jpg',
-    'a20241105.jpg', '1920x1080.png',
+    'a20241105.jpg', '1920x1080.png', 'Photo 05-11-24, 10 23 45.jpg', '05112024.jpg', 'photo_123@05-11-2024_10-23-45.jpg', 'mmexport1730800000000.jpg', 'received_20121115123456789.jpeg',
+    'received_1012345678901234.jpeg', '20120304567_abcdef_o.jpg', 'IMG_20270101_102345.jpg', '19800101_000012.jpg', 'scan20250110102345.jpg', 'ScreenShot2024_1005_102345.png',
+    'CameraZOOM-20241105102345678.jpg', '12_2024_11_05.jpg', '00000IMG_00000_BURST20241105102345678_COVER.jpg',
   ])('not a date: %s', (name) => {
     expect(from(name)).toBeNull()
   })
@@ -64,6 +76,7 @@ describe('dateFromName', () => {
   test('a very long name is read quickly', () => {
     const t = performance.now()
     expect(from('2024-'.repeat(20_000) + '.jpg')).toBeNull()
+    for (const tail of ['1'.repeat(280), '_1'.repeat(140), '_BURST1'.repeat(40), '(1)'.repeat(90)]) from(`IMG_20241105_102345_${tail}x.jpg`)
     expect(performance.now() - t).toBeLessThan(500)
   })
 })
@@ -92,6 +105,20 @@ describe('datedItems: the one place days come from', () => {
   test('with no such days at all, every guess counts', () => {
     const out = dates([item('IMG-20241104-WA0001.jpg'), item('IMG-20241109-WA0001.jpg'), item('IMG_0002.JPG')])
     expect(out.map((i) => dayOf(i, {}))).toEqual(['2024-11-04', '2024-11-09', null])
+  })
+  test('any other name with a date is a guess too: a scan, another chat, a foreign screenshot, a named beach', () => {
+    const names = ['Scan_20250110.jpg', 'viber_image_2024-12-24_10-23-45-123.jpg', 'KakaoTalk_20241020_102345678.jpg', 'Bildschirmfoto 2024-10-05 um 10.23.45.png', '2024-12-01 beach.jpg']
+    const out = dates([a, z, ...names.map((n) => item(n)), item('2024-11-06 beach.jpg')])
+    expect(out.map((i) => dayOf(i, {}))).toEqual(['2024-11-05', '2024-11-08', null, null, null, null, null, '2024-11-06'])
+    expect(out.slice(2, 7).every((i) => i.nameDay)).toBe(true)
+  })
+  test('a guess counts for a photo that is picked, wherever it falls, and makes the trip no longer for the others', () => {
+    const wa = ['IMG-20241103-WA0001.jpg', 'IMG-20241103-WA0002.jpg', 'IMG-20241110-WA0003.jpg'].map((n) => item(n))
+    const out = dates([a, ...wa], [], {}, [wa[0].id, wa[2].id])
+    expect(out.map((i) => dayOf(i, {}))).toEqual(['2024-11-05', '2024-11-03', null, '2024-11-10'])
+    expect(out.map((i) => !!i.nameCounts)).toEqual([false, false, false, false])
+    // Taking the date away wins over the pick, whatever is still picked.
+    expect(dayOf(dates([a, ...wa], [ref(wa[0], { setDay: null })], {}, [wa[0].id])[1], {})).toBeNull()
   })
   test('the trip is measured by the corrected clocks', () => {
     const cam = item('IMG_0001.JPG', '2024-11-05T23:30:00', { camera: 'C' }), wa = item('IMG-20241106-WA0001.jpg')
@@ -186,6 +213,13 @@ describe('days set by hand in the book file', () => {
     const linked = withPhotos(relink(book, moved).book, moved)
     expect(linked.photos.map((x) => [x.id, x.setDay])).toEqual([['sub/a.jpg', '2024-11-05'], ['b.jpg', null], ['gone.jpg', '2024-11-06']])
   })
+  test('follow a photo without a date of its own that is renamed, found by its exact size', () => {
+    const { book } = parseProject(saved([p('a.jpg', 1234, { setDay: '2024-11-05' }), p('b.jpg', 20)]))
+    const r = relink({ ...book, picks: ['a.jpg'] }, [{ ...item('lake.jpg'), size: 1234 }, { ...item('b.jpg'), size: 20 }])
+    expect(r.relinked).toEqual([{ from: 'a.jpg', to: 'lake.jpg' }])
+    expect(r.book.photos[0]).toEqual({ id: 'lake.jpg', relPath: 'lake.jpg', size: 1234, takenAt: null, setDay: '2024-11-05' })
+    expect(r.book.picks).toEqual(['lake.jpg'])
+  })
   test('withPhotos keeps them when a photo is brought up to date', () => {
     const { book } = parseProject(saved([p('a.jpg', 10, { setDay: '2024-11-05' })]))
     expect(withPhotos(book, [{ ...item('a.jpg'), size: 11 }]).photos[0]).toEqual({ id: 'a.jpg', relPath: 'a.jpg', size: 11, takenAt: null, setDay: '2024-11-05' })
@@ -193,7 +227,7 @@ describe('days set by hand in the book file', () => {
   test('two photos with the same day set by hand never match each other', () => {
     const { book } = parseProject(saved([p('a.jpg', 10, { setDay: '2024-11-05' }), p('b.jpg', 10, { setDay: '2024-11-05' })]))
     const r = relink(book, dates([{ ...item('IMG-20241105-WA0001.jpg'), size: 10 }]))
-    expect(r.missing).toEqual(['a.jpg', 'b.jpg'])
+    expect(r.ambiguous).toEqual(['a.jpg', 'b.jpg'])
     expect(r.relinked).toEqual([])
   })
 })

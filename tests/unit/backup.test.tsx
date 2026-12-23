@@ -36,6 +36,7 @@ describe('what is known of the last copy', () => {
     expect(reminderDue(copy(9), 'old', NOW)).toBe(false)
     expect(reminderDue(copy(2.9), 'new', NOW)).toBe(false)
     expect(reminderDue(copy(3.1), 'new', NOW)).toBe(true)
+    expect(reminderDue(copy(-9), 'new', NOW)).toBe(true) // dated in the future: one of the clocks was wrong
     expect(reminderDue({ copy: { at: null, key: 'old', by: 'file' } }, 'new', NOW)).toBe(true)
     expect(reminderDue({ closedKey: 'k' }, 'k', NOW)).toBe(false) // closed, and nothing has changed since
     expect(reminderDue({ closedKey: 'k' }, 'new', NOW)).toBe(true)
@@ -44,6 +45,8 @@ describe('what is known of the last copy', () => {
     const download = { at: ago(1), key: 'd', by: 'download' as const }, file = { at: ago(2), key: 'f', by: 'file' as const }
     expect(lastCopy('autosave', { copy: download }, file)).toBe(download)
     expect(lastCopy('autosave', { copy: { ...download, at: ago(5) } }, file)).toBe(file)
+    const future = { at: '2999-01-01T00:00:00.000Z', key: 'x', by: 'download' as const }
+    expect(lastCopy('autosave', { copy: future }, file)).toBe(file)
     expect(lastCopy('autosave', {}, null)).toBeUndefined()
     expect(lastCopy('file', { copy: download }, file)).toBe(file)
     expect(lastCopy('file', { copy: { ...download, key: 'f' } }, file)).toMatchObject({ by: 'download' })

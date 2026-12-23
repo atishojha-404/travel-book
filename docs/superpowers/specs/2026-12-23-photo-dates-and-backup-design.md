@@ -30,15 +30,24 @@ stickers, with no warning. The owner asked for both to be fixed.
 - names with a day only: `IMG-20241105-WA0003`, `2024-11-05 beach`.
 Numbers that only look like a date are not used: it must be a real day, from 1990 to tomorrow, and stand by itself.
 
-**Chat names tell when a photo was sent.** WhatsApp, Signal and Telegram names are guesses. A guess counts by itself only
-when it falls between the first and last day known from the photos' own data or camera names. Outside that, the photo
-stays under "No date", with the guess offered. With no such days at all, all guesses count.
+**Only a camera's own name is sure.** (Changed after the review: first every name but a chat's was sure, and a scan or a
+foreign screenshot made the trip longer.) Sure are the known shapes with a time: `IMG`, `MVIMG`, `DSC`, `P`, `WP` and
+`C360` names, or a bare date and time and nothing else. Every other name is a guess, `2024-11-05 beach` too: it may say
+when a photo was sent, scanned or saved. Its time is not used, except a screenshot's, or that of a bare date and time with
+something added. Pixel's `PXL_` names are guesses without a time, as they are in world time.
+A guess counts by itself only when it falls between the first and last day known from the photos' own data or camera names,
+or when the photo is already picked, so that one camera photo added to a book of chat photos doesn't take its days away.
+Outside that, the photo stays under "No date", with the guess offered. With no such days at all, all guesses count.
+A photo dated by its name alone changes the book's dates only when it is picked. The rebuild question says how many
+picked photos have no date.
+**Auto-pick.** A 16:9 photo named by a chat app is not taken for a screenshot by its shape, and tall phone shapes count
+only upright.
 
 **By hand.** On the Pick screen the "No date" photos can be selected, one or many, and put on a day: a list of the trip's
 days ("Day 3 · 7 Nov 2024") or another date. A guessed or hand-set date can be changed or taken away the same way.
 A date from the camera's own data can't (that is what Camera clocks is for). It is one undo step, and photos put on a day
 by hand are picked. Hand-set dates are saved in the book by photo, follow a photo that is renamed or moved, and win over a
-guess.
+guess. A renamed photo without a date of its own is found again by its exact size, when that fits one photo and one file.
 
 **Shown.** A guessed photo carries a small mark and words, "Date from the file name"; a hand-set one, "Date set by you".
 

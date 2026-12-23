@@ -6,7 +6,7 @@ import { CreditsLink } from './CreditsLink'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { digest, reminderDue } from '../core/backup'
 import { autoLayout } from '../core/layout/autoLayout'
-import { groupByDay, type MediaItem } from '../core/media'
+import { dayOf, groupByDay, type MediaItem } from '../core/media'
 import { spreadOf } from '../core/layout/spreads'
 import type { Book } from '../core/model'
 import { setPicks, setTrim } from '../core/ops'
@@ -69,9 +69,12 @@ function savedPerDay(items: MediaItem[], picks: string[], offsets: Record<string
 export function Workspace({ assets, items: scanned, videos, features, phase, autoPick, onChangeFolder, status, folder = null, folderKey = '', continued = false, relink = null }: Props) {
   const { book, apply, rewriteQuiet, keepVersion, backup, closeReminder, canSaveProject } = useBook()
   // Every screen and every build gets the photos on the days they count for (see photoDates), not only as scanned.
-  const items = useMemo(() => datedItems(scanned, book.photos, book.cameraOffsetsMin), [scanned, book.photos, book.cameraOffsetsMin])
-  const itemsFor = (b: Book) => datedItems(scanned, b.photos, b.cameraOffsetsMin)
+  const items = useMemo(() => datedItems(scanned, book), [scanned, book.photos, book.picks, book.cameraOffsetsMin]) // eslint-disable-line react-hooks/exhaustive-deps
+  const itemsFor = (b: Book) => datedItems(scanned, b)
   const friendsNotesWarning = (hasFriendNotes(book) ? FRIENDS_NOTES_WARNING : '') + (hasWriting(book) ? WRITING_WARNING : '')
+  const picks = new Set(book.picks)
+  const noDate = items.filter((i) => picks.has(i.id) && dayOf(i, book.cameraOffsetsMin) === null).length
+  const noDateWarning = noDate ? ` ${noDate} picked ${noDate === 1 ? 'photo has no date and is' : 'photos have no date and are'} left out; put ${noDate === 1 ? 'it' : 'them'} on a day first to keep ${noDate === 1 ? 'it' : 'them'}.` : ''
   const hasPages = book.pages.length > 0
   const [chosen, setTab] = useState<Tab>(hasPages ? 'edit' : 'pick')
   // Undoing the build leaves no pages: fall back to Pick rather than render nothing.
@@ -93,9 +96,15 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
   const [restored, setRestored] = useState<{ info: RelinkInfo | null; n: number } | null>(null)
   const relinkShown = restored ? restored.info : relink
 
-  // The slider gets its own merge key so dragging it is one undo step, separate from the auto-pick.
-  const rePick = (n: number, mergeKey?: string) =>
-    apply(setPicks(pickPhotos(items, features, book.cameraOffsetsMin, n)), mergeKey ? { mergeKey } : undefined)
+  // The slider gets its own merge key so dragging it is one undo step, separate from the auto-pick. A photo can owe its
+  // day to being picked (see datedItems): those picked since the book was opened stay in the running, so that sliding
+  // back finds again what sliding down left out.
+  const oncePicked = useRef(new Set<string>())
+  useEffect(() => { for (const id of book.picks) oncePicked.current.add(id) }, [book.picks])
+  const rePick = (n: number, mergeKey?: string) => {
+    const from = datedItems(scanned, { ...book, picks: [...new Set([...book.picks, ...oncePicked.current])] })
+    apply(setPicks(pickPhotos(from, features, book.cameraOffsetsMin, n)), mergeKey ? { mergeKey } : undefined)
+  }
 
   const picked = useRef(false)
   useEffect(() => {
@@ -252,11 +261,11 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
         )}
         {confirmRebuild && (
           <ConfirmDialog title="Rebuild the layout?" confirmLabel="Replace my layout" onCancel={() => setConfirmRebuild(false)} onConfirm={build}
-            message={`This replaces your page layout: the pages are laid out again from the picked photos and your edits on them are lost. The crew, title and picks stay. You can undo it from the editor.${friendsNotesWarning}`} />
+            message={`This replaces your page layout: the pages are laid out again from the picked photos and your edits on them are lost. The crew, title and picks stay. You can undo it from the editor.${noDateWarning}${friendsNotesWarning}`} />
         )}
         {pendingTrim && (
           <ConfirmDialog title="Change the page size?" confirmLabel="Change size and replace my layout" onCancel={() => setPendingTrim(null)} onConfirm={rebuildAtNewSize}
-            message={`Changing the page size lays the pages out again at the new size: your edits on the pages are lost. The crew, title and picks stay. You can undo it from the editor.${friendsNotesWarning}`} />
+            message={`Changing the page size lays the pages out again at the new size: your edits on the pages are lost. The crew, title and picks stay. You can undo it from the editor.${noDateWarning}${friendsNotesWarning}`} />
         )}
       </div>
     </AssetContext.Provider>

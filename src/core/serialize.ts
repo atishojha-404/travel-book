@@ -4,7 +4,7 @@
 // (sticker id -> data URL, embedded when the book is downloaded from a read-only folder).
 import { ILLUSTRATIONS } from './illustrations'
 import { isRealDay } from './dates'
-import type { MediaItem } from './media'
+import { kindFromPath, type MediaItem } from './media'
 import type { PaperPatch } from './ops'
 import type { Look } from './bookLook'
 import { LANGS, SAY_KEYS, type LangId, type Said, type SayArg, type SayKey } from './lang'
@@ -615,7 +615,7 @@ const baseName = (p: string): string => p.slice(p.lastIndexOf('/') + 1).toLowerC
 
 /**
  * Matches the book's photos to the files now in the folder: same relPath first (any size), then same file name
- * + size, then same takenAt + size. The last two only accept a one-to-one match: when several files fit one
+ * + size, then same takenAt + size, then (when neither has a time) the same size and kind. All but the first only accept a one-to-one match: when several files fit one
  * photo, or several photos fit one file, nothing is guessed and the photo is listed as ambiguous. A file is
  * claimed by at most one photo. Photos that match nothing keep their id; they render as "Photo missing".
  */
@@ -631,9 +631,12 @@ export function relink(book: Book, items: MediaItem[]): RelinkResult {
     matched.set(p, hit); free.delete(hit)
     if (hit.size !== p.size) changed.push(p.relPath)
   }
+  // Sizes of undated photos already found: a new file of that size may be a copy of one of them.
+  const shared = new Set([...matched].flatMap(([p, it]) => (p.takenAt === null || it.takenAt === null ? [p.size, it.size] : [])))
   const fuzzy: ((p: PhotoRef, it: MediaItem) => boolean)[] = [
     (p, it) => it.size === p.size && baseName(it.relPath) === baseName(p.relPath),
     (p, it) => it.size === p.size && p.takenAt !== null && it.takenAt === p.takenAt,
+    (p, it) => p.takenAt === null && it.takenAt === null && it.size === p.size && it.size > 0 && it.kind === kindFromPath(p.relPath) && !shared.has(it.size),
   ]
   for (const rule of fuzzy) {
     const pending = book.photos.filter((p) => !matched.has(p))

@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { writeChatTrip } from '../fixtures/chat-trip'
+import { writeChatTrip, writePhoto } from '../fixtures/chat-trip'
 
 let trip: string
 test.beforeEach(async () => { trip = join(mkdtempSync(join(tmpdir(), 'tb-dates-')), 'Nepal'); await writeChatTrip(trip, 30) })
@@ -70,13 +70,16 @@ test('photos sent by WhatsApp and photos without a date are picked, built, saved
   expect(book.photos.filter((p: { setDay?: string }) => p.setDay).map((p: { id: string; setDay: string; takenAt: null }) => [p.id, p.setDay, p.takenAt])).toEqual([
     ['photo 10.jpg', '2024-11-07', null], ['photo 11.jpg', '2024-11-07', null], ['photo 12.jpg', '2024-11-07', null]])
 
-  // Reopen with one of them moved: its date follows it.
+  // Reopen with one of them moved and another renamed: their dates follow them.
+  renameSync(join(trip, 'photo 12.jpg'), join(trip, 'bridge.jpg'))
   mkdirSync(join(trip, 'lake'))
   renameSync(join(trip, 'photo 11.jpg'), join(trip, 'lake', 'photo 11.jpg'))
   await page.reload()
   await openTrip(page)
   await page.getByRole('button', { name: 'Continue where you left off' }).click()
   await expect(page.getByTestId('editor')).toHaveAttribute('data-pages', String(book.pages.length))
+  await expect(page.getByTestId('relinked')).toHaveCount(2)
+  await expect(page.getByTestId('relink-missing')).toHaveCount(0)
   await page.getByRole('button', { name: 'Pick', exact: true }).click()
   await expect(page.getByTestId('dates')).toContainText('Date set by you (3)')
   await expect(page.getByTestId('dates')).toContainText('28 photos have no date')
@@ -103,4 +106,37 @@ test('by touch: tap one, Select a range, tap another', async ({ browser }) => {
   await page.getByRole('button', { name: 'Put on this day' }).tap()
   await expect(page.getByTestId('dates')).toContainText('11 photos put on Day 1 · 5 Nov 2024 and picked.')
   await ctx.close()
+})
+
+test('a scan, another chat and a foreign screenshot leave the trip as long as it was; a chat book keeps its days when a camera photo comes', async ({ page }) => {
+  test.setTimeout(120_000)
+  await page.addInitScript(() => { delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker })
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const ready = () => expect(page.getByTestId('status')).toHaveAttribute('data-phase', 'done', { timeout: 30_000 })
+  const days = async () => (await heads(page)).filter((h) => h.startsWith('Day')).map((h) => /\d+ \w{3} \d{4}/.exec(h)![0])
+  rmSync(trip, { recursive: true }); await writeChatTrip(trip, 0)
+  for (const [i, n] of ['Bildschirmfoto 2024-10-05 um 10.23.45.jpg', 'Scan_20250110.jpg', 'viber_image_2024-12-24_10-23-45-123.jpg'].entries()) await writePhoto(join(trip, n), 50 + i)
+  await page.goto('/')
+  await openTrip(page); await ready()
+  expect((await days())[0]).toBe('5 Nov 2024')
+  await expect(page.getByTestId('dates')).toContainText('4 photos have no date')
+  await page.getByRole('button', { name: 'Build book' }).click()
+  await expect(page.getByTestId('spread')).toContainText('5 – 8 November 2024')
+
+  trip = join(trip, '..', 'Chat'); mkdirSync(trip)
+  for (const [i, d] of [5, 6, 7, 8, 9].entries()) for (const k of [0, 1]) await writePhoto(join(trip, `IMG-2024110${d}-WA00${i}${k}.jpg`), 60 + 2 * i + k)
+  await page.goto('/')
+  await openTrip(page); await ready()
+  await page.getByRole('button', { name: 'Build book' }).click()
+  await expect(page.getByTestId('save-status')).toHaveAttribute('data-state', 'saved', { timeout: 10_000 })
+  await writePhoto(join(trip, 'DSC_1.JPG'), 80, '2024:11:07 10:00:00')
+  await page.goto('/')
+  await openTrip(page); await ready()
+  await page.getByRole('button', { name: 'Continue where you left off' }).click()
+  await page.getByRole('button', { name: 'Pick', exact: true }).click()
+  expect(await days()).toEqual(['5 Nov 2024', '6 Nov 2024', '7 Nov 2024', '8 Nov 2024', '9 Nov 2024'])
+  await page.getByRole('button', { name: 'Rebuild layout' }).click()
+  await expect(page.getByRole('alertdialog')).not.toContainText('no date')
+  await page.getByRole('button', { name: 'Replace my layout' }).click()
+  await expect(page.getByTestId('spread')).toContainText('5 – 9 November 2024')
 })

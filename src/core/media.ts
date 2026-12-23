@@ -20,7 +20,7 @@ export interface MediaItem {
   dated?: { day: string; time?: string; from: 'name' | 'hand' }
   /** Only without takenAt: the day its file name holds, whether or not it counts. */
   nameDay?: string
-  /** That day counts by itself, unless one was set by hand. */
+  /** That day counts by itself, picked or not, unless one was set by hand. */
   nameCounts?: true
 }
 
@@ -33,6 +33,11 @@ export function isMediaPath(path: string): boolean {
   if (name.startsWith('._')) return false
   return MEDIA_EXT.test(name)
 }
+
+/** Whether a file was named by a chat app, which takes away what the camera wrote. */
+export const isChatName = (relPath: string): boolean =>
+  /(?:^|[^a-z])(?:whatsapp|telegram|viber|kakaotalk|line_album|skype|snapchat)(?![a-z])|-wa\d+|(?:^|[^a-z])signal-\d|(?:^|[^a-z0-9])photo_\d{4}-\d{2}-\d{2}[_ ]|^(?:fb_img_|received_|mmexport)\d/i
+    .test(relPath.slice(relPath.lastIndexOf('/') + 1))
 
 const VIDEO_EXT = /\.(mov|mp4|m4v|avi|mts|3gp)$/i
 

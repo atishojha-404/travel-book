@@ -195,6 +195,69 @@ describe('photos without a date on the Pick screen', () => {
     expect(selectedCount()).toBe('1 selected')
   })
 
+  it('taking dates away counts and touches only the photos that have one', () => {
+    const { book } = setup([...trip, guess, ...none(2)])
+    fireEvent.click(screen.getByRole('button', { name: 'Select all' }))
+    fireEvent.click(screen.getByRole('button', { name: /^Change the date of IMG-20241105/ }))
+    expect(selectedCount()).toBe('3 selected')
+    fireEvent.click(screen.getByRole('button', { name: 'Take the date away' }))
+    expect(said()).toBe('Date taken away from 1 photo. 3 photos have no date.')
+    expect(book().photos.map((p) => p.setDay)).toEqual([undefined, undefined, null, undefined, undefined])
+  })
+
+  const chat = [3, 4, 9].flatMap((d) => [1, 2, 3].map((n) => item(`IMG-2024110${d}-WA000${n}.jpg`)))
+  const good = new Map<string, Features>([...chat, ...trip].map((i, k) => [i.id, { sharpness: 2000, meanLuma: 128, clipped: 0, isScreenshot: false, dhash: BigInt.asUintN(64, BigInt(k + 1) * 0x9e3779b97f4a7c15n).toString(16).padStart(16, '0') }]))
+  it('a book of chat photos keeps its picked photos and their days when camera photos come', () => {
+    const { book, api } = setup([...trip, ...chat], { book: { picks: chat.map((i) => i.id) }, features: good })
+    expect(headings().map((h) => h?.slice(0, 18))).toEqual(['Day 1 · 3 Nov 2024', 'Day 2 · 4 Nov 2024', 'Day 3 · 5 Nov 2024', 'Day 4 · 7 Nov 2024', 'Day 5 · 9 Nov 2024'])
+    // Unpicked, one has no day of its own and is offered it instead; the focus goes with it, and undo brings it back.
+    fireEvent.click(screen.getByRole('button', { name: /^IMG-20241103-WA0001\.jpg, date from the file name, picked/ }))
+    expect(document.activeElement).toBe(tile('IMG-20241103-WA0001.jpg'))
+    expect(said()).toBe('IMG-20241103-WA0001.jpg is not picked now and has no date; its name says 3 Nov 2024')
+    act(() => api().undo())
+    expect(screen.getByRole('button', { name: /^IMG-20241103-WA0001\.jpg, date from the file name, picked/ })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /^Change the date of IMG-20241103-WA0001/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Take the date away' }))
+    expect(tile('IMG-20241103-WA0001.jpg')).toBeTruthy()
+    expect(book().picks).toHaveLength(8)
+    fireEvent.click(tile('IMG-20241103-WA0001.jpg'))
+    fireEvent.click(screen.getByRole('button', { name: 'Use the date in the name' }))
+    expect(book().photos.find((p) => p.id === 'IMG-20241103-WA0001.jpg')?.setDay).toBe('2024-11-03')
+    expect(book().picks).toHaveLength(9)
+  })
+  it('the slider goes down and up again without losing the days of such a book', () => {
+    const { book } = setup([...trip, ...chat], { book: { picks: chat.map((i) => i.id) }, features: good })
+    const slide = (n: number) => fireEvent.change(screen.getByRole('slider', { name: /per day/i }), { target: { value: String(n) } })
+    slide(2)
+    const few = [...book().picks]
+    expect(few).toHaveLength(8) // two of each chat day, one of each camera day
+    expect(chat.filter((i) => few.includes(i.id))).toHaveLength(6)
+    slide(15); slide(3)
+    slide(2)
+    expect(book().picks).toEqual(few)
+    // A date taken away stays away.
+    fireEvent.click(screen.getByRole('button', { name: new RegExp(`^Change the date of ${few[0]}`) }))
+    fireEvent.click(screen.getByRole('button', { name: 'Take the date away' }))
+    slide(4)
+    expect(book().picks).not.toContain(few[0])
+    expect(chat.slice(0, 3).filter((i) => book().picks.includes(i.id))).toHaveLength(2) // the one dropped before is back
+  })
+
+  it('the rebuild question says how many picked photos have no date', () => {
+    const page = { id: 'p', kind: 'content' as const, background: 'plain' as const, day: 1, elements: [] }
+    const ask = (picks: string[]) => {
+      setup([...trip, ...none(2)], { book: { pages: [page], picks } })
+      fireEvent.click(screen.getByRole('button', { name: 'Pick' }))
+      fireEvent.click(screen.getByRole('button', { name: 'Rebuild layout' }))
+      const text = screen.getByRole('alertdialog').textContent
+      cleanup()
+      return text
+    }
+    expect(ask(['a.jpg'])).not.toContain('no date')
+    expect(ask(['a.jpg', 'x000.jpg', 'gone.jpg'])).toContain('1 picked photo has no date and is left out')
+    expect(ask(['a.jpg', 'x000.jpg', 'x001.jpg'])).toContain('2 picked photos have no date and are left out')
+  })
+
   it('auto-picking a new book keeps the photos already put on a day', async () => {
     const feat: Features = { sharpness: 2000, meanLuma: 128, clipped: 0, isScreenshot: false, dhash: '0' }
     const features = new Map<string, Features>([['a.jpg', feat], ['x000.jpg', { ...feat, isScreenshot: true }]])

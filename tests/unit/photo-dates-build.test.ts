@@ -22,13 +22,13 @@ const feat = (o: Partial<Features> = {}): Features => ({ sharpness: 2000, meanLu
 const bookOf = (items: MediaItem[], picks: string[]): Book =>
   ({ ...newBook('T', 'A'), photos: items.map(({ id, relPath, size, takenAt }) => ({ id, relPath, size, takenAt })), picks })
 const LAST = '2026-12-23'
-const effective = (b: Book, items: MediaItem[]) => datedItems(items, b.photos, b.cameraOffsetsMin, LAST)
+const effective = (b: Book, items: MediaItem[]) => datedItems(items, b, LAST)
 const texts = (b: Book, day: number) => b.pages.filter((p) => p.day === day).flatMap((p) => p.elements.flatMap((e) => (e.type === 'text' ? [e.text] : e.type === 'photo' ? [e.caption ?? ''] : [])))
 const photosOn = (b: Book, day: number) => b.pages.filter((p) => p.day === day).flatMap((p) => p.elements.flatMap((e) => (e.type === 'photo' ? [e.photoId] : [])))
 
 describe('pickPhotos', () => {
   const wa = (n: number, day = 5) => item(`IMG-2024110${day}-WA${String(n).padStart(4, '0')}.jpg`)
-  const all = (items: MediaItem[]) => datedItems(items, [], {}, LAST)
+  const all = (items: MediaItem[]) => datedItems(items, { photos: [], picks: [], cameraOffsetsMin: {} }, LAST)
   test('photos sent the same day are not a burst; only a near-copy is dropped', () => {
     const items = all([wa(1), wa(2), wa(3)])
     // 1 and 2 differ by 6 bits: a burst if taken together, two photos if not. 3 is 2's near-copy.
@@ -56,6 +56,23 @@ describe('pickPhotos', () => {
   })
 })
 
+describe('photos taken for screenshots by their shape (features cached before say so too)', () => {
+  const shot = feat({ isScreenshot: true })
+  const one = (relPath: string, w: number, h: number, x: Partial<MediaItem> = {}) => {
+    const i = item(relPath, '2024-11-05T10:00:00', { width: w, height: h, ...x })
+    return pickPhotos([i], new Map([[i.id, shot]]), {}).length === 1
+  }
+  test.each<[string, number, number, boolean]>([
+    ['IMG-20241105-WA0001.jpg', 1600, 900, true], ['IMG-20241105-WA0001.jpg', 900, 1600, true], ['viber_image_2024-11-05_10-23-45.jpg', 1600, 900, true],
+    ['photo.jpg', 1600, 900, false], ['IMG-20241105-WA0001.jpg', 739, 1600, false], ['IMG-20241105-WA0001.jpg', 1600, 739, true], ['photo.jpg', 2532, 1170, true], ['photo.jpg', 1170, 2532, false],
+    ['Screenshots/IMG-20241105-WA0001.jpg', 1600, 900, false], ['Screenshot_20241105.png', 2532, 1170, false],
+  ])('%s at %i x %i is picked: %s', (name, w, h, picked) => { expect(one(name, w, h)).toBe(picked) })
+  test('upright counts the turn the camera noted', () => {
+    expect(one('photo.jpg', 2532, 1170, { orientation: 6 })).toBe(false)
+    expect(one('photo.jpg', 1170, 2532, { orientation: 6 })).toBe(true)
+  })
+})
+
 describe('building with photos without a time', () => {
   const camera = [
     item('a.jpg', '2024-11-05T09:00:00', { gps: [27.7, 85.3], alt: 1400 }), item('b.jpg', '2024-11-05T15:00:00', { gps: [27.75, 85.4], alt: 1500 }),
@@ -63,7 +80,7 @@ describe('building with photos without a time', () => {
   ]
   const sent = [item('IMG-20241105-WA0001.jpg'), item('IMG-20241106-WA0001.jpg', null, { gps: [28.5, 86], alt: 8000 }), item('IMG-20241225-WA0001.jpg'), item('IMG_7.jpg')]
   const items = [...camera, ...sent]
-  const start = bookOf(items, [...camera, ...sent].map((i) => i.id))
+  const start = bookOf(items, items.map((i) => i.id).filter((id) => id !== 'IMG-20241225-WA0001.jpg')) // only offered its day
   start.photos[4].place = 'Namche'
   const now = effective(start, items)
   const built = autoLayout(start, now)
@@ -108,6 +125,26 @@ describe('building with photos without a time', () => {
     expect(out.dateRange).toEqual(['2024-11-05', '2024-11-08'])
     expect(routePoints(out, dated)).toEqual([])
     expect(bestMoments(out, dated).map((m) => m.caption)).toEqual(['Day 1 · 5 Nov 2024', 'Day 2 · 8 Nov 2024'])
+  })
+})
+
+describe('what a name may do to the trip', () => {
+  test('a photo dated by its name alone changes the dates of the book only when it is picked', () => {
+    const items = [item('a.jpg', '2024-11-05T09:00:00'), item('b.jpg', '2024-11-07T09:00:00'), item('IMG_20241109_120000.jpg')]
+    const start = bookOf(items, ['a.jpg', 'b.jpg'])
+    expect(autoLayout(start, effective(start, items)).dateRange).toEqual(['2024-11-05', '2024-11-07'])
+    const more = { ...start, picks: [...start.picks, 'IMG_20241109_120000.jpg'] }
+    expect(autoLayout(more, effective(more, items)).dateRange).toEqual(['2024-11-05', '2024-11-09'])
+  })
+  test.each([['2024-11-07T10:00:00', ['2024-11-05', '2024-11-09']], ['2014-01-01T00:00:00', ['2014-01-01', '2024-11-09']]])('a book of chat photos keeps its days when a camera photo of %s comes', (at, range) => {
+    const chat = [5, 6, 7, 8, 9].map((d) => item(`IMG-2024110${d}-WA0001.jpg`))
+    const start = bookOf(chat, chat.map((i) => i.id))
+    const built = autoLayout(start, effective(start, chat))
+    const items = [...chat, item('DSC_1.JPG', at)]
+    const again = withPhotos(built, items)
+    const rebuilt = autoLayout(again, effective(again, items))
+    expect(rebuilt.dateRange).toEqual(range)
+    for (const d of [1, 2, 3, 4, 5]) expect(photosOn(rebuilt, d)).toEqual(photosOn(built, d))
   })
 })
 

@@ -62,8 +62,8 @@ export function autoLayout(book: Book, items: MediaItem[], features?: Map<string
   const picked = new Set(book.picks)
   const offsets = book.cameraOffsetsMin
 
-  // Date range spans every dated item, picked or not.
-  const allDays = items.map((i) => dayOf(i, offsets)).filter((d): d is string => d !== null).sort()
+  // Date range spans every dated item, picked or not; one dated by its name alone only when it is picked.
+  const allDays = items.filter((i) => i.dated?.from !== 'name' || picked.has(i.id)).map((i) => dayOf(i, offsets)).filter((d): d is string => d !== null).sort()
   const dateRange: Book['dateRange'] = allDays.length ? [allDays[0], allDays[allDays.length - 1]] : null
   let next: Book = { ...book, dateRange }
 

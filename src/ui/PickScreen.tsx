@@ -83,6 +83,8 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
   const cameras = useMemo(() => [...new Set(items.map((i) => i.camera).filter((c): c is string => !!c))].sort(), [items])
 
   function toggle(id: string) {
+    const item = picked.has(id) && items.find((i) => i.id === id)
+    if (item) dates.unpicked(item)
     apply(setPicks(picked.has(id) ? book.picks.filter((p) => p !== id) : [...book.picks, id]))
   }
 

@@ -102,7 +102,7 @@ export function usePhotoDates(items: MediaItem[], days: Day[]) {
   function put(to: (i: MediaItem) => string | null | undefined, ids: string[], what: (after: Day[]) => string, still = true) {
     const op = setPhotoDays(new Map(ids.map((id) => [id, to(settable.get(id)!)])))
     const next = op(book)
-    const after = groupByDay(datedItems(items, next.photos, next.cameraOffsetsMin), next.cameraOffsetsMin)
+    const after = groupByDay(datedItems(items, next), next.cameraOffsetsMin)
     const left = after.find((d) => d.date === 'undated')?.items.map((i) => i.id) ?? []
     apply((b) => (b === book ? next : op(b)))
     const text = `${what(after)} ${left.length ? `${noDate(left.length, still ? 'still ' : '')}.` : 'Every photo has a day.'}`
@@ -120,14 +120,21 @@ export function usePhotoDates(items: MediaItem[], days: Day[]) {
   const putOn = (day: string) => put(() => day, ids, (after) => `${photos(ids.length)} put on Day ${after.find((d) => d.date === day)?.day} · ${shortDate(day)} and picked.`)
   const useNames = () => put((i) => (i.nameCounts ? undefined : i.nameDay), named, () =>
     `${photos(named.length)} put on the ${named.length === 1 ? 'day in its name' : 'days in their names'} and picked.`)
-  const takeAway = () => put(() => null, ids, () => `Date taken away from ${photos(ids.length)}.`, false)
+  const dated = ids.filter((id) => settable.get(id)!.dated)
+  const takeAway = () => put(() => null, dated, () => `Date taken away from ${photos(dated.length)}.`, false)
+  /** A photo unpicked, whose day only its being picked let count, goes to those without one: the focus follows it there. */
+  function unpicked(i: MediaItem) {
+    if (i.dated?.from !== 'name' || i.nameCounts) return
+    setSaid(`${i.relPath} is not picked now and has no date; its name says ${shortDate(i.dated.day)}`)
+    focusTile(i.id)
+  }
 
   const count = (from: From) => { let n = 0; for (const i of settable.values()) if (i.dated?.from === from) n++; return n }
   return {
     settable: settable.size, undated: undated.length, counts: { name: count('name'), hand: count('hand') }, text: note?.book === book ? note.text : null, said,
     selected, active, cols, textRef, allSelected, rangeNext, setRangeNext, press, onKeyDown, onKeyUp, selectAll, clear,
     start: () => { if (active) focusTile(active) },
-    names: named.length, dated: ids.some((id) => settable.get(id)!.dated), putOn, useNames, takeAway,
+    names: named.length, dated: dated.length > 0, unpicked, putOn, useNames, takeAway,
   }
 }
 

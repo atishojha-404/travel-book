@@ -1,4 +1,4 @@
-import { correctedTime, groupByDay, type MediaItem } from './media'
+import { correctedTime, groupByDay, isChatName, type MediaItem } from './media'
 
 // Runtime-agnostic and pure: no DOM, canvas or Node APIs (runs inside a Web Worker).
 
@@ -29,18 +29,23 @@ export const DUP_HAMMING_ANY_TIME = 4
 export const DUP_HAMMING_BURST = 8
 export const DUP_BURST_SECONDS = 10
 
-const SCREEN_RATIOS = [16 / 9, 19.5 / 9, 2.16]
+const WIDE_RATIO = 16 / 9
+/** Phones are this tall now; a camera's wide photo can be this wide, so only upright pictures count. */
+const TALL_RATIOS = [19.5 / 9, 2.16]
 const SCREEN_TOLERANCE = 0.01
 
-function looksLikeScreenRatio(w: number, h: number): boolean {
-  if (!w || !h) return false
-  const r = Math.max(w, h) / Math.min(w, h)
-  return SCREEN_RATIOS.some((s) => Math.abs(r - s) / s <= SCREEN_TOLERANCE)
+const hasRatio = ({ width: w, height: h }: MediaItem, s: number): boolean =>
+  w > 0 && h > 0 && Math.abs(Math.max(w, h) / Math.min(w, h) - s) / s <= SCREEN_TOLERANCE
+
+/** Whether a picture has a screen's shape; one a chat app named has lost its camera, and 16:9 is a camera's shape too. */
+function looksLikeScreen(item: MediaItem): boolean {
+  const upright = item.orientation >= 5 && item.orientation <= 8 ? item.width > item.height : item.height > item.width
+  return (hasRatio(item, WIDE_RATIO) && !isChatName(item.relPath)) || (upright && TALL_RATIOS.some((s) => hasRatio(item, s)))
 }
 
 export function isScreenshotItem(item: MediaItem): boolean {
   if (/screenshot/i.test(item.relPath)) return true
-  return item.camera === null && looksLikeScreenRatio(item.width, item.height)
+  return item.camera === null && looksLikeScreen(item)
 }
 
 /** Box-average resample of a grey image to cw x ch cells. */
@@ -129,6 +134,13 @@ export function isRejected(f: Features): boolean {
   return f.meanLuma < MIN_LUMA || f.meanLuma > MAX_LUMA || f.clipped > MAX_CLIPPED || f.isScreenshot || !!f.isTiny
 }
 
+/**
+ * The same for a photo of the trip. Features cached before a shape alone stopped being enough still call it a
+ * screenshot, so for a photo with one of those shapes the question is asked again.
+ */
+export const isRejectedPhoto = (item: MediaItem, f: Features): boolean =>
+  isRejected([WIDE_RATIO, ...TALL_RATIOS].some((s) => hasRatio(item, s)) ? { ...f, isScreenshot: isScreenshotItem(item) } : f)
+
 /** `t` is null when its time isn't known; `at` is its place in the day. */
 interface Cand { id: string; t: number | null; at: number; f: Features; q: number }
 
@@ -147,7 +159,7 @@ export function pickPhotos(items: MediaItem[], feats: Map<string, Features>, off
     for (const [at, item] of day.items.entries()) {
       const f = feats.get(item.id)
       const t = correctedTime(item, offsets)
-      if (!f || isRejected(f)) continue
+      if (!f || isRejectedPhoto(item, f)) continue
       cands.push({ id: item.id, t: t?.getTime() ?? null, at, f, q: qualityScore(f) })
     }
     // Near-duplicates: best quality first, drop anything close to an already kept photo.

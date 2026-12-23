@@ -37,17 +37,21 @@ export function cleanBackup(v: unknown): Backup {
   return { ...(ok ? { copy: { at, key, by } } : {}), ...(typeof closedKey === 'string' ? { closedKey } : {}) }
 }
 
-const time = (c: LastCopy): number => (c.at ? Date.parse(c.at) : -Infinity)
+/** When a copy was made; one from the future was dated by a wrong clock, and counts as old. */
+function time(c: LastCopy, now: Date): number {
+  const t = c.at ? Date.parse(c.at) : -Infinity
+  return t > now.getTime() ? -Infinity : t
+}
 
 /**
  * The last copy of a book that is continued from `source`: the later of the one noted with the browser's copy and the
  * travelbook.json at hand; for a book opened from that file, the file, or the download it is.
  */
-export function lastCopy(source: 'file' | 'autosave', noted: Backup, file: LastCopy | null): LastCopy | undefined {
+export function lastCopy(source: 'file' | 'autosave', noted: Backup, file: LastCopy | null, now = new Date()): LastCopy | undefined {
   const { copy } = noted
   if (!file || !copy) return file ?? copy
   if (source === 'file') return copy.key === file.key ? copy : file
-  return time(file) > time(copy) ? file : copy
+  return time(file, now) > time(copy, now) ? file : copy
 }
 
 const REMIND_AFTER_MS = 3 * 86_400_000
@@ -55,7 +59,7 @@ const REMIND_AFTER_MS = 3 * 86_400_000
 /** Whether to remind of the book's only being in the browser: it isn't the last copy or as it was when the reminder was closed, and that copy is old. */
 export function reminderDue({ copy, closedKey }: Backup, key: string, now = new Date()): boolean {
   if (key === closedKey || key === copy?.key) return false
-  return !copy || now.getTime() - time(copy) > REMIND_AFTER_MS
+  return !copy || now.getTime() - time(copy, now) > REMIND_AFTER_MS
 }
 
 const two = (n: number) => String(n).padStart(2, '0')

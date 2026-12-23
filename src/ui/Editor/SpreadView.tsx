@@ -1,11 +1,12 @@
 // The visible spread: page 1 alone on the right, then (2,3), (4,5)… Only these pages render,
 // so only their photos' thumbnails are loaded.
-import type { DragEvent } from 'react'
+import type { DragEvent, Ref } from 'react'
 import type { StrokeMm } from '../../core/doodle'
 import type { Book, Element, Page } from '../../core/model'
 import { isPanoramaHalf } from '../../core/layout/panorama'
 import { PageView, PRINT_PREVIEW_FILTER } from '../render/PageView'
 import { STICKER_MIME } from '../stickers'
+import { isFinger } from '../touch'
 import { DrawLayer } from './DrawLayer'
 import { ElementBox } from './ElementBox'
 import { spreadPages } from './paging'
@@ -21,6 +22,8 @@ export const spreadCount = (pageCount: number): number => Math.floor(pageCount /
 
 interface Props {
   book: Book
+  /** Set to what the pages lie on. */
+  sheet?: Ref<HTMLDivElement>
   spread: number
   scale: number
   /** Shows this page of the spread by itself (a page id). */
@@ -46,7 +49,7 @@ interface Props {
   printPreview?: boolean
 }
 
-export function SpreadView({ book, spread, scale, showGuides, selection, active = null, onSelect, onPageDown, onDropSticker, drawing = null, printPreview = false, only = null, autoEdit = null, onAutoEdit, onEditText, onFinishAnswer }: Props) {
+export function SpreadView({ book, sheet, spread, scale, showGuides, selection, active = null, onSelect, onPageDown, onDropSticker, drawing = null, printPreview = false, only = null, autoEdit = null, onAutoEdit, onEditText, onFinishAnswer }: Props) {
   const [l, r] = spreadPages(book.pages.length, spread)
   const dim = printPreview ? PRINT_PREVIEW_FILTER : undefined
   const blank = <div style={{ width: book.trim.w * scale, height: book.trim.h * scale, flex: 'none' }} />
@@ -55,7 +58,7 @@ export function SpreadView({ book, spread, scale, showGuides, selection, active 
     <PageView key={page.id} page={page} book={book} scale={scale} showGuides={showGuides} dim={dim} data-active={active === page.id || undefined}
       style={{ boxShadow: 'var(--tb-spread-shadow)', outline: active === page.id ? '2px solid #2f6fd6aa' : undefined }}
       overlay={drawing && <DrawLayer pageId={page.id} scale={scale} trim={book.trim} color={drawing.color} widthMm={drawing.widthMm} onStroke={drawing.onStroke} />}
-      onPointerDown={(e) => { if (e.button === 0) { onSelect(null); onPageDown?.(page.id) } }}
+      onPointerDown={(e) => { if (e.button === 0 && !isFinger(e)) { onSelect(null); onPageDown?.(page.id) } }}
       onDragOver={(e: DragEvent) => {
         if (e.dataTransfer?.types && Array.from(e.dataTransfer.types).includes(STICKER_MIME)) {
           e.preventDefault()
@@ -83,7 +86,7 @@ export function SpreadView({ book, spread, scale, showGuides, selection, active 
   const hasPanorama = !alone && [l, r].some((i) => i !== null && book.pages[i].elements.some(isPanoramaHalf))
 
   return (
-    <div data-testid="spread" data-spread={spread} style={{
+    <div ref={sheet} data-testid="spread" data-spread={spread} style={{
       display: 'flex', justifyContent: 'center', width: 'fit-content', margin: '0 auto', position: 'relative',
       // Half of a panorama has a box as wide as both pages: alone, it must not make room to scroll to the other.
       ...(alone?.elements.some(isPanoramaHalf) ? { overflow: 'clip' } : {}),

@@ -26,9 +26,11 @@ import { AssetContext, type AssetSource } from '../assets'
 import { STYLES, coverChoice, pickTapeColor, roleDefault, sizeFactor } from '../../core/styles'
 import { installFonts } from '../render/fonts'
 import { ensurePieceFonts } from '../render/pieceFonts'
+import { isFinger } from '../touch'
 import { useStickerManifest, type StickerDef } from '../stickers'
 import { useBook } from '../useBook'
 import { useKeyboardInset } from '../useKeyboardInset'
+import { useStageGestures } from './useStageGestures'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { dialogOpen, isTyping } from '../keys'
 import type { EditorActions, EditorView } from './actions'
@@ -143,7 +145,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
     })
     if (used !== null) doodleFor.current.set(pageId, used)
   }
-  const stage = useRef<HTMLDivElement>(null), main = useRef<HTMLDivElement>(null)
+  const stage = useRef<HTMLDivElement>(null), sheet = useRef<HTMLDivElement>(null), main = useRef<HTMLDivElement>(null)
   // Phones and tablets: the drawer that is open, and the bar's button that opened it.
   const compact = size !== 'wide'
   const [drawer, setDrawer] = useState<DrawerId | null>(null)
@@ -391,9 +393,10 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
     setShow: (s) => setShowOn((on) => ({ ...on, [sideways ? 'sideways' : 'upright']: s })),
     preparePieces: () => ensurePieceFonts(book.theme),
   }
+  const canTurn = (dir: 1 | -1) => stepPage(targetNo - 1, dir, book.pages.length, show) !== null
   const view: EditorView = {
     label: show === 'one' ? `Page ${targetNo} of ${book.pages.length}` : `Pages ${label}`, place: show === 'one' ? null : [cur + 1, count],
-    canGoBack: stepPage(targetNo - 1, -1, book.pages.length, show) !== null, canGoOn: stepPage(targetNo - 1, 1, book.pages.length, show) !== null,
+    canGoBack: canTurn(-1), canGoOn: canTurn(1),
     target, targetNo, fixed, day, drawing, guides: showGuides, printPreview, show, saveState, writeItems, pieceItems, specialItems,
   }
   const selectedEl = selected && book.pages.find((p) => p.id === selected.pageId)?.elements.find((e) => e.id === selected.elId)
@@ -413,6 +416,14 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
     setSelection(s)
     if (s) setActivePage(s.pageId)
   }
+  /** A finger's tap on the pages: on a thing, on paper, or beside them. */
+  function tapped(target: globalThis.Element) {
+    const el = target.closest<HTMLElement>('[data-testid="el"]'), page = target.closest<HTMLElement>('[data-testid="page"]')?.dataset.pageId
+    if (el?.dataset.id && page) { select({ pageId: page, elId: el.dataset.id }); el.focus({ preventScroll: true }) }
+    else if (page) { select(null); setActivePage(page) }
+    else setDrawer(null)
+  }
+  useStageGestures({ stage, sheet, zoom: 1, drawing, onTap: tapped, onSwipe: actions.go, canTurn })
   function openText(elId: string) {
     typeInto.current = elId
     drawerOpener.current = null
@@ -455,8 +466,8 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
         <div ref={main} className="tb-editor__main">
           <div className="tb-editor__body">
             {!compact && <StickerTray stickers={stickers} userStickers={book.userStickers} onAdd={(id) => addSticker(id)} onUpload={upload} />}
-            <div key="stage" ref={stage} className="tb-editor__stage" onPointerDown={(e) => { if (e.target === e.currentTarget) setDrawer(null) }}>
-              <SpreadView book={book} spread={cur} scale={scale} only={show === 'one' ? target?.id : null} showGuides={showGuides} selection={selected} active={target?.id ?? null} printPreview={printPreview} autoEdit={autoEdit} onAutoEdit={() => setAutoEdit(null)} onFinishAnswer={finishWriting}
+            <div key="stage" ref={stage} className="tb-editor__stage" onPointerDown={(e) => { if (e.target === e.currentTarget && !isFinger(e)) setDrawer(null) }}>
+              <SpreadView sheet={sheet} book={book} spread={cur} scale={scale} only={show === 'one' ? target?.id : null} showGuides={showGuides} selection={selected} active={target?.id ?? null} printPreview={printPreview} autoEdit={autoEdit} onAutoEdit={() => setAutoEdit(null)} onFinishAnswer={finishWriting}
                 onSelect={select} onEditText={compact ? (el) => { if (textLabel(el)) openText(el.id) } : undefined} onPageDown={setActivePage}
                 onDropSticker={(pageId, id, x, y) => add(pageId, stickerAt(id, x, y))}
                 drawing={drawing ? { color: penHex(book.theme, penColor), widthMm: PEN_WIDTHS.find((w) => w.id === penWidth)!.mm, onStroke } : null} />

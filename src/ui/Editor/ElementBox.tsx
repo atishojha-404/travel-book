@@ -17,7 +17,9 @@ import { TrimClip } from '../render/PageView'
 import { POLAROID_INSET } from '../../core/style'
 import { captionLook } from '../../core/styles'
 import { textCss } from '../render/TextEl'
+import { isFinger } from '../touch'
 import { useBook } from '../useBook'
+import { CANCEL, TAP_SLOP } from './gestures'
 
 export const MIN_SIZE_MM = 3
 export const DRAG_THRESHOLD_PX = 3
@@ -85,12 +87,20 @@ export function ElementBox({ el, pageId, scale, selected, drawing = false, dim, 
   const box = preview?.box ?? el.box
   const rotation = preview?.rotation ?? el.rotation
 
+  // A second finger ends what the first was doing.
+  useEffect(() => {
+    const cancel = () => { gesture.current = null; setPreview(null) }
+    window.addEventListener(CANCEL, cancel)
+    return () => window.removeEventListener(CANCEL, cancel)
+  }, [])
+
   function capture(e: PointerEvent<HTMLElement>) {
     try { e.currentTarget.setPointerCapture?.(e.pointerId) } catch { /* synthetic pointer */ }
   }
 
   function onPointerDown(e: PointerEvent<HTMLDivElement>) {
     if (e.button !== 0 || editing || drawing) return
+    if (isFinger(e) && !selected) return // a tap selects it (see useStageGestures); a finger drags only what is selected
     e.stopPropagation()
     onSelect()
     root.current?.focus({ preventScroll: true })
@@ -111,7 +121,7 @@ export function ElementBox({ el, pageId, scale, selected, drawing = false, dim, 
   function next(e: PointerEvent<HTMLElement>): { box: Box; rotation: number } | null {
     const g = gesture.current
     if (!g) return null
-    if (!g.active && Math.hypot(e.clientX - g.px, e.clientY - g.py) < DRAG_THRESHOLD_PX) return null
+    if (!g.active && Math.hypot(e.clientX - g.px, e.clientY - g.py) < (isFinger(e) ? TAP_SLOP : DRAG_THRESHOLD_PX)) return null
     g.active = true
     if (g.kind === 'move') {
       const dx = (e.clientX - g.x0) / scale, dy = (e.clientY - g.y0) / scale
@@ -172,7 +182,7 @@ export function ElementBox({ el, pageId, scale, selected, drawing = false, dim, 
 
   return (
     <div ref={root} tabIndex={0} role="button" aria-label={`${el.type === 'piece' ? PIECE_LABEL[el.kind] : el.type === 'doodle' ? 'Doodle' : el.type === 'qr' ? 'QR code' : el.type} element`} aria-pressed={selected}
-      data-testid="el" data-id={el.id} data-type={el.type} data-selected={selected || undefined}
+      data-testid="el" data-id={el.id} data-type={el.type} data-selected={selected || undefined} data-locked={locked || undefined}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
       onPointerCancel={() => { gesture.current = null; setPreview(null) }}
       onDoubleClick={(e) => { if (onEditText) { e.stopPropagation(); onEditText() } else if (canEditInline) { e.stopPropagation(); setEditing(true) } }}

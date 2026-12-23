@@ -733,6 +733,96 @@ input[type='radio'] {
   justify-items: center;
 }
 
+/* ---------- Drawer: a panel beside the content on phones and tablets ---------- */
+.tb-drawer {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  min-height: 0;
+  box-sizing: border-box;
+  background: var(--tb-surface);
+  color: var(--tb-ink);
+  text-align: start;
+  animation: tb-drawer-up var(--tb-duration) ease;
+}
+
+.tb-drawer[data-from='bottom'] {
+  height: 50%;
+  border-top: 1px solid var(--tb-border);
+  border-radius: 14px 14px 0 0;
+  box-shadow: 0 -4px 16px rgb(0 0 0 / 0.12);
+}
+
+.tb-drawer[data-tall] {
+  height: 85%;
+}
+
+.tb-drawer[data-from='side'] {
+  width: min(300px, 45%);
+  border-inline-start: 1px solid var(--tb-border);
+  animation-name: tb-drawer-in;
+}
+
+@keyframes tb-drawer-up {
+  from { transform: translateY(24px); opacity: 0; }
+}
+
+@keyframes tb-drawer-in {
+  from { transform: translateX(24px); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tb-drawer {
+    animation: none;
+  }
+}
+
+/* Taller than it looks, for a finger. */
+.tb-drawer__grip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  height: 20px;
+  margin-bottom: -8px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.tb-drawer__grip::before {
+  content: '';
+  width: 40px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--tb-border-strong);
+}
+
+.tb-drawer__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--tb-space-1);
+  padding: var(--tb-space-1) var(--tb-space-2) var(--tb-space-1) var(--tb-space-4);
+}
+
+.tb-drawer__head h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--tb-fs-md);
+}
+
+.tb-drawer__head h2:focus {
+  outline: none;
+}
+
+.tb-drawer__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--tb-space-1) var(--tb-space-4) var(--tb-space-4);
+}
+
 /* ---------- Utilities ---------- */
 
 /* Read by screen readers (and tests), not shown. */

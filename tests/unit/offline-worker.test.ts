@@ -110,6 +110,11 @@ describe('keeping a version', () => {
     expect(await a.keep()).toMatchObject({ ready: true })
     expect(asked.map((x) => x.path)).toEqual(['assets/index-A.js']) // the rest was kept
   })
+  it('goes on with the others when one file fails', async () => {
+    site = siteOf('A', Object.fromEntries(Array.from({ length: 30 }, (_, i) => [`assets/f${i}.js`, `f${i}`])))
+    const a = worker(releaseOf('A', site)); delete site['assets/index-A.js']
+    expect(await a.send('keep', 'A')).toMatchObject({ failed: 'network', bytes: 'app A'.length })
+  })
   it('stops when the connection goes or a file is missing, and continues later', async () => {
     const a = worker(A())
     delete site['favicon.svg']

@@ -185,7 +185,7 @@ test('a download that is cut short goes on at the next visit, and is not used be
   let worker = false, failed = 0
   site.meddle = (p, n) => { if (p === 'sw.js') worker = true; return worker && p !== 'sw.js' && n > 60 ? (failed++, 'fail') : undefined }
   const page = await visit(c)
-  await expect.poll(() => failed, { timeout: 15_000 }).toBeGreaterThan(0); await expect(line(page)).toHaveText('')
+  await expect.poll(() => failed, { timeout: 15_000 }).toBeGreaterThan(0); await expect(line(page)).toHaveText('', { timeout: 30_000 }) // tried twice more
   await shows(page, 'A'); await makeTrip(page, 'Goa', SIX.slice(0, 2)) // it works all the same
   // What came of the parts that no start screen loads.
   const got = await page.evaluate(async () => (await (await caches.open((await caches.keys())[0])).keys()).map((r) => new URL(r.url).pathname.slice(13)).filter((p) => p.startsWith('illustrations')))
@@ -293,7 +293,8 @@ test('where it does not fit, the app works as before and takes up nothing', asyn
   expect(await stores(page)).toEqual([])
   await makeTrip(page, 'Goa', SIX); await buildBook(page); await page.waitForTimeout(1500)
   // And once there is room it is kept.
-  await room(500_000_000); await page.reload(); await ready(page); await expect(page.getByRole('button', { name: 'Continue Goa' })).toBeVisible()
+  await room(500_000_000); await page.reload(); await page.waitForTimeout(2000); await expect(line(page)).toHaveText(''); expect(await stores(page)).toEqual([]) // not for a day
+  await page.evaluate(() => localStorage.clear()); await page.reload(); await ready(page); await expect(page.getByRole('button', { name: 'Continue Goa' })).toBeVisible()
 })
 
 test('an export is finished before a new version is used', async ({ browser }) => {

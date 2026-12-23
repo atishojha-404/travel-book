@@ -197,10 +197,10 @@ export function startWorker(sw: WorkerWorld, release: Release): void {
     const cache = await caches.open(own), until = sw.now() + STEP_MS
     let failed: Status['failed']
     await Promise.all(Array.from({ length: LANES }, async () => {
-      while (files.length && !failed && sw.now() < until) {
+      while (files.length && failed !== 'full' && sw.now() < until) {
         const next = files.shift()!
         let res: Response
-        try { res = await get(next) } catch (e) { failed ??= e instanceof Mismatch ? 'mismatch' : 'network'; return }
+        try { res = await get(next) } catch (e) { failed ??= e instanceof Mismatch ? 'mismatch' : 'network'; continue }
         try { await cache.put(at(next[0]), res) } catch { failed = 'full' }
       }
     }))

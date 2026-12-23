@@ -188,6 +188,11 @@ a {
   outline-offset: 2px;
 }
 
+/* Two quick taps are two taps, such as on Undo, not a zoom; two fingers still zoom the page. */
+html {
+  touch-action: manipulation;
+}
+
 /* ---------- Layout ---------- */
 
 .tb-page {
@@ -2831,6 +2836,29 @@ html:not([data-size='wide']) .tb-editor__main {
   box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.08);
 }
 
+html:not([data-size='wide']) .tb-editor__body {
+  position: relative;
+}
+
+/* Over the pages' corner, as nothing is to be moved aside for it. */
+.tb-zoom {
+  position: absolute;
+  right: max(8px, env(safe-area-inset-right));
+  bottom: 8px;
+  z-index: 3;
+  display: flex;
+  border: 1px solid var(--tb-border);
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--tb-surface) 88%, transparent);
+  box-shadow: var(--tb-shadow-sm);
+}
+
+.tb-zoom .tb-iconbtn {
+  width: 44px;
+  min-height: 44px;
+  border-radius: 22px;
+}
+
 /* Fingers here are watched by useStageGestures; the browser neither scrolls nor opens its menu for a picture. */
 .tb-editor__stage,
 .tb-editor__stage :not(textarea) {
@@ -2842,6 +2870,7 @@ html:not([data-size='wide']) .tb-editor__main {
 
 :is([data-size='medium'], [data-size='small']) .tb-editor__stage {
   align-items: safe center; /* a page taller than the stage can be scrolled to its top */
+  justify-content: safe center;
 }
 
 [data-size='small'] .tb-editor__stage {

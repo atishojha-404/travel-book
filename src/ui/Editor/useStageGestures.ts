@@ -1,9 +1,9 @@
 // Watches fingers on the pages before anything under them does, and says what they mean: a tap, a swipe to another
-// page, or moving the view. A drag of the selected element, of its handles and of the pen is left to them. Mouse and
+// page, moving the view, or zooming with two of them. A drag of the selected element, of its handles and of the pen is left to them. Mouse and
 // pen are left alone altogether.
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { isFinger } from '../touch'
-import { EDGE, TAP_SLOP, swipeOf } from './gestures'
+import { CANCEL, EDGE, TAP_SLOP, clampZoom, swipeOf } from './gestures'
 
 interface Options {
   /** What scrolls. */
@@ -18,7 +18,11 @@ interface Options {
   onSwipe(dir: 1 | -1): void
   /** Whether there is a page that way. */
   canTurn(dir: 1 | -1): boolean
+  /** Two fingers have zoomed to `z`: what was at `from` when they began is now at `to` (client px). */
+  onZoom(z: number, from: Point, to: Point): void
 }
+
+export interface Point { x: number; y: number }
 
 interface One {
   id: number
@@ -29,6 +33,10 @@ interface One {
   /** Where the view was, and the finger, when it began to move it. */
   from: { x: number; y: number; left: number; top: number }
 }
+
+interface Two { a: number; b: number; at: Map<number, Point>; apart: number; from: Point }
+const between = (t: Two): Point => { const a = t.at.get(t.a)!, b = t.at.get(t.b)!; return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 } }
+const apart = (t: Two): number => { const a = t.at.get(t.a)!, b = t.at.get(t.b)!; return Math.max(1, Math.hypot(a.x - b.x, a.y - b.y)) }
 
 const calm = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
 /** How far a page with nothing beyond it follows a finger, of the finger's way. */
@@ -41,21 +49,34 @@ export function useStageGestures(options: Options): void {
   useEffect(() => {
     const stage = latest.current.stage.current
     if (!stage) return
-    let one: One | null = null
+    let one: One | null = null, two: Two | null = null
+    /** The fingers that are down, and where. */
+    const glass = new Map<number, Point>()
     /** Whether the last press here was a finger's: its long press opens no menu. */
     let byFinger = false
 
     const settleSheet = () => {
       const s = latest.current.sheet.current
       if (!s?.style.transform) return
-      s.style.transform = ''
+      s.style.transform = s.style.transformOrigin = ''
     }
 
     const down = (e: PointerEvent) => {
       byFinger = isFinger(e)
       if (!byFinger || !(e.target instanceof Element)) return
-      if (e.isPrimary) one = null // the first finger down: an earlier one's end was never told
-      if (one) return
+      if (e.isPrimary) { glass.clear(); one = null; two = null } // the first finger down: an earlier one's end was never told
+      glass.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      if (glass.size > 1) {
+        // What the first was doing is over, and what the others are on is not told of them.
+        e.stopPropagation()
+        if (glass.size > 2 || !one) return
+        window.dispatchEvent(new Event(CANCEL))
+        settleSheet()
+        two = { a: one.id, b: e.pointerId, at: glass, apart: 1, from: { x: 0, y: 0 } }
+        two.apart = apart(two); two.from = between(two)
+        one = null
+        return
+      }
       const theirs = latest.current.drawing || !!e.target.closest('[data-selected]:not([data-locked])')
       one = {
         id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: e.timeStamp, target: e.target, doing: theirs ? 'theirs' : 'wait',
@@ -63,7 +84,20 @@ export function useStageGestures(options: Options): void {
       }
     }
 
+    /** Shows the pages as zoomed and moved, without laying them out again until the fingers are lifted. */
+    const stretch = (t: Two) => {
+      const s = latest.current.sheet.current
+      if (!s) return
+      const { zoom } = latest.current, to = between(t), k = clampZoom((zoom * apart(t)) / t.apart) / zoom
+      s.style.transform = ''
+      const r = s.getBoundingClientRect()
+      s.style.transformOrigin = `${t.from.x - r.left}px ${t.from.y - r.top}px`
+      s.style.transform = `translate(${to.x - t.from.x}px, ${to.y - t.from.y}px) scale(${k})`
+    }
+
     const move = (e: PointerEvent) => {
+      if (glass.has(e.pointerId)) glass.set(e.pointerId, { x: e.clientX, y: e.clientY })
+      if (two) { if (e.pointerId === two.a || e.pointerId === two.b) stretch(two); return }
       if (!one || e.pointerId !== one.id) return
       const { zoom, sheet, canTurn } = latest.current
       const dx = e.clientX - one.x0, dy = e.clientY - one.y0
@@ -84,6 +118,13 @@ export function useStageGestures(options: Options): void {
     }
 
     const end = (e: PointerEvent) => {
+      if (two && (e.pointerId === two.a || e.pointerId === two.b)) {
+        const t = two, { zoom, onZoom } = latest.current
+        two = null // the finger left over does nothing until it is lifted too
+        settleSheet()
+        onZoom(clampZoom((zoom * apart(t)) / t.apart), t.from, between(t))
+      }
+      glass.delete(e.pointerId)
       if (!one || e.pointerId !== one.id) return
       const was = one
       one = null
@@ -95,10 +136,13 @@ export function useStageGestures(options: Options): void {
         if (dir && latest.current.canTurn(dir)) latest.current.onSwipe(dir)
       }
     }
+    // Without this a browser may still take a quick drag for a fling, and swallow the tap after it, on Undo for one.
+    const ours = (e: TouchEvent) => { if (e.cancelable && !(e.target instanceof HTMLTextAreaElement)) e.preventDefault() }
     const menu = (e: Event) => { if (byFinger) e.preventDefault() }
 
     stage.addEventListener('pointerdown', down, true)
     stage.addEventListener('contextmenu', menu)
+    stage.addEventListener('touchmove', ours, { passive: false })
     // On the window: what a finger went down on may be gone before it is lifted.
     window.addEventListener('pointermove', move, true)
     window.addEventListener('pointerup', end, true)
@@ -106,6 +150,7 @@ export function useStageGestures(options: Options): void {
     return () => {
       stage.removeEventListener('pointerdown', down, true)
       stage.removeEventListener('contextmenu', menu)
+      stage.removeEventListener('touchmove', ours)
       window.removeEventListener('pointermove', move, true)
       window.removeEventListener('pointerup', end, true)
       window.removeEventListener('pointercancel', end, true)

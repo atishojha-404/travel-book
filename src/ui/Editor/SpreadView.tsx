@@ -87,7 +87,7 @@ export function SpreadView({ book, sheet, spread, scale, showGuides, selection, 
 
   return (
     <div ref={sheet} data-testid="spread" data-spread={spread} style={{
-      display: 'flex', justifyContent: 'center', width: 'fit-content', margin: '0 auto', position: 'relative',
+      display: 'flex', justifyContent: 'center', flex: 'none', width: 'max-content', margin: '0 auto', position: 'relative',
       // Half of a panorama has a box as wide as both pages: alone, it must not make room to scroll to the other.
       ...(alone?.elements.some(isPanoramaHalf) ? { overflow: 'clip' } : {}),
     }}>

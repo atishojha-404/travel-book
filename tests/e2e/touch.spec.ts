@@ -26,8 +26,8 @@ async function openAt(browser: Browser, [width, height]: Dim): Promise<Page> {
 async function fingers(page: Page) {
   const cdp = await page.context().newCDPSession(page)
   const at = new Map<number, { x: number; y: number }>()
-  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd') =>
-    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : Array.from(at, ([id, p]) => ({ id, ...p })) })
+  const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', points = Array.from(at, ([id, p]) => ({ id, ...p }))) =>
+    cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points })
   const f = {
     async down(id: number, x: number, y: number) { at.set(id, { x, y }); await send('touchStart') },
     /** Several fingers at once, each to its place, in small steps. */
@@ -41,7 +41,8 @@ async function fingers(page: Page) {
         await send('touchMove')
       }
     },
-    async up(id: number) { at.delete(id); await send(at.size ? 'touchMove' : 'touchEnd') },
+    /** Lifts one: Chrome is told of that one while others stay, and of none when it is the last. */
+    async up(id: number) { const p = at.get(id)!; at.delete(id); await send('touchEnd', at.size ? [{ id, ...p }] : []) },
     async drag(x: number, y: number, x1: number, y1: number, steps = 8) { await f.down(1, x, y); await f.move({ 1: [x1, y1] }, steps); await f.up(1) },
     async tap(x: number, y: number) { await f.down(1, x, y); await f.up(1) },
   }
@@ -99,5 +100,107 @@ test('behind a drawer the page is scrolled by a finger', async ({ browser }) => 
   expect(await top()).toBeGreaterThan(40)
   await expect(page.locator('.tb-drawer')).toBeVisible()
   await expect(label(page)).toHaveText(/^Page 1 of 8/)
+  await page.context().close()
+})
+
+const stage = (page: Page) => page.locator('.tb-editor__stage')
+const sheetBox = async (page: Page) => (await page.getByTestId('page').first().boundingBox())!
+/** Swipes to page 4, a day with one photo. */
+async function toDay(page: Page, f: Awaited<ReturnType<typeof fingers>>) {
+  for (let i = 0; i < 3; i++) await f.drag(300, 700, 120, 700)
+  await expect(label(page)).toHaveText(/^Page 4 of 8/)
+}
+/** Two fingers around (x, y), from `a` px apart to `b`. */
+async function pinch(f: Awaited<ReturnType<typeof fingers>>, x: number, y: number, a: number, b: number) {
+  await f.down(1, x - a / 2, y); await f.down(2, x + a / 2, y)
+  await f.move({ 1: [x - b / 2, y], 2: [x + b / 2, y] })
+  await f.up(1); await f.up(2)
+}
+
+test('two fingers zoom about the point between them, from Fit to four times', async ({ browser }) => {
+  const page = await openAt(browser, PHONE), f = await fingers(page)
+  await toDay(page, f)
+  const b0 = await sheetBox(page), at = { x: 220, y: 430 }
+  const part = (b: typeof b0) => [(at.x - b.x) / b.width, (at.y - b.y) / b.height]
+  const [u, v] = part(b0)
+  await pinch(f, at.x, at.y, 100, 200)
+  const b1 = await sheetBox(page)
+  expect(b1.width / b0.width).toBeGreaterThan(1.9); expect(b1.width / b0.width).toBeLessThan(2.1)
+  const [u1, v1] = part(b1)
+  expect(Math.abs(u1 - u) * b1.width).toBeLessThan(4); expect(Math.abs(v1 - v) * b1.height).toBeLessThan(4)
+  await pinch(f, 200, 430, 60, 340)
+  expect((await sheetBox(page)).width / b0.width).toBeCloseTo(4, 1)
+  await pinch(f, 200, 430, 340, 40)
+  const b2 = await sheetBox(page)
+  expect(Math.abs(b2.width - b0.width)).toBeLessThan(1); expect(Math.abs(b2.x - b0.x)).toBeLessThan(1)
+  expect(await page.evaluate(() => window.visualViewport!.scale)).toBe(1)
+  await page.context().close()
+})
+
+test('zoomed in, the view goes where the fingers take it, to every side of the page', async ({ browser }) => {
+  const page = await openAt(browser, PHONE), f = await fingers(page)
+  await toDay(page, f)
+  await pinch(f, 200, 430, 100, 300) // well past the stage's own size, so that there is somewhere to go
+  const a = await sheetBox(page)
+  await f.down(1, 150, 400); await f.down(2, 250, 400); await f.move({ 1: [110, 370], 2: [210, 370] }); await f.up(2); await f.up(1)
+  const b = await sheetBox(page)
+  expect(Math.abs(b.x - a.x + 40)).toBeLessThan(4); expect(Math.abs(b.y - a.y + 30)).toBeLessThan(4)
+  const s = (await stage(page).boundingBox())!
+  for (let i = 0; i < 4; i++) await f.drag(100, 300, 360, 600)
+  let p = await sheetBox(page)
+  expect(p.x).toBeGreaterThanOrEqual(s.x); expect(p.y).toBeGreaterThanOrEqual(s.y)
+  for (let i = 0; i < 4; i++) await f.drag(300, 600, 40, 300)
+  p = await sheetBox(page)
+  expect(p.x + p.width).toBeLessThanOrEqual(s.x + s.width); expect(p.y + p.height).toBeLessThanOrEqual(s.y + s.height)
+  await expect(label(page)).toHaveText(/^Page 4 of 8/)
+  await page.context().close()
+})
+
+test('a second finger puts back what the first was dragging; the one left over does nothing', async ({ browser }) => {
+  const page = await openAt(browser, PHONE), f = await fingers(page)
+  await toDay(page, f)
+  const photo = photos(page).first(), [x, y] = await middle(photo)
+  await f.tap(x, y)
+  const place = () => photo.evaluate((e) => [parseFloat(e.style.left) / parseFloat(e.style.width), parseFloat(e.style.top) / parseFloat(e.style.width)].map((n) => n.toFixed(3)).join())
+  const was = await place(), wide = (await sheetBox(page)).width
+  await f.down(1, x, y); await f.move({ 1: [x + 50, y] })
+  expect(await place()).not.toBe(was)
+  await f.down(2, x + 50, y + 100)
+  expect(await place()).toBe(was)
+  await f.move({ 1: [x + 50, y - 50], 2: [x + 50, y + 150] })
+  await f.up(2)
+  const after = await sheetBox(page)
+  expect(after.width).toBeGreaterThan(wide * 1.5)
+  await f.move({ 1: [x - 50, y - 50] })
+  expect(await sheetBox(page)).toEqual(after)
+  await f.up(1)
+  expect(await sheetBox(page)).toEqual(after)
+  expect(await place()).toBe(was)
+  await expect(label(page)).toHaveText(/^Page 4 of 8/)
+  await page.context().close()
+})
+
+test('zoomed in, what is selected or added is brought into view', async ({ browser }) => {
+  const page = await openAt(browser, PHONE), f = await fingers(page)
+  await toDay(page, f)
+  const inView = () => page.evaluate(() => {
+    const s = document.querySelector('.tb-editor__stage')!.getBoundingClientRect(), e = document.querySelector('[data-testid=el][data-selected]')!.getBoundingClientRect()
+    const x = e.x + e.width / 2, y = e.y + e.height / 2
+    return x > s.left && x < s.right && y > s.top && y < s.bottom
+  })
+  const bar = (name: string) => page.getByRole('toolbar').getByRole('button', { name, exact: true })
+  const [x, y] = await middle(photos(page).first())
+  await f.tap(x, y)
+  for (let i = 0; i < 3; i++) await page.getByRole('button', { name: 'Zoom in' }).tap()
+  for (const what of ['Look', 'Caption']) {
+    await bar(what).tap()
+    await expect.poll(inView, { message: what }).toBe(true)
+    await page.keyboard.press('Escape')
+  }
+  await bar('Done').tap()
+  for (let i = 0; i < 5; i++) await f.drag(100, 300, 360, 600) // to the corner
+  await bar('Add').tap()
+  await page.locator('.tb-drawer').getByRole('button', { name: 'Text', exact: true }).tap()
+  await expect.poll(inView, { message: 'text' }).toBe(true)
   await page.context().close()
 })

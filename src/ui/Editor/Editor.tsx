@@ -30,7 +30,8 @@ import { isFinger } from '../touch'
 import { useStickerManifest, type StickerDef } from '../stickers'
 import { useBook } from '../useBook'
 import { useKeyboardInset } from '../useKeyboardInset'
-import { useStageGestures } from './useStageGestures'
+import { useStageGestures, type Point } from './useStageGestures'
+import { ZoomButtons } from './ZoomButtons'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { dialogOpen, isTyping } from '../keys'
 import type { EditorActions, EditorView } from './actions'
@@ -156,7 +157,10 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const covered = useKeyboardInset()
   const inset = compact ? covered : 0
   useEffect(() => { if (!compact) setDrawer(null) }, [compact])
-  const scale = fixedScale ?? fitScale
+  // How far the pages are zoomed in on, over fitting them. Kept neither in the book nor from page to page.
+  const [zoom, setZoom] = useState(1)
+  const fitted = fixedScale ?? fitScale
+  const scale = fitted * zoom
   const count = spreadCount(book.pages.length)
   // Where one page is shown and it is deleted or undone away, the page that has its place now is shown.
   const lastShown = useRef<number | null>(null)
@@ -183,18 +187,47 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
     return () => ro.disconnect()
   }, [fixedScale, book.trim.w, book.trim.h, book.bleed, show, size, inset])
 
-  /** Scrolls the stage so that the selected element is seen beside the drawer. */
-  const showSelected = useCallback(() => {
+  // A page in another arrangement is looked at anew.
+  useEffect(() => { setZoom(1) }, [size, sideways, show])
+  // The point of the pages (in shares of them) to be found at `to` once they are laid out as zoomed.
+  const anchor = useRef<{ u: number; v: number; to: Point } | null>(null)
+  function zoomTo(z: number, from?: Point, to = from) {
+    const box = stage.current, pages = sheet.current
+    if (box && pages) {
+      const b = box.getBoundingClientRect(), p = pages.getBoundingClientRect(), centre = { x: b.left + b.width / 2, y: b.top + b.height / 2 }
+      const e = box.querySelector('[data-testid="el"][data-selected]')?.getBoundingClientRect()
+      const thing = e && { x: e.left + e.width / 2, y: e.top + e.height / 2 }
+      const at = from ?? (thing && thing.x > b.left && thing.x < b.right && thing.y > b.top && thing.y < b.bottom ? thing : centre)
+      anchor.current = { u: (at.x - p.left) / p.width, v: (at.y - p.top) / p.height, to: to ?? at }
+      if (z === zoom) keepAnchor()
+    }
+    setZoom(z)
+  }
+  function keepAnchor() {
+    const a = anchor.current, box = stage.current, p = sheet.current?.getBoundingClientRect()
+    anchor.current = null
+    if (!a || !box || !p) return
+    box.scrollLeft += p.left + a.u * p.width - a.to.x
+    box.scrollTop += p.top + a.v * p.height - a.to.y
+  }
+  useLayoutEffect(keepAnchor, [zoom])
+
+  /** Scrolls the stage so that the selected element is seen beside the drawer; `ifHidden`: only when next to none of it is. */
+  const showSelected = useCallback((ifHidden = false) => {
     const box = stage.current, el = box?.querySelector('[data-testid="el"][data-selected]')
     if (!box || !el) return
     const b = box.getBoundingClientRect(), all = el.getBoundingClientRect(), page = (el.closest('[data-testid="page"]') ?? el).getBoundingClientRect()
     // The part of it on its page: half of a panorama reaches over the other page too.
     const left = Math.max(all.left, page.left), top = Math.max(all.top, page.top)
     const e = { left, top, width: Math.min(all.right, page.right) - left, height: Math.min(all.bottom, page.bottom) - top }
+    const seen = (a: number, b0: number, c: number, d: number) => Math.min(a + b0, c + d) - Math.max(a, c)
+    if (ifHidden && seen(e.left, e.width, b.left, b.width) >= Math.min(44, e.width) && seen(e.top, e.height, b.top, b.height) >= Math.min(44, e.height)) return
     const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
     box.scrollTo?.({ top: box.scrollTop + e.top + e.height / 2 - b.top - b.height / 2, left: box.scrollLeft + e.left + e.width / 2 - b.left - b.width / 2, behavior: calm ? 'auto' : 'smooth' })
   }, [])
-  useEffect(() => { if (compact && drawer) showSelected() }, [compact, drawer, selection?.elId, inset, sideways, scale, showSelected])
+  useEffect(() => { if (compact && drawer) showSelected() }, [compact, drawer, selection?.elId, inset, sideways, fitted, showSelected])
+  // What is added goes on the middle of the page, which may be far from the part zoomed in on.
+  useEffect(() => { if (zoom > 1) showSelected(true) }, [selection?.elId, showSelected]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Drop a selection whose element no longer exists (undo, delete).
   const selected = selection && book.pages.find((p) => p.id === selection.pageId)?.elements.some((e) => e.id === selection.elId) ? selection : null
@@ -259,7 +292,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
 
   function go(to: number, pages = book.pages.length) {
     const n = Math.max(0, Math.min(spreadCount(pages) - 1, to))
-    setSpread(n); setSelection(null); setDrawing(false); onSpreadChange?.(n)
+    setSpread(n); setSelection(null); setDrawing(false); setZoom(1); onSpreadChange?.(n)
   }
 
   function openBookStyle(opener: HTMLElement, atSection: boolean) {
@@ -423,7 +456,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
     else if (page) { select(null); setActivePage(page) }
     else setDrawer(null)
   }
-  useStageGestures({ stage, sheet, zoom: 1, drawing, onTap: tapped, onSwipe: actions.go, canTurn })
+  useStageGestures({ stage, sheet, zoom, drawing, onTap: tapped, onSwipe: actions.go, canTurn, onZoom: zoomTo })
   function openText(elId: string) {
     typeInto.current = elId
     drawerOpener.current = null
@@ -472,12 +505,13 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
                 onDropSticker={(pageId, id, x, y) => add(pageId, stickerAt(id, x, y))}
                 drawing={drawing ? { color: penHex(book.theme, penColor), widthMm: PEN_WIDTHS.find((w) => w.id === penWidth)!.mm, onStroke } : null} />
             </div>
+            {compact && <ZoomButtons zoom={zoom} onZoom={(z) => zoomTo(z)} />}
             {!compact && <Inspector selection={selected} onReplacePhoto={(opener) => openPicker('replace', opener)}
               page={target} pageNumber={targetNo} onOpenBookStyle={(opener) => openBookStyle(opener, true)} items={items} onFinishAnswer={finishWriting}
               onChoosePaperPhoto={choosePaperPhoto} onDelete={deleteSelected} />}
           </div>
           {open && (
-            <Drawer key={open} tall={open === 'crop' && size === 'small'} onResize={showSelected}
+            <Drawer key={open} tall={open === 'crop' && size === 'small'} onResize={() => showSelected()}
               title={(open === 'text' && selectedEl && textLabel(selectedEl)) || DRAWER_TITLE[open](targetNo)} from={sideways ? 'side' : 'bottom'} onClose={() => setDrawer(null)} returnFocusTo={drawerOpener}>
               {open === 'add' && <AddDrawer actions={actions} view={view} opener={drawerOpener.current} onDone={() => setDrawer(null)} />}
               {open === 'stickers' && <StickerTray bare stickers={stickers} userStickers={book.userStickers} onAdd={(id) => { setDrawer(null); addSticker(id) }} onUpload={async (f) => { await upload(f); setDrawer(null) }} />}

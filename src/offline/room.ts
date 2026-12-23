@@ -1,5 +1,5 @@
 import { isFull } from '../platform/idbWrite'
-import { storePrefix } from './release'
+import { STORES, storePrefix } from './release'
 import { removeStore } from './removeStore'
 
 /** Where the app is served. */
@@ -20,12 +20,31 @@ export const onGivenUp = (f: () => void): void => { heard.add(f) }
 export const onGivenUpElsewhere = (f: () => void): void => window.addEventListener('storage', (e) => { if (e.key === key()) f() })
 
 const keptNames = async () => (await caches.keys()).filter((n) => n.startsWith(storePrefix(appScope())))
+/** A hotel's network can be slow to say anything. */
+const REACH_MS = 4000
+/**
+ * Whether the app could be loaded anew right now. The browser's own word is not enough: it says so of any network, with
+ * or without internet behind it, and a login page may answer for every address. So its worker is asked for, and known by
+ * the name it gives its stores. Those who ask while one is asking share its answer.
+ */
+export function appInReach(): Promise<boolean> {
+  if (navigator.onLine === false) return Promise.resolve(false)
+  return (asking ??= ask().finally(() => { asking = null }))
+}
+let asking: Promise<boolean> | null = null
+async function ask(): Promise<boolean> {
+  const stop = new AbortController(), timer = setTimeout(() => stop.abort(), REACH_MS)
+  try {
+    const r = await fetch(`${appScope()}sw.js`, { cache: 'no-store', signal: stop.signal })
+    return r.ok && (await r.text()).includes(STORES)
+  } catch { return false } finally { clearTimeout(timer) }
+}
 /** Without internet nobody could load them again, so then they are not to be had. */
-const canGiveUp = () => typeof caches !== 'undefined' && navigator.onLine !== false
+const canGiveUp = async () => typeof caches !== 'undefined' && await appInReach()
 
 /** How much room giving them up would make. */
 export async function keptBytes(): Promise<number> {
-  if (!canGiveUp()) return 0
+  if (!(await canGiveUp())) return 0
   let sum = 0
   for (const name of await keptNames()) {
     const store = await caches.open(name)
@@ -56,7 +75,7 @@ const pause = (ms: number) => new Promise<void>((ok) => { setTimeout(ok, ms) })
 export async function withRoom<T>(write: () => Promise<T>, draft = false): Promise<T> {
   let error: unknown
   try { return await write() } catch (e) { error = e }
-  if (!isFull(error) || typeof caches === 'undefined' || !(draft || canGiveUp())) throw error
+  if (!isFull(error) || typeof caches === 'undefined' || !(draft || await canGiveUp())) throw error
   for (const ms of WAITS_MS) {
     await giveUpKeptApp().catch(() => {}) // each time, as the worker may just be adding to them
     await pause(ms)

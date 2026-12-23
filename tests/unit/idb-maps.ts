@@ -5,13 +5,13 @@ type Db = Map<IDBValidKey, unknown>
 export const dbs = new Map<string, Db>()
 /**
  * What a store does wrong: refuses Blobs as Safari has at times, is full after so many bytes, cannot be used at all, or
- * cannot be read (the names of those databases, each read failing once per mention).
+ * cannot be read, or not deleted from (the names of those databases, failing once per mention).
  */
-export const trouble: { noBlobs: boolean; bytes: number; blocked: boolean; unread: string[] } = { noBlobs: false, bytes: Infinity, blocked: false, unread: [] }
+export const trouble: { noBlobs: boolean; bytes: number; blocked: boolean; unread: string[]; undeletable: string[] } = { noBlobs: false, bytes: Infinity, blocked: false, unread: [], undeletable: [] }
 /** Once it is full a real store takes nothing more, however small, until something is deleted. */
 let stuck = false
 const full = () => { stuck = true; return new DOMException('', 'QuotaExceededError') }
-export function reset() { stuck = false; dbs.clear(); trouble.noBlobs = trouble.blocked = false; trouble.bytes = Infinity; trouble.unread = [] }
+export function reset() { stuck = false; dbs.clear(); trouble.noBlobs = trouble.blocked = false; trouble.bytes = Infinity; trouble.unread = []; trouble.undeletable = [] }
 const sizeOf = (v: unknown): number => (v instanceof Blob ? v.size : v instanceof ArrayBuffer ? v.byteLength : v && typeof v === 'object' && 'bytes' in v ? sizeOf((v as { bytes: unknown }).bytes) : 0)
 const used = () => [...dbs.values()].reduce((n, d) => n + [...d.values()].reduce<number>((m, v) => m + sizeOf(v), 0), 0)
 const refusal = (v: unknown): DOMException | null =>
@@ -30,10 +30,12 @@ const db = (s?: S): Db => {
   if (!d) dbs.set(name, (d = new Map()))
   return d
 }
-const readable = (s?: S) => {
-  const i = trouble.unread.indexOf(nameOf(s))
-  if (i >= 0) { trouble.unread.splice(i, 1); throw new DOMException('Connection to Indexed Database server lost', 'UnknownError') }
+const once = (names: string[], s?: S) => {
+  const i = names.indexOf(nameOf(s))
+  if (i >= 0) { names.splice(i, 1); throw new DOMException('Connection to Indexed Database server lost', 'UnknownError') }
 }
+
+const readable = (s?: S) => once(trouble.unread, s)
 
 /** Calling a store runs one transaction. One that fails does as Firefox: its request first, without a reason; the reason comes when it has aborted. */
 export const createStore = (name: string): Store => Object.assign(async (_mode: string, run: (s: unknown) => unknown) => {
@@ -63,8 +65,8 @@ export const set = async (k: IDBValidKey, v: unknown, s?: S) => {
   d.set(k, v)
 }
 export const update = async (k: IDBValidKey, f: (v: unknown) => unknown, s?: S) => { const d = db(s); if (stuck) throw full(); d.set(k, f(d.get(k))) }
-export const del = async (k: IDBValidKey, s?: S) => { db(s).delete(k); stuck = false }
-export const delMany = async (ks: IDBValidKey[], s?: S) => { for (const k of ks) db(s).delete(k); if (ks.length) stuck = false }
+export const del = async (k: IDBValidKey, s?: S) => { once(trouble.undeletable, s); db(s).delete(k); stuck = false }
+export const delMany = async (ks: IDBValidKey[], s?: S) => { once(trouble.undeletable, s); for (const k of ks) db(s).delete(k); if (ks.length) stuck = false }
 export const keys = async (s?: S) => [...db(s).keys()]
 export const values = async (s?: S) => { readable(s); return [...db(s).values()] }
 export const entries = async (s?: S) => { readable(s); return [...db(s).entries()] }

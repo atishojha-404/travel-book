@@ -80,9 +80,12 @@ interface Made { separate: boolean; volumes: boolean; copies: number }
 
 /** `part`: what to say instead when a part of the app could not be loaded. */
 interface Failure { message: string; part: string | null }
-const failure = (e: unknown): Failure => {
+/** Null when it was cancelled, or is while it is being found out why it failed. */
+async function failure(e: unknown, { signal }: AbortController): Promise<Failure | null> {
+  if (signal.aborted || (e instanceof DOMException && e.name === 'AbortError')) return null
   const message = e instanceof Error ? e.message : String(e)
-  return { message, part: missingPart(message) }
+  const cancelled = new Promise<null>((ok) => signal.addEventListener('abort', () => ok(null), { once: true }))
+  return Promise.race([missingPart(message).then((part) => ({ message, part })), cancelled])
 }
 
 type Status =
@@ -142,8 +145,8 @@ export function ExportScreen({ items, folder, folderKey, run, share, onShow, act
       // project that made them). It asks before replacing a file it has not seen, and a decline is not an error.
       if (result.target === 'folder' && canSaveProject) void saveProject()
     } catch (e) {
-      if (ac.signal.aborted || (e instanceof DOMException && e.name === 'AbortError')) setStatus({ state: 'cancelled' })
-      else setStatus({ state: 'error', ...failure(e) })
+      const f = await failure(e, ac)
+      setStatus(f ? { state: 'error', ...f } : { state: 'cancelled' })
     } finally {
       if (abort.current === ac) abort.current = null
     }
@@ -161,8 +164,8 @@ export function ExportScreen({ items, folder, folderKey, run, share, onShow, act
       const result = await (share ?? browserShare(items, folder, folderKey))(kind, book, (p) => { if (!ac.signal.aborted) setStatus({ state: 'sharing', kind, progress: p }) }, ac.signal)
       setStatus({ state: 'shared', kind, result })
     } catch (e) {
-      if (ac.signal.aborted || (e instanceof DOMException && e.name === 'AbortError')) setStatus({ state: 'share-cancelled' })
-      else setStatus({ state: 'share-error', kind, ...failure(e) })
+      const f = await failure(e, ac)
+      setStatus(f ? { state: 'share-error', kind, ...f } : { state: 'share-cancelled' })
     } finally {
       if (abort.current === ac) abort.current = null
     }

@@ -342,6 +342,22 @@ test('an export that lacks only the HEIC part makes no book with holes', async (
   await expect(page.getByTestId('export-status')).toContainText('This part of the app needs internet', { timeout: 15_000 }); await expect(page.getByTestId('export-result')).toHaveCount(0)
 })
 
+test('on a network with no internet behind it photos cost nobody the app either, and nobody is told to load it anew', async ({ browser }, info) => {
+  const c = await person(browser); await serve('A'); const page = await c.newPage(), cdp = await c.newCDPSession(page)
+  await cdp.send('Storage.overrideQuotaForOrigin', { origin: site.origin, quotaSize: 14_000_000 }); await page.goto(site.url); await ready(page)
+  await makeTrip(page, 'Goa', SIX.slice(0, 2)); await buildBook(page); await page.waitForTimeout(1500)
+  // The browser says it is connected, but nothing comes: a hotel cannot answer for an address that begins with https.
+  site.meddle = () => 'fail'; expect(await page.evaluate(() => navigator.onLine)).toBe(true)
+  const large = [...SIX.slice(2), ...FIVE].map((f, i) => { const to = info.outputPath(`IMG_${i}.JPG`); writeFileSync(to, Buffer.concat([readFileSync(f), Buffer.alloc(2_000_000, i)])); return to })
+  await step(page, 'Pick'); const chooser = page.waitForEvent('filechooser'); await page.getByRole('button', { name: 'Add photos' }).click(); await (await chooser).setFiles(large)
+  await expect(page.getByTestId('copy-notice')).toContainText(/no room for/, { timeout: 15_000 }); expect(await stores(page)).toHaveLength(1)
+  // Should its files be gone all the same, it says what is so.
+  await page.evaluate(async () => { for (const n of await caches.keys()) { const s = await caches.open(n); for (const r of await s.keys()) await s.delete(r) } })
+  await step(page, 'Export'); await page.getByRole('button', { name: 'Export PDFs' }).click()
+  await expect(page.getByTestId('export-status')).toContainText('keep this window open')
+  site.meddle = () => undefined; expect((await exportPdf(page)).getPageCount() % 4).toBe(0) // with internet again, without loading anew
+})
+
 test('an export is finished before a new version is used', async ({ browser }) => {
   const c = await person(browser); await (await kept(c, 'A')).close(); site.dir = builds.B
   const page = await visit(c); await expect(line(page)).toContainText('A new version is ready', { timeout: 30_000 })

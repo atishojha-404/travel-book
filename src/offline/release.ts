@@ -7,4 +7,6 @@ export interface Release { version: string; files: ReleaseFile[]; withdrawn?: bo
  * How the names of this app's stores begin. Other sites may live under the same address, above this one's path or beside
  * it: only names that begin so are ever touched.
  */
-export const storePrefix = (scope: string): string => `travel-book-offline|${new URL(scope).pathname}|`
+export const storePrefix = (scope: string): string => `${STORES}${new URL(scope).pathname}|`
+/** Also how the worker's file is told from anything else that is served at its address. */
+export const STORES = 'travel-book-offline|'

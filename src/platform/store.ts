@@ -53,6 +53,8 @@ const ofFolder = (k: string, folderName: string, folderKey: string): boolean =>
 const deleted = new Set<string>()
 export const isDeleted = (folderKey: string): boolean => deleted.has(folderKey)
 export const markDeleted = (folderKey: string): void => { deleted.add(folderKey); overtake(folderKey) }
+/** It could not be deleted after all. */
+export const unmarkDeleted = (folderKey: string): void => { deleted.delete(folderKey) }
 
 /** What becomes of the newest draft of each trip. One that is overtaken while it waits for room is not written any more, and ends as that one does. */
 const newestDraft = new Map<string, { done: Promise<void> }>()

@@ -153,6 +153,7 @@ export function CoverSection({ side, headingId, items, restyle: restyleBook, onU
               title={book.photos.length === 0 ? 'Add a photo to the book first' : undefined}
               onClick={(e) => onPickPhoto(i, e.currentTarget)}>{i ? `Photo ${i + 1}` : front ? 'Cover photo' : 'Back cover photo'}</Button>
           ))}
+          {book.photos.length === 0 && <span className="tb-why">Add a photo to the book first</span>}
         </div>
       )}
       {!front && <BackContents items={items} apply={apply} />}

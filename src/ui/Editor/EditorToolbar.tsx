@@ -36,12 +36,14 @@ export function EditorToolbar({ actions, view, drawButton }: Props) {
           title="Draw on the page with the mouse, a finger or a pen">Draw</Button>
         <Button size="sm" variant="ghost" icon={<ImagePlus />} onClick={(e) => actions.addPhoto(e.currentTarget)} disabled={!target}
           title={target ? `Add a photo to page ${targetNo}` : undefined}>Add photo</Button>
+        {day === undefined && <span className="tb-why">Write: Go to a day&apos;s pages to write about it</span>}
       </div>
       <div role="group" aria-label="Pages" className="tb-editor__group">
         <Button size="sm" variant="ghost" icon={<FilePlus2 />} onClick={actions.addPage} title="Add a blank page after these pages">Add page</Button>
         <MenuButton label="Special page" icon={<Sparkles />} title="Add a ready-made page after these pages" onOpen={actions.stopDrawing}
           items={view.specialItems} onChoose={actions.addSpecial} />
         <Button size="sm" variant="ghost" icon={<FileMinus2 />} disabled={view.fixed} onClick={actions.askDeletePage} title={deleteHint(view)}>Delete page</Button>
+        {view.fixed && <span className="tb-why">{deleteHint(view)}</span>}
       </div>
       <div className="tb-editor__group">
         <Button size="sm" variant="ghost" icon={<Palette />} onClick={(e) => actions.bookStyle(e.currentTarget)}>Book style</Button>

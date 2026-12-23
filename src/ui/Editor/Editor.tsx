@@ -466,7 +466,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   useStageGestures({ stage, sheet, zoom, drawing, onTap: tapped, onSwipe: actions.go, canTurn, onZoom: zoomTo })
   function openText(elId: string) {
     typeInto.current = elId
-    drawerOpener.current = null
+    drawerOpener.current = stage.current?.querySelector<HTMLElement>('[data-testid="el"][data-selected]') ?? null
     setDrawer('text')
   }
   const onOpen = (d: DrawerId, button: HTMLButtonElement) => {

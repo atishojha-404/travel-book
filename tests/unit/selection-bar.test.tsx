@@ -188,6 +188,14 @@ describe('typing in the drawer', () => {
     w.turn(LAPTOP); dbl()
     expect(within(screen.getByTestId('spread')).getByRole('textbox')).toBeTruthy()
   })
+  it('Escape after typing that began on the page gives the focus to what was typed in', () => {
+    setup(PHONE, [E.text]); tap('text')
+    fireEvent.doubleClick(document.querySelector('[data-id="text"]')!)
+    expect(document.activeElement).toBe(field())
+    fireEvent.keyDown(field(), { key: 'Escape' })
+    expect(drawer()).toBeNull()
+    expect(document.activeElement).toBe(document.querySelector('[data-id="text"]'))
+  })
   it('half-typed words live through a turn of the phone and a change to a laptop, as one step', () => {
     const w = setup(PHONE, [E.text])
     tap('text'); press('Edit text'); type('Hello')

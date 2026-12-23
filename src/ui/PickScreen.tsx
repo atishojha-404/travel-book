@@ -73,7 +73,7 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
     if (videos.length) {
       out.push({
         key: 'videos', items: videos.map<Cell>((v) => ({ id: `video:${v}`, label: v, reason: VIDEO })),
-        header: <h3 className="tb-pick__day"><span className="tb-pick__day-title">Videos</span> <Badge>{videos.length} not used</Badge></h3>,
+        header: <h3 className="tb-pick__day"><span className="tb-pick__day-title">Videos</span> <Badge>{videos.length} not used</Badge> <span className="tb-why">To link to one, add a QR code</span></h3>,
       })
     }
     return out

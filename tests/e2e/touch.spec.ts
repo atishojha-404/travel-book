@@ -318,3 +318,92 @@ test('a large tablet held sideways has the laptop layout, and all the gestures',
   expect(p.x).toBeGreaterThanOrEqual(s.x); expect(p.y).toBeGreaterThanOrEqual(s.y) // the left page's corner can be reached
   await page.context().close()
 })
+
+/** Every control seen now that is too small for a finger: under 44 px high, or under 44 wide with only an icon. */
+const small = (page: Page) => page.evaluate(() => {
+  const out: string[] = []
+  const all = document.querySelectorAll<HTMLElement>('button, a[href], select, summary, textarea, input:not([type=hidden]), [role=menuitem], [role=radio]')
+  const top = [...Array.from(document.querySelectorAll<HTMLElement>('[role=dialog], [role=alertdialog]'))].at(-1)
+  for (const e of Array.from(all)) {
+    if (top && !top.contains(e)) continue
+    if (e.closest('[data-testid=page]') || (e.matches('a') && e.closest('p'))) continue
+    // A box to tick, a slider or a hidden file field is pressed by its label.
+    const label = e.matches('input[type=checkbox], input[type=radio], input[type=file], input[type=range]') ? e.closest('label') ?? (e.id ? document.querySelector<HTMLElement>(`label[for="${e.id}"]`) : null) : null
+    const r = (label ?? e).getBoundingClientRect()
+    if (!r.width || !r.height || getComputedStyle(e).visibility === 'hidden') continue
+    const name = (e.getAttribute('aria-label') ?? (label ?? e).textContent ?? '').trim().slice(0, 40)
+    const icon = e.matches('button') && !e.textContent!.trim()
+    if (r.height < 43.5 || (icon && r.width < 43.5)) out.push(`${e.tagName.toLowerCase()} "${name}" ${Math.round(r.width)}x${Math.round(r.height)}`)
+  }
+  return Array.from(new Set(out))
+})
+
+for (const dim of [PHONE, [844, 390], [820, 1180]] as Dim[]) {
+  test(`every control is big enough for a finger at ${dim.join('x')}`, async ({ browser }) => {
+    test.setTimeout(90_000)
+    const ctx = await browser.newContext({ viewport: { width: dim[0], height: dim[1] }, hasTouch: true, isMobile: true }), first = await ctx.newPage()
+    const found: Record<string, string[]> = {}
+    const look = async (p: Page, where: string) => { await p.waitForTimeout(150); const s = await small(p); if (s.length) found[where] = s }
+    await first.goto('/'); await look(first, 'Start'); await ctx.close()
+
+    const page = await openAt(browser, dim), phone = dim[0] < 700 || dim[1] < 500
+    const goTo = async (step: string) => {
+      if (phone) { await page.getByRole('button', { name: /^Step: / }).tap(); await look(page, 'Step menu'); await page.getByRole('menuitem', { name: step }).tap() }
+      else await page.getByRole('navigation', { name: 'Book steps' }).getByRole('button', { name: step }).tap()
+    }
+    const bar = (name: string) => page.getByRole('toolbar').getByRole('button', { name, exact: true })
+    const close = () => page.keyboard.press('Escape')
+    await look(page, 'Edit')
+    for (const d of ['Add', 'Stickers', 'Page', 'More']) { await bar(d).tap(); await look(page, d); await close() }
+    await bar('Book style').tap(); await look(page, 'Book style'); await close()
+    for (const [item, name] of [['Versions', 'Versions'], ['Credits & licences', 'Credits']]) {
+      await page.getByRole('button', { name: 'More options' }).tap(); await look(page, 'More options')
+      await page.getByRole('menuitem', { name: item }).tap(); await look(page, name); await close()
+    }
+    for (let i = 0; i < (phone && dim[0] < dim[1] ? 3 : 2); i++) await page.getByRole('button', { name: /^Next (page|spread)$/ }).tap()
+    await bar('Page').tap(); await look(page, 'Page of a day'); await page.getByRole('button', { name: /^Delete page/ }).tap(); await look(page, 'Question'); await page.getByRole('button', { name: 'Cancel' }).tap(); await close()
+    await bar('Add').tap(); await page.locator('.tb-drawer').getByRole('button', { name: 'QR code' }).tap(); await look(page, 'QR code'); await close()
+    await bar('Add').tap(); await page.locator('.tb-drawer').getByRole('button', { name: 'More prompts…' }).tap(); await look(page, 'Prompts'); await close()
+    await bar('Add').tap(); await page.locator('.tb-drawer').getByRole('button', { name: 'Draw' }).tap(); await look(page, 'Draw'); await page.getByRole('button', { name: 'Done' }).tap()
+    await photos(page).first().tap(); await look(page, 'Selected')
+    for (const d of ['Caption', 'Look', 'Crop']) { await bar(d).tap(); await look(page, d) }
+    await bar('Replace').tap(); await look(page, 'Photo picker'); await close()
+    await bar('Done').tap()
+    await goTo('Pick')
+    if (phone) for (const s of await page.locator('summary').all()) await s.tap()
+    await look(page, 'Pick')
+    await page.getByRole('button', { name: 'Put them on a day' }).tap(); await page.getByRole('button', { name: /no date/ }).first().tap(); await look(page, 'Dates')
+    await goTo('Crew')
+    await page.getByRole('textbox', { name: 'New person name' }).fill('Asha'); await page.getByRole('button', { name: 'Add person' }).tap(); await look(page, 'Crew')
+    await page.getByRole('button', { name: 'Choose face' }).tap(); await page.getByRole('button', { name: 'IMG_0001.JPG' }).tap(); await look(page, 'Face'); await close()
+    await goTo('Export')
+    await page.getByRole('radio', { name: 'Separate cover for a print shop' }).check(); await expect(page.getByTestId('print-issue').first()).toBeVisible(); await look(page, 'Export')
+    expect(found).toEqual({})
+    await page.context().close()
+  })
+}
+
+test('why something cannot be used is written where there is no mouse to point with', async ({ browser }) => {
+  for (const coarse of [true, false]) {
+    const page = coarse ? await openAt(browser, [1366, 1024]) : await (async () => {
+      const p = await (await browser.newContext({ viewport: { width: 1366, height: 1024 } })).newPage()
+      await p.addInitScript(() => { delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker })
+      await p.goto('/')
+      const chooser = p.waitForEvent('filechooser')
+      await p.getByRole('button', { name: 'Open trip folder' }).click(); await (await chooser).setFiles(TRIP)
+      await p.getByRole('button', { name: 'Build book' }).click()
+      await expect(p.getByTestId('editor')).toBeVisible()
+      return p
+    })()
+    const says = async (text: string | RegExp) => { const t = page.locator('.tb-why', { hasText: text }).first(); await (coarse ? expect(t).toBeVisible() : expect(t).toBeHidden()) }
+    await says('The cover, crew, dedication and back pages stay in the book')
+    await says("Go to a day's pages to write about it")
+    for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Next spread' }).click()
+    await page.getByRole('radio', { name: 'Lined' }).click()
+    await says(/^All .* already use this paper/)
+    await page.getByRole('navigation', { name: 'Book steps' }).getByRole('button', { name: 'Pick' }).click()
+    await page.getByTestId('photo-grid').evaluate((g) => { g.scrollTop = g.scrollHeight })
+    await says('To link to one, add a QR code')
+    await page.context().close()
+  }
+})

@@ -4139,3 +4139,94 @@ html:not([data-size='wide']) .tb-editor__main {
 .tb-looks__rename {
   flex: 1 1 auto;
 }
+
+/* Why something cannot be used, where the same words cannot be had by pointing at it. */
+.tb-why {
+  display: none;
+}
+
+/* ---------- Where a finger is the main way to point: everything pressed is at least 44 px ----------
+   By the device, not by the last press: nothing may grow under a finger at its first touch. */
+@media (pointer: coarse) {
+  .tb-btn,
+  .tb-step,
+  .tb-input,
+  .tb-select,
+  .tb-editor__toggle,
+  .tb-menu__item,
+  .tb-paper__option,
+  .tb-layout__option,
+  .tb-editor__sticker,
+  .tb-crew__facebtn,
+  .tb-export__choice,
+  .tb-crew__check,
+  .tb-pick__home .tb-pick__field,
+  .tb-pick__perday,
+  .tb-editor__zoom,
+  .tb-facecrop__zoom,
+  .tb-failures summary,
+  .tb-relink__details summary,
+  .tb-pick__panel > summary {
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+
+  .tb-btn {
+    min-width: 44px;
+  }
+
+  label:has(> input:is([type='checkbox'], [type='radio'])) {
+    min-height: 44px;
+  }
+
+  .tb-editor__panel--tray .tb-editor__stickers {
+    grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  }
+
+  /* 44 px buttons in a header that is still one row of 56. */
+  .tb-header--compact {
+    padding-block: 5px;
+    padding-top: max(5px, env(safe-area-inset-top));
+  }
+
+  [data-size='small'] .tb-header--compact,
+  [data-size='small'] .tb-header--compact .tb-header__actions {
+    gap: 0;
+  }
+
+  .tb-why {
+    display: inline-block;
+    color: var(--tb-muted);
+    font-size: var(--tb-fs-xs);
+    font-weight: 400;
+  }
+
+  .tb-iconbtn,
+  .tb-iconbtn.tb-btn--sm {
+    width: 44px;
+  }
+
+  .tb-menu__item {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .tb-editor__colour {
+    min-width: 60px;
+  }
+
+  .tb-range {
+    height: 44px;
+  }
+
+  .tb-dates__mark {
+    width: 44px;
+    height: 44px;
+  }
+
+  .tb-bar__btn,
+  [data-size='small'][data-sideways] .tb-bar__btn {
+    min-height: 44px;
+  }
+}

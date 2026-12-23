@@ -395,11 +395,19 @@ describe('relink', () => {
     expect(r.book.picks).toEqual(['a.jpg', 'sub/b.jpg'])
   })
 
-  it('does not match on size alone when takenAt is unknown', () => {
-    const b = sample()
-    const r = relink(b, [item('a.jpg', 100, null), item('sub/b.jpg', 200, null), item('zzz.jpg', 300, null)])
-    expect(r.relinked).toEqual([])
-    expect(r.missing).toEqual(['c.jpg'])
+  it('matches on the exact size alone only when neither has a time, one to one', () => {
+    const b = sample(), here = [item('a.jpg', 100, null), item('sub/b.jpg', 200, null)]
+    expect(relink(b, [...here, item('zzz.jpg', 300, null)]).relinked).toEqual([{ from: 'c.jpg', to: 'zzz.jpg' }])
+    const not = (b: Book, extra: MediaItem[]) => { const r = relink(b, [...here, ...extra]); expect(r.relinked).toEqual([]); return r }
+    expect(not(b, [item('zzz.jpg', 301, null)]).missing).toEqual(['c.jpg'])
+    expect(not(b, [item('zzz.jpg', 300, '2024-11-02T08:00:00')]).missing).toEqual(['c.jpg']) // it has a time, the book's has none
+    expect(not(b, [item('y.jpg', 300, null), item('zzz.jpg', 300, null)]).ambiguous).toEqual(['c.jpg'])
+    expect(not(b, [{ ...item('zzz.png', 300, null), kind: 'png' }]).missing).toEqual(['c.jpg'])
+    const timed: Book = { ...b, photos: b.photos.map((p) => (p.id === 'c.jpg' ? { ...p, takenAt: '2024-11-02T08:00:00' } : p)) }
+    expect(not(timed, [item('zzz.jpg', 300, null)]).missing).toEqual(['c.jpg'])
+    // The size is another photo's of the book as well, one that is still here: the new file may be a copy of that one.
+    const twin: Book = { ...b, photos: [...b.photos, { id: 'd.jpg', relPath: 'd.jpg', size: 300, takenAt: null }] }
+    not(twin, [item('d.jpg', 300, null), item('zzz.jpg', 300, null)])
   })
 })
 

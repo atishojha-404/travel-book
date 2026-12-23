@@ -390,7 +390,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
           }} />
         </div>
         {picker && (
-          <PhotoPicker photos={book.photos} current={picker === 'replace' && selectedPhoto?.type === 'photo' ? selectedPhoto.photoId
+          <PhotoPicker photos={book.photos} items={items} current={picker === 'replace' && selectedPhoto?.type === 'photo' ? selectedPhoto.photoId
               : picker === 'paper' ? book.pages.find((p) => p.id === paperPage.current)?.bgPhotoId : undefined}
             onPick={picked} onCancel={() => setPicker(null)} returnFocusTo={pickerOpener} />
         )}

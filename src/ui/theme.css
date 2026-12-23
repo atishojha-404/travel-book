@@ -1328,6 +1328,47 @@ input[type='radio'] {
   font-size: var(--tb-fs-sm);
 }
 
+/* The words beside Save where it downloads. The unseen line holds the room of the longest of them. */
+.tb-header__copy {
+  display: inline-grid;
+  justify-items: start;
+}
+
+.tb-header__copy::after {
+  content: 'Changed since travelbook.json';
+  height: 0;
+  overflow: hidden;
+  visibility: hidden;
+  padding-inline: calc(var(--tb-space-2) + 1px);
+  font-size: var(--tb-fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* The line that says a book is only in the browser. */
+.tb-backup {
+  display: flex;
+  align-items: center;
+  gap: var(--tb-space-3);
+  flex: none;
+  box-sizing: border-box;
+  padding: var(--tb-space-2) var(--tb-space-4);
+  background: var(--tb-warning-tint);
+  color: var(--tb-warning-ink);
+  border-bottom: 1px solid var(--tb-warning-border);
+  font-size: var(--tb-fs-sm);
+}
+
+.tb-backup__icon {
+  flex: none;
+}
+
+.tb-backup__text {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+}
+
 /* ---------- Photo grid and thumbnails (windowed: tile size and gaps come from PhotoGrid's cellW/cellH/gap props) ---------- */
 .tb-grid {
   flex: 1;
@@ -1637,6 +1678,162 @@ input[type='radio'] {
 
   .tb-pick__tile:hover:not(:disabled) {
     transform: none;
+  }
+}
+
+/* Photos without a date: the line above the grid, the marks on dated ones, and the bar for the selected (PhotoDates). */
+.tb-pick__undated {
+  display: flex;
+  align-items: center;
+  gap: var(--tb-space-3);
+}
+
+.tb-pick__tile--undated .tb-pick__media {
+  opacity: 0.75;
+}
+
+.tb-pick__tile.is-selected .tb-pick__media,
+.tb-pick__tile--undated:hover .tb-pick__media {
+  opacity: 1;
+}
+
+.tb-pick__tile.is-selected,
+.tb-pick__cell.is-selected .tb-pick__tile {
+  border-color: var(--tb-accent);
+}
+
+.tb-pick__tile.is-selected::after,
+.tb-pick__cell.is-selected .tb-pick__tile::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 3px var(--tb-accent);
+  pointer-events: none;
+}
+
+.tb-pick__tile.is-selected .tb-pick__check {
+  background: var(--tb-accent);
+  color: var(--tb-on-accent);
+}
+
+.tb-pick__cell {
+  position: relative;
+  width: 100%;
+  height: 100%;
+}
+
+.tb-dates {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tb-space-1) var(--tb-space-4);
+  flex: none;
+  font-size: var(--tb-fs-sm);
+}
+
+.tb-dates__text {
+  margin: 0;
+  font-weight: 600;
+}
+
+.tb-dates__text:focus {
+  outline: none;
+}
+
+.tb-dates__legend {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tb-space-1);
+  color: var(--tb-muted);
+}
+
+.tb-dates__mark {
+  position: absolute;
+  left: var(--tb-space-1);
+  bottom: var(--tb-space-1);
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid var(--tb-border-strong);
+  border-radius: 50%;
+  background: var(--tb-surface);
+  color: var(--tb-ink);
+  cursor: pointer;
+}
+
+.tb-dates__mark:hover {
+  background: var(--tb-accent-tint);
+  color: var(--tb-accent-ink);
+}
+
+.tb-dates__mark[aria-pressed='true'] {
+  background: var(--tb-accent);
+  border-color: var(--tb-accent);
+  color: var(--tb-on-accent);
+}
+
+.tb-dates__mark:focus-visible {
+  outline: 2px solid var(--tb-focus);
+  outline-offset: 2px;
+}
+
+@media (pointer: coarse) {
+  .tb-dates__mark {
+    width: 36px;
+    height: 36px;
+  }
+}
+
+.tb-datebar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tb-space-2) var(--tb-space-3);
+  flex: none;
+  padding: var(--tb-space-2) var(--tb-space-4);
+  box-shadow: var(--tb-shadow-md);
+}
+
+.tb-datebar__count {
+  font-variant-numeric: tabular-nums;
+}
+
+.tb-datebar__put {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tb-space-2);
+}
+
+.tb-datebar__range[aria-pressed='true'] {
+  background: var(--tb-accent-tint);
+  color: var(--tb-accent-ink);
+}
+
+/* On a phone the settings above leave the photos no room: the screen scrolls, and the bar stays at the bottom of it. */
+@media (max-width: 600px) {
+  .tb-pick {
+    overflow-y: auto;
+  }
+
+  .tb-pick:has(.tb-datebar) {
+    scroll-padding-bottom: 200px; /* the bar at its tallest */
+  }
+
+  .tb-pick > .tb-grid {
+    flex: 1 0 auto;
+    height: 60svh;
+  }
+
+  .tb-datebar {
+    position: sticky;
+    bottom: 0;
+    z-index: 5;
+    padding: var(--tb-space-2) var(--tb-space-3);
   }
 }
 

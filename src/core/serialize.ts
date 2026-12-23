@@ -3,7 +3,8 @@
 // Book: `savedAt` (ISO time of the save, used to tell a newer autosave from the file) and `userStickerData`
 // (sticker id -> data URL, embedded when the book is downloaded from a read-only folder).
 import { ILLUSTRATIONS } from './illustrations'
-import type { MediaItem } from './media'
+import { isRealDay } from './dates'
+import { kindFromPath, type MediaItem } from './media'
 import type { PaperPatch } from './ops'
 import type { Look } from './bookLook'
 import { LANGS, SAY_KEYS, type LangId, type Said, type SayArg, type SayKey } from './lang'
@@ -560,7 +561,9 @@ export function parseProject(text: string): Project {
     if (isStr(p.id) && p.id.length > LIMITS.stringChars) fail('it contains a text that is far too long')
   }
   // A bad place name is dropped (it is only a lookup result, found again on the next open), the photo still loads.
-  book.photos = book.photos.map((ph) => (ph.place === undefined || validPlace(ph.place) ? ph : withoutPlace(ph)))
+  // So is a day set by hand that is no day.
+  book.photos = book.photos.map((ph) => (ph.place === undefined || validPlace(ph.place) ? ph : without(ph, 'place')))
+    .map((ph) => (ph.setDay === undefined || validSetDay(ph.setDay) ? ph : without(ph, 'setDay')))
   const knownPhotos = new Set(book.photos.map((ph) => ph.id))
   // A damaged cover field is dropped alone; the cover keeps its design.
   if (book.cover) book.cover = cleanCover(book.cover, knownPhotos)
@@ -580,11 +583,17 @@ export function parseProject(text: string): Project {
 }
 
 const validPlace = (v: unknown): boolean => isStr(v) && v.length > 0 && v.length <= PLACE_MAX_CHARS
-function withoutPlace(ph: PhotoRef): PhotoRef {
-  const { place: _drop, ...rest } = ph
-  void _drop
-  return rest
+/** Any day a photo could have been taken on. Not bound to today: a wrong clock must not lose what was set. */
+const validSetDay = (v: unknown): boolean => v === null || (isStr(v) && isRealDay(v) && v >= MIN_SET_DAY && v < '2100')
+export const MIN_SET_DAY = '1900-01-01'
+function without(ph: PhotoRef, key: 'place' | 'setDay'): PhotoRef {
+  const out = { ...ph }
+  delete out[key]
+  return out
 }
+/** A photo as the folder has it now, on the day the owner set. Its place is found again. */
+const refOf = (id: string, it: MediaItem, old?: PhotoRef): PhotoRef =>
+  ({ id, relPath: it.relPath, size: it.size, takenAt: it.takenAt, ...(old?.setDay !== undefined ? { setDay: old.setDay } : {}) })
 
 export const fromJson = (text: string): Book => parseProject(text).book
 
@@ -606,7 +615,7 @@ const baseName = (p: string): string => p.slice(p.lastIndexOf('/') + 1).toLowerC
 
 /**
  * Matches the book's photos to the files now in the folder: same relPath first (any size), then same file name
- * + size, then same takenAt + size. The last two only accept a one-to-one match: when several files fit one
+ * + size, then same takenAt + size, then (when neither has a time) the same size and kind. All but the first only accept a one-to-one match: when several files fit one
  * photo, or several photos fit one file, nothing is guessed and the photo is listed as ambiguous. A file is
  * claimed by at most one photo. Photos that match nothing keep their id; they render as "Photo missing".
  */
@@ -622,9 +631,12 @@ export function relink(book: Book, items: MediaItem[]): RelinkResult {
     matched.set(p, hit); free.delete(hit)
     if (hit.size !== p.size) changed.push(p.relPath)
   }
+  // Sizes of undated photos already found: a new file of that size may be a copy of one of them.
+  const shared = new Set([...matched].flatMap(([p, it]) => (p.takenAt === null || it.takenAt === null ? [p.size, it.size] : [])))
   const fuzzy: ((p: PhotoRef, it: MediaItem) => boolean)[] = [
     (p, it) => it.size === p.size && baseName(it.relPath) === baseName(p.relPath),
     (p, it) => it.size === p.size && p.takenAt !== null && it.takenAt === p.takenAt,
+    (p, it) => p.takenAt === null && it.takenAt === null && it.size === p.size && it.size > 0 && it.kind === kindFromPath(p.relPath) && !shared.has(it.size),
   ]
   for (const rule of fuzzy) {
     const pending = book.photos.filter((p) => !matched.has(p))
@@ -647,7 +659,7 @@ export function relink(book: Book, items: MediaItem[]): RelinkResult {
     if (it.relPath === p.relPath && it.size === p.size && it.takenAt === p.takenAt && p.id === it.id) return p
     if (p.id !== it.id) remap.set(p.id, it.id)
     if (it.relPath !== p.relPath) relinked.push({ from: p.relPath, to: it.relPath })
-    return { id: it.id, relPath: it.relPath, size: it.size, takenAt: it.takenAt }
+    return refOf(it.id, it, p)
   })
   const result = { missing, ambiguous, changed, relinked }
   if (!remap.size && photos.every((p, i) => p === book.photos[i])) return { book, ...result }
@@ -719,13 +731,13 @@ export function withPhotos(book: Book, items: MediaItem[]): Book {
     const it = byId.get(p.id)
     if (!it || (it.size === p.size && it.takenAt === p.takenAt && it.relPath === p.relPath)) return p
     changed = true
-    return { id: p.id, relPath: it.relPath, size: it.size, takenAt: it.takenAt }
+    return refOf(p.id, it, p)
   })
   const known = new Set(book.photos.map((p) => p.id))
   for (const it of items) {
     if (known.has(it.id)) continue
     changed = true
-    photos.push({ id: it.id, relPath: it.relPath, size: it.size, takenAt: it.takenAt })
+    photos.push(refOf(it.id, it))
   }
   return changed ? { ...book, photos } : book
 }

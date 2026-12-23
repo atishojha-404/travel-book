@@ -1,6 +1,7 @@
 // The open book as React state: a History (undo/redo) behind a context, autosaved to IndexedDB
 // 1 s after the last edit. Earlier versions are kept before big changes (keepVersion) and every 10 minutes of editing.
 import { createContext, createElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { digest, type Backup } from '../core/backup'
 import type { Book } from '../core/model'
 import { History, type ApplyOptions, type Op } from '../core/ops'
 import { bookKey } from '../core/serialize'
@@ -46,6 +47,10 @@ export interface BookApi {
   projectWarning: string | null
   /** Where the last save went; null before the first save in this session. */
   projectTarget: 'folder' | 'download' | null
+  /** What is known of the book's copies outside the browser, where saving is a download. */
+  backup: Backup
+  /** Remembers that the reminder to download was closed for the book as it is now. */
+  closeReminder(): void
   /** False when the provider was given no way to save the project. */
   canSaveProject: boolean
   saveProject(): Promise<void>
@@ -70,7 +75,9 @@ export function useBook(): BookApi {
 interface Props {
   initial: Book
   folderKey: string
-  save?: (folderKey: string, book: Book) => Promise<void>
+  save?: (folderKey: string, book: Book, backup?: Backup) => Promise<void>
+  /** What was remembered with the autosave. */
+  backup?: Backup
   /** Writes or downloads travelbook.json; reports where it went. */
   persist?: (book: Book) => Promise<PersistResult>
   /** The book that travelbook.json already holds (the one it was opened from), if any. */
@@ -82,7 +89,7 @@ interface Props {
   children?: ReactNode
 }
 
-export function BookProvider({ initial, folderKey, save = autosave, persist, savedProject = null, keep = addVersion, newestVersionAt, children }: Props) {
+export function BookProvider({ initial, folderKey, save = autosave, persist, savedProject = null, backup: givenBackup, keep = addVersion, newestVersionAt, children }: Props) {
   const history = useRef<History | null>(null)
   history.current ??= new History(initial)
   const [, setTick] = useState(0)
@@ -153,29 +160,35 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Debounced autosave of every book state after the initial one.
-  const saved = useRef<Book>(initial)
+  const saved = useRef<Book | null>(initial)
   const latest = useRef({ book, folderKey, save })
   latest.current = { book, folderKey, save }
-  const flush = useCallback(() => {
+  const [backup, setBackup] = useState<Backup>(givenBackup ?? {})
+  const backupRef = useRef(backup)
+  const write = useCallback(() => {
     const { book: b, folderKey: k, save: s } = latest.current
-    if (b === saved.current) return
     const prev = saved.current
     saved.current = b
     setSaveState('saving')
-    s(k, b).then(
+    const known = backupRef.current
+    ;(known.copy || known.closedKey ? s(k, b, known) : s(k, b)).then(
       () => {
         setSaveState(latest.current.book === b ? 'saved' : 'pending')
         void enqueue(b, 'auto')
       },
       () => {
         // Forget the failed write so the next flush (debounce, pagehide, unmount) retries it.
-        if (saved.current === b) saved.current = prev
+        if (saved.current === b) saved.current = prev === b ? null : prev
         setSaveState('error')
       },
     )
   }, [enqueue])
+  const flush = useCallback(() => { if (latest.current.book !== saved.current) write() }, [write])
+  /** Notes something about the book's copies, at once: the book itself may never change again. */
+  const remember = useCallback((next: Backup) => { backupRef.current = next; setBackup(next); write() }, [write])
+  const closeReminder = useCallback(() => remember({ ...backupRef.current, closedKey: digest(latest.current.book) }), [remember])
   useEffect(() => {
-    if (book === saved.current) return
+    if (book === saved.current) { setSaveState((s) => (s === 'pending' ? 'saved' : s)); return } // undone back to it
     setSaveState('pending')
     const t = setTimeout(flush, AUTOSAVE_DELAY_MS)
     return () => clearTimeout(t)
@@ -217,13 +230,14 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
       }
       setProjectBook(saved); setProjectError(null); setProjectTarget(target)
       setProjectWarning(typeof r === 'string' ? null : r.versionWarning ?? null)
+      if (target === 'download') remember({ ...backupRef.current, copy: { at: new Date().toISOString(), key: digest(b), by: 'download' } })
     } catch (e) {
       if (!(e instanceof Error && e.name === 'SaveCancelled')) setProjectError(e instanceof Error ? e.message : String(e))
     } finally {
       busy.current = false
       setProjectBusy(false)
     }
-  }, [h])
+  }, [h, remember])
   const rewriteQuiet = useCallback((fn: Op) => {
     const before = h.current
     h.rewrite(fn)
@@ -240,9 +254,9 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
   const api = useMemo<BookApi>(
     () => ({
       book, apply, rewriteQuiet, undo, redo, canUndo: h.canUndo, canRedo: h.canRedo, saveState,
-      projectState, projectError, projectWarning, projectTarget, canSaveProject: !!persist, saveProject, keepVersion, versionsFull,
+      projectState, projectError, projectWarning, projectTarget, backup, closeReminder, canSaveProject: !!persist, saveProject, keepVersion, versionsFull,
     }),
-    [book, apply, rewriteQuiet, undo, redo, h.canUndo, h.canRedo, saveState, projectState, projectError, projectWarning, projectTarget, persist, saveProject, keepVersion, versionsFull],
+    [book, apply, rewriteQuiet, undo, redo, h.canUndo, h.canRedo, saveState, projectState, projectError, projectWarning, projectTarget, backup, closeReminder, persist, saveProject, keepVersion, versionsFull],
   )
   return createElement(BookContext.Provider, { value: api }, children)
 }

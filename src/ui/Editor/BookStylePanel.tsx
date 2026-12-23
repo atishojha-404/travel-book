@@ -270,7 +270,7 @@ export function BookStylePanel({ onClose, returnFocusTo, items, at = null, inVie
         <LooksDialog looks={looks.saved} reload={looks.reload} onClose={() => looks.setManaging(false)} returnFocusTo={manageButton} />
       )}
       {picking && (
-        <PhotoPicker photos={book.photos} returnFocusTo={picking.opener}
+        <PhotoPicker photos={book.photos} items={items} returnFocusTo={picking.opener}
           current={(coverSlots(book, picking.side).shown[picking.slot] ?? (picking.slot ? null : coverHeroId(book, picking.side))) ?? undefined}
           onCancel={() => setPicking(null)}
           onPick={(id) => { setPicking(null); apply((picking.side === 'back' ? setBackPhoto : setCoverPhoto)(id, picking.slot)) }} />

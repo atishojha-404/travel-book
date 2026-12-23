@@ -3,12 +3,14 @@
 // it (the newer copy by default) or start fresh. Photos that were renamed or moved are relinked on open.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Check, FileUp, FolderOpen, Images, Printer, ShieldCheck, Users } from 'lucide-react'
+import { cleanBackup, digest, lastCopy, type Backup, type LastCopy } from '../core/backup'
 import type { MediaItem } from '../core/media'
 import { newBook, type Book } from '../core/model'
 import { doneSummary, throttled, type OpenProgress } from '../core/progress'
 import type { Features } from '../core/score'
 import { relink, sharesPhotos, startChoice, withPhotos, type Candidate } from '../core/serialize'
 import { hasFolderWriteAccess, pickFolder, pickFolderReadOnly, type TripFolder } from '../platform/folder'
+import { askToKeepStorage } from '../platform/keepStorage'
 import { readFolderProject, readProjectText, restoreStickers, saveProject, SaveCancelled, type FolderProject } from '../platform/project'
 import { errorText, scanFolder, type ScanFailure, type ScanResult } from '../platform/scan'
 import { cacheThumb, clearAutosave, clearFolderAutosaves, dropLegacyThumbs, findAutosave, getThumb, thumbKey } from '../platform/store'
@@ -38,6 +40,10 @@ interface Resume {
   stickerData: Record<string, string>
   /** Where the offered autosave is stored: this folder's key, or an older key of the same folder. */
   autosaveKey: string | null
+  /** What was remembered with that autosave about the book's copies. */
+  backup: Backup
+  /** The travelbook.json at hand. */
+  fileCopy: LastCopy | null
   /** Damaged elements of travelbook.json that were left out. */
   skipped: string[]
 }
@@ -60,6 +66,8 @@ export async function keepThenDiscard(
   await discard()
 }
 
+const validTime = (iso: string | null): string | null => (iso && !Number.isNaN(Date.parse(iso)) ? iso : null)
+
 const draftBook = (name: string, items: MediaItem[]): Book => ({
   ...newBook(name, ''),
   photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: i.size, takenAt: i.takenAt })),
@@ -81,7 +89,7 @@ export function App() {
   const [now, setNow] = useState(() => Date.now())
   const [key, setKey] = useState<string | null>(null)
   const [resume, setResume] = useState<Resume | null>(null)
-  const [initial, setInitial] = useState<{ book: Book; auto: boolean; savedProject: Book | null } | null>(null)
+  const [initial, setInitial] = useState<{ book: Book; auto: boolean; savedProject: Book | null; backup?: Backup; continued?: boolean } | null>(null)
   const [relinkInfo, setRelinkInfo] = useState<RelinkInfo | null>(null)
   // A travelbook.json picked by hand (read-only browsers cannot find one that is not inside the folder).
   const [chosen, setChosen] = useState<{ name: string; text: string } | null>(null)
@@ -208,7 +216,9 @@ export function App() {
     const problem = project.kind === 'bad' ? project.message : null
     if (!choice && !problem) setInitial({ book: draft, auto: true, savedProject: null })
     else setResume({ choice, problem, draft, file: project.kind, stickerData: project.kind === 'ok' ? project.project.userStickerData : {},
-      autosaveKey: saved?.key ?? null, skipped: project.kind === 'ok' ? project.project.skipped : [] })
+      autosaveKey: saved?.key ?? null, backup: cleanBackup(saved?.backup),
+      fileCopy: project.kind === 'ok' ? { at: validTime(project.project.savedAt), key: digest(project.project.book), by: 'file' } : null,
+      skipped: project.kind === 'ok' ? project.project.skipped : [] })
 
     await Promise.all(jobs)
     thumbs.flush()
@@ -226,12 +236,18 @@ export function App() {
 
   /** Continue with a saved copy: its photos are relinked to what is in the folder now. */
   async function begin(c: Candidate, r: Resume) {
+    void askToKeepStorage() // in the click
     const linked = relink(c.book, items)
     setRelinkInfo({ relinked: linked.relinked, missing: linked.missing, ambiguous: linked.ambiguous, changed: linked.changed, skipped: c.source === 'file' ? r.skipped : [] })
     if (key) await restoreStickers(key, r.stickerData).catch(() => {})
     if (r.file === 'bad') overwriteWarning.current = BAD_FILE_WARNING
     // Photos added to the folder since are recorded in the book too (part of opening it, not an undo step).
-    setInitial({ book: withPhotos(linked.book, items), auto: false, savedProject: c.source === 'file' ? c.book : null })
+    const copy = lastCopy(c.source, r.backup, r.fileCopy)
+    const { closedKey } = r.backup
+    // Where Save downloads, the browser's copy can be the very book that was downloaded last.
+    const asCopied = c.source === 'file' || (!folder?.canWrite && copy?.key === digest(c.book))
+    setInitial({ book: withPhotos(linked.book, items), auto: false, savedProject: asCopied ? c.book : null,
+      backup: { ...(copy ? { copy } : {}), ...(closedKey ? { closedKey } : {}) }, continued: c.source === 'autosave' })
     setResume(null)
   }
 
@@ -327,9 +343,9 @@ export function App() {
   if (initial && key && assets) {
     return (
       <>
-      <BookProvider key={key} initial={initial.book} folderKey={key} persist={persist} savedProject={initial.savedProject}>
+      <BookProvider key={key} initial={initial.book} folderKey={key} persist={persist} savedProject={initial.savedProject} backup={initial.backup}>
         <Workspace assets={assets} items={items} videos={videos} features={features.current} phase={phase === 'idle' ? 'scanning' : phase}
-          autoPick={initial.auto} onChangeFolder={changeFolder} status={status} folder={folder} folderKey={key} relink={relinkInfo} />
+          autoPick={initial.auto} onChangeFolder={changeFolder} status={status} folder={folder} folderKey={key} continued={initial.continued} relink={relinkInfo} />
       </BookProvider>
       {changing && (
         <ChangeFolderDialog error={error} onOpen={(readOnly) => open(readOnly)} returnFocusTo={changeFrom} chooser={chooser}

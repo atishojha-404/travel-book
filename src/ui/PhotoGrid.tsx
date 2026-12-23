@@ -1,7 +1,7 @@
 // A fixed-row-height windowed grid: only the rows in view (plus a little overscan) are in the DOM,
 // so a 1,000+ photo trip never holds more than a few dozen <img> (an unwindowed grid of
 // dataUrl images took a real trip to 1.6 GB of renderer memory).
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { usePhotoUrl } from './assets'
 
 export interface GridSection<T> { key: string; header?: ReactNode; items: T[] }
@@ -18,6 +18,10 @@ interface Props<T> {
   overscan?: number
   label?: string
   style?: CSSProperties
+  /** The item whose row stays rendered wherever the grid is scrolled to, so that it can take and keep the focus. */
+  pinned?: string | null
+  /** Told how many tiles a row has. */
+  colsRef?: RefObject<number>
 }
 
 interface RowDef<T> { key: string; top: number; h: number; header?: ReactNode; items?: T[] }
@@ -25,7 +29,7 @@ interface RowDef<T> { key: string; top: number; h: number; header?: ReactNode; i
 // Used when the element has no layout yet (tests, first paint).
 const FALLBACK = { w: 960, h: 600 }
 
-export function PhotoGrid<T>({ sections, itemKey, renderItem, cellW = 132, cellH = 120, gap = 6, headerH = 40, overscan = 3, label, style }: Props<T>) {
+export function PhotoGrid<T>({ sections, itemKey, renderItem, cellW = 132, cellH = 120, gap = 6, headerH = 40, overscan = 3, label, style, pinned = null, colsRef }: Props<T>) {
   const el = useRef<HTMLDivElement>(null)
   const [size, setSize] = useState(FALLBACK)
   const [scrollTop, setScrollTop] = useState(0)
@@ -65,7 +69,9 @@ export function PhotoGrid<T>({ sections, itemKey, renderItem, cellW = 132, cellH
   // The content can shrink under a stale scroll position (fewer photos, resize): clamp it.
   const top = Math.min(scrollTop, Math.max(0, total - size.h))
   const from = top - margin, to = top + size.h + margin
-  const visible = rows.filter((r) => r.top + r.h >= from && r.top <= to)
+  const pinnedRow = useMemo(() => (pinned === null ? undefined : rows.find((r) => r.items?.some((it) => itemKey(it) === pinned))?.key), [rows, pinned]) // eslint-disable-line react-hooks/exhaustive-deps
+  const visible = rows.filter((r) => (r.top + r.h >= from && r.top <= to) || r.key === pinnedRow)
+  useLayoutEffect(() => { if (colsRef) colsRef.current = cols }, [colsRef, cols])
 
   // rAF-throttled scroll tracking.
   const raf = useRef(0)

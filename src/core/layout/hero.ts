@@ -4,7 +4,7 @@ import type { MediaItem } from '../media'
 import { uid, type Book, type Box, type Page } from '../model'
 import { FULL_CROP } from '../ops'
 import { dpiOf, uprightPx } from '../printCheck'
-import { isRejected, qualityScore, type Features } from '../score'
+import { isRejectedPhoto, qualityScore, type Features } from '../score'
 import { generatedPage } from './diary'
 
 /** A day needs this many picked photos to get a hero page. */
@@ -33,7 +33,7 @@ export function pickHero(day: MediaItem[], features: Map<string, Features>, excl
   let bestScore = -Infinity
   for (const item of day) {
     const f = features.get(item.id)
-    if (!f || item.id === exclude || isRejected(f)) continue
+    if (!f || item.id === exclude || isRejectedPhoto(item, f)) continue
     const dpi = dpiOf(item, FULL_CROP, containBox(item, { x: 0, y: 0, ...safe }))
     if (dpi === null || dpi < HERO_MIN_DPI) continue
     const score = qualityScore(f)

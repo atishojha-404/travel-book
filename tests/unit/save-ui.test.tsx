@@ -212,7 +212,7 @@ describe('Save controls', () => {
     setup({ canWrite: false, persist: async () => 'download' })
     expect(screen.getByRole('button', { name: 'Save' }).getAttribute('title')).toMatch(/download/i)
     fireEvent.click(screen.getByRole('button', { name: 'Save' }))
-    await waitFor(() => expect(status()).toBe('Downloaded travelbook.json'))
+    await waitFor(() => expect(status()).toMatch(/^Downloaded today at \d\d:\d\d$/))
   })
 
   it('does not start a second save while one is running', async () => {

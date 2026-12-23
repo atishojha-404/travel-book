@@ -2,6 +2,7 @@
 // The autosave is keyed by folderKey(); thumbnails per photo (folder name, path, size), so adding one photo to
 // the folder does not throw away a thousand cached thumbnails.
 import { createStore, del, delMany, entries, get, keys, set, type UseStore } from 'idb-keyval'
+import type { Backup } from '../core/backup'
 import type { Book } from '../core/model'
 import type { Thumb } from './thumbnail'
 
@@ -13,7 +14,7 @@ const thumbStore = () => (thumbs ??= createStore('travel-book-thumbs', 'thumbs')
 const saveStore = () => (saves ??= createStore('travel-book-autosave', 'books'))
 const stickerStore = () => (stickers ??= createStore('travel-book-stickers', 'stickers'))
 
-export interface Autosave { savedAt: string; book: Book }
+export interface Autosave { savedAt: string; book: Book; /** What is known of the book's copies outside the browser. */ backup?: Backup }
 export interface FoundAutosave extends Autosave { key: string }
 
 // ---- thumbnails ------------------------------------------------------------------------------------
@@ -41,8 +42,8 @@ export async function dropLegacyThumbs(folderName: string): Promise<void> {
 
 // ---- autosave --------------------------------------------------------------------------------------
 
-export function autosave(folderKey: string, book: Book): Promise<void> {
-  return set(folderKey, { savedAt: new Date().toISOString(), book } satisfies Autosave, saveStore())
+export function autosave(folderKey: string, book: Book, backup?: Backup): Promise<void> {
+  return set(folderKey, { savedAt: new Date().toISOString(), book, ...(backup ? { backup } : {}) } satisfies Autosave, saveStore())
 }
 
 export async function loadAutosave(folderKey: string): Promise<Autosave | null> {

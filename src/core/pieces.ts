@@ -5,7 +5,7 @@ import { dayPlace, mostCommonPlace } from './dayPlace'
 import { WORDS, langOf, say, type LangId, type SampleKind, type Said } from './lang'
 import { dayLegKm, labelledKm } from './layout/dayRoute'
 import { routePoints } from './layout/routeMap'
-import { correctedTime, groupByDay, type MediaItem } from './media'
+import { dayOf, groupByDay, type MediaItem } from './media'
 import { placeFor } from './placeText'
 import { uid, type Book, type FontId, type Page, type PieceEl, type PieceKind, type StyleId } from './model'
 import { FONT_SCALE, STYLES } from './styles'
@@ -60,21 +60,24 @@ function dayDate(start: string, day: number): string {
 /**
  * The real date ('YYYY-MM-DD') of book day `day`, as the day line shows it, or null when nothing says. First the most
  * common date among the photos on that day's pages (corrected by the camera offsets when the media items are known,
- * as `groupByDay` does); then that day among the picks grouped by date, which is how auto-layout numbers the days.
+ * as `groupByDay` does) that have one of their own; then among the picks there with a day from their name or set by hand
+ * (a photo placed by hand on a page may have been sent on another day); then that day among the picks grouped by date, which is how auto-layout numbers the days.
  */
 export function realDayDate(book: Book, day: number, items: MediaItem[]): string | null {
   const byId = new Map(items.map((i) => [i.id, i]))
   const taken = new Map(book.photos.map((p) => [p.id, p.takenAt]))
-  const dates = book.pages.filter((p) => p.day === day).flatMap((p) => p.elements.flatMap((e) => {
-    if (e.type !== 'photo') return []
-    const item = byId.get(e.photoId)
-    if (item) { const t = correctedTime(item, book.cameraOffsetsMin); return t ? [t.toISOString().slice(0, 10)] : [] }
-    const at = taken.get(e.photoId)
-    return at ? [at.slice(0, 10)] : []
-  }))
-  const fromPages = mostCommonPlace(dates) // the most common string; ties go to page order
-  if (fromPages) return fromPages
   const picks = new Set(book.picks)
+  const own: string[] = [], given: string[] = []
+  for (const p of book.pages) for (const e of p.day === day ? p.elements : []) {
+    if (e.type !== 'photo') continue
+    const item = byId.get(e.photoId)
+    const at = item ? dayOf(item, book.cameraOffsetsMin) : taken.get(e.photoId)?.slice(0, 10)
+    if (!at) continue
+    if (!item || item.takenAt) own.push(at)
+    else if (picks.has(item.id)) given.push(at)
+  }
+  const fromPages = mostCommonPlace(own) ?? mostCommonPlace(given) // the most common string; ties go to page order
+  if (fromPages) return fromPages
   const group = groupByDay(items.filter((i) => picks.has(i.id)), book.cameraOffsetsMin).find((g) => g.day === day)
   return group && group.date !== 'undated' ? group.date : null
 }

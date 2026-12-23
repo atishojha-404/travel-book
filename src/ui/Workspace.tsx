@@ -3,20 +3,24 @@
 // thumbnails finish, and (re)building the layout.
 import { FolderOpen, History } from 'lucide-react'
 import { CreditsLink } from './CreditsLink'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { digest, reminderDue } from '../core/backup'
 import { autoLayout } from '../core/layout/autoLayout'
-import { groupByDay, type MediaItem } from '../core/media'
+import { dayOf, groupByDay, type MediaItem } from '../core/media'
 import { spreadOf } from '../core/layout/spreads'
 import type { Book } from '../core/model'
 import { setPicks, setTrim } from '../core/ops'
+import { datedItems } from '../core/photoDates'
 import { namePhotos, needsPlaces } from '../core/places'
 import type { PrintIssue } from '../core/printCheck'
 import { pickPhotos, type Features } from '../core/score'
 import type { TripFolder } from '../platform/folder'
+import { askToKeepStorage } from '../platform/keepStorage'
 import { loadPlaces } from '../platform/places'
 import { AssetContext, type AssetSource } from './assets'
 import { FRIENDS_NOTES_WARNING, hasFriendNotes } from '../core/friendNotes'
 import { WRITING_WARNING, hasWriting } from '../core/prompts'
+import { BackupLine } from './BackupLine'
 import { ConfirmDialog } from './ConfirmDialog'
 import { CrewScreen } from './CrewScreen'
 import { Editor } from './Editor/Editor'
@@ -48,6 +52,8 @@ interface Props {
   /** Where exports are written (when writable) and user stickers are read from. */
   folder?: TripFolder | null
   folderKey?: string
+  /** The book was continued from the browser's own copy. */
+  continued?: boolean
   /** Photos found again, or still missing, after opening a saved book. */
   relink?: RelinkInfo | null
 }
@@ -60,9 +66,15 @@ function savedPerDay(items: MediaItem[], picks: string[], offsets: Record<string
   return most ? Math.min(MAX_PER_DAY, Math.max(MIN_PER_DAY, most)) : PICKS_PER_DAY
 }
 
-export function Workspace({ assets, items, videos, features, phase, autoPick, onChangeFolder, status, folder = null, folderKey = '', relink = null }: Props) {
-  const { book, apply, rewriteQuiet, keepVersion } = useBook()
+export function Workspace({ assets, items: scanned, videos, features, phase, autoPick, onChangeFolder, status, folder = null, folderKey = '', continued = false, relink = null }: Props) {
+  const { book, apply, rewriteQuiet, keepVersion, backup, closeReminder, canSaveProject } = useBook()
+  // Every screen and every build gets the photos on the days they count for (see photoDates), not only as scanned.
+  const items = useMemo(() => datedItems(scanned, book), [scanned, book.photos, book.picks, book.cameraOffsetsMin]) // eslint-disable-line react-hooks/exhaustive-deps
+  const itemsFor = (b: Book) => datedItems(scanned, b)
   const friendsNotesWarning = (hasFriendNotes(book) ? FRIENDS_NOTES_WARNING : '') + (hasWriting(book) ? WRITING_WARNING : '')
+  const picks = new Set(book.picks)
+  const noDate = items.filter((i) => picks.has(i.id) && dayOf(i, book.cameraOffsetsMin) === null).length
+  const noDateWarning = noDate ? ` ${noDate} picked ${noDate === 1 ? 'photo has no date and is' : 'photos have no date and are'} left out; put ${noDate === 1 ? 'it' : 'them'} on a day first to keep ${noDate === 1 ? 'it' : 'them'}.` : ''
   const hasPages = book.pages.length > 0
   const [chosen, setTab] = useState<Tab>(hasPages ? 'edit' : 'pick')
   // Undoing the build leaves no pages: fall back to Pick rather than render nothing.
@@ -84,15 +96,25 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
   const [restored, setRestored] = useState<{ info: RelinkInfo | null; n: number } | null>(null)
   const relinkShown = restored ? restored.info : relink
 
-  // The slider gets its own merge key so dragging it is one undo step, separate from the auto-pick.
-  const rePick = (n: number, mergeKey?: string) =>
-    apply(setPicks(pickPhotos(items, features, book.cameraOffsetsMin, n)), mergeKey ? { mergeKey } : undefined)
+  // The slider gets its own merge key so dragging it is one undo step, separate from the auto-pick. A photo can owe its
+  // day to being picked (see datedItems): those picked since the book was opened stay in the running, so that sliding
+  // back finds again what sliding down left out.
+  const oncePicked = useRef(new Set<string>())
+  useEffect(() => { for (const id of book.picks) oncePicked.current.add(id) }, [book.picks])
+  const rePick = (n: number, mergeKey?: string) => {
+    const from = datedItems(scanned, { ...book, picks: [...new Set([...book.picks, ...oncePicked.current])] })
+    apply(setPicks(pickPhotos(from, features, book.cameraOffsetsMin, n)), mergeKey ? { mergeKey } : undefined)
+  }
 
   const picked = useRef(false)
   useEffect(() => {
     if (!autoPick || phase !== 'done' || picked.current) return
     picked.current = true
-    rePick(perDay)
+    // Photos put on a day while the thumbnails were still arriving stay picked.
+    apply((b) => {
+      const auto = pickPhotos(itemsFor(b), features, b.cameraOffsetsMin, perDay), have = new Set(auto), kept = new Set(b.picks)
+      return setPicks([...auto, ...b.photos.flatMap((p) => (p.setDay && kept.has(p.id) && !have.has(p.id) ? [p.id] : []))])(b)
+    })
   }) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Photo place names, looked up once the trip's photos are read (a new scan or a reopened book). Opening is not an
@@ -111,8 +133,21 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
   }, [items]) // eslint-disable-line react-hooks/exhaustive-deps
   const [findingPlaces, setFindingPlaces] = useState(false)
 
+  // The line that a book is only in the browser: comes when one is continued from there or built, never while someone
+  // works, and only where Save downloads. Once closed it stays away while the book is open.
+  const downloads = canSaveProject && !folder?.canWrite
+  const [lineSince, setLineSince] = useState(() => (downloads && continued && reminderDue(backup, digest(book)) ? Date.now() : null))
+  const lineClosed = useRef(false)
+  const backupNow = useRef(backup) // a build may wait for the place names, and be saved meanwhile
+  backupNow.current = backup
+  const downloadedAt = lineSince !== null && backup.copy?.by === 'download' && backup.copy.at && Date.parse(backup.copy.at) >= lineSince ? backup.copy.at : null
+  const lineDone = useRef(false)
+  lineDone.current = downloadedAt !== null
+  useLayoutEffect(() => { if (lineDone.current) setLineSince(null) }, [tab])
+
   /** Lays out once the place names are in, waiting at most PLACES_WAIT_MS; at once when none are being looked up. */
   async function layOutAfterPlaces(layout: () => void) {
+    void askToKeepStorage() // in the click that builds
     const pending = placesPending.current
     if (pending) {
       setFindingPlaces(true)
@@ -123,6 +158,8 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
       setFindingPlaces(false)
     }
     layout()
+    // The pages just laid out are in no copy yet.
+    if (downloads && !lineClosed.current && reminderDue(backupNow.current, '')) setLineSince(Date.now())
   }
 
   function build() {
@@ -131,7 +168,7 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
     const rebuild = hasPages
     void layOutAfterPlaces(() => {
       if (rebuild) void keepVersion('before-build')
-      apply((b) => autoLayout(b, items, features))
+      apply((b) => autoLayout(b, itemsFor(b), features)) // as the book is now: dates may have been set meanwhile
       setSpread(0)
       setTab('edit')
     })
@@ -149,7 +186,7 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
     if (!t) return
     void layOutAfterPlaces(() => {
       void keepVersion('before-page-size')
-      apply((b) => autoLayout(setTrim(t)(b), items, features))
+      apply((b) => autoLayout(setTrim(t)(b), itemsFor(b), features))
       setSpread(0)
       setTab('edit')
     })
@@ -200,6 +237,7 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
             <CreditsLink />
           </div>
         </header>
+        {lineSince !== null && <BackupLine downloadedAt={downloadedAt} onClose={() => { lineClosed.current = true; setLineSince(null); if (!downloadedAt) closeReminder() }} />}
         {relinkShown && <RelinkSummary key={restored?.n ?? 0} info={relinkShown} />}
         {findingPlaces && <p role="status" className="tb-hint" style={{ margin: '8px 16px' }}>Finding place names…</p>}
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
@@ -223,11 +261,11 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
         )}
         {confirmRebuild && (
           <ConfirmDialog title="Rebuild the layout?" confirmLabel="Replace my layout" onCancel={() => setConfirmRebuild(false)} onConfirm={build}
-            message={`This replaces your page layout: the pages are laid out again from the picked photos and your edits on them are lost. The crew, title and picks stay. You can undo it from the editor.${friendsNotesWarning}`} />
+            message={`This replaces your page layout: the pages are laid out again from the picked photos and your edits on them are lost. The crew, title and picks stay. You can undo it from the editor.${noDateWarning}${friendsNotesWarning}`} />
         )}
         {pendingTrim && (
           <ConfirmDialog title="Change the page size?" confirmLabel="Change size and replace my layout" onCancel={() => setPendingTrim(null)} onConfirm={rebuildAtNewSize}
-            message={`Changing the page size lays the pages out again at the new size: your edits on the pages are lost. The crew, title and picks stay. You can undo it from the editor.${friendsNotesWarning}`} />
+            message={`Changing the page size lays the pages out again at the new size: your edits on the pages are lost. The crew, title and picks stay. You can undo it from the editor.${noDateWarning}${friendsNotesWarning}`} />
         )}
       </div>
     </AssetContext.Provider>

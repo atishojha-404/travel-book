@@ -3,7 +3,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { newBook } from '../../src/core/model'
 import type { Candidate } from '../../src/core/serialize'
-import { keepThenDiscard } from '../../src/ui/App'
+import { keepThenDiscard } from '../../src/ui/useOpening'
 import { ResumePrompt } from '../../src/ui/ResumePrompt'
 
 afterEach(() => cleanup())

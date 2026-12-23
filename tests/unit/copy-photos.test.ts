@@ -1,0 +1,101 @@
+// @vitest-environment happy-dom
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+vi.mock('idb-keyval', () => import('./idb-maps'))
+import { copyPhotos, copySummary, spaceFor, type CopyResult } from '../../src/platform/copyPhotos'
+import { createTrip, getPhoto, getTrip, type DeviceTrip } from '../../src/platform/trips'
+import { reset, trouble } from './idb-maps'
+
+let trip: DeviceTrip
+beforeEach(async () => { reset(); trip = await createTrip('Goa') })
+const file = (name: string, data: number[], type = 'image/jpeg') => new File([new Uint8Array(data)], name, { type })
+const kept = async () => (await getTrip(trip.id))!.photos.map((p) => p.relPath)
+const first = async (rel: string) => new Uint8Array(await (await getPhoto(trip.id, rel))!.arrayBuffer())[0]
+
+describe('copying photos into a trip', () => {
+  it('keeps different photos of one name apart, and knows the same photo under any', async () => {
+    const r = await copyPhotos(trip, [file('image.jpg', [1, 1]), file('image.jpg', [2, 2]), file('image.jpg', [3, 3]), file('1000012.jpg', [2, 2])])
+    expect(await kept()).toEqual(['image.jpg', 'image (2).jpg', 'image (3).jpg'])
+    expect([await first('image.jpg'), await first('image (2).jpg'), await first('image (3).jpg')]).toEqual([1, 2, 3])
+    expect([r.added.length, r.same]).toEqual([3, 1])
+  })
+  it('names differ in more than their case, as some computers take IMG.JPG and img.jpg for one', async () => {
+    await copyPhotos(trip, [file('IMG.JPG', [1]), file('img.jpg', [2])])
+    expect(await kept()).toEqual(['IMG.JPG', 'img (2).jpg'])
+  })
+  it('compares what is in them only when the sizes are the same', async () => {
+    const all = [file('a.jpg', [1]), file('b.jpg', [1, 2]), file('c.jpg', [1, 2, 3])]
+    const reads = all.map((f) => vi.spyOn(f, 'arrayBuffer'))
+    await copyPhotos(trip, all)
+    expect(reads.map((s) => s.mock.calls.length)).toEqual([0, 0, 0])
+    await copyPhotos((await getTrip(trip.id))!, [file('d.jpg', [9, 9])])
+    expect(await kept()).toHaveLength(4)
+  })
+  it('choosing all of them again adds none', async () => {
+    const all = () => [file('a.jpg', [1]), file('b.jpg', [2]), file('c.jpg', [3, 3])]
+    await copyPhotos(trip, all())
+    const r = await copyPhotos((await getTrip(trip.id))!, all())
+    expect([r.added, r.same]).toEqual([[], 3])
+  })
+  it('counts what is no photo, and names what cannot be read', async () => {
+    const bad = file('bad.jpg', [1]); vi.spyOn(bad, 'slice').mockImplementation(() => { throw new DOMException('gone', 'NotReadableError') })
+    const r = await copyPhotos(trip, [file('v.mp4', [1], 'video/mp4'), file('n.txt', [1], 'text/plain'), file('empty.jpg', []), bad, file('ok.jpg', [1])])
+    expect([r.videos, r.notPhotos, r.added]).toEqual([1, 1, ['ok.jpg']])
+    expect(r.failed.map((f) => f.name)).toEqual(['empty.jpg', 'bad.jpg'])
+    expect(r.failed[0].why).toBe('it is empty')
+    expect(await kept()).toEqual(['ok.jpg'])
+  })
+  it('takes a photo whose name says nothing by its type', async () => {
+    const r = await copyPhotos(trip, [file('1000012345', [1], 'image/heic'), file('photo', [2, 2], 'image/jpeg')])
+    expect(r.added).toEqual(['1000012345.heic', 'photo.jpg'])
+  })
+  it('a full store: what is in stays, that photo is not half there, and the rest are named', async () => {
+    trouble.bytes = 5
+    const r = await copyPhotos(trip, [file('a.jpg', [1, 1]), file('b.jpg', [2, 2]), file('c.jpg', [3, 3]), file('d.jpg', [4])])
+    expect(r.added).toEqual(['a.jpg', 'b.jpg'])
+    expect(r.full).toEqual(['c.jpg', 'd.jpg'])
+    expect(await kept()).toEqual(['a.jpg', 'b.jpg'])
+    expect(await getPhoto(trip.id, 'c.jpg')).toBeNull()
+  })
+  it('stops before the next photo when cancelled, one at a time throughout', async () => {
+    const stop = new AbortController(), seen: number[] = []
+    const r = await copyPhotos(trip, [file('a.jpg', [1]), file('b.jpg', [2]), file('c.jpg', [3])], { signal: stop.signal, onProgress: (done) => { seen.push(done); if (done === 2) stop.abort() } })
+    expect([r.added, r.cancelled]).toEqual([['a.jpg', 'b.jpg'], true])
+    expect(seen).toEqual([0, 1, 2])
+  })
+  it('is incomplete until every file was dealt with', async () => {
+    const during: unknown[] = []
+    const watch = async () => { during.push((await getTrip(trip.id))!.incomplete) }
+    const pending: Promise<void>[] = []
+    await copyPhotos(trip, [file('a.jpg', [1]), file('b.txt', [2], 'text/plain')], { onProgress: () => { pending.push(watch()) } })
+    await Promise.all(pending)
+    expect(during[0]).toBe(true)
+    expect((await getTrip(trip.id))!.incomplete).toBeUndefined()
+    const stop = new AbortController(); stop.abort()
+    await copyPhotos((await getTrip(trip.id))!, [file('c.jpg', [3])], { signal: stop.signal })
+    expect((await getTrip(trip.id))!.incomplete).toBeUndefined() // the person chose to stop
+  })
+})
+
+describe('room for them', () => {
+  const free = (quota?: number, usage?: number) => vi.stubGlobal('navigator', { storage: { estimate: async () => ({ quota, usage }) } })
+  it('a little more than the photos is needed', async () => {
+    free(1000, 0); expect(await spaceFor(900)).toEqual({ fits: true, needed: 945, free: 1000 })
+    free(1000, 100); expect(await spaceFor(900)).toEqual({ fits: false, needed: 945, free: 900 })
+  })
+  it('fits when the browser does not say', async () => {
+    free(); expect(await spaceFor(900)).toMatchObject({ fits: true, free: null })
+    vi.stubGlobal('navigator', {}); expect(await spaceFor(900)).toMatchObject({ fits: true, free: null })
+  })
+})
+
+describe('what is said of it', () => {
+  const r = (over: Partial<CopyResult>): CopyResult => ({ added: [], same: 0, videos: 0, notPhotos: 0, failed: [], full: [], cancelled: false, ...over })
+  it.each<[Partial<CopyResult>, string]>([
+    [{ added: Array(112).fill('x'), same: 3, videos: 2 }, '112 photos added. 3 were there already. 2 videos left out.'],
+    [{ added: ['x'], same: 1, videos: 1, notPhotos: 1 }, '1 photo added. 1 was there already. 1 video left out. 1 other file left out.'],
+    [{ same: 4 }, 'No photos added. 4 were there already.'],
+    [{ added: ['x'], failed: [{ name: 'a.jpg', why: 'it is empty' }] }, '1 photo added. 1 could not be read: a.jpg (it is empty).'],
+    [{ added: ['x'], full: ['b.jpg', 'c.jpg'] }, '1 photo added. There was no room for 2 more: b.jpg, c.jpg.'],
+    [{ added: ['x'], cancelled: true }, '1 photo added before you stopped.'],
+  ])('%j', (over, words) => { expect(copySummary(r(over))).toBe(words) })
+})

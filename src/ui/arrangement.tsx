@@ -42,7 +42,8 @@ export function ArrangementProvider({ children }: { children: ReactNode }) {
       const next = arrangementFor(now.w, now.h)
       setAt((a) => (a.size === next.size && a.sideways === next.sideways ? a : next))
     }
-    const later = () => queueMicrotask(measure) // once the focus has left the field
+    // Once the focus has left the field, unless it goes to another, where the keyboard stays.
+    const later = (e: FocusEvent) => { if (!isTyping(e.relatedTarget)) queueMicrotask(measure) }
     measure()
     window.addEventListener('resize', measure)
     document.addEventListener('focusout', later)

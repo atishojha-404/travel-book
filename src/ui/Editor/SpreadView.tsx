@@ -83,7 +83,11 @@ export function SpreadView({ book, spread, scale, showGuides, selection, active 
   const hasPanorama = !alone && [l, r].some((i) => i !== null && book.pages[i].elements.some(isPanoramaHalf))
 
   return (
-    <div data-testid="spread" data-spread={spread} style={{ display: 'flex', justifyContent: 'center', width: 'fit-content', margin: '0 auto', position: 'relative' }}>
+    <div data-testid="spread" data-spread={spread} style={{
+      display: 'flex', justifyContent: 'center', width: 'fit-content', margin: '0 auto', position: 'relative',
+      // Half of a panorama has a box as wide as both pages: alone, it must not make room to scroll to the other.
+      ...(alone?.elements.some(isPanoramaHalf) ? { overflow: 'clip' } : {}),
+    }}>
       {alone ? view(alone) : <>
         {l !== null ? view(book.pages[l]) : blank}
         {r !== null ? view(book.pages[r]) : blank}

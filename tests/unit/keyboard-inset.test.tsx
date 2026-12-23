@@ -21,6 +21,13 @@ describe('useKeyboardInset', () => {
     act(() => { v.offsetTop = 100; v.dispatchEvent(new Event('scroll')) })
     expect(shown()).toBe(244)
   })
+  it('is the same when the browser zooms into the field, as iPhones do', () => {
+    window.innerHeight = 844
+    const v = new FakeViewport(); use(v)
+    render(<Show />)
+    act(() => { v.scale = 1.25; v.height = 400; v.offsetTop = 60; v.dispatchEvent(new Event('resize')) })
+    expect(shown()).toBe(344)
+  })
   it('is 0 while the view is zoomed, for a bar that hides, and where it cannot be told', () => {
     window.innerHeight = 844
     const v = new FakeViewport(); use(v)

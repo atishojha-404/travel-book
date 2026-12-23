@@ -2533,23 +2533,66 @@ input[type='radio'] {
   border-top: 1px solid var(--tb-border);
 }
 
-/* A phone held sideways: a rail at the side, so that the height is the book's. */
+/* A phone held sideways: a rail at the side, so that the height is the book's; what went wrong is said above both. */
 [data-size='small'][data-sideways] .tb-editor {
-  flex-direction: row;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / auto minmax(0, 1fr);
 }
 
-[data-size='small'][data-sideways] .tb-editor__main {
-  height: 100%;
+[data-size='small'][data-sideways] .tb-editor__failed {
+  grid-area: 1 / 1 / 2 / -1;
+}
+
+[data-size='small'][data-sideways] :is(.tb-bar, .tb-draw__bar) {
+  grid-area: 2 / 1;
+  display: flex;
+  flex-flow: column nowrap;
+  box-sizing: border-box;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px 2px max(2px, env(safe-area-inset-bottom)) max(2px, env(safe-area-inset-left));
+  border: 0;
+  border-inline-end: 1px solid var(--tb-border);
 }
 
 [data-size='small'][data-sideways] .tb-bar {
-  flex-direction: column;
   width: calc(64px + env(safe-area-inset-left));
-  max-height: 100%;
-  overflow-y: auto;
-  padding: 2px 2px max(2px, env(safe-area-inset-bottom)) max(2px, env(safe-area-inset-left));
-  border-inline-end: 1px solid var(--tb-border);
+}
+
+[data-size='small'][data-sideways] .tb-editor__main {
+  grid-area: 2 / 2;
+}
+
+/* The pens in the rail, with Done always in reach under them. */
+[data-size='small'][data-sideways] .tb-draw__bar {
+  align-items: stretch;
+  width: calc(150px + env(safe-area-inset-left));
+}
+
+[data-size='small'][data-sideways] .tb-draw__bar .tb-paper__group {
+  display: block;
+}
+
+[data-size='small'] .tb-draw__bar .tb-draw__options {
+  flex-wrap: wrap;
+}
+
+[data-size='small'][data-sideways] .tb-draw__done {
+  position: sticky;
+  bottom: 0;
+  flex: none;
+  margin: auto 0 0;
+}
+
+[data-size='small']:not([data-sideways]) .tb-draw__bar {
+  padding-bottom: max(6px, env(safe-area-inset-bottom));
+  border: 0;
+  border-top: 1px solid var(--tb-border);
+}
+
+/* iPhones zoom into a field with smaller letters, away from the page it changes. */
+html:not([data-size='wide']) :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), select, textarea) {
+  font-size: 16px;
 }
 
 [data-size='small'][data-sideways] .tb-bar__btn {

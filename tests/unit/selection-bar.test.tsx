@@ -7,6 +7,7 @@ import { ArrangementContext, type Arrangement } from '../../src/ui/arrangement'
 import type { AssetSource } from '../../src/ui/assets'
 import { Editor } from '../../src/ui/Editor/Editor'
 import { selectionActions, textLabel } from '../../src/ui/Editor/SelectionBar'
+import { UndoRedo } from '../../src/ui/UndoRedo'
 import { BookProvider, useBook } from '../../src/ui/useBook'
 
 afterEach(() => { cleanup(); vi.useRealTimers() })
@@ -55,7 +56,7 @@ function setup(at: Arrangement, elements: Element[], initialSelection: { pageId:
     pages: [pg('p1', 'cover'), pg('p2', 'content', [], 1), pg('p3', 'content', elements, 1), pg('p4', 'back')] }
   const view = (a: Arrangement) => (
     <ArrangementContext.Provider value={a}>
-      <BookProvider initial={book} folderKey="k" save={async () => {}}><Probe /><Editor assets={assets} scale={2} stickers={[]} initialSpread={1} initialPage={2} initialSelection={initialSelection} /></BookProvider>
+      <BookProvider initial={book} folderKey="k" save={async () => {}}><Probe /><UndoRedo /><Editor assets={assets} scale={2} stickers={[]} initialSpread={1} initialPage={2} initialSelection={initialSelection} /></BookProvider>
     </ArrangementContext.Provider>
   )
   const r = render(view(at))
@@ -123,6 +124,18 @@ describe('the bar about the selected thing', () => {
   })
 })
 
+describe('keys pressed in a drawer', () => {
+  it('are for its controls: they neither delete nor move the selected thing', () => {
+    const w = setup(PHONE, [E.photo])
+    tap('photo'); press('Look')
+    const sepia = within(drawer()!).getByRole('radio', { name: 'Sepia' })
+    fireEvent.keyDown(sepia, { key: 'Delete' }); fireEvent.keyDown(sepia, { key: 'Backspace' })
+    expect(w.el('photo')).toBeTruthy()
+    fireEvent.keyDown(within(drawer()!).getByRole('button', { name: 'Close Look' }), { key: 'ArrowRight' })
+    expect((w.el('photo').box as { x: number }).x).toBe(20)
+  })
+})
+
 describe('typing in the drawer', () => {
   const field = (name = 'Text') => screen.getByRole('textbox', { name }) as HTMLTextAreaElement
   const type = (v: string, name?: string) => fireEvent.change(field(name), { target: { value: v } })
@@ -145,6 +158,15 @@ describe('typing in the drawer', () => {
     type('One'); act(() => field().blur())
     act(() => field().focus()); type('Two'); act(() => field().blur())
     expect(w.undoSteps()).toBe(2)
+  })
+  it('Undo pressed with the field still focused takes the words back for good', () => {
+    const w = setup(PHONE, [E.text])
+    tap('text'); press('Edit text'); type('Hello')
+    fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
+    expect(w.el().text).toBe('Before')
+    expect(field().value).toBe('Before')
+    act(() => (document.activeElement as HTMLElement).blur())
+    expect(w.el().text).toBe('Before')
   })
   it('captions, stamps and travel pieces too', () => {
     const w = setup(PHONE, [E.polaroid, E.stamp, E.piece])

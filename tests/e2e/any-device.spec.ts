@@ -364,3 +364,60 @@ test('by keyboard on a phone: every button has a name and shows its focus, and d
   }
   await page.context().close()
 })
+
+for (const dim of [[667, 375], PHONE_SIDEWAYS, [932, 430], PHONE, SMALLEST] as Dim[]) {
+  test(`drawing at ${dims(dim)}: there is a page to draw on, and Done is in reach`, async ({ browser }) => {
+    const page = await openAt(browser, dim)
+    await build(page)
+    const drawings = page.locator('[data-testid=el][data-type=doodle]')
+    await bar(page).getByRole('button', { name: 'Add' }).click()
+    await drawer(page).getByRole('button', { name: 'Draw' }).click()
+    const done = page.getByRole('toolbar', { name: 'Drawing' }).getByRole('button', { name: 'Done' })
+    await expect(done).toBeInViewport({ ratio: 1 })
+    await fits(page, dims(dim))
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight)).toBeLessThanOrEqual(0)
+    await expect.poll(async () => (await boxOf(page, 'page')).height, { message: 'the page' }).toBeGreaterThan(Math.min(dim[0], dim[1]) * 0.6)
+    const b = await boxOf(page, 'page')
+    await page.mouse.move(b.x + b.width * 0.3, b.y + b.height * 0.3)
+    await page.mouse.down(); await page.mouse.move(b.x + b.width * 0.6, b.y + b.height * 0.5, { steps: 5 }); await page.mouse.up()
+    await expect(drawings).toHaveCount(1)
+    await done.click()
+    await expect(bar(page)).toBeVisible()
+    await page.context().close()
+  })
+}
+
+test('a failed autosave is said on every phone, and pushes nothing off it', async ({ browser }) => {
+  await Promise.all([SMALLEST, PHONE_SIDEWAYS].map(async (dim) => {
+    const page = await openAt(browser, dim)
+    await build(page)
+    await page.evaluate(() => { IDBObjectStore.prototype.put = () => { throw new Error('full') } })
+    await bar(page).getByRole('button', { name: 'Add' }).click()
+    await drawer(page).getByRole('button', { name: 'Text', exact: true }).click()
+    await expect(page.getByText('Autosave failed'), dims(dim)).toBeInViewport({ ratio: 1, timeout: 10_000 })
+    await expect(selected(page).getByRole('button', { name: 'Done' }), dims(dim)).toBeInViewport({ ratio: 1 })
+    expect(await page.evaluate(() => document.documentElement.scrollHeight - document.documentElement.clientHeight), dims(dim)).toBeLessThanOrEqual(0)
+    await page.context().close()
+  }))
+})
+
+test('half of a panorama shown alone stays on the screen when it is selected', async ({ browser }) => {
+  const page = await openAt(browser, PHONE)
+  await build(page)
+  // Page 4 has one photo; it is offered across both pages once page 5 has none.
+  for (let i = 0; i < 4; i++) await page.getByRole('button', { name: 'Next page' }).click()
+  const photos = page.getByTestId('spread').locator('[data-testid=el][data-type=photo]')
+  while (await photos.count()) { await photos.first().click(); await selected(page).getByRole('button', { name: 'Delete' }).click() }
+  await page.getByRole('button', { name: 'Previous page' }).click()
+  await bar(page).getByRole('button', { name: 'Page' }).click()
+  await drawer(page).getByRole('button', { name: 'Across both pages' }).click()
+  await page.keyboard.press('Escape')
+  const before = await boxOf(page, 'page')
+  await page.mouse.click(before.x + before.width * 0.6, before.y + before.height / 2)
+  await selected(page).getByRole('button', { name: 'Look' }).click()
+  await expect(drawer(page).getByRole('button', { name: 'Back to one page' })).toBeVisible()
+  await page.waitForTimeout(600) // a smooth scroll, if there is one
+  expect(Math.abs((await boxOf(page, 'page')).x - before.x)).toBeLessThan(2)
+  expect(await page.locator('.tb-editor__stage').evaluate((e) => e.scrollWidth - e.clientWidth)).toBeLessThanOrEqual(0)
+  await page.context().close()
+})

@@ -9,6 +9,8 @@ import { useBook } from './useBook'
 
 export function UndoRedo() {
   const { undo, redo, canUndo, canRedo } = useBook()
+  /** Not every browser takes the focus from a field when a button is pressed, and a field left later would put its words back. */
+  const after = (f: () => void) => () => { if (isTyping(document.activeElement)) document.activeElement.blur(); f() }
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (isTyping(e.target) || !(e.ctrlKey || e.metaKey) || dialogOpen()) return
@@ -21,8 +23,8 @@ export function UndoRedo() {
   }, [undo, redo])
   return (
     <>
-      <IconButton label="Undo" icon={<Undo2 size={18} />} onClick={undo} disabled={!canUndo} title="Undo (Ctrl/Cmd+Z)" />
-      <IconButton label="Redo" icon={<Redo2 size={18} />} onClick={redo} disabled={!canRedo} title="Redo (Ctrl/Cmd+Shift+Z)" />
+      <IconButton label="Undo" icon={<Undo2 size={18} />} onClick={after(undo)} disabled={!canUndo} title="Undo (Ctrl/Cmd+Z)" />
+      <IconButton label="Redo" icon={<Redo2 size={18} />} onClick={after(redo)} disabled={!canRedo} title="Redo (Ctrl/Cmd+Shift+Z)" />
     </>
   )
 }

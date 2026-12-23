@@ -3,7 +3,7 @@ import { act, cleanup, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { ArrangementProvider, arrangementFor, useArrangement } from '../../src/ui/arrangement'
 
-const Show = () => { const a = useArrangement(); return <><output>{`${a.size} ${a.sideways ? 'sideways' : 'upright'}`}</output><input aria-label="field" /></> }
+const Show = () => { const a = useArrangement(); return <><output>{`${a.size} ${a.sideways ? 'sideways' : 'upright'}`}</output><input aria-label="field" /><input aria-label="next field" /></> }
 const shown = () => screen.getByRole('status').textContent
 const size = (w: number, h: number) => act(() => {
   Object.defineProperty(window, 'innerWidth', { value: w, configurable: true, writable: true })
@@ -54,6 +54,22 @@ describe('ArrangementProvider', () => {
     expect(shown()).toBe('medium upright')
     await act(async () => { screen.getByLabelText('field').blur() })
     expect(shown()).toBe('small sideways')
+  })
+  it('stays while going from one field to the next with the keyboard open', async () => {
+    size(820, 1180)
+    render(<ArrangementProvider><Show /></ArrangementProvider>)
+    act(() => screen.getByLabelText('field').focus())
+    size(820, 450)
+    // As browsers do it: what waits on the first field's going runs before the next one has the focus.
+    const next = screen.getByLabelText('next field')
+    await act(async () => {
+      Object.defineProperty(document, 'activeElement', { value: document.body, configurable: true })
+      screen.getByLabelText('field').dispatchEvent(new FocusEvent('focusout', { bubbles: true, relatedTarget: next }))
+      await Promise.resolve()
+      Reflect.deleteProperty(document, 'activeElement')
+      next.focus()
+    })
+    expect(shown()).toBe('medium upright')
   })
   it('goes by the layout, not by the wider window a phone reports while something sticks out of the page', () => {
     size(1180, 820)

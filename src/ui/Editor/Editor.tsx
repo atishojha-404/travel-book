@@ -156,7 +156,10 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   useEffect(() => { if (!compact) setDrawer(null) }, [compact])
   const scale = fixedScale ?? fitScale
   const count = spreadCount(book.pages.length)
-  const cur = Math.min(spread, count - 1)
+  // Where one page is shown and it is deleted or undone away, the page that has its place now is shown.
+  const lastShown = useRef<number | null>(null)
+  const inItsPlace = show === 'one' && lastShown.current !== null && !book.pages.some((p) => p.id === activePage) ? Math.min(lastShown.current, book.pages.length - 1) : null
+  const cur = inItsPlace !== null ? spreadOf(inItsPlace) : Math.min(spread, count - 1)
 
   useEffect(() => { installFonts() }, [])
 
@@ -182,7 +185,10 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const showSelected = useCallback(() => {
     const box = stage.current, el = box?.querySelector('[data-testid="el"][data-selected]')
     if (!box || !el) return
-    const b = box.getBoundingClientRect(), e = el.getBoundingClientRect()
+    const b = box.getBoundingClientRect(), all = el.getBoundingClientRect(), page = (el.closest('[data-testid="page"]') ?? el).getBoundingClientRect()
+    // The part of it on its page: half of a panorama reaches over the other page too.
+    const left = Math.max(all.left, page.left), top = Math.max(all.top, page.top)
+    const e = { left, top, width: Math.min(all.right, page.right) - left, height: Math.min(all.bottom, page.bottom) - top }
     const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
     box.scrollTo?.({ top: box.scrollTop + e.top + e.height / 2 - b.top - b.height / 2, left: box.scrollLeft + e.left + e.width / 2 - b.left - b.width / 2, behavior: calm ? 'auto' : 'smooth' })
   }, [])
@@ -195,7 +201,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || isTyping(e.target) || dialogOpen()) return
       if (e.key === 'Escape' && drawing) { stopDrawing(); return }
-      if (e.target instanceof Element && e.target.closest('[aria-label="Inspector"]')) return // the panel's controls own their keys
+      if (e.target instanceof Element && e.target.closest('[aria-label="Inspector"], .tb-drawer')) return // the panel's controls own their keys
       const mod = e.ctrlKey || e.metaKey
       if (e.key === 'Escape') setSelection(null)
       else if (selected && !mod && !e.altKey && (e.key === 'Delete' || e.key === 'Backspace')) {
@@ -221,9 +227,9 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
       const i = id ? book.pages.findIndex((p) => p.id === id) : -1
       if (i >= 0 && (i === l || i === r)) return book.pages[i]
     }
-    const i = r ?? l
+    const i = inItsPlace ?? r ?? l
     return i === null ? null : book.pages[i]
-  }, [book.pages, cur, selected, activePage])
+  }, [book.pages, cur, selected, activePage, inItsPlace])
 
   const add = useCallback((pageId: string, el: Element, extra?: Op) => {
     setDrawing(false)
@@ -341,7 +347,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const targetNo = target ? book.pages.indexOf(target) + 1 : 0
   const fixed = !target || !canDeletePage(book, target.id)
   const day = target?.day
-  useEffect(() => { if (targetNo) onPageChange?.(targetNo - 1) }, [targetNo]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (targetNo) { lastShown.current = targetNo - 1; onPageChange?.(targetNo - 1) } }, [targetNo]) // eslint-disable-line react-hooks/exhaustive-deps
   // dayPrompts reads only the book's pages, photos, camera offsets, picks and style.
   const prompts = useMemo(() => (day === undefined ? { shown: [], all: [] } : dayPrompts(book, day, items)),
     [book.pages, book.photos, book.cameraOffsetsMin, book.picks, book.theme, day, items]) // eslint-disable-line react-hooks/exhaustive-deps

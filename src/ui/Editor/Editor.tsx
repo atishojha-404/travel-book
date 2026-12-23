@@ -4,12 +4,11 @@
 // Keyboard (ignored while typing in a field; undo/redo live in the Workspace nav): Escape ends draw mode or else deselects, Delete/Backspace removes the selection, arrows nudge it 1 mm
 // (Shift 5 mm; a burst of nudges is one undo step). Handled here against the selection, not
 // element focus, so they work right after adding from the tray or toolbar.
-import { Bandage, Check, ChevronLeft, ChevronRight, FileMinus2, FilePlus2, ImagePlus, NotebookPen, Palette, PenLine, Printer, QrCode, Ruler, Sparkles, Stamp, Ticket, TriangleAlert, Type } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { PIECE_KINDS, uid, type Element, type Page } from '../../core/model'
 import type { MediaItem } from '../../core/media'
 import { isPanoramaHalf } from '../../core/layout/panorama'
-import { addElement, addUserSticker, canDeletePage, deletePage, insertPageAfter, moveElement, removeElement, setPagePaper, setPhoto, type Op } from '../../core/ops'
+import { addElement, addUserSticker, canDeletePage, deletePage, insertPageAfter, moveElement, removeElement, setPagePaper, setPhoto, type ApplyOptions, type Op } from '../../core/ops'
 import type { CoverSide } from '../../core/layout/coverLayout'
 import { photoForPage } from '../../core/layout/diary'
 import { SPECIAL_LABEL, insertSpecial, specialDisabled, specialHint, type SpecialKind } from '../../core/layout/specialPages'
@@ -21,27 +20,36 @@ import { rendered } from '../../core/language'
 import { pageSide, spreadOf } from '../../core/layout/spreads'
 import { safeBox } from '../../core/units'
 import { PEN_WIDTHS, commitStroke, type StrokeMm } from '../../core/doodle'
+import { useArrangement } from '../arrangement'
+import { Drawer } from '../kit'
 import { AssetContext, type AssetSource } from '../assets'
 import { STYLES, coverChoice, pickTapeColor, roleDefault, sizeFactor } from '../../core/styles'
 import { installFonts } from '../render/fonts'
 import { ensurePieceFonts } from '../render/pieceFonts'
 import { useStickerManifest, type StickerDef } from '../stickers'
 import { useBook } from '../useBook'
+import { useKeyboardInset } from '../useKeyboardInset'
 import { ConfirmDialog } from '../ConfirmDialog'
-import { Button, IconButton } from '../kit'
 import { dialogOpen, isTyping } from '../keys'
+import type { EditorActions, EditorView } from './actions'
 import { BookStylePanel } from './BookStylePanel'
 import { DrawBar, penHex, type PenWidthId } from './DrawBar'
-import { Inspector } from './Inspector'
-import { MenuButton } from './MenuButton'
+import { CompactBar, PageTurner, isAboutElement, type DrawerId } from './CompactBar'
+import { AddDrawer, MoreDrawer, PageDrawer } from './CompactDrawers'
+import { EditorToolbar, SaveState } from './EditorToolbar'
+import { Inspector, PagePanel } from './Inspector'
+import { stepPage, type Show } from './paging'
 import { photoPatch } from './PagePaper'
 import { PhotoPicker } from './PhotoPicker'
 import { PromptDialog } from './PromptDialog'
 import { QrForm } from './QrForm'
+import { SelectionBar, selectionActions, textLabel } from './SelectionBar'
 import { SpreadView, spreadCount, spreadPages, type Selection } from './SpreadView'
 import { StickerTray } from './StickerTray'
 
 export const STICKER_SIZE_MM = 24
+/** Room (px) kept around the pages on each side; in step with .tb-editor__stage. */
+const STAGE_PAD = { small: 8, other: 24 }
 const NUDGE: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 
 interface Props {
@@ -54,15 +62,22 @@ interface Props {
   /** Lets the host keep the spread across leaving and re-entering the editor. */
   initialSpread?: number
   onSpreadChange?(spread: number): void
+  /** The page (its index) last used, for a host that comes back to one page rather than to a spread. */
+  initialPage?: number
+  onPageChange?(index: number): void
   /** The page (and element, if any) to start on, from the print check's "Show me"; read once, on mount. */
   initialSelection?: { pageId: string; elId: string | null } | null
 }
 
+const DRAWER_TITLE: Record<DrawerId, (page: number) => string> = {
+  add: (n) => `Add to page ${n}`, stickers: () => 'Stickers', page: (n) => `Page ${n}`, more: () => 'More', text: () => 'Text', look: () => 'Look', crop: () => 'Crop',
+}
 const SPECIAL_KINDS: SpecialKind[] = ['stats', 'packing', 'moments', 'awards', 'map']
 const NO_ITEMS: MediaItem[] = []
 
-export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_ITEMS, initialSpread = 0, onSpreadChange, initialSelection = null }: Props) {
+export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_ITEMS, initialSpread = 0, onSpreadChange, initialPage, onPageChange, initialSelection = null }: Props) {
   const { book, apply, saveState } = useBook()
+  const { size, sideways } = useArrangement()
   const stickers = useStickerManifest(given)
   const [spread, setSpread] = useState(initialSpread)
   const [selection, setSelectionState] = useState<Selection | null>(
@@ -75,7 +90,10 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const [printPreview, setPrintPreview] = useState(false) // screen only: not saved, not an op
   const [fitScale, setFitScale] = useState(3)
   // The page last clicked: where Add photo / Delete page act when no element is selected.
-  const [activePage, setActivePage] = useState<string | null>(initialSelection?.pageId ?? null)
+  const [activePage, setActivePage] = useState<string | null>(initialSelection?.pageId ?? book.pages[initialPage ?? -1]?.id ?? null)
+  // Phones show one page at a time held upright, and both sideways; the owner can change either while the editor is open.
+  const [showOn, setShowOn] = useState<{ upright: Show; sideways: Show }>({ upright: 'one', sideways: 'both' })
+  const show: Show = size === 'small' ? showOn[sideways ? 'sideways' : 'upright'] : 'both'
   // 'paper': a photo as the paper of `paperPage`.
   const [picker, setPicker] = useState<'replace' | 'add' | 'paper' | null>(null)
   // The control that opened the picker ("Replace photo", "Add photo", the Photo paper or "Choose photo"): focus goes back to it on close.
@@ -87,9 +105,9 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const [bookStyle, setBookStyle] = useState<{ at: CoverSide | null; inView: CoverSide } | null>(null)
   const bookStyleOpener = useRef<HTMLElement | null>(null)
   const [qrForm, setQrForm] = useState(false)
-  const qrButton = useRef<HTMLButtonElement>(null)
+  // What opened the QR code form or the list of prompts.
+  const formOpener = useRef<HTMLElement | null>(null)
   const [promptsOpen, setPromptsOpen] = useState(false)
-  const writeButton = useRef<HTMLButtonElement>(null)
   // The answer whose inline editor should open (set when a prompt is chosen; cleared by its ElementBox).
   const [autoEdit, setAutoEdit] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; number: number } | null>(null)
@@ -102,7 +120,10 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const drawButton = useRef<HTMLButtonElement>(null)
   /** Ends draw mode; focus inside the Drawing bar (which goes away) moves to the Draw button rather than the page body. */
   function stopDrawing() {
-    if (document.activeElement?.closest('[role="toolbar"][aria-label="Drawing"]')) drawButton.current?.focus()
+    if (document.activeElement?.closest('[role="toolbar"][aria-label="Drawing"]')) {
+      if (drawButton.current) drawButton.current.focus()
+      else takeFocus.current = true // the bar that comes back takes it
+    }
     setDrawing(false)
   }
   function toggleDrawing() {
@@ -122,28 +143,56 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
     })
     if (used !== null) doodleFor.current.set(pageId, used)
   }
-  const stage = useRef<HTMLDivElement>(null)
+  const stage = useRef<HTMLDivElement>(null), main = useRef<HTMLDivElement>(null)
+  // Phones and tablets: the drawer that is open, and the bar's button that opened it.
+  const compact = size !== 'wide'
+  const [drawer, setDrawer] = useState<DrawerId | null>(null)
+  const drawerOpener = useRef<HTMLElement | null>(null)
+  const takeFocus = useRef(false)
+  // The element whose words are to be typed in as soon as its drawer opens.
+  const typeInto = useRef<string | null>(null)
+  const covered = useKeyboardInset()
+  const inset = compact ? covered : 0
+  useEffect(() => { if (!compact) setDrawer(null) }, [compact])
   const scale = fixedScale ?? fitScale
   const count = spreadCount(book.pages.length)
-  const cur = Math.min(spread, count - 1)
+  // Where one page is shown and it is deleted or undone away, the page that has its place now is shown.
+  const lastShown = useRef<number | null>(null)
+  const inItsPlace = show === 'one' && lastShown.current !== null && !book.pages.some((p) => p.id === activePage) ? Math.min(lastShown.current, book.pages.length - 1) : null
+  const cur = inItsPlace !== null ? spreadOf(inItsPlace) : Math.min(spread, count - 1)
 
   useEffect(() => { installFonts() }, [])
 
-  // Fit two pages plus bleed guides into the stage.
+  // Fit the page or the two pages, plus bleed guides, into the stage.
   useLayoutEffect(() => {
-    if (fixedScale !== undefined || !stage.current || typeof ResizeObserver === 'undefined') return
-    const el = stage.current
+    if (fixedScale !== undefined || !stage.current || !main.current || typeof ResizeObserver === 'undefined') return
+    // The height without a drawer: one that comes from the bottom covers part of the page, which then scrolls, but does
+    // not make it smaller.
+    const el = stage.current, whole = main.current // `inset`: nor does the keyboard
     const fit = () => {
-      const pad = 48
-      const w = (el.clientWidth - pad) / (2 * book.trim.w + 2 * book.bleed)
-      const h = (el.clientHeight - pad) / (book.trim.h + 2 * book.bleed)
+      const pad = 2 * (size === 'small' ? STAGE_PAD.small : STAGE_PAD.other)
+      const w = (el.clientWidth - pad) / ((show === 'one' ? 1 : 2) * book.trim.w + 2 * book.bleed)
+      const h = (whole.clientHeight + inset - pad) / (book.trim.h + 2 * book.bleed)
       setFitScale(Math.max(0.5, Math.min(w, h)))
     }
     fit()
     const ro = new ResizeObserver(fit)
-    ro.observe(el)
+    ro.observe(el); ro.observe(whole)
     return () => ro.disconnect()
-  }, [fixedScale, book.trim.w, book.trim.h, book.bleed])
+  }, [fixedScale, book.trim.w, book.trim.h, book.bleed, show, size, inset])
+
+  /** Scrolls the stage so that the selected element is seen beside the drawer. */
+  const showSelected = useCallback(() => {
+    const box = stage.current, el = box?.querySelector('[data-testid="el"][data-selected]')
+    if (!box || !el) return
+    const b = box.getBoundingClientRect(), all = el.getBoundingClientRect(), page = (el.closest('[data-testid="page"]') ?? el).getBoundingClientRect()
+    // The part of it on its page: half of a panorama reaches over the other page too.
+    const left = Math.max(all.left, page.left), top = Math.max(all.top, page.top)
+    const e = { left, top, width: Math.min(all.right, page.right) - left, height: Math.min(all.bottom, page.bottom) - top }
+    const calm = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+    box.scrollTo?.({ top: box.scrollTop + e.top + e.height / 2 - b.top - b.height / 2, left: box.scrollLeft + e.left + e.width / 2 - b.left - b.width / 2, behavior: calm ? 'auto' : 'smooth' })
+  }, [])
+  useEffect(() => { if (compact && drawer) showSelected() }, [compact, drawer, selection?.elId, inset, sideways, scale, showSelected])
 
   // Drop a selection whose element no longer exists (undo, delete).
   const selected = selection && book.pages.find((p) => p.id === selection.pageId)?.elements.some((e) => e.id === selection.elId) ? selection : null
@@ -152,7 +201,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || isTyping(e.target) || dialogOpen()) return
       if (e.key === 'Escape' && drawing) { stopDrawing(); return }
-      if (e.target instanceof Element && e.target.closest('[aria-label="Inspector"]')) return // the panel's controls own their keys
+      if (e.target instanceof Element && e.target.closest('[aria-label="Inspector"], .tb-drawer')) return // the panel's controls own their keys
       const mod = e.ctrlKey || e.metaKey
       if (e.key === 'Escape') setSelection(null)
       else if (selected && !mod && !e.altKey && (e.key === 'Delete' || e.key === 'Backspace')) {
@@ -178,9 +227,9 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
       const i = id ? book.pages.findIndex((p) => p.id === id) : -1
       if (i >= 0 && (i === l || i === r)) return book.pages[i]
     }
-    const i = r ?? l
+    const i = inItsPlace ?? r ?? l
     return i === null ? null : book.pages[i]
-  }, [book.pages, cur, selected, activePage])
+  }, [book.pages, cur, selected, activePage, inItsPlace])
 
   const add = useCallback((pageId: string, el: Element, extra?: Op) => {
     setDrawing(false)
@@ -249,10 +298,10 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   function writePrompt(day: number, prompt: string) {
     stopDrawing()
     const ids = { block: uid(), prompt: uid(), answer: uid() }
-    const op = addPrompt(day, prompt, ids)
-    const next = op(book)
+    // Worked out once: a page it makes gets an id of its own each time.
+    const next = addPrompt(day, prompt, ids)(book)
     if (next === book) return
-    apply(op)
+    apply(() => next)
     const found = findElement(next, ids.answer)
     if (!found) return
     const at = next.pages.findIndex((p) => p.id === found.pageId)
@@ -265,13 +314,13 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   /** Ends typing in an answer (inline or in the Inspector). While the answer is still the selection, the selection
    * follows it to the page it is on now, or goes when the answer does. The commit comes on blur, after a press
    * elsewhere may already have selected something else (or nothing), and that choice is kept. */
-  function finishWriting(pageId: string, elId: string, value: string | null) {
+  function finishWriting(pageId: string, elId: string, value: string | null, opts?: ApplyOptions) {
     let at: string | null = null
     apply((b) => {
       const out = finishAnswer(pageId, elId, value)(b)
       at = findElement(out, elId)?.pageId ?? null
       return out
-    })
+    }, opts)
     const where: string | null = at
     if (selectionRef.current?.elId !== elId) return
     setSelection(where === null ? null : { pageId: where, elId })
@@ -298,105 +347,151 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const targetNo = target ? book.pages.indexOf(target) + 1 : 0
   const fixed = !target || !canDeletePage(book, target.id)
   const day = target?.day
+  useEffect(() => { if (targetNo) { lastShown.current = targetNo - 1; onPageChange?.(targetNo - 1) } }, [targetNo]) // eslint-disable-line react-hooks/exhaustive-deps
   // dayPrompts reads only the book's pages, photos, camera offsets, picks and style.
   const prompts = useMemo(() => (day === undefined ? { shown: [], all: [] } : dayPrompts(book, day, items)),
     [book.pages, book.photos, book.cameraOffsetsMin, book.picks, book.theme, day, items]) // eslint-disable-line react-hooks/exhaustive-deps
   const writeItems = useMemo(() => [...prompts.shown.map((p) => ({ key: p, label: p })),
     { key: 'more', label: 'More prompts…', disabled: prompts.all.length ? null : 'Every prompt is used for this day' }], [prompts])
-  const selectedPhoto = selected && book.pages.find((p) => p.id === selected.pageId)?.elements.find((e) => e.id === selected.elId)
+  const pieceItems = useMemo(() => PIECE_KINDS.map((kind) => ({ key: kind, label: PIECE_LABEL[kind] })), [])
+
+  const actions: EditorActions = {
+    go: (dir) => {
+      const to = stepPage(targetNo - 1, dir, book.pages.length, show)
+      if (to === null) return
+      if (show === 'one') setActivePage(book.pages[to].id)
+      go(spreadOf(to))
+    },
+    addText: () => addCentred((cx, cy, w) => {
+      const bw = Math.min(80, w)
+      const { font, color } = roleDefault(book.theme, coverChoice(book), null, 'inside')
+      const said: Said = { key: 'newText' }
+      return { id: uid(), type: 'text', box: { x: cx - bw / 2, y: cy - 6, w: bw, h: 12 }, rotation: 0, text: rendered(book, said), font, sizePt: 22 * sizeFactor(null, font), color, align: 'center', said }
+    }),
+    addStamp: () => addCentred((cx, cy) => {
+      const said: Said = { key: 'newStamp', args: [new Date().getFullYear().toString()] }
+      return { id: uid(), type: 'stamp', box: { x: cx - 18, y: cy - 8, w: 36, h: 16 }, rotation: -4, lines: rendered(book, said).split('\n'), color: STYLES[book.theme].stamp[0], said }
+    }),
+    addTape: () => addCentred((cx, cy) => {
+      const id = uid()
+      return { id, type: 'tape', box: { x: cx - 18, y: cy - 3.5, w: 36, h: 7 }, rotation: -6, color: pickTapeColor(book.theme, id) }
+    }),
+    addPiece: (kind) => addCentred((x, y, _w, page) => newPiece(kind, book, page, { x, y }, items)),
+    addPhoto: (opener) => { stopDrawing(); openPicker('add', opener) },
+    addQr: (opener) => { stopDrawing(); formOpener.current = opener; setQrForm(true) },
+    write: (key, opener) => { if (key === 'more') { formOpener.current = opener; setPromptsOpen(true) } else if (day !== undefined) writePrompt(day, key) },
+    toggleDraw: toggleDrawing,
+    stopDrawing,
+    addPage,
+    addSpecial,
+    askDeletePage: () => { stopDrawing(); if (target) setConfirmDelete({ id: target.id, number: targetNo }) },
+    bookStyle: (opener) => { stopDrawing(); openBookStyle(opener, false) },
+    setGuides: setShowGuides,
+    setPrintPreview,
+    setShow: (s) => setShowOn((on) => ({ ...on, [sideways ? 'sideways' : 'upright']: s })),
+    preparePieces: () => ensurePieceFonts(book.theme),
+  }
+  const view: EditorView = {
+    label: show === 'one' ? `Page ${targetNo} of ${book.pages.length}` : `Pages ${label}`, place: show === 'one' ? null : [cur + 1, count],
+    canGoBack: stepPage(targetNo - 1, -1, book.pages.length, show) !== null, canGoOn: stepPage(targetNo - 1, 1, book.pages.length, show) !== null,
+    target, targetNo, fixed, day, drawing, guides: showGuides, printPreview, show, saveState, writeItems, pieceItems, specialItems,
+  }
+  const selectedEl = selected && book.pages.find((p) => p.id === selected.pageId)?.elements.find((e) => e.id === selected.elId)
+
+  const choosePaperPhoto = (opener: HTMLElement) => { if (target) { paperPage.current = target.id; openPicker('paper', opener) } }
+  function deleteSelected() {
+    if (!selected) return
+    apply(removeElement(selected.pageId, selected.elId))
+    setSelection(null)
+  }
+
+  /** Selects by a press on the page. A drawer about the last element stays for one that has the same. */
+  function select(s: Selection | null) {
+    if (drawing) return
+    const el = s && book.pages.find((p) => p.id === s.pageId)?.elements.find((e) => e.id === s.elId)
+    if (!(el && isAboutElement(drawer) && (selectionActions(el) as string[]).includes(drawer!))) setDrawer(null)
+    setSelection(s)
+    if (s) setActivePage(s.pageId)
+  }
+  function openText(elId: string) {
+    typeInto.current = elId
+    drawerOpener.current = null
+    setDrawer('text')
+  }
+  const onOpen = (d: DrawerId, button: HTMLButtonElement) => {
+    if (d === 'text') typeInto.current = selected?.elId ?? null
+    drawerOpener.current = button
+    setDrawer(open === d ? null : d)
+  }
+
+  // A drawer about an element goes with it.
+  const open = !compact || (isAboutElement(drawer) && !selectedEl) ? null : drawer
+  useEffect(() => { if (isAboutElement(drawer) && !selectedEl) setDrawer(null) }, [drawer, selectedEl])
+  // An answer to a writing prompt that nothing was written in goes when its drawer does.
+  const writing = useRef<Selection | null>(null)
+  const typing = open === 'text' ? selected : null
+  useEffect(() => {
+    const was = writing.current
+    writing.current = typing
+    if (was && was.elId !== typing?.elId) finishWriting(was.pageId, was.elId, null)
+  }, [typing?.elId]) // eslint-disable-line react-hooks/exhaustive-deps
+  const drawBar = drawing && <DrawBar theme={book.theme} color={penColor} widthId={penWidth} onColor={setPenColor} onWidth={setPenWidth} onDone={stopDrawing} />
+  // Under the thumb on a phone held upright; elsewhere above the pages, or beside them.
+  const barFirst = !(size === 'small' && !sideways)
+  const turner = <PageTurner actions={actions} view={view} />
+  const bar = !compact ? drawBar : drawBar || (selectedEl
+    ? <SelectionBar el={selectedEl} open={open} onOpen={onOpen} takeFocus={takeFocus} onReplace={(opener) => { setDrawer(null); openPicker('replace', opener) }}
+        onDelete={deleteSelected} onDone={() => { setDrawer(null); setSelection(null) }}>{size === 'medium' && turner}</SelectionBar>
+    : <CompactBar actions={actions} open={open} onOpen={onOpen} takeFocus={takeFocus}>{barFirst && turner}</CompactBar>)
 
   return (
     <AssetContext.Provider value={assets}>
-      <div data-testid="editor" data-pages={book.pages.length} className="tb-editor">
-        <div role="toolbar" aria-label="Editor" className="tb-editor__bar">
-          <div role="group" aria-label="Spreads" className="tb-editor__group">
-            <IconButton size="sm" label="Previous spread" icon={<ChevronLeft />} onClick={() => go(cur - 1)} disabled={cur === 0} />
-            <span data-testid="spread-label" className="tb-editor__spread">Pages {label} <span className="tb-muted">· {cur + 1}/{count}</span></span>
-            <IconButton size="sm" label="Next spread" icon={<ChevronRight />} onClick={() => go(cur + 1)} disabled={cur >= count - 1} />
+      <div data-testid="editor" data-pages={book.pages.length} className="tb-editor" style={inset ? { paddingBottom: inset } : undefined}>
+        {!compact && <EditorToolbar actions={actions} view={view} drawButton={drawButton} />}
+        {compact && saveState === 'error' && <p role="alert" className="tb-editor__failed"><SaveState state={saveState} /></p>}
+        {!barFirst && turner}
+        {barFirst && bar}
+        {/* The stage is the same element in every arrangement, so what is typed on a page lives through a change. */}
+        <div ref={main} className="tb-editor__main">
+          <div className="tb-editor__body">
+            {!compact && <StickerTray stickers={stickers} userStickers={book.userStickers} onAdd={(id) => addSticker(id)} onUpload={upload} />}
+            <div key="stage" ref={stage} className="tb-editor__stage" onPointerDown={(e) => { if (e.target === e.currentTarget) setDrawer(null) }}>
+              <SpreadView book={book} spread={cur} scale={scale} only={show === 'one' ? target?.id : null} showGuides={showGuides} selection={selected} active={target?.id ?? null} printPreview={printPreview} autoEdit={autoEdit} onAutoEdit={() => setAutoEdit(null)} onFinishAnswer={finishWriting}
+                onSelect={select} onEditText={compact ? (el) => { if (textLabel(el)) openText(el.id) } : undefined} onPageDown={setActivePage}
+                onDropSticker={(pageId, id, x, y) => add(pageId, stickerAt(id, x, y))}
+                drawing={drawing ? { color: penHex(book.theme, penColor), widthMm: PEN_WIDTHS.find((w) => w.id === penWidth)!.mm, onStroke } : null} />
+            </div>
+            {!compact && <Inspector selection={selected} onReplacePhoto={(opener) => openPicker('replace', opener)}
+              page={target} pageNumber={targetNo} onOpenBookStyle={(opener) => openBookStyle(opener, true)} items={items} onFinishAnswer={finishWriting}
+              onChoosePaperPhoto={choosePaperPhoto} onDelete={deleteSelected} />}
           </div>
-          <div role="group" aria-label="Add to the page" className="tb-editor__group">
-            <Button size="sm" variant="ghost" icon={<Type />} onClick={() => addCentred((cx, cy, w) => {
-              const bw = Math.min(80, w)
-              const { font, color } = roleDefault(book.theme, coverChoice(book), null, 'inside')
-              const said: Said = { key: 'newText' }
-              return { id: uid(), type: 'text', box: { x: cx - bw / 2, y: cy - 6, w: bw, h: 12 }, rotation: 0, text: rendered(book, said), font, sizePt: 22 * sizeFactor(null, font), color, align: 'center', said }
-            })}>Add text</Button>
-            <Button size="sm" variant="ghost" icon={<Stamp />} onClick={() => addCentred((cx, cy) => {
-              const said: Said = { key: 'newStamp', args: [new Date().getFullYear().toString()] }
-              return { id: uid(), type: 'stamp', box: { x: cx - 18, y: cy - 8, w: 36, h: 16 }, rotation: -4, lines: rendered(book, said).split('\n'), color: STYLES[book.theme].stamp[0], said }
-            })}>Add stamp</Button>
-            <Button ref={qrButton} size="sm" variant="ghost" icon={<QrCode />} onClick={() => { stopDrawing(); setQrForm(true) }}
-              title="Add a code that opens a link, such as a video or an album">Add QR code</Button>
-            <MenuButton buttonRef={writeButton} label="Write" icon={<NotebookPen />} disabled={day === undefined}
-              title={day === undefined ? "Go to a day's pages to write about it" : undefined} onOpen={stopDrawing}
-              items={writeItems} onChoose={(key) => { if (key === 'more') setPromptsOpen(true); else if (day !== undefined) writePrompt(day, key) }} />
-            <MenuButton label="Add piece" icon={<Ticket />} onOpen={() => { stopDrawing(); ensurePieceFonts(book.theme) }}
-              items={PIECE_KINDS.map((kind) => ({ key: kind, label: PIECE_LABEL[kind] }))}
-              onChoose={(kind) => addCentred((x, y, _w, page) => newPiece(kind, book, page, { x, y }, items))} />
-            <Button size="sm" variant="ghost" icon={<Bandage />} onClick={() => addCentred((cx, cy) => {
-              const id = uid()
-              return { id, type: 'tape', box: { x: cx - 18, y: cy - 3.5, w: 36, h: 7 }, rotation: -6, color: pickTapeColor(book.theme, id) }
-            })}>Add tape</Button>
-            <Button ref={drawButton} size="sm" variant="ghost" icon={<PenLine />} aria-pressed={drawing} onClick={toggleDrawing}
-              title="Draw on the page with the mouse, a finger or a pen">Draw</Button>
-            <Button size="sm" variant="ghost" icon={<ImagePlus />} onClick={(e) => { stopDrawing(); openPicker('add', e.currentTarget) }} disabled={!target}
-              title={target ? `Add a photo to page ${targetNo}` : undefined}>Add photo</Button>
-          </div>
-          <div role="group" aria-label="Pages" className="tb-editor__group">
-            <Button size="sm" variant="ghost" icon={<FilePlus2 />} onClick={addPage} title="Add a blank page after these pages">Add page</Button>
-            <MenuButton label="Special page" icon={<Sparkles />} title="Add a ready-made page after these pages" onOpen={stopDrawing}
-              items={specialItems}
-              onChoose={addSpecial} />
-            <Button size="sm" variant="ghost" icon={<FileMinus2 />} disabled={fixed} onClick={() => { stopDrawing(); if (target) setConfirmDelete({ id: target.id, number: targetNo }) }}
-              title={!fixed ? `Delete page ${targetNo} (click a page to choose it)` : target?.kind === 'notes'
-                ? 'Blank notes pages at the end keep the book a multiple of 4 pages' : 'The cover, crew, dedication and back pages stay in the book'}>Delete page</Button>
-          </div>
-          <div className="tb-editor__group">
-            <Button size="sm" variant="ghost" icon={<Palette />} onClick={(e) => { stopDrawing(); openBookStyle(e.currentTarget, false) }}>Book style</Button>
-          </div>
-          <div className="tb-editor__group">
-            <label className="tb-editor__toggle">
-              <input type="checkbox" checked={showGuides} onChange={(e) => setShowGuides(e.target.checked)} />
-              <Ruler aria-hidden="true" className="tb-icon" /> Guides
-            </label>
-          </div>
-          <div className="tb-editor__group">
-            <Button size="sm" variant="ghost" icon={<Printer />} aria-pressed={printPreview} onClick={() => setPrintPreview((v) => !v)}>How it will print</Button>
-            {printPreview && <span className="tb-muted">Roughly how it will look on paper</span>}
-          </div>
-          <span data-testid="save-status" data-state={saveState} className="tb-editor__save">
-            {saveState === 'saved' ? <><Check aria-hidden="true" className="tb-icon" />Autosaved in this browser</>
-              : saveState === 'error' ? <><TriangleAlert aria-hidden="true" className="tb-icon" />Autosave failed</>
-              : 'Saving in this browser…'}
-          </span>
+          {open && (
+            <Drawer key={open} tall={open === 'crop' && size === 'small'} onResize={showSelected}
+              title={(open === 'text' && selectedEl && textLabel(selectedEl)) || DRAWER_TITLE[open](targetNo)} from={sideways ? 'side' : 'bottom'} onClose={() => setDrawer(null)} returnFocusTo={drawerOpener}>
+              {open === 'add' && <AddDrawer actions={actions} view={view} opener={drawerOpener.current} onDone={() => setDrawer(null)} />}
+              {open === 'stickers' && <StickerTray bare stickers={stickers} userStickers={book.userStickers} onAdd={(id) => { setDrawer(null); addSticker(id) }} onUpload={async (f) => { await upload(f); setDrawer(null) }} />}
+              {open === 'page' && (
+                <PageDrawer actions={actions} view={view} onDone={() => setDrawer(null)}>
+                  {target && <PagePanel page={target} pageNumber={targetNo} items={items} onChoosePaperPhoto={choosePaperPhoto} onOpenBookStyle={(opener) => openBookStyle(opener, true)} />}
+                </PageDrawer>
+              )}
+              {(open === 'text' || open === 'look' || open === 'crop') && (
+                <Inspector part={open} selection={selected} onDelete={deleteSelected} items={items} onFinishAnswer={finishWriting}
+                  takeFocus={open === 'text' && typeInto.current === selected?.elId} />
+              )}
+              {open === 'more' && <MoreDrawer actions={actions} view={view} canShowOne={size === 'small'} />}
+            </Drawer>
+          )}
         </div>
-        {drawing && (
-          <DrawBar theme={book.theme} color={penColor} widthId={penWidth} onColor={setPenColor} onWidth={setPenWidth} onDone={stopDrawing} />
-        )}
-        <div className="tb-editor__body">
-          <StickerTray stickers={stickers} userStickers={book.userStickers} onAdd={(id) => addSticker(id)} onUpload={upload} />
-          <div ref={stage} className="tb-editor__stage">
-            <SpreadView book={book} spread={cur} scale={scale} showGuides={showGuides} selection={selected} active={target?.id ?? null} printPreview={printPreview} autoEdit={autoEdit} onAutoEdit={() => setAutoEdit(null)} onFinishAnswer={finishWriting}
-              onSelect={(s) => { if (drawing) return; setSelection(s); if (s) setActivePage(s.pageId) }} onPageDown={setActivePage}
-              onDropSticker={(pageId, id, x, y) => add(pageId, stickerAt(id, x, y))}
-              drawing={drawing ? { color: penHex(book.theme, penColor), widthMm: PEN_WIDTHS.find((w) => w.id === penWidth)!.mm, onStroke } : null} />
-          </div>
-          <Inspector selection={selected} onReplacePhoto={(opener) => openPicker('replace', opener)}
-            page={target} pageNumber={targetNo} onOpenBookStyle={(opener) => openBookStyle(opener, true)} items={items} onFinishAnswer={finishWriting}
-            onChoosePaperPhoto={(opener) => { if (target) { paperPage.current = target.id; openPicker('paper', opener) } }} onDelete={() => {
-            if (!selected) return
-            apply(removeElement(selected.pageId, selected.elId))
-            setSelection(null)
-          }} />
-        </div>
+        {!barFirst && bar}
         {picker && (
-          <PhotoPicker photos={book.photos} items={items} current={picker === 'replace' && selectedPhoto?.type === 'photo' ? selectedPhoto.photoId
+          <PhotoPicker photos={book.photos} items={items} current={picker === 'replace' && selectedEl?.type === 'photo' ? selectedEl.photoId
               : picker === 'paper' ? book.pages.find((p) => p.id === paperPage.current)?.bgPhotoId : undefined}
             onPick={picked} onCancel={() => setPicker(null)} returnFocusTo={pickerOpener} />
         )}
-        {qrForm && <QrForm lang={langOf(book)} returnFocusTo={qrButton} onCancel={() => setQrForm(false)}
+        {qrForm && <QrForm lang={langOf(book)} returnFocusTo={formOpener} onCancel={() => setQrForm(false)}
           onAdd={(url, caption) => { setQrForm(false); addCentred((cx, cy) => newQrEl(url, caption, { x: cx, y: cy }, langOf(book))) }} />}
-        {promptsOpen && day !== undefined && <PromptDialog prompts={prompts.all} returnFocusTo={writeButton} onCancel={() => setPromptsOpen(false)}
+        {promptsOpen && day !== undefined && <PromptDialog prompts={prompts.all} returnFocusTo={formOpener} onCancel={() => setPromptsOpen(false)}
           onChoose={(p) => { setPromptsOpen(false); writePrompt(day, p) }} />}
         {bookStyle && <BookStylePanel items={items} at={bookStyle.at} inView={bookStyle.inView} onUseCover={showCover} onClose={() => setBookStyle(null)} returnFocusTo={bookStyleOpener} />}
         {confirmDelete && (

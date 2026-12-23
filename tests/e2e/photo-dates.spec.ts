@@ -99,7 +99,7 @@ test('by touch: tap one, Select a range, tap another', async ({ browser }) => {
   await tile(1).tap()
   await page.getByRole('button', { name: 'Select a range' }).tap()
   await expect(page.getByTestId('photo-grid')).toBeInViewport()
-  await page.getByTestId('photo-grid').evaluate((g) => { g.scrollTop += 500 }) // the grid holds only the rows near the view
+  await page.getByTestId('pick-screen').evaluate((g) => { g.scrollTop += 500 }) // only the rows near the view are there
   await tile(19).tap()
   await expect(page.getByTestId('date-bar')).toContainText('11 selected') // 1, 10-19: name order
   await page.getByLabel('Put on').selectOption({ label: 'Day 1 · 5 Nov 2024' })

@@ -1,8 +1,7 @@
 // The screens of an open trip: Pick -> Crew <-> Edit -> Export, as a step bar once there is a book. Lives inside a
 // BookProvider and owns what spans screens: the per-day pick target, auto-picking when the
 // thumbnails finish, and (re)building the layout.
-import { FolderOpen, History } from 'lucide-react'
-import { CreditsLink } from './CreditsLink'
+import { CreditsButton, CreditsDialog } from './CreditsLink'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { digest, reminderDue } from '../core/backup'
 import { autoLayout } from '../core/layout/autoLayout'
@@ -17,6 +16,7 @@ import { pickPhotos, type Features } from '../core/score'
 import type { TripFolder } from '../platform/folder'
 import { askToKeepStorage } from '../platform/keepStorage'
 import { loadPlaces } from '../platform/places'
+import { useArrangement } from './arrangement'
 import { AssetContext, type AssetSource } from './assets'
 import { FRIENDS_NOTES_WARNING, hasFriendNotes } from '../core/friendNotes'
 import { WRITING_WARNING, hasWriting } from '../core/prompts'
@@ -25,10 +25,11 @@ import { ConfirmDialog } from './ConfirmDialog'
 import { CrewScreen } from './CrewScreen'
 import { Editor } from './Editor/Editor'
 import { ExportScreen } from './ExportScreen'
+import { MoreMenu, StepMenu } from './HeaderMenus'
 import { MAX_PER_DAY, MIN_PER_DAY, PICKS_PER_DAY, PickScreen } from './PickScreen'
 import { Button, Stepper } from './kit'
 import { RelinkSummary, type RelinkInfo } from './RelinkSummary'
-import { SaveControls } from './SaveControls'
+import { SaveControls, useSaveWords } from './SaveControls'
 import { UndoRedo } from './UndoRedo'
 import { VersionsDialog } from './VersionsDialog'
 import { useBook } from './useBook'
@@ -67,7 +68,10 @@ function savedPerDay(items: MediaItem[], picks: string[], offsets: Record<string
 }
 
 export function Workspace({ assets, items: scanned, videos, features, phase, autoPick, onChangeFolder, status, folder = null, folderKey = '', continued = false, relink = null }: Props) {
-  const { book, apply, rewriteQuiet, keepVersion, backup, closeReminder, canSaveProject } = useBook()
+  const { book, apply, rewriteQuiet, keepVersion, backup, closeReminder, canSaveProject, projectError } = useBook()
+  const { size } = useArrangement()
+  const compact = size !== 'wide'
+  const saveWords = useSaveWords(!!folder?.canWrite)
   // Every screen and every build gets the photos on the days they count for (see photoDates), not only as scanned.
   const items = useMemo(() => datedItems(scanned, book), [scanned, book.photos, book.picks, book.cameraOffsetsMin]) // eslint-disable-line react-hooks/exhaustive-deps
   const itemsFor = (b: Book) => datedItems(scanned, b)
@@ -81,6 +85,7 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
   const tab: Tab = (chosen === 'edit' || chosen === 'export') && !hasPages ? 'pick' : chosen
   const [perDay, setPerDay] = useState(() => savedPerDay(items, book.picks, book.cameraOffsetsMin))
   const [spread, setSpread] = useState(0)
+  const [page, setPage] = useState<number | undefined>(undefined) // the page last used, where one is shown at a time
   // Where "Show me" sends Edit (the page, and the element to select if any); cleared once handed over, so a later
   // visit to Edit starts unselected.
   const [showSelection, setShowSelection] = useState<{ pageId: string; elId: string | null } | null>(null)
@@ -92,6 +97,12 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
   const busy = phase !== 'done'
   const [versionsOpen, setVersionsOpen] = useState(false)
   const versionsButton = useRef<HTMLButtonElement>(null)
+  const [creditsOpen, setCreditsOpen] = useState(false)
+  const creditsButton = useRef<HTMLButtonElement>(null)
+  // On a phone or tablet both are in this menu. The window may have changed since a dialog was opened, so the button to
+  // give the focus back to is whichever is there when it closes.
+  const moreButton = useRef<HTMLButtonElement>(null)
+  const creditsOpener = useMemo(() => ({ get current() { return creditsButton.current ?? moreButton.current } }), [])
   // A restore's relink notice replaces the one from opening; the counter remounts it so a dismissed notice shows again.
   const [restored, setRestored] = useState<{ info: RelinkInfo | null; n: number } | null>(null)
   const relinkShown = restored ? restored.info : relink
@@ -209,34 +220,41 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
 
   return (
     <AssetContext.Provider value={assets}>
-      <div style={{ display: 'flex', flexDirection: 'column', height: '100svh', minHeight: 480, textAlign: 'left' }}>
-        <header className="tb-header">
-          <div className="tb-header__brand">
-            <span className="tb-wordmark">Travel Book</span>
-            {folder?.name && (
-              <>
-                {/* The CSS ellipsis and title only help a mouse; the full name is always in the text for everyone else. */}
-                <span className="tb-header__trip" title={folder.name} aria-hidden="true">{folder.name}</span>
-                <span className="tb-sr-only">{folder.name}</span>
-              </>
-            )}
-          </div>
-          <nav aria-label="Book steps"><Stepper<Tab> steps={steps} current={tab} onSelect={setTab} /></nav>
+      <div className="tb-workspace">
+        <header className={compact ? 'tb-header tb-header--compact' : 'tb-header'}>
+          {size !== 'small' && (
+            <div className="tb-header__brand">
+              <span className="tb-wordmark">Travel Book</span>
+              {!compact && folder?.name && (
+                <>
+                  {/* The CSS ellipsis and title only help a mouse; the full name is always in the text for everyone else. */}
+                  <span className="tb-header__trip" title={folder.name} aria-hidden="true">{folder.name}</span>
+                  <span className="tb-sr-only">{folder.name}</span>
+                </>
+              )}
+            </div>
+          )}
+          <nav aria-label="Book steps">
+            {size === 'small' ? <StepMenu<Tab> steps={steps} current={tab} onSelect={setTab} /> : <Stepper<Tab> steps={steps} current={tab} onSelect={setTab} />}
+          </nav>
           <div className="tb-header__actions">
-            {status}
+            {!compact && status}
             <UndoRedo />
-            <SaveControls canWrite={!!folder?.canWrite} />
-            {folderKey && (
-              <Button variant="ghost" size="sm" ref={versionsButton} className="tb-header__collapse" icon={<History size={16} />} title="Versions" onClick={() => setVersionsOpen(true)}>
-                <span className="tb-header__label">Versions</span>
-              </Button>
-            )}
-            <Button variant="ghost" size="sm" className="tb-header__collapse" icon={<FolderOpen size={16} />} title="Change folder" onClick={onChangeFolder}>
-              <span className="tb-header__label">Change folder</span>
-            </Button>
-            <CreditsLink />
+            <SaveControls canWrite={!!folder?.canWrite} compact={compact} />
+            {compact
+              ? <MoreMenu buttonRef={moreButton} folderName={folder?.name} status={canSaveProject ? saveWords.label : null} versions={!!folderKey}
+                  onChoose={(k) => (k === 'versions' ? setVersionsOpen(true) : k === 'folder' ? onChangeFolder() : setCreditsOpen(true))} />
+              : (
+                <>
+                  {folderKey && <Button variant="ghost" size="sm" ref={versionsButton} title="Versions" onClick={() => setVersionsOpen(true)}>Versions</Button>}
+                  <Button variant="ghost" size="sm" title="Change folder" onClick={onChangeFolder}>Change folder</Button>
+                  <CreditsButton ref={creditsButton} onClick={() => setCreditsOpen(true)} />
+                </>
+              )}
           </div>
         </header>
+        {/* In the header there is no room for it: how the photos are coming in, and what went wrong. */}
+        {compact && <div className="tb-header__line">{status}{projectError && <span role="alert" className="tb-header__error">{projectError}</span>}</div>}
         {lineSince !== null && <BackupLine downloadedAt={downloadedAt} onClose={() => { lineClosed.current = true; setLineSince(null); if (!downloadedAt) closeReminder() }} />}
         {relinkShown && <RelinkSummary key={restored?.n ?? 0} info={relinkShown} />}
         {findingPlaces && <p role="status" className="tb-hint" style={{ margin: '8px 16px' }}>Finding place names…</p>}
@@ -247,7 +265,8 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
               onBuild={() => (hasPages ? setConfirmRebuild(true) : build())} onTrim={changeTrim} />
           )}
           {tab === 'crew' && <CrewScreen items={items} />}
-          {tab === 'edit' && hasPages && <Editor assets={assets} items={items} initialSpread={spread} onSpreadChange={setSpread} initialSelection={showSelection} />}
+          {tab === 'edit' && hasPages && <Editor assets={assets} items={items} initialSpread={spread} onSpreadChange={setSpread}
+            initialPage={size === 'small' ? page : undefined} onPageChange={setPage} initialSelection={showSelection} />}
           {/* Kept mounted once opened, so a running export survives a look at another tab. */}
           {exportOpened && hasPages && (
             <div style={{ display: tab === 'export' ? 'contents' : 'none' }}>
@@ -256,9 +275,10 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
           )}
         </div>
         {versionsOpen && (
-          <VersionsDialog folder={folder} folderKey={folderKey} items={items} onClose={() => { setVersionsOpen(false); versionsButton.current?.focus() }}
+          <VersionsDialog folder={folder} folderKey={folderKey} items={items} onClose={() => { setVersionsOpen(false); (versionsButton.current ?? moreButton.current)?.focus() }}
             onRestored={(info) => setRestored((r) => ({ info, n: (r?.n ?? 0) + 1 }))} />
         )}
+        {creditsOpen && <CreditsDialog opener={creditsOpener} onClose={() => setCreditsOpen(false)} />}
         {confirmRebuild && (
           <ConfirmDialog title="Rebuild the layout?" confirmLabel="Replace my layout" onCancel={() => setConfirmRebuild(false)} onConfirm={build}
             message={`This replaces your page layout: the pages are laid out again from the picked photos and your edits on them are lost. The crew, title and picks stay. You can undo it from the editor.${noDateWarning}${friendsNotesWarning}`} />

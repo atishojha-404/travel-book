@@ -3,6 +3,7 @@
 import { useMemo } from 'react'
 import type { MediaItem } from '../../core/media'
 import type { PhotoRef } from '../../core/model'
+import { useArrangement } from '../arrangement'
 import { Button, Modal, type ModalProps } from '../kit'
 import { formatDay } from '../PickScreen'
 import { PhotoGrid, PhotoThumb, type GridSection } from '../PhotoGrid'
@@ -24,6 +25,7 @@ interface Props {
 
 /** A modal (see kit/Modal): focus goes back to `returnFocusTo` on close. */
 export function PhotoPicker({ photos, items, current, onPick, onCancel, returnFocusTo }: Props) {
+  const { size, sideways } = useArrangement()
   const sections = useMemo<GridSection<PhotoRef>[]>(() => {
     const days = new Map<string, PhotoRef[]>()
     const undated: PhotoRef[] = []
@@ -47,7 +49,7 @@ export function PhotoPicker({ photos, items, current, onPick, onCancel, returnFo
       </div>
       {photos.length === 0
         ? <p className="tb-hint">This book has no photos.</p>
-        : <PhotoGrid sections={sections} itemKey={(p) => p.id} label="Photos" renderItem={(p) => (
+        : <PhotoGrid sections={sections} itemKey={(p) => p.id} label="Photos" columns={size === 'small' ? (sideways ? 6 : 3) : undefined} renderItem={(p) => (
             <button type="button" aria-label={p.relPath} title={p.relPath} aria-current={p.id === current || undefined} onClick={() => onPick(p.id)}
               className="tb-editor__picker-tile">
               <PhotoThumb id={p.id} alt="" />

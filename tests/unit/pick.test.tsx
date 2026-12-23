@@ -3,6 +3,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { MediaItem } from '../../src/core/media'
 import { newBook, type Book } from '../../src/core/model'
+import { ArrangementContext, type Arrangement } from '../../src/ui/arrangement'
 import { AssetContext, type AssetSource } from '../../src/ui/assets'
 import { PickScreen } from '../../src/ui/PickScreen'
 import { BookProvider, useBook } from '../../src/ui/useBook'
@@ -18,21 +19,46 @@ const assets = (url: string | null = 'data:image/png;base64,AAAA'): AssetSource 
   photoUrl: async () => url, userStickerUrl: async () => null, saveUserSticker: async () => ({ id: 'x', relPath: 'x' }),
 })
 
-function setup(items: MediaItem[], opts: { videos?: string[]; picks?: string[]; url?: string | null; pages?: boolean; busy?: boolean } = {}) {
+function setup(items: MediaItem[], opts: { videos?: string[]; picks?: string[]; url?: string | null; pages?: boolean; busy?: boolean; at?: Arrangement } = {}) {
   const book: Book = { ...newBook('T', 'A'), picks: opts.picks ?? [], pages: opts.pages ? [{ id: 'pg', kind: 'cover', background: 'kraft', elements: [] }] : [] }
   let api!: ReturnType<typeof useBook>
   function Probe() { api = useBook(); return null }
   const onPerDay = vi.fn(), onBuild = vi.fn()
   const r = render(
+    <ArrangementContext.Provider value={opts.at ?? { size: 'wide', sideways: true }}>
     <AssetContext.Provider value={assets(opts.url)}>
       <BookProvider initial={book} folderKey="k" save={async () => {}}>
         <Probe />
         <PickScreen items={items} videos={opts.videos ?? []} perDay={8} onPerDay={onPerDay} onBuild={onBuild} onTrim={() => {}} hasPages={!!opts.pages} busy={!!opts.busy} />
       </BookProvider>
-    </AssetContext.Provider>,
+    </AssetContext.Provider>
+    </ArrangementContext.Provider>,
   )
   return { r, api: () => api, onPerDay, onBuild }
 }
+
+describe('PickScreen on a phone', () => {
+  const PHONE: Arrangement = { size: 'small', sideways: false }
+  it('has the settings folded, and Build book in a bar of its own', () => {
+    const { r, onBuild } = setup([item(0)], { at: PHONE, picks: ['p0.jpg'] })
+    expect(Array.from(r.container.querySelectorAll('details')).map((d) => d.open)).toEqual([false, false])
+    const build = within(r.container.querySelector<HTMLElement>('.tb-pick__foot')!).getByRole('button', { name: 'Build book' })
+    expect(within(r.container).getAllByRole('button', { name: 'Build book' })).toHaveLength(1)
+    fireEvent.click(build)
+    expect(onBuild).toHaveBeenCalled()
+  })
+  it('gives that bar up to the dates while photos are selected for a day', () => {
+    const { r } = setup([item(0), item(1, { id: 'u.jpg', relPath: 'u.jpg', takenAt: null })], { at: PHONE })
+    fireEvent.click(within(r.container).getByRole('button', { name: /^u\.jpg, no date/ }))
+    expect(r.container.querySelector('.tb-pick__foot')).toBeNull()
+    expect(within(r.container).getByTestId('date-bar')).toBeTruthy()
+  })
+  it('keeps the settings open on a laptop', () => {
+    const { r } = setup([item(0)])
+    expect(r.container.querySelector('details')!.open).toBe(true)
+    expect(r.container.querySelector('.tb-pick__foot')).toBeNull()
+  })
+})
 
 describe('PickScreen', () => {
   it('disables the page size while the folder is still loading, and enables it when done', () => {

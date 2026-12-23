@@ -11,6 +11,8 @@ interface Props {
   userStickers: Book['userStickers']
   onAdd(stickerId: string): void
   onUpload(file: File): Promise<void>
+  /** In a drawer, which has the heading: only what is under it. */
+  bare?: boolean
 }
 
 function StickerImg({ id, url }: { id: string; url: string | null }) {
@@ -29,7 +31,7 @@ function UserSticker({ id, userStickers, onAdd }: { id: string; userStickers: Bo
   )
 }
 
-export function StickerTray({ stickers, userStickers, onAdd, onUpload }: Props) {
+export function StickerTray({ stickers, userStickers, onAdd, onUpload, bare = false }: Props) {
   const [error, setError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
 
@@ -44,10 +46,9 @@ export function StickerTray({ stickers, userStickers, onAdd, onUpload }: Props) 
   }
 
   const cats = [...STICKER_CATEGORIES, ...new Set(stickers.map((s) => s.category).filter((c) => !(STICKER_CATEGORIES as readonly string[]).includes(c)))]
-  return (
-    <aside aria-label="Stickers" className="tb-editor__panel tb-editor__panel--tray">
-      <h2 className="tb-editor__title">Stickers</h2>
-      <p className="tb-hint">Click to add, or drag onto a page.</p>
+  const tray = (
+    <>
+      <p className="tb-hint">{bare ? 'Tap to add to the page.' : 'Click to add, or drag onto a page.'}</p>
       <label className="tb-btn tb-btn--secondary tb-btn--sm tb-filebtn tb-editor__upload">
         <Upload aria-hidden="true" className="tb-icon" />
         {busy ? 'Saving…' : 'Upload sticker'}
@@ -80,6 +81,13 @@ export function StickerTray({ stickers, userStickers, onAdd, onUpload }: Props) 
           </section>
         )
       })}
+    </>
+  )
+  if (bare) return tray
+  return (
+    <aside aria-label="Stickers" className="tb-editor__panel tb-editor__panel--tray">
+      <h2 className="tb-editor__title">Stickers</h2>
+      {tray}
     </aside>
   )
 }

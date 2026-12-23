@@ -36,4 +36,28 @@ describe('PhotoGrid', () => {
     rerender(grid(10))
     expect(shown(container)).toContain('i0')
   })
+
+  it('fits a given number of columns to its width, keeping the shape of the tiles', () => {
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { get: () => 366, configurable: true })
+    try {
+      const cols = { current: 0 }
+      const { container } = render(<PhotoGrid columns={3} colsRef={cols} sections={[{ key: 's', items: ids(7) }]} itemKey={(x) => x} renderItem={(x) => <span data-k={x}>{x}</span>} />)
+      const tiles = Array.from(container.querySelectorAll<HTMLElement>('[data-k]')).map((e) => e.parentElement!)
+      expect(tiles[0].style.width).toBe('118px')
+      expect(parseFloat(tiles[0].style.height)).toBeCloseTo((118 * 120) / 132, 1)
+      expect(tiles[0].parentElement!.children).toHaveLength(3)
+      expect(cols.current).toBe(3)
+    } finally { Reflect.deleteProperty(HTMLElement.prototype, 'clientWidth') }
+  })
+
+  it('scrolls with what it is in, rendering only the rows in view there', async () => {
+    const outer = { current: null as HTMLDivElement | null }
+    function Page() { return <div ref={outer} data-testid="outer"><PhotoGrid scrollWith={outer} sections={[{ key: 's', items: ids(1000) }]} itemKey={(x) => x} renderItem={(x) => <span data-k={x}>{x}</span>} /></div> }
+    const { container } = render(<Page />)
+    expect(shown(container)).toContain('i0')
+    expect(shown(container).length).toBeLessThan(100)
+    await scrollTo(container.querySelector('[data-testid="outer"]') as HTMLElement, 10_000)
+    expect(shown(container)).not.toContain('i0')
+    expect(shown(container).length).toBeGreaterThan(0)
+  })
 })

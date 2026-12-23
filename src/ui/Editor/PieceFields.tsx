@@ -1,6 +1,7 @@
 // The Inspector's fields for a travel piece: a text field per field (the postcard Message is multi-line, the
 // day's Distance short), Weather and Mood as icon swatches with a "None" that removes the value, and the accent
 // colour. Text commits on blur or Enter, so each edit is one undo step; a swatch or colour change is one too.
+import type { ApplyOptions } from '../../core/ops'
 import { Minus } from 'lucide-react'
 import type { PieceEl } from '../../core/model'
 import { LIMITS } from '../../core/serialize'
@@ -12,8 +13,10 @@ import { SwatchGroup, type SwatchOption } from './PagePaper'
 export interface PieceFieldsProps {
   el: PieceEl
   /** Sets a field; '' removes it. */
-  onField(key: string, value: string): void
+  onField(key: string, value: string, opts?: ApplyOptions): void
   onColor(hex: string): void
+  /** Each letter typed is applied at once (see Field). */
+  live?: boolean
 }
 
 const NONE = 'none'
@@ -27,7 +30,7 @@ const choiceOptions = (list: PieceChoice[]): SwatchOption<string>[] => [
   })),
 ]
 
-export function PieceFields({ el, onField, onColor }: PieceFieldsProps) {
+export function PieceFields({ el, onField, onColor, live }: PieceFieldsProps) {
   return (
     <>
       {PIECE_FIELDS[el.kind].map(({ key, label }) => {
@@ -43,7 +46,7 @@ export function PieceFields({ el, onField, onColor }: PieceFieldsProps) {
           <Field key={key} label={label} value={el.fields[key] ?? ''} maxLength={LIMITS.stringChars}
             multiline={el.kind === 'postcard' && key === 'message'}
             className={el.kind === 'day' && key === 'distance' ? 'tb-editor__field--short' : undefined}
-            onCommit={(v) => onField(key, v)} />
+            onCommit={(v, opts) => onField(key, v, opts)} live={live ? (v, opts) => onField(key, v, opts) : undefined} />
         )
       })}
       <Field label="Colour" type="color" value={el.color} onCommit={onColor} />

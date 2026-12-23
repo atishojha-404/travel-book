@@ -375,7 +375,7 @@ export function App() {
             <li><span className="tb-start__step-icon" aria-hidden="true"><Users /></span>Add your crew</li>
             <li><span className="tb-start__step-icon" aria-hidden="true"><Printer /></span>Print the book</li>
           </ol>
-          <p className="tb-start__privacy"><ShieldCheck className="tb-icon" aria-hidden="true" /> Your photos never leave this computer.</p>
+          <p className="tb-start__privacy"><ShieldCheck className="tb-icon" aria-hidden="true" /> Your photos never leave this device.</p>
           {!hasFolderWriteAccess() && (
             <Callout tone="info">
               <p>This browser opens folders read-only; the book will be downloaded instead of saved into the folder.</p>

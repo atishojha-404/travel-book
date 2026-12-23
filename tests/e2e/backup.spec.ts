@@ -15,7 +15,15 @@ const countRequests = (page: Page) => page.addInitScript(() => {
 const asked = (page: Page) => page.evaluate(() => (window as unknown as { asked: number }).asked)
 const status = (page: Page) => page.getByTestId('project-status')
 const line = (page: Page) => page.getByTestId('backup-line')
-const autosaved = (page: Page) => expect(page.getByTestId('save-status')).toHaveAttribute('data-state', 'saved', { timeout: 10_000 })
+/** On a phone, Add text and how the autosave stands are in drawers. */
+const onPhone = async (page: Page) => (await page.locator('html').getAttribute('data-size')) === 'small'
+const inBar = (page: Page, name: string) => page.getByRole('toolbar', { name: 'Editor' }).getByRole('button', { name, exact: true })
+async function autosaved(page: Page) {
+  const phone = await onPhone(page)
+  if (phone) await inBar(page, 'More').click()
+  await expect(page.getByTestId('save-status')).toHaveAttribute('data-state', 'saved', { timeout: 10_000 })
+  if (phone) await inBar(page, 'More').click()
+}
 const top = async (page: Page) => (await page.getByTestId('editor').boundingBox())!.y
 
 async function open(page: Page) {
@@ -30,7 +38,10 @@ async function cont(page: Page) {
   await expect(page.getByTestId('editor')).toBeVisible()
 }
 async function edit(page: Page) {
-  await page.getByRole('button', { name: 'Add text' }).click()
+  if (await onPhone(page)) {
+    await inBar(page, 'Add').click()
+    await page.locator('.tb-drawer').getByRole('button', { name: 'Text', exact: true }).click()
+  } else await page.getByRole('button', { name: 'Add text' }).click()
   await page.keyboard.press('Escape')
 }
 

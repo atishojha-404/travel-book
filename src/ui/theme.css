@@ -597,7 +597,8 @@ a {
   box-shadow: var(--tb-shadow-sm);
 }
 
-.tb-step[aria-current='step'] .tb-step__num {
+.tb-step[aria-current='step'] .tb-step__num,
+.tb-step__num--on {
   background: var(--tb-accent);
   border-color: var(--tb-accent);
   color: var(--tb-on-accent);
@@ -726,10 +727,142 @@ input[type='radio'] {
   margin-top: var(--tb-space-5);
 }
 
+/* On a phone a dialog is the whole screen, with its name at the top and its buttons at the bottom in view. A question
+   (ConfirmDialog, an alertdialog) stays a small box. */
+[data-size='small'] .tb-dialog-backdrop:has(> [role='dialog']) {
+  place-items: stretch;
+  padding: 0;
+}
+
+[data-size='small'] .tb-dialog[role='dialog'] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tb-space-2);
+  width: 100%;
+  height: 100svh;
+  height: 100dvh;
+  max-height: none;
+  padding: 0 max(var(--tb-space-4), env(safe-area-inset-right)) 0 max(var(--tb-space-4), env(safe-area-inset-left));
+  border: 0;
+  border-radius: 0;
+}
+
+[data-size='small'] .tb-dialog[role='dialog'] > * {
+  flex: none;
+}
+
+[data-size='small'] .tb-dialog[role='dialog'] > :is(h2, .tb-editor__picker-head, .tb-bookstyle__head) {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0;
+  padding: max(var(--tb-space-3), env(safe-area-inset-top)) 0 var(--tb-space-2);
+  background: var(--tb-surface);
+}
+
+[data-size='small'] .tb-dialog[role='dialog'] .tb-dialog-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: auto;
+  padding: var(--tb-space-2) 0 max(var(--tb-space-3), env(safe-area-inset-bottom));
+  background: var(--tb-surface);
+}
+
 .tb-changefolder {
   display: grid;
   gap: var(--tb-space-3);
   justify-items: center;
+}
+
+/* ---------- Drawer: a panel beside the content on phones and tablets ---------- */
+.tb-drawer {
+  display: flex;
+  flex-direction: column;
+  flex: none;
+  min-height: 0;
+  box-sizing: border-box;
+  background: var(--tb-surface);
+  color: var(--tb-ink);
+  text-align: start;
+  animation: tb-drawer-up var(--tb-duration) ease;
+}
+
+.tb-drawer[data-from='bottom'] {
+  height: 50%;
+  border-top: 1px solid var(--tb-border);
+  border-radius: 14px 14px 0 0;
+  box-shadow: 0 -4px 16px rgb(0 0 0 / 0.12);
+}
+
+.tb-drawer[data-tall] {
+  height: 85%;
+}
+
+.tb-drawer[data-from='side'] {
+  width: min(300px, 45%);
+  border-inline-start: 1px solid var(--tb-border);
+  animation-name: tb-drawer-in;
+}
+
+@keyframes tb-drawer-up {
+  from { transform: translateY(24px); opacity: 0; }
+}
+
+@keyframes tb-drawer-in {
+  from { transform: translateX(24px); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tb-drawer {
+    animation: none;
+  }
+}
+
+/* Taller than it looks, for a finger. */
+.tb-drawer__grip {
+  flex: none;
+  display: grid;
+  place-items: center;
+  height: 20px;
+  margin-bottom: -8px;
+  cursor: grab;
+  touch-action: none;
+}
+
+.tb-drawer__grip::before {
+  content: '';
+  width: 40px;
+  height: 4px;
+  border-radius: 2px;
+  background: var(--tb-border-strong);
+}
+
+.tb-drawer__head {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: var(--tb-space-1);
+  padding: var(--tb-space-1) var(--tb-space-2) var(--tb-space-1) var(--tb-space-4);
+}
+
+.tb-drawer__head h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-size: var(--tb-fs-md);
+}
+
+.tb-drawer__head h2:focus {
+  outline: none;
+}
+
+.tb-drawer__body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: var(--tb-space-1) var(--tb-space-4) var(--tb-space-4);
 }
 
 /* ---------- Utilities ---------- */
@@ -1242,6 +1375,14 @@ input[type='radio'] {
 }
 
 /* ---------- Workspace header ---------- */
+.tb-workspace {
+  display: flex;
+  flex-direction: column;
+  height: 100svh;
+  height: 100dvh;
+  text-align: left;
+}
+
 .tb-header {
   position: sticky;
   top: 0;
@@ -1281,46 +1422,67 @@ input[type='radio'] {
   margin-inline-start: auto;
 }
 
-/* Narrow screens: the header is two or three compact rows and scrolls away instead of covering the page. */
-.tb-header__collapse .tb-btn__icon {
+/* Phones and tablets: one row, which leaves the screen to the book. */
+.tb-header--compact {
+  flex-wrap: nowrap;
+  gap: var(--tb-space-3);
+  min-height: 48px;
+  box-sizing: border-box;
+  padding: 6px max(var(--tb-space-3), env(safe-area-inset-right)) 6px max(var(--tb-space-3), env(safe-area-inset-left));
+  padding-top: max(6px, env(safe-area-inset-top));
+}
+
+.tb-header--compact .tb-header__actions {
+  flex-wrap: nowrap;
+  gap: var(--tb-space-1);
+}
+
+.tb-header--compact .tb-header__brand {
+  flex: none;
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .tb-header--compact .tb-header__brand {
+    display: none;
+  }
+}
+
+.tb-header__line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tb-space-1) var(--tb-space-3);
+  flex: none;
+  max-height: 40svh;
+  overflow-y: auto;
+  padding-inline: var(--tb-space-3);
+  background: var(--tb-surface);
+}
+
+.tb-header__line .tb-status__summary {
   display: none;
 }
 
-@media (max-width: 600px) {
-  .tb-header {
-    position: static;
-    gap: var(--tb-space-1) var(--tb-space-3);
-    padding: var(--tb-space-1) var(--tb-space-3);
-  }
-  .tb-header__actions {
-    gap: var(--tb-space-1);
-  }
-  .tb-header__actions .tb-status__summary {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    padding: 0;
-    margin: -1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
-  .tb-header__collapse {
-    width: 30px;
-    padding: 0;
-  }
-  .tb-header__collapse .tb-btn__icon {
-    display: inline-flex;
-    margin: 0;
-  }
-  .tb-header__label {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    overflow: hidden;
-    clip: rect(0 0 0 0);
-    white-space: nowrap;
-  }
+/* How the book stands to its saved copy, where there is no room for the words. */
+.tb-savedot {
+  flex: none;
+  width: 10px;
+  height: 10px;
+  margin-inline: 2px 6px;
+  border-radius: 50%;
+  background: var(--tb-border-strong);
+}
+
+.tb-savedot[data-state='unsaved'] {
+  background: var(--tb-accent);
+}
+
+.tb-savedot[data-state='saved'] {
+  background: var(--tb-success);
+}
+
+.tb-savedot[data-state='error'] {
+  background: var(--tb-danger-ink);
 }
 
 .tb-header__error {
@@ -1400,6 +1562,12 @@ input[type='radio'] {
   color: var(--tb-muted);
   font-size: var(--tb-fs-sm);
   text-align: center;
+}
+
+.tb-grid.tb-grid--inline {
+  flex: none;
+  height: auto;
+  overflow: visible;
 }
 
 /* ---------- Pick screen ---------- */
@@ -1814,27 +1982,49 @@ input[type='radio'] {
   color: var(--tb-accent-ink);
 }
 
-/* On a phone the settings above leave the photos no room: the screen scrolls, and the bar stays at the bottom of it. */
-@media (max-width: 600px) {
-  .tb-pick {
-    overflow-y: auto;
-  }
+/* On a phone the settings above leave the photos no room: the screen scrolls as one, and the bar stays at the bottom of it. */
+[data-size='small'] .tb-pick {
+  gap: var(--tb-space-2);
+  overflow-y: auto;
+  padding: var(--tb-space-2) max(var(--tb-space-3), env(safe-area-inset-right)) 0 max(var(--tb-space-3), env(safe-area-inset-left));
+  scroll-padding-bottom: 72px;
+}
 
-  .tb-pick:has(.tb-datebar) {
-    scroll-padding-bottom: 200px; /* the bar at its tallest */
-  }
+[data-size='small'] .tb-pick:has(.tb-datebar) {
+  scroll-padding-bottom: 200px; /* the bar at its tallest */
+}
 
-  .tb-pick > .tb-grid {
-    flex: 1 0 auto;
-    height: 60svh;
-  }
+[data-size='small'] .tb-pick > * {
+  flex: none;
+}
 
-  .tb-datebar {
-    position: sticky;
-    bottom: 0;
-    z-index: 5;
-    padding: var(--tb-space-2) var(--tb-space-3);
-  }
+[data-size='small'] .tb-pick__end {
+  align-items: stretch;
+  margin: 0;
+}
+
+[data-size='small'] .tb-pick__panel {
+  flex: 1 1 100%;
+}
+
+[data-size='small'] .tb-datebar,
+.tb-pick__foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin-top: auto;
+  padding: var(--tb-space-2) var(--tb-space-3) max(var(--tb-space-2), env(safe-area-inset-bottom));
+}
+
+.tb-pick__foot {
+  margin-inline: calc(-1 * var(--tb-space-3));
+  background: var(--tb-surface);
+  border-top: 1px solid var(--tb-border);
+}
+
+.tb-pick__foot .tb-btn {
+  width: 100%;
+  min-height: 44px;
 }
 
 /* ---------- Crew screen ---------- */
@@ -2147,18 +2337,38 @@ input[type='radio'] {
   box-shadow: 0 0 0 2px var(--tb-surface), 0 0 0 3px var(--tb-border-strong);
 }
 
-@media (max-width: 760px) {
-  .tb-crew {
-    flex-direction: column;
-    height: auto;
-  }
-  .tb-crew__main {
-    max-height: none;
-    width: 100%;
-  }
-  .tb-crew__head {
-    flex-wrap: wrap;
-  }
+/* Tablets: the previews take under half, scaled to it (see CrewScreen). */
+[data-size='medium'] .tb-crew__main {
+  min-width: 0;
+}
+
+[data-size='medium'] .tb-crew__previews {
+  flex: 0 0 45%;
+  min-width: 0;
+}
+
+/* Phones: one column that scrolls, the form first. */
+[data-size='small'] .tb-crew {
+  flex-direction: column;
+  align-items: stretch;
+  overflow-y: auto;
+  padding: var(--tb-space-3) max(var(--tb-space-3), env(safe-area-inset-right)) max(var(--tb-space-4), env(safe-area-inset-bottom)) max(var(--tb-space-3), env(safe-area-inset-left));
+}
+
+[data-size='small'] :is(.tb-crew__main, .tb-crew__previews) {
+  flex: none;
+  min-width: 0;
+  max-height: none;
+  overflow: visible;
+}
+
+[data-size='small'] .tb-crew__tools {
+  flex: 1 1 100%;
+  justify-content: flex-end;
+}
+
+[data-size='small'] :is(.tb-crew__head, .tb-crew__addrow, .tb-crew__names, .tb-crew__fields) {
+  flex-wrap: wrap;
 }
 
 .tb-crew__remove {
@@ -2254,6 +2464,255 @@ input[type='radio'] {
   font-weight: 600;
 }
 
+/* ---------- Editor on phones and tablets: the bar, page turning and what is in the drawers ---------- */
+.tb-bar {
+  flex: none;
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  box-sizing: border-box;
+  background: var(--tb-surface);
+}
+
+.tb-bar__btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--tb-space-2);
+  min-width: 44px;
+  min-height: 44px;
+  padding: 2px var(--tb-space-3);
+  border: 0;
+  border-radius: var(--tb-radius-control);
+  background: transparent;
+  color: var(--tb-ink);
+  font: inherit;
+  font-size: var(--tb-fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tb-bar__btn svg,
+.tb-tile svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.tb-bar__btn[aria-expanded='true'] {
+  background: var(--tb-accent-tint);
+  color: var(--tb-accent-ink);
+}
+
+.tb-bar__btn--danger {
+  color: var(--tb-danger-ink);
+}
+
+[data-size='medium'] .tb-bar {
+  flex-wrap: wrap;
+  padding: 2px var(--tb-space-3);
+  border-bottom: 1px solid var(--tb-border);
+}
+
+[data-size='medium'] .tb-bar .tb-turner {
+  margin-inline-end: auto;
+}
+
+[data-size='small'] .tb-bar__btn {
+  flex: 1 1 0;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 2px;
+  font-size: 11px;
+  line-height: 1.2;
+}
+
+[data-size='small']:not([data-sideways]) .tb-bar {
+  padding: 4px max(var(--tb-space-1), env(safe-area-inset-right)) max(4px, env(safe-area-inset-bottom)) max(var(--tb-space-1), env(safe-area-inset-left));
+  border-top: 1px solid var(--tb-border);
+}
+
+/* A phone held sideways: a rail at the side, so that the height is the book's; what went wrong is said above both. */
+[data-size='small'][data-sideways] .tb-editor {
+  display: grid;
+  grid-template: auto minmax(0, 1fr) / auto minmax(0, 1fr);
+}
+
+[data-size='small'][data-sideways] .tb-editor__failed {
+  grid-area: 1 / 1 / 2 / -1;
+}
+
+[data-size='small'][data-sideways] :is(.tb-bar, .tb-draw__bar) {
+  grid-area: 2 / 1;
+  display: flex;
+  flex-flow: column nowrap;
+  box-sizing: border-box;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 2px 2px max(2px, env(safe-area-inset-bottom)) max(2px, env(safe-area-inset-left));
+  border: 0;
+  border-inline-end: 1px solid var(--tb-border);
+}
+
+[data-size='small'][data-sideways] .tb-bar {
+  width: calc(64px + env(safe-area-inset-left));
+}
+
+[data-size='small'][data-sideways] .tb-editor__main {
+  grid-area: 2 / 2;
+}
+
+/* The pens in the rail, with Done always in reach under them. */
+[data-size='small'][data-sideways] .tb-draw__bar {
+  align-items: stretch;
+  width: calc(150px + env(safe-area-inset-left));
+}
+
+[data-size='small'][data-sideways] .tb-draw__bar .tb-paper__group {
+  display: block;
+}
+
+[data-size='small'] .tb-draw__bar .tb-draw__options {
+  flex-wrap: wrap;
+}
+
+[data-size='small'][data-sideways] .tb-draw__done {
+  position: sticky;
+  bottom: 0;
+  flex: none;
+  margin: auto 0 0;
+}
+
+[data-size='small']:not([data-sideways]) .tb-draw__bar {
+  padding-bottom: max(6px, env(safe-area-inset-bottom));
+  border: 0;
+  border-top: 1px solid var(--tb-border);
+}
+
+/* iPhones zoom into a field with smaller letters, away from the page it changes. */
+html:not([data-size='wide']) :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file']), select, textarea) {
+  font-size: 16px;
+}
+
+[data-size='small'][data-sideways] .tb-bar__btn {
+  min-height: 40px;
+}
+
+[data-size='small'][data-sideways] .tb-turner {
+  flex-wrap: wrap;
+}
+
+[data-size='small'][data-sideways] .tb-turner .tb-editor__spread {
+  order: 3;
+  width: 100%;
+  min-width: 0;
+  font-size: 10px;
+  white-space: normal;
+}
+
+[data-size='small'][data-sideways] .tb-turner .tb-iconbtn {
+  width: 29px;
+}
+
+.tb-turner {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--tb-surface);
+  font-size: var(--tb-fs-sm);
+}
+
+.tb-editor > .tb-turner {
+  border-bottom: 1px solid var(--tb-border);
+}
+
+.tb-editor__failed {
+  flex: none;
+  width: 100%;
+  margin: 0;
+  padding: 2px var(--tb-space-3);
+  box-sizing: border-box;
+  background: var(--tb-danger-tint);
+}
+
+.tb-tiles {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  gap: var(--tb-space-2);
+}
+
+.tb-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  min-height: 60px;
+  padding: var(--tb-space-2);
+  border: 1px solid var(--tb-border);
+  border-radius: var(--tb-radius-control);
+  background: var(--tb-surface);
+  color: var(--tb-ink);
+  font: inherit;
+  font-size: var(--tb-fs-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.tb-tile:disabled {
+  opacity: 0.5;
+}
+
+.tb-choices {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tb-choices__btn {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 6px 0;
+  border: 0;
+  border-bottom: 1px solid var(--tb-border);
+  background: transparent;
+  color: var(--tb-ink);
+  font: inherit;
+  font-size: var(--tb-fs-sm);
+  text-align: start;
+  cursor: pointer;
+}
+
+.tb-choices__btn[aria-disabled='true'] {
+  color: var(--tb-muted);
+  cursor: default;
+}
+
+.tb-choices__btn .tb-menu__reason {
+  width: auto;
+  max-width: none;
+}
+
+.tb-switch {
+  display: flex;
+  align-items: center;
+  gap: var(--tb-space-3);
+  min-height: 44px;
+  font-size: var(--tb-fs-sm);
+  font-weight: 600;
+}
+
+.tb-drawer .tb-editor__save {
+  margin: var(--tb-space-2) 0;
+}
+
+.tb-drawer .tb-editor__stickers {
+  grid-template-columns: repeat(auto-fill, minmax(48px, 1fr));
+}
+
 /* ---------- Draw mode: the Draw toggle, the Drawing bar and the layer over each page ---------- */
 .tb-editor__bar .tb-btn[aria-pressed='true'] {
   background: var(--tb-accent-tint);
@@ -2334,13 +2793,31 @@ input[type='radio'] {
   pointer-events: none;
 }
 
+.tb-editor__main {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+
+html:not([data-size='wide']) .tb-editor__main {
+  overflow: hidden; /* a drawer sliding in */
+}
+
+/* A side drawer lies beside the pages, one from the bottom under them. */
+[data-sideways]:not([data-size='wide']) .tb-editor__main {
+  flex-direction: row;
+}
+
 .tb-editor__body {
+  min-width: 0;
   display: flex;
   flex: 1;
   min-height: 0;
 }
 
-/* The fit in Editor.tsx allows 24 px of padding on each side. */
+/* The fit in Editor.tsx knows this padding (STAGE_PAD). */
 .tb-editor__stage {
   flex: 1;
   min-width: 0;
@@ -2352,6 +2829,14 @@ input[type='radio'] {
   box-sizing: border-box;
   background: var(--tb-canvas);
   box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.08);
+}
+
+:is([data-size='medium'], [data-size='small']) .tb-editor__stage {
+  align-items: safe center; /* a page taller than the stage can be scrolled to its top */
+}
+
+[data-size='small'] .tb-editor__stage {
+  padding: 8px;
 }
 
 .tb-editor__panel {
@@ -2681,6 +3166,10 @@ input[type='radio'] {
   place-items: start end;
 }
 
+[data-size='small'] .tb-bookstyle-backdrop .tb-dialog.tb-bookstyle {
+  max-height: none;
+}
+
 /* Done stays in reach however far down the panel is. */
 .tb-dialog.tb-bookstyle {
   padding-top: 0;
@@ -2967,6 +3456,10 @@ input[type='radio'] {
 
 .tb-editor__picker:focus {
   outline: none;
+}
+
+[data-size='small'] .tb-dialog.tb-editor__picker > .tb-grid {
+  flex: 1;
 }
 
 .tb-editor__picker-head {
@@ -3287,19 +3780,21 @@ input[type='radio'] {
   margin-top: var(--tb-space-3);
 }
 
-@media (max-width: 640px) {
-  .tb-check__row {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-  }
+/* Phones: one column; how bad and where, then what, then what to do about it. */
+[data-size='small'] .tb-export {
+  padding: var(--tb-space-3) max(var(--tb-space-3), env(safe-area-inset-right)) max(var(--tb-space-5), env(safe-area-inset-bottom)) max(var(--tb-space-3), env(safe-area-inset-left));
+}
 
-  .tb-check__message {
-    grid-column: 1 / 3;
-  }
+[data-size='small'] .tb-export > .tb-card {
+  padding: var(--tb-space-4);
+}
 
-  .tb-check__actions {
-    grid-column: 3;
-    grid-row: 1 / 3;
-  }
+[data-size='small'] .tb-check__row {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+[data-size='small'] :is(.tb-check__message, .tb-check__actions) {
+  grid-column: 1 / -1;
 }
 
 /* Photo look (Inspector, a photo selected): frame drawings and filtered thumbnails in the paper swatch grid. */
@@ -3407,6 +3902,20 @@ input[type='radio'] {
   border: 1px solid var(--tb-border);
   border-radius: var(--tb-radius-control);
   box-shadow: var(--tb-shadow-md);
+}
+
+.tb-menu__list--end {
+  left: auto;
+  right: 0;
+}
+
+.tb-menu__head {
+  max-width: 60vw;
+  padding: 6px var(--tb-space-3);
+  border-bottom: 1px solid var(--tb-border);
+  color: var(--tb-muted);
+  font-size: var(--tb-fs-sm);
+  overflow-wrap: anywhere;
 }
 
 .tb-menu__item {

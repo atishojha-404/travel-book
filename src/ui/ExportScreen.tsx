@@ -262,7 +262,7 @@ export function ExportScreen({ items, folder, folderKey, run, share, onShow, act
         </p>
         <p className="tb-hint tb-export__plan-sub">
           {toFolder ? `Saved into ${folder!.name}/exports/.` : files.length > 1 ? 'Downloaded as one zip file.' : 'Downloaded.'}
-          {' '}Photos stay on this computer.
+          {' '}Photos stay on this device.
         </p>
       </div>
 

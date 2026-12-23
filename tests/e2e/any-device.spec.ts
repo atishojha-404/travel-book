@@ -52,3 +52,44 @@ test('the header is one row on phones and tablets, whatever the folder is called
     await page.context().close()
   }))
 })
+
+async function build(page: Page) {
+  await page.getByRole('button', { name: 'Build book' }).click()
+  await expect(page.getByTestId('editor')).toBeVisible()
+  await page.getByRole('button', { name: 'Close this message' }).click() // the reminder to keep a copy
+  await expect(page.getByTestId('backup-line')).toHaveCount(0)
+}
+const bar = (page: Page) => page.getByRole('toolbar', { name: 'Editor' })
+const drawer = (page: Page) => page.locator('.tb-drawer')
+const boxOf = async (page: Page, id: string) => (await page.getByTestId(id).boundingBox())!
+
+test('the book is the biggest thing on the Edit screen', async ({ browser }) => {
+  await Promise.all(([[PHONE, 'width', 340], [PHONE_SIDEWAYS, 'height', 280], [TABLET, 'width', 740], [TABLET_SIDEWAYS, 'width', 1000]] as const).map(async ([dim, side, least]) => {
+    const page = await openAt(browser, dim)
+    await build(page)
+    await page.getByRole('button', { name: /^Next (page|spread)$/ }).click()
+    await expect.poll(async () => (await boxOf(page, 'spread'))[side], { message: dims(dim) }).toBeGreaterThanOrEqual(least)
+    const spread = await boxOf(page, 'spread')
+    expect(spread.x, dims(dim)).toBeGreaterThanOrEqual(0)
+    expect(spread.x + spread.width, dims(dim)).toBeLessThanOrEqual(dim[0])
+    await fits(page, dims(dim))
+    await page.context().close()
+  }))
+})
+
+test('no drawer makes a 320 px screen scroll sideways, whatever the page size', async ({ browser }) => {
+  await Promise.all(['8 in square', '12 in square', 'A4 landscape'].map(async (size) => {
+    const page = await openAt(browser, [320, 640])
+    await page.getByLabel('Page size').selectOption({ label: size })
+    await build(page)
+    await page.getByRole('button', { name: 'Next page' }).click()
+    const spread = await boxOf(page, 'spread')
+    expect(spread.x + spread.width, size).toBeLessThanOrEqual(320)
+    for (const name of ['Add', 'Stickers', 'Page', 'More']) {
+      await bar(page).getByRole('button', { name, exact: true }).click()
+      await fits(page, `${size}, ${name}`)
+      expect(await drawer(page).locator('.tb-drawer__body').evaluate((e) => e.scrollWidth - e.clientWidth), `${size}, ${name}`).toBeLessThanOrEqual(0)
+    }
+    await page.context().close()
+  }))
+})

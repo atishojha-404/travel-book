@@ -59,6 +59,19 @@ interface InspectorProps {
   onFinishAnswer?(pageId: string, elId: string, value: string): void
 }
 
+/** A page's layout and paper. */
+export function PagePanel({ page, pageNumber, items, onChoosePaperPhoto, onOpenBookStyle }: Pick<InspectorProps, 'pageNumber' | 'items' | 'onChoosePaperPhoto' | 'onOpenBookStyle'> & { page: Page }) {
+  const { book, apply } = useBook()
+  return (
+    <>
+      <PageLayout key={`layout-${page.id}`} book={book} page={page} pageIndex={book.pages.indexOf(page)}
+        onApply={(id) => apply(applyLayout(page.id, id, items))} onPanorama={() => apply(makePanorama(page.id))} />
+      <PagePaper key={page.kind === 'cover' || page.kind === 'back' ? 'covers' : page.id} page={page} pageNumber={pageNumber ?? book.pages.indexOf(page) + 1}
+        onChoosePhoto={onChoosePaperPhoto} onOpenBookStyle={onOpenBookStyle} />
+    </>
+  )
+}
+
 export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumber, onChoosePaperPhoto, onOpenBookStyle, items, onFinishAnswer }: InspectorProps) {
   const { book, apply } = useBook()
   const el = selection ? book.pages.find((p) => p.id === selection.pageId)?.elements.find((e) => e.id === selection.elId) : undefined
@@ -72,10 +85,7 @@ export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumbe
               <MousePointerClick aria-hidden="true" className="tb-editor__empty-icon" />
               <p className="tb-hint">Click an element on the page to edit it. Double-click text to type in place.</p>
             </div>
-            {page && <PageLayout key={`layout-${page.id}`} book={book} page={page} pageIndex={book.pages.indexOf(page)}
-              onApply={(id) => apply(applyLayout(page.id, id, items))} onPanorama={() => apply(makePanorama(page.id))} />}
-            {page && <PagePaper key={page.kind === 'cover' || page.kind === 'back' ? 'covers' : page.id} page={page} pageNumber={pageNumber ?? book.pages.indexOf(page) + 1}
-              onChoosePhoto={onChoosePaperPhoto} onOpenBookStyle={onOpenBookStyle} />}
+            {page && <PagePanel page={page} pageNumber={pageNumber} items={items} onChoosePaperPhoto={onChoosePaperPhoto} onOpenBookStyle={onOpenBookStyle} />}
           </>
         : <Fields key={el.id} el={el} patch={(p) => apply(updateElement(selection.pageId, el.id, p))} onDelete={onDelete}
             onText={el.type === 'text' && el.role === 'prompt-answer'

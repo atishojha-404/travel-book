@@ -1,7 +1,8 @@
 // The app on phones, tablets and laptops: how each screen fits, and a whole book made at every size.
 import { expect, test, type Browser, type Page } from '@playwright/test'
-import { cpSync } from 'node:fs'
+import { cpSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { PDFDocument } from 'pdf-lib'
 
 const TRIP = fileURLToPath(new URL('../fixtures/trip', import.meta.url))
 
@@ -249,4 +250,117 @@ test('dialogs fill a phone, with the way out in view', async ({ browser }) => {
     await check('Choose a face', 'Cancel')
     await page.context().close()
   }))
+})
+
+async function exportPdf(page: Page): Promise<Buffer> {
+  const download = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Export PDFs' }).click()
+  const file = await download
+  expect(file.suggestedFilename()).toBe('trip.pdf')
+  return readFileSync(await file.path())
+}
+
+for (const dim of [PHONE, PHONE_SIDEWAYS, TABLET, TABLET_SIDEWAYS]) {
+  test(`a whole book at ${dims(dim)}, from the photos to the PDF`, async ({ browser }) => {
+    test.setTimeout(90_000)
+    const page = await openAt(browser, dim)
+    const errors: string[] = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    const next = () => page.getByRole('button', { name: /^Next (page|spread)$/ }).tap()
+    const open = (name: string) => bar(page).getByRole('button', { name, exact: true }).tap()
+    const pages = async () => Number(await page.getByTestId('editor').getAttribute('data-pages'))
+
+    await goTo(page, 'Crew')
+    await page.getByRole('textbox', { name: 'New person name' }).fill('Asha')
+    await page.getByRole('button', { name: 'Add person' }).tap()
+    await page.getByLabel('Dedication note').fill('For the long way up')
+    await goTo(page, 'Pick')
+    await build(page)
+
+    const spread = page.getByTestId('spread'), photos = spread.locator('[data-testid=el][data-type=photo]')
+    for (let i = 0; i < 2 || (await photos.count()) === 0; i++) await next()
+    await open('Add')
+    await drawer(page).getByRole('button', { name: 'Text', exact: true }).tap()
+    await selected(page).getByRole('button', { name: 'Edit text' }).tap()
+    await drawer(page).getByRole('textbox', { name: 'Text' }).fill('Tea at every stop')
+    await expect(spread).toContainText('Tea at every stop')
+    await selected(page).getByRole('button', { name: 'Done' }).tap()
+    await open('Stickers')
+    const stickers = await spread.locator('[data-type=sticker]').count()
+    await drawer(page).getByRole('button', { name: 'Snow-capped mountain' }).tap()
+    await expect(spread.locator('[data-type=sticker]')).toHaveCount(stickers + 1)
+    await selected(page).getByRole('button', { name: 'Done' }).tap()
+    await open('Page')
+    await drawer(page).getByRole('radio', { name: 'Grid' }).tap()
+    await expect(drawer(page).getByRole('radio', { name: 'Grid' })).toBeChecked()
+    await drawer(page).getByRole('button', { name: /^Delete page/ }).tap()
+    await page.getByRole('alertdialog').getByRole('button', { name: 'Delete page' }).tap()
+    await page.getByRole('button', { name: 'Undo' }).tap()
+
+    // The words are in the book again after the undo, on their page.
+    if (!(await spread.textContent())!.includes('Tea at every stop')) await page.getByRole('button', { name: /^Previous (page|spread)$/ }).tap()
+    await expect(spread).toContainText('Tea at every stop')
+    const n = await pages()
+    await goTo(page, 'Export')
+    await page.getByRole('radio', { name: /^Screen/ }).check()
+    await page.getByRole('checkbox', { name: /One copy per crew member/ }).uncheck()
+    const pdf = await PDFDocument.load(await exportPdf(page))
+    expect(pdf.getPageCount()).toBe(n)
+    expect(errors).toEqual([])
+    await page.context().close()
+  })
+}
+
+test('the size of the screen changes nothing in the PDF', async ({ browser }) => {
+  test.setTimeout(90_000)
+  const page = await (await browser.newContext({ viewport: { width: 1440, height: 900 } })).newPage()
+  await page.clock.setFixedTime(new Date('2026-12-23T10:00:00')) // a PDF says when it was made
+  await page.addInitScript(() => { delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker })
+  await page.goto('/')
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'Open trip folder' }).click()
+  await (await chooser).setFiles(TRIP)
+  await expect(page.getByTestId('status')).toHaveAttribute('data-phase', 'done', { timeout: 30_000 })
+  await build(page)
+  await goTo(page, 'Export')
+  await page.getByRole('radio', { name: /^Screen/ }).check()
+  const wide = await exportPdf(page)
+  expect((await exportPdf(page)).equals(wide)).toBe(true) // it can be told
+
+  await page.setViewportSize({ width: PHONE[0], height: PHONE[1] })
+  await goTo(page, 'Edit')
+  await page.getByRole('button', { name: 'Next page' }).click()
+  await bar(page).getByRole('button', { name: 'More' }).click()
+  await drawer(page).getByRole('checkbox', { name: 'Both pages' }).check()
+  await goTo(page, 'Export')
+  expect((await exportPdf(page)).equals(wide)).toBe(true)
+  await page.context().close()
+})
+
+test('by keyboard on a phone: every button has a name and shows its focus, and drawers give it back', async ({ browser }) => {
+  const page = await openAt(browser, PHONE)
+  await build(page)
+  await page.getByRole('button', { name: /^Step: / }).focus()
+  const seen: string[] = []
+  for (let i = 0; i < 30 && !seen.includes('More'); i++) {
+    await page.keyboard.press('Tab')
+    seen.push(await page.evaluate(() => {
+      const e = document.activeElement as HTMLElement, cs = getComputedStyle(e)
+      const name = e.getAttribute('aria-label') ?? e.textContent!.trim()
+      const shown = cs.outlineStyle !== 'none' || cs.boxShadow !== 'none'
+      return e.matches('button') && !(name && shown) ? `NOT SHOWN OR NAMED: ${e.outerHTML.slice(0, 120)}` : name
+    }))
+  }
+  expect(seen.filter((n) => n.startsWith('NOT'))).toEqual([])
+  for (const n of ['Save', 'More options', 'Next page', 'Add', 'Stickers', 'Page', 'Book style', 'More']) expect(seen).toContain(n)
+  for (const n of ['Add', 'Stickers', 'Page', 'More']) {
+    const button = bar(page).getByRole('button', { name: n, exact: true })
+    await button.focus()
+    await page.keyboard.press('Enter')
+    await expect(drawer(page).getByRole('heading', { level: 2 })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(drawer(page)).toHaveCount(0)
+    await expect(button).toBeFocused()
+  }
+  await page.context().close()
 })

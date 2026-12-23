@@ -56,7 +56,10 @@ describe('PhotoGrid', () => {
     const { container } = render(<Page />)
     expect(shown(container)).toContain('i0')
     expect(shown(container).length).toBeLessThan(100)
-    await scrollTo(container.querySelector('[data-testid="outer"]') as HTMLElement, 10_000)
+    // happy-dom lays nothing out: scrolled down, the grid is that much further up.
+    const page = outer.current!, grid = container.querySelector('[data-testid="photo-grid"]') as HTMLElement
+    grid.getBoundingClientRect = () => new DOMRect(0, -page.scrollTop, 300, 0)
+    await scrollTo(page, 10_000)
     expect(shown(container)).not.toContain('i0')
     expect(shown(container).length).toBeGreaterThan(0)
   })

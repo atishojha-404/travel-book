@@ -38,21 +38,22 @@ export function PhotoGrid<T>({ sections, itemKey, renderItem, cellW: tileW = 132
   const [size, setSize] = useState(FALLBACK)
   const [scrollTop, setScrollTop] = useState(0)
 
+  const remeasure = useRef(() => {})
   useLayoutEffect(() => {
     const node = el.current
     if (!node) return
-    const outer = scrollWith?.current ?? null
     const measure = () => {
+      const outer = scrollWith?.current
       // The content box: the grid is padded so a lifted tile and its shadow are not clipped at the edges.
       const cs = getComputedStyle(node)
       const w = node.clientWidth - (parseFloat(cs.paddingLeft) || 0) - (parseFloat(cs.paddingRight) || 0)
       setSize({ w: w > 0 ? w : FALLBACK.w, h: (outer ?? node).clientHeight || FALLBACK.h })
     }
+    remeasure.current = measure
     measure()
     if (typeof ResizeObserver === 'undefined') return
     const ro = new ResizeObserver(measure)
     ro.observe(node)
-    if (outer) ro.observe(outer)
     return () => ro.disconnect()
   }, [scrollWith])
 
@@ -84,21 +85,30 @@ export function PhotoGrid<T>({ sections, itemKey, renderItem, cellW: tileW = 132
   // rAF-throttled scroll tracking.
   const raf = useRef(0)
   useEffect(() => () => cancelAnimationFrame(raf.current), [])
+  const place = useCallback(() => {
+    const node = el.current, outer = scrollWith?.current
+    if (outer && node) setScrollTop(outer.getBoundingClientRect().top - node.getBoundingClientRect().top)
+    else if (node) setScrollTop(node.scrollTop)
+  }, [scrollWith])
   const onScroll = useCallback(() => {
     if (raf.current) return
-    raf.current = requestAnimationFrame(() => { raf.current = 0; 
-      const node = el.current, outer = scrollWith?.current
-      if (outer && node) setScrollTop(outer.scrollTop - topIn(node, outer))
-      else if (node) setScrollTop(node.scrollTop)
-    })
-  }, [scrollWith])
+    raf.current = requestAnimationFrame(() => { raf.current = 0; place() })
+  }, [place])
+  // Not in the layout effect above: when the grid first appears, the page around it is not in its ref yet by then.
   useEffect(() => {
     const outer = scrollWith?.current
     if (!outer) return
-    onScroll()
+    const both = () => { remeasure.current(); place() }
+    both()
     outer.addEventListener('scroll', onScroll)
-    return () => outer.removeEventListener('scroll', onScroll)
-  }, [scrollWith, onScroll])
+    // What lies above the grid moves it when it opens or closes, without a scroll.
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(both)
+    ro?.observe(outer)
+    for (const c of Array.from(outer.children)) ro?.observe(c)
+    return () => { outer.removeEventListener('scroll', onScroll); ro?.disconnect() }
+  }, [scrollWith, onScroll, place])
+  // And so does what comes or goes there.
+  useEffect(() => { if (scrollWith) place() })
 
   return (
     <div ref={el} onScroll={scrollWith ? undefined : onScroll} role="group" aria-label={label} data-testid="photo-grid" className={scrollWith ? 'tb-grid tb-grid--inline' : 'tb-grid'} style={style}>
@@ -111,13 +121,6 @@ export function PhotoGrid<T>({ sections, itemKey, renderItem, cellW: tileW = 132
       </div>
     </div>
   )
-}
-
-/** How far down the content of `outer` the grid starts. */
-function topIn(node: HTMLElement, outer: HTMLElement): number {
-  let top = 0
-  for (let n: HTMLElement | null = node; n && n !== outer; n = n.offsetParent as HTMLElement | null) top += n.offsetTop
-  return top
 }
 
 /** A photo's cached thumbnail filling its cell, or the grey "Photo missing" placeholder. */

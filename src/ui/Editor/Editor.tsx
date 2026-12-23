@@ -4,7 +4,6 @@
 // Keyboard (ignored while typing in a field; undo/redo live in the Workspace nav): Escape ends draw mode or else deselects, Delete/Backspace removes the selection, arrows nudge it 1 mm
 // (Shift 5 mm; a burst of nudges is one undo step). Handled here against the selection, not
 // element focus, so they work right after adding from the tray or toolbar.
-import { Bandage, Check, ChevronLeft, ChevronRight, FileMinus2, FilePlus2, ImagePlus, NotebookPen, Palette, PenLine, Printer, QrCode, Ruler, Sparkles, Stamp, Ticket, TriangleAlert, Type } from 'lucide-react'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { PIECE_KINDS, uid, type Element, type Page } from '../../core/model'
 import type { MediaItem } from '../../core/media'
@@ -28,12 +27,12 @@ import { ensurePieceFonts } from '../render/pieceFonts'
 import { useStickerManifest, type StickerDef } from '../stickers'
 import { useBook } from '../useBook'
 import { ConfirmDialog } from '../ConfirmDialog'
-import { Button, IconButton } from '../kit'
 import { dialogOpen, isTyping } from '../keys'
+import type { EditorActions, EditorView } from './actions'
 import { BookStylePanel } from './BookStylePanel'
 import { DrawBar, penHex, type PenWidthId } from './DrawBar'
+import { EditorToolbar } from './EditorToolbar'
 import { Inspector } from './Inspector'
-import { MenuButton } from './MenuButton'
 import { photoPatch } from './PagePaper'
 import { PhotoPicker } from './PhotoPicker'
 import { PromptDialog } from './PromptDialog'
@@ -87,9 +86,9 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const [bookStyle, setBookStyle] = useState<{ at: CoverSide | null; inView: CoverSide } | null>(null)
   const bookStyleOpener = useRef<HTMLElement | null>(null)
   const [qrForm, setQrForm] = useState(false)
-  const qrButton = useRef<HTMLButtonElement>(null)
+  // What opened the QR code form or the list of prompts.
+  const formOpener = useRef<HTMLElement | null>(null)
   const [promptsOpen, setPromptsOpen] = useState(false)
-  const writeButton = useRef<HTMLButtonElement>(null)
   // The answer whose inline editor should open (set when a prompt is chosen; cleared by its ElementBox).
   const [autoEdit, setAutoEdit] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; number: number } | null>(null)
@@ -303,73 +302,49 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
     [book.pages, book.photos, book.cameraOffsetsMin, book.picks, book.theme, day, items]) // eslint-disable-line react-hooks/exhaustive-deps
   const writeItems = useMemo(() => [...prompts.shown.map((p) => ({ key: p, label: p })),
     { key: 'more', label: 'More prompts…', disabled: prompts.all.length ? null : 'Every prompt is used for this day' }], [prompts])
+  const pieceItems = useMemo(() => PIECE_KINDS.map((kind) => ({ key: kind, label: PIECE_LABEL[kind] })), [])
+
+  const actions: EditorActions = {
+    go: (dir) => go(cur + dir),
+    addText: () => addCentred((cx, cy, w) => {
+      const bw = Math.min(80, w)
+      const { font, color } = roleDefault(book.theme, coverChoice(book), null, 'inside')
+      const said: Said = { key: 'newText' }
+      return { id: uid(), type: 'text', box: { x: cx - bw / 2, y: cy - 6, w: bw, h: 12 }, rotation: 0, text: rendered(book, said), font, sizePt: 22 * sizeFactor(null, font), color, align: 'center', said }
+    }),
+    addStamp: () => addCentred((cx, cy) => {
+      const said: Said = { key: 'newStamp', args: [new Date().getFullYear().toString()] }
+      return { id: uid(), type: 'stamp', box: { x: cx - 18, y: cy - 8, w: 36, h: 16 }, rotation: -4, lines: rendered(book, said).split('\n'), color: STYLES[book.theme].stamp[0], said }
+    }),
+    addTape: () => addCentred((cx, cy) => {
+      const id = uid()
+      return { id, type: 'tape', box: { x: cx - 18, y: cy - 3.5, w: 36, h: 7 }, rotation: -6, color: pickTapeColor(book.theme, id) }
+    }),
+    addPiece: (kind) => addCentred((x, y, _w, page) => newPiece(kind, book, page, { x, y }, items)),
+    addPhoto: (opener) => { stopDrawing(); openPicker('add', opener) },
+    addQr: (opener) => { stopDrawing(); formOpener.current = opener; setQrForm(true) },
+    write: (key, opener) => { if (key === 'more') { formOpener.current = opener; setPromptsOpen(true) } else if (day !== undefined) writePrompt(day, key) },
+    toggleDraw: toggleDrawing,
+    stopDrawing,
+    addPage,
+    addSpecial,
+    askDeletePage: () => { stopDrawing(); if (target) setConfirmDelete({ id: target.id, number: targetNo }) },
+    bookStyle: (opener) => { stopDrawing(); openBookStyle(opener, false) },
+    setGuides: setShowGuides,
+    setPrintPreview,
+    setShow: () => {},
+    preparePieces: () => ensurePieceFonts(book.theme),
+  }
+  const view: EditorView = {
+    label: `Pages ${label}`, place: [cur + 1, count], canGoBack: cur > 0, canGoOn: cur < count - 1,
+    target, targetNo, fixed, day, drawing, guides: showGuides, printPreview, show: 'both', saveState, writeItems, pieceItems, specialItems,
+  }
   const selectedPhoto = selected && book.pages.find((p) => p.id === selected.pageId)?.elements.find((e) => e.id === selected.elId)
 
   return (
     <AssetContext.Provider value={assets}>
       <div data-testid="editor" data-pages={book.pages.length} className="tb-editor">
-        <div role="toolbar" aria-label="Editor" className="tb-editor__bar">
-          <div role="group" aria-label="Spreads" className="tb-editor__group">
-            <IconButton size="sm" label="Previous spread" icon={<ChevronLeft />} onClick={() => go(cur - 1)} disabled={cur === 0} />
-            <span data-testid="spread-label" className="tb-editor__spread">Pages {label} <span className="tb-muted">· {cur + 1}/{count}</span></span>
-            <IconButton size="sm" label="Next spread" icon={<ChevronRight />} onClick={() => go(cur + 1)} disabled={cur >= count - 1} />
-          </div>
-          <div role="group" aria-label="Add to the page" className="tb-editor__group">
-            <Button size="sm" variant="ghost" icon={<Type />} onClick={() => addCentred((cx, cy, w) => {
-              const bw = Math.min(80, w)
-              const { font, color } = roleDefault(book.theme, coverChoice(book), null, 'inside')
-              const said: Said = { key: 'newText' }
-              return { id: uid(), type: 'text', box: { x: cx - bw / 2, y: cy - 6, w: bw, h: 12 }, rotation: 0, text: rendered(book, said), font, sizePt: 22 * sizeFactor(null, font), color, align: 'center', said }
-            })}>Add text</Button>
-            <Button size="sm" variant="ghost" icon={<Stamp />} onClick={() => addCentred((cx, cy) => {
-              const said: Said = { key: 'newStamp', args: [new Date().getFullYear().toString()] }
-              return { id: uid(), type: 'stamp', box: { x: cx - 18, y: cy - 8, w: 36, h: 16 }, rotation: -4, lines: rendered(book, said).split('\n'), color: STYLES[book.theme].stamp[0], said }
-            })}>Add stamp</Button>
-            <Button ref={qrButton} size="sm" variant="ghost" icon={<QrCode />} onClick={() => { stopDrawing(); setQrForm(true) }}
-              title="Add a code that opens a link, such as a video or an album">Add QR code</Button>
-            <MenuButton buttonRef={writeButton} label="Write" icon={<NotebookPen />} disabled={day === undefined}
-              title={day === undefined ? "Go to a day's pages to write about it" : undefined} onOpen={stopDrawing}
-              items={writeItems} onChoose={(key) => { if (key === 'more') setPromptsOpen(true); else if (day !== undefined) writePrompt(day, key) }} />
-            <MenuButton label="Add piece" icon={<Ticket />} onOpen={() => { stopDrawing(); ensurePieceFonts(book.theme) }}
-              items={PIECE_KINDS.map((kind) => ({ key: kind, label: PIECE_LABEL[kind] }))}
-              onChoose={(kind) => addCentred((x, y, _w, page) => newPiece(kind, book, page, { x, y }, items))} />
-            <Button size="sm" variant="ghost" icon={<Bandage />} onClick={() => addCentred((cx, cy) => {
-              const id = uid()
-              return { id, type: 'tape', box: { x: cx - 18, y: cy - 3.5, w: 36, h: 7 }, rotation: -6, color: pickTapeColor(book.theme, id) }
-            })}>Add tape</Button>
-            <Button ref={drawButton} size="sm" variant="ghost" icon={<PenLine />} aria-pressed={drawing} onClick={toggleDrawing}
-              title="Draw on the page with the mouse, a finger or a pen">Draw</Button>
-            <Button size="sm" variant="ghost" icon={<ImagePlus />} onClick={(e) => { stopDrawing(); openPicker('add', e.currentTarget) }} disabled={!target}
-              title={target ? `Add a photo to page ${targetNo}` : undefined}>Add photo</Button>
-          </div>
-          <div role="group" aria-label="Pages" className="tb-editor__group">
-            <Button size="sm" variant="ghost" icon={<FilePlus2 />} onClick={addPage} title="Add a blank page after these pages">Add page</Button>
-            <MenuButton label="Special page" icon={<Sparkles />} title="Add a ready-made page after these pages" onOpen={stopDrawing}
-              items={specialItems}
-              onChoose={addSpecial} />
-            <Button size="sm" variant="ghost" icon={<FileMinus2 />} disabled={fixed} onClick={() => { stopDrawing(); if (target) setConfirmDelete({ id: target.id, number: targetNo }) }}
-              title={!fixed ? `Delete page ${targetNo} (click a page to choose it)` : target?.kind === 'notes'
-                ? 'Blank notes pages at the end keep the book a multiple of 4 pages' : 'The cover, crew, dedication and back pages stay in the book'}>Delete page</Button>
-          </div>
-          <div className="tb-editor__group">
-            <Button size="sm" variant="ghost" icon={<Palette />} onClick={(e) => { stopDrawing(); openBookStyle(e.currentTarget, false) }}>Book style</Button>
-          </div>
-          <div className="tb-editor__group">
-            <label className="tb-editor__toggle">
-              <input type="checkbox" checked={showGuides} onChange={(e) => setShowGuides(e.target.checked)} />
-              <Ruler aria-hidden="true" className="tb-icon" /> Guides
-            </label>
-          </div>
-          <div className="tb-editor__group">
-            <Button size="sm" variant="ghost" icon={<Printer />} aria-pressed={printPreview} onClick={() => setPrintPreview((v) => !v)}>How it will print</Button>
-            {printPreview && <span className="tb-muted">Roughly how it will look on paper</span>}
-          </div>
-          <span data-testid="save-status" data-state={saveState} className="tb-editor__save">
-            {saveState === 'saved' ? <><Check aria-hidden="true" className="tb-icon" />Autosaved in this browser</>
-              : saveState === 'error' ? <><TriangleAlert aria-hidden="true" className="tb-icon" />Autosave failed</>
-              : 'Saving in this browser…'}
-          </span>
-        </div>
+        <EditorToolbar actions={actions} view={view} drawButton={drawButton} />
         {drawing && (
           <DrawBar theme={book.theme} color={penColor} widthId={penWidth} onColor={setPenColor} onWidth={setPenWidth} onDone={stopDrawing} />
         )}
@@ -394,9 +369,9 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
               : picker === 'paper' ? book.pages.find((p) => p.id === paperPage.current)?.bgPhotoId : undefined}
             onPick={picked} onCancel={() => setPicker(null)} returnFocusTo={pickerOpener} />
         )}
-        {qrForm && <QrForm lang={langOf(book)} returnFocusTo={qrButton} onCancel={() => setQrForm(false)}
+        {qrForm && <QrForm lang={langOf(book)} returnFocusTo={formOpener} onCancel={() => setQrForm(false)}
           onAdd={(url, caption) => { setQrForm(false); addCentred((cx, cy) => newQrEl(url, caption, { x: cx, y: cy }, langOf(book))) }} />}
-        {promptsOpen && day !== undefined && <PromptDialog prompts={prompts.all} returnFocusTo={writeButton} onCancel={() => setPromptsOpen(false)}
+        {promptsOpen && day !== undefined && <PromptDialog prompts={prompts.all} returnFocusTo={formOpener} onCancel={() => setPromptsOpen(false)}
           onChoose={(p) => { setPromptsOpen(false); writePrompt(day, p) }} />}
         {bookStyle && <BookStylePanel items={items} at={bookStyle.at} inView={bookStyle.inView} onUseCover={showCover} onClose={() => setBookStyle(null)} returnFocusTo={bookStyleOpener} />}
         {confirmDelete && (

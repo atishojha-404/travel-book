@@ -2,12 +2,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('idb-keyval', () => import('./idb-maps'))
 import { copyPhotos, copySummary, spaceFor, type CopyResult } from '../../src/platform/copyPhotos'
-import { createTrip, getPhoto, getTrip, updateTrip, type DeviceTrip } from '../../src/platform/trips'
+import { createTrip, deleteTrip, getPhoto, listTrips, getTrip, updateTrip, type DeviceTrip } from '../../src/platform/trips'
 import { reset, trouble } from './idb-maps'
 
 let trip: DeviceTrip
 beforeEach(async () => { reset(); trip = await createTrip('Goa') })
 const file = (name: string, data: number[], type = 'image/jpeg') => new File([new Uint8Array(data)], name, { type })
+/** Room to leave for the book, small as the files here are. */
+const room = { perPhoto: 0, book: 2 }
 const kept = async () => (await getTrip(trip.id))!.photos.map((p) => p.relPath)
 const first = async (rel: string) => new Uint8Array(await (await getPhoto(trip.id, rel))!.arrayBuffer())[0]
 
@@ -50,18 +52,18 @@ describe('copying photos into a trip', () => {
   })
   it('a full store: the last photo makes room for the book, the ones before it stay, and the rest are named', async () => {
     trouble.bytes = 7
-    const r = await copyPhotos(trip, [file('a.jpg', [1, 1]), file('b.jpg', [2, 2]), file('c.jpg', [3, 3]), file('d.jpg', [4, 4]), file('e.jpg', [5])])
+    const r = await copyPhotos(trip, [file('a.jpg', [1, 1]), file('b.jpg', [2, 2]), file('c.jpg', [3, 3]), file('d.jpg', [4, 4]), file('e.jpg', [5])], { room })
     expect(r.added).toEqual(['a.jpg', 'b.jpg'])
     expect(r.full).toEqual(['c.jpg', 'd.jpg', 'e.jpg'])
     expect(await kept()).toEqual(['a.jpg', 'b.jpg'])
     expect(await getPhoto(trip.id, 'c.jpg')).toBeNull(); expect(await getPhoto(trip.id, 'd.jpg')).toBeNull()
-    expect((await getTrip(trip.id))!.incomplete).toBe(true) // and says so in the list
+    expect((await getTrip(trip.id))!.incomplete).toEqual({ chosen: 5 }) // and says so in the list
     await updateTrip(trip.id, { placeNoteSeen: true }) // there is room to write again
   })
   it('a full store takes back only what was just added, never what the trip had', async () => {
     await copyPhotos(trip, [file('a.jpg', [1, 1]), file('b.jpg', [2, 2])])
     trouble.bytes = 5
-    const r = await copyPhotos((await getTrip(trip.id))!, [file('c.jpg', [3, 3])])
+    const r = await copyPhotos((await getTrip(trip.id))!, [file('c.jpg', [3, 3])], { room })
     expect([r.added, r.full, await kept()]).toEqual([[], ['c.jpg'], ['a.jpg', 'b.jpg']])
   })
   it('stops before the next photo when cancelled, one at a time throughout', async () => {
@@ -70,13 +72,44 @@ describe('copying photos into a trip', () => {
     expect([r.added, r.cancelled]).toEqual([['a.jpg', 'b.jpg'], true])
     expect(seen).toEqual([0, 1, 2])
   })
+  it('leaves room for a thumbnail of each photo, and for the book', async () => {
+    trouble.bytes = 60
+    const ten = Array.from({ length: 40 }, (_, i) => file(`${i}.jpg`, [i, i]))
+    const r = await copyPhotos(trip, ten, { room: { perPhoto: 1, book: 9 } })
+    // 30 fit; with 17 of them kept, 26 bytes are free: 17 thumbnails and the book.
+    expect([r.added.length, r.full.length]).toEqual([17, 23])
+  })
+  it('tells a photo the browser would not keep from one that cannot be read', async () => {
+    const f = file('a.jpg', [1]); vi.spyOn(f, 'arrayBuffer').mockRejectedValue(new DOMException('', 'UnknownError')); trouble.noBlobs = true
+    const r = await copyPhotos(trip, [f])
+    expect(r.failed).toEqual([{ name: 'a.jpg', why: 'the browser would not keep it' }])
+  })
+  it('photos copied into one trip from two tabs at once do not overwrite each other', async () => {
+    const [a, b] = await Promise.all([copyPhotos(trip, [file('image.jpg', [1])]), copyPhotos(trip, [file('image.jpg', [2])])])
+    expect([a.added, b.added]).toEqual([['image.jpg'], ['image (2).jpg']])
+    expect([await first('image.jpg'), await first('image (2).jpg')]).toEqual([1, 2])
+  })
+  it('stops when the trip is deleted meanwhile', async () => {
+    const p = copyPhotos(trip, [file('a.jpg', [1]), file('b.jpg', [2]), file('c.jpg', [3])], { onProgress: (n) => { if (n === 1) void deleteTrip(trip.id) } })
+    await expect(p).rejects.toMatchObject({ name: 'TripGone' })
+    expect(await listTrips()).toEqual([])
+  })
+  it('one that was cut short stays so until its photos are there, or the person says it is well', async () => {
+    await updateTrip(trip.id, { incomplete: { chosen: 3 } })
+    const now = async () => (await getTrip(trip.id))!, again = () => [file('a.jpg', [1]), file('b.jpg', [2]), file('c.jpg', [3])]
+    const stop = new AbortController(); stop.abort()
+    await copyPhotos(await now(), again(), { signal: stop.signal }); expect((await now()).incomplete).toEqual({ chosen: 3 })
+    await copyPhotos(await now(), again().slice(0, 1)); expect((await now()).incomplete).toEqual({ chosen: 3 })
+    await copyPhotos(await now(), [file('v.mp4', [1], 'video/mp4')]); expect((await now()).incomplete).toEqual({ chosen: 3 })
+    await copyPhotos(await now(), again()); expect((await now()).incomplete).toBeUndefined()
+  })
   it('is incomplete until every file was dealt with', async () => {
     const during: unknown[] = []
     const watch = async () => { during.push((await getTrip(trip.id))!.incomplete) }
     const pending: Promise<void>[] = []
     await copyPhotos(trip, [file('a.jpg', [1]), file('b.txt', [2], 'text/plain')], { onProgress: () => { pending.push(watch()) } })
     await Promise.all(pending)
-    expect(during[0]).toBe(true)
+    expect(during[0]).toEqual({ chosen: 1 })
     expect((await getTrip(trip.id))!.incomplete).toBeUndefined()
     const stop = new AbortController(); stop.abort()
     await copyPhotos((await getTrip(trip.id))!, [file('c.jpg', [3])], { signal: stop.signal })
@@ -87,12 +120,12 @@ describe('copying photos into a trip', () => {
 describe('room for them', () => {
   const free = (quota?: number, usage?: number) => vi.stubGlobal('navigator', { storage: { estimate: async () => ({ quota, usage }) } })
   it('a little more than the photos is needed', async () => {
-    free(1000, 0); expect(await spaceFor(900)).toEqual({ fits: true, needed: 945, free: 1000 })
-    free(1000, 100); expect(await spaceFor(900)).toEqual({ fits: false, needed: 945, free: 900 })
+    free(1000, 0); expect(await spaceFor(900, 1, { perPhoto: 5, book: 50 })).toEqual({ fits: true, needed: 1000, free: 1000 })
+    free(1000, 100); expect(await spaceFor(900, 1, { perPhoto: 5, book: 50 })).toEqual({ fits: false, needed: 1000, free: 900 })
   })
   it('fits when the browser does not say', async () => {
-    free(); expect(await spaceFor(900)).toMatchObject({ fits: true, free: null })
-    vi.stubGlobal('navigator', {}); expect(await spaceFor(900)).toMatchObject({ fits: true, free: null })
+    free(); expect(await spaceFor(900, 1)).toMatchObject({ fits: true, free: null })
+    vi.stubGlobal('navigator', {}); expect(await spaceFor(900, 1)).toMatchObject({ fits: true, free: null })
   })
 })
 

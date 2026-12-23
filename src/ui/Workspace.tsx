@@ -30,6 +30,7 @@ import { MoreMenu, StepMenu } from './HeaderMenus'
 import { MAX_PER_DAY, MIN_PER_DAY, PICKS_PER_DAY, PickScreen } from './PickScreen'
 import { X } from 'lucide-react'
 import { Button, IconButton, Stepper } from './kit'
+import { PartNote } from './PartNote'
 import { PlaceNote } from './PlaceNote'
 import { RelinkSummary, type RelinkInfo } from './RelinkSummary'
 import { SaveControls, useSaveWords } from './SaveControls'
@@ -76,11 +77,17 @@ function savedPerDay(items: MediaItem[], picks: string[], offsets: Record<string
 }
 
 export function Workspace({ assets, items: scanned, videos, features, phase, autoPick, onChangeFolder, status, folder = null, folderKey = '', continued = false, relink = null, notice = null, onNoticeClose, onAddPhotos }: Props) {
-  const { book, apply, rewriteQuiet, keepVersion, backup, closeReminder, canSaveProject, projectError } = useBook()
+  const { book, apply, rewriteQuiet, keepVersion, backup, closeReminder, canSaveProject, projectError, keepDraft } = useBook()
   const { size } = useArrangement()
   const compact = size !== 'wide'
   // A trip kept in the browser has no folder to change: its way out is to the list of them.
   const leaving = folder?.device ? 'Your trips' : 'Change folder'
+  // Its draft is all there is of its book, so it is not left before that is kept, or the person says so.
+  const [askLeave, setAskLeave] = useState(false)
+  function leave() {
+    if (!folder?.device) { onChangeFolder(); return }
+    void keepDraft().then((kept) => { if (kept) onChangeFolder(); else setAskLeave(true) })
+  }
   const saveWords = useSaveWords(!!folder?.canWrite)
   // Every screen and every build gets the photos on the days they count for (see photoDates), not only as scanned.
   const items = useMemo(() => datedItems(scanned, book), [scanned, book.photos, book.picks, book.cameraOffsetsMin]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -255,11 +262,11 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
             <SaveControls canWrite={!!folder?.canWrite} compact={compact} />
             {compact
               ? <MoreMenu buttonRef={moreButton} folderName={folder?.name} status={canSaveProject ? saveWords.label : null} versions={!!folderKey} leaving={leaving}
-                  onChoose={(k) => (k === 'versions' ? setVersionsOpen(true) : k === 'folder' ? onChangeFolder() : setCreditsOpen(true))} />
+                  onChoose={(k) => (k === 'versions' ? setVersionsOpen(true) : k === 'folder' ? leave() : setCreditsOpen(true))} />
               : (
                 <>
                   {folderKey && <Button variant="ghost" size="sm" ref={versionsButton} title="Versions" onClick={() => setVersionsOpen(true)}>Versions</Button>}
-                  <Button variant="ghost" size="sm" title={leaving} onClick={onChangeFolder}>{leaving}</Button>
+                  <Button variant="ghost" size="sm" title={leaving} onClick={leave}>{leaving}</Button>
                   <CreditsButton ref={creditsButton} onClick={() => setCreditsOpen(true)} />
                 </>
               )}
@@ -277,6 +284,7 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
         {relinkShown && <RelinkSummary key={restored?.n ?? 0} info={relinkShown} />}
         {findingPlaces && <p role="status" className="tb-hint" style={{ margin: '8px 16px' }}>Finding place names…</p>}
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+          {tab === 'pick' && folder?.device && <PartNote tripId={folder.device} photos={scanned.length} />}
           {tab === 'pick' && folder?.device && <PlaceNote tripId={folder.device} items={items} done={!busy} />}
           {tab === 'pick' && (
             <PickScreen items={items} videos={videos} perDay={perDay} busy={busy || findingPlaces} hasPages={hasPages}
@@ -298,6 +306,10 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
             onRestored={(info) => setRestored((r) => ({ info, n: (r?.n ?? 0) + 1 }))} />
         )}
         {creditsOpen && <CreditsDialog opener={creditsOpener} onClose={() => setCreditsOpen(false)} />}
+        {askLeave && (
+          <ConfirmDialog title="Leave without keeping your changes?" confirmLabel="Leave and lose them" cancelLabel="Stay" onCancel={() => setAskLeave(false)} onConfirm={onChangeFolder}
+            message="The last changes could not be kept in this browser, which may be full. Stay and press Save to download a copy of the book, or free some space on this device." />
+        )}
         {confirmRebuild && (
           <ConfirmDialog title="Rebuild the layout?" confirmLabel="Replace my layout" onCancel={() => setConfirmRebuild(false)} onConfirm={build}
             message={`This replaces your page layout: the pages are laid out again from the picked photos and your edits on them are lost. The crew, title and picks stay. You can undo it from the editor.${noDateWarning}${friendsNotesWarning}`} />

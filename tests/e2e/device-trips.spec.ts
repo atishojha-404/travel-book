@@ -127,9 +127,9 @@ test('a store that fills up keeps what is in, and names the rest', async ({ brow
   const page = await start(browser), cdp = await page.context().newCDPSession(page), origin = new URL(page.url()).origin
   await expect(page.getByRole('button', { name: 'Choose photos' })).toBeVisible()
   const { usage } = await cdp.send('Storage.getUsageAndQuota', { origin })
-  await cdp.send('Storage.overrideQuotaForOrigin', { origin, quotaSize: usage + 3_500_000 })
-  // A megabyte each: what follows a picture's end is not looked at.
-  const large = SIX.map((f, i) => { const to = info.outputPath(`IMG_${i}.JPG`); writeFileSync(to, Buffer.concat([readFileSync(f), Buffer.alloc(1_000_000, i)])); return to })
+  await cdp.send('Storage.overrideQuotaForOrigin', { origin, quotaSize: usage + 12_000_000 })
+  // Two megabytes each: what follows a picture's end is not looked at.
+  const large = SIX.map((f, i) => { const to = info.outputPath(`IMG_${i}.JPG`); writeFileSync(to, Buffer.concat([readFileSync(f), Buffer.alloc(2_000_000, i)])); return to })
   await choose(page, large); await make(page); await opened(page)
   const said = await page.getByTestId('copy-notice').textContent()
   const added = Number(/^(\d) photos? added\. There was no room for (\d) more: IMG_/.exec(said!)?.[1])
@@ -268,4 +268,58 @@ test('the start screen, its questions and the copying fit a phone, with controls
     await choose(page, SIX.slice(2), 'Add photos'); await look('Adding')
     await page.context().close()
   }
+})
+
+test('small photos fill the store up, and the book can be kept all the same', async ({ browser }, info) => {
+  const page = await start(browser), cdp = await page.context().newCDPSession(page), origin = new URL(page.url()).origin
+  await expect(page.getByRole('button', { name: 'Choose photos' })).toBeVisible()
+  const { usage } = await cdp.send('Storage.getUsageAndQuota', { origin })
+  await cdp.send('Storage.overrideQuotaForOrigin', { origin, quotaSize: usage + 9_000_000 })
+  const many = Array.from({ length: 80 }, (_, i) => { const to = info.outputPath(`IMG_${100 + i}.JPG`); writeFileSync(to, Buffer.concat([readFileSync(SIX[i % 6]), Buffer.alloc(130_000, i)])); return to })
+  await choose(page, many); await make(page); await opened(page)
+  await expect(page.getByTestId('copy-notice')).toContainText(/^\d+ photos added\. There was no room for \d+ more/)
+  await page.getByRole('button', { name: 'Build book' }).click(); await expect(page.getByTestId('editor')).toBeVisible()
+  await settled(page); await expect(page.getByText('Autosave failed')).toHaveCount(0)
+  await page.reload(); await trip(page, 'My trip').getByRole('button', { name: 'Continue' }).click()
+  await expect(page.getByTestId('editor')).toBeVisible()
+  await page.context().close()
+})
+
+test('leaving a book that could not be kept is asked about first', async ({ browser }) => {
+  const page = await start(browser)
+  await choose(page, SIX); await make(page, 'Goa'); await opened(page)
+  await page.evaluate(() => { const put = IDBObjectStore.prototype.put; IDBObjectStore.prototype.put = function (this: IDBObjectStore, v: unknown, k?: IDBValidKey) { if (this.name === 'books') throw new DOMException('', 'QuotaExceededError'); return put.call(this, v, k) } })
+  await page.getByRole('button', { name: 'Build book' }).click()
+  await page.getByRole('button', { name: 'More options' }).click(); await page.getByRole('menuitem', { name: 'Your trips' }).click()
+  const q = page.getByRole('alertdialog', { name: 'Leave without keeping your changes?' })
+  await expect(q).toContainText("could not be kept in this browser")
+  await q.getByRole('button', { name: 'Stay' }).click()
+  await expect(page.getByTestId('editor')).toBeVisible()
+  await page.context().close()
+})
+
+test('a trip cut short says how to go on; one deleted in another tab stops being copied into', async ({ browser }) => {
+  const page = await start(browser)
+  await slow(page); await page.reload()
+  await choose(page, SIX); await make(page, 'Goa')
+  await expect(page.getByText(/^[2-5] of 6 photos copied/)).toBeVisible()
+  await page.reload()
+  await trip(page, 'Goa').getByRole('button', { name: 'Continue' }).click(); await opened(page)
+  await expect(page.getByText('Not all photos of this trip were copied.')).toBeVisible()
+  await choose(page, SIX, 'Add photos')
+  await expect(page.getByTestId('copy-notice')).toContainText('were there already', { timeout: 15_000 })
+  await expect(page.getByText('Not all photos of this trip were copied.')).toHaveCount(0)
+  await yourTrips(page); await expect(trip(page, 'Goa')).toContainText('6 photos'); await expect(trip(page, 'Goa')).not.toContainText('Not all')
+
+  const other = await page.context().newPage(); await other.goto('/')
+  await choose(page, SIX); await make(page, 'Nepal')
+  await expect(page.getByText(/^[1-4] of 6 photos copied/)).toBeVisible()
+  await other.reload(); await trip(other, 'Nepal').getByRole('button', { name: 'Delete' }).click(); await other.getByRole('button', { name: 'Delete trip' }).click()
+  await expect(page.getByRole('alert')).toContainText('was deleted in another tab')
+  await expect(trip(page, 'Nepal')).toHaveCount(0)
+  expect(await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((ok) => { const r = indexedDB.open('travel-book-trip-photos'); r.onsuccess = () => ok(r.result) })
+    return new Promise((ok) => { const r = db.transaction('photos').objectStore('photos').count(); r.onsuccess = () => ok(r.result) })
+  })).toBe(6)
+  await page.context().close()
 })

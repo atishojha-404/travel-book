@@ -12,7 +12,7 @@ import type { TripFolder } from '../platform/folder'
 import { askToKeepStorage } from '../platform/keepStorage'
 import { readFolderProject, readProjectText, restoreStickers, saveProject, SaveCancelled, type FolderProject } from '../platform/project'
 import { errorText, scanFolder, type ScanFailure, type ScanResult } from '../platform/scan'
-import { cacheThumb, clearAutosave, clearFolderAutosaves, dropLegacyThumbs, findAutosave, getThumb, thumbKey } from '../platform/store'
+import { cacheThumb, clearAutosave, clearFolderAutosaves, dropLegacyThumbs, findAutosave, getThumb, loadAutosave, thumbKey, type FoundAutosave } from '../platform/store'
 import { ThumbnailQueue, type Thumb } from '../platform/thumbs'
 import { getTrip } from '../platform/trips'
 import { addVersion, type NewVersion } from '../platform/versions'
@@ -55,6 +55,19 @@ export async function keepThenDiscard(
     try { await add({ folderKey, reason: 'before-fresh', book: c.book }) } catch { /* starting fresh still goes ahead */ }
   }
   await discard()
+}
+
+/** The draft of a trip kept in the browser, the only copy of its book. Safari can lose touch with its storage for a moment: asked a few times. */
+async function ownDraft(key: string): Promise<FoundAutosave | null> {
+  for (let left = 3; ; left--) {
+    try {
+      const a = await loadAutosave(key)
+      return a && { key, ...a }
+    } catch (e) {
+      if (!left) throw e
+      await new Promise((r) => setTimeout(r, 150))
+    }
+  }
 }
 
 const validTime = (iso: string | null): string | null => (iso && !Number.isNaN(Date.parse(iso)) ? iso : null)
@@ -167,7 +180,14 @@ export function useOpening() {
       ? readProjectText(pickedFile)
       : await readFolderProject(f).catch((e): FolderProject => ({ kind: 'bad', message: `It could not be read (${errorText(e)}).` }))
     // Photos added or removed since change the folder key: the autosave of the same folder is still offered.
-    const saved = await findAutosave(f.name, scan.key, (b) => sharesPhotos(b, scan.items)).catch(() => null)
+    let saved: FoundAutosave | null
+    try {
+      saved = f.device ? await ownDraft(scan.key) : await findAutosave(f.name, scan.key, (b) => sharesPhotos(b, scan.items)).catch(() => null)
+    } catch {
+      // Opened without it, a new book would be kept in its place.
+      if (live()) { close(); setError(`The book of "${f.name}" could not be read just now, so it was not opened. Nothing is lost: try again in a moment.`) }
+      return
+    }
     if (!live()) return
     const choice = startChoice(project.kind === 'ok' ? project.project : null, saved)
     const problem = project.kind === 'bad' ? project.message : null

@@ -1,5 +1,5 @@
 // Between choosing photos and copying them: what the trip is called, and whether there is room.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { readExif } from '../core/media'
 import { spaceFor } from '../platform/copyPhotos'
 import { DEFAULT_TRIP_NAME, MAY_BE_CLEARED, freeName, listTrips } from '../platform/trips'
@@ -24,12 +24,12 @@ async function anyPlace(files: File[]): Promise<boolean> {
 export function NewTripDialog({ files, onMake, onCancel, onChooseFiles }: Props) {
   const bytes = files.reduce((n, f) => n + f.size, 0)
   const [name, setName] = useState(DEFAULT_TRIP_NAME)
-  const [typed, setTyped] = useState(false)
+  const typed = useRef(false)
   const [room, setRoom] = useState<Awaited<ReturnType<typeof spaceFor>> | null>(null)
   useEffect(() => {
     let live = true
-    void spaceFor(bytes).then((r) => { if (live) setRoom(r) })
-    void listTrips().then((all) => { if (live) setName((n) => (typed ? n : freeName(DEFAULT_TRIP_NAME, all.map((t) => t.name)))) }, () => {})
+    void spaceFor(bytes, files.length).then((r) => { if (live) setRoom(r) })
+    void listTrips().then((all) => { if (live) setName((n) => (typed.current ? n : freeName(DEFAULT_TRIP_NAME, all.map((t) => t.name)))) }, () => {})
     return () => { live = false }
   }, [bytes]) // eslint-disable-line react-hooks/exhaustive-deps
   const [placeless, setPlaceless] = useState(false)
@@ -45,7 +45,7 @@ export function NewTripDialog({ files, onMake, onCancel, onChooseFiles }: Props)
       <h2 id="new-trip-title">Name your trip</h2>
       <form className="tb-newtrip" id="new-trip" onSubmit={(e) => { e.preventDefault(); if (fits) onMake(name) }}>
         <label className="tb-newtrip__name">Name
-          <input className="tb-input" value={name} maxLength={60} autoComplete="off" onChange={(e) => { setTyped(true); setName(e.target.value) }} />
+          <input className="tb-input" value={name} maxLength={60} autoComplete="off" onChange={(e) => { typed.current = true; setName(e.target.value) }} />
         </label>
         <p className="tb-hint">{photosText(files.length)}, {sizeText(bytes)}. They are copied into this browser, at full size for printing, and go nowhere else.</p>
         {fits

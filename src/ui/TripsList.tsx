@@ -1,8 +1,8 @@
 // The start screen's list of trips whose photos the browser keeps.
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { BookOpen, Trash2 } from 'lucide-react'
 import { copyWhen } from '../core/backup'
-import { MAY_BE_CLEARED, deleteTrip, lastChanged, listTrips, type DeviceTrip } from '../platform/trips'
+import { MAY_BE_CLEARED, deleteTrip, lastChanged, listTrips, sweepPhotos, type DeviceTrip } from '../platform/trips'
 import { ConfirmDialog } from './ConfirmDialog'
 import { Button, Callout, Card } from './kit'
 import { photosText, sizeText } from './sizeText'
@@ -13,19 +13,36 @@ export function TripsList({ onContinue }: { onContinue(t: DeviceTrip): void }) {
   const [rows, setRows] = useState<Row[]>([])
   const [asking, setAsking] = useState<Row | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [unread, setUnread] = useState(false)
+  const live = useRef(true)
   const load = useCallback(async () => {
-    // A browser that keeps nothing (a private window) has none to list.
-    const all = await listTrips().catch(() => [])
-    return Promise.all(all.map(async (t) => ({ ...t, changed: await lastChanged(t) })))
+    try {
+      const all = await listTrips()
+      const next = await Promise.all(all.map(async (t) => ({ ...t, changed: await lastChanged(t) })))
+      if (live.current) { setRows(next); setUnread(false) }
+    } catch (e) {
+      // A browser that keeps nothing (a private window) has none to list; any other failure must not look like that.
+      if (live.current) setUnread(typeof indexedDB !== 'undefined' || !(e instanceof ReferenceError) ? !(e instanceof DOMException && e.name === 'SecurityError') : false)
+    }
   }, [])
-  useEffect(() => { let live = true; void load().then((r) => { if (live) setRows(r) }); return () => { live = false } }, [load])
+  useEffect(() => { live.current = true; void load().then(sweepPhotos).catch(() => {}); return () => { live.current = false } }, [load])
 
   async function remove(t: Row) {
     setAsking(null)
     try { await deleteTrip(t.id); setError(null) } catch (e) { setError(`"${t.name}" could not be deleted: ${e instanceof Error ? e.message : String(e)}`) }
-    setRows(await load())
+    await load()
   }
 
+  if (unread) {
+    return (
+      <section className="tb-trips">
+        <Callout tone="error">
+          <p>The trips kept on this device could not be read just now. They may well be there.</p>
+          <Button size="sm" onClick={() => void load()}>Try again</Button>
+        </Callout>
+      </section>
+    )
+  }
   if (!rows.length && !error) return null
   return (
     <section aria-labelledby="trips-title" className="tb-trips">

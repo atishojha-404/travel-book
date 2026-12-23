@@ -4,7 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('idb-keyval', () => import('./idb-maps'))
 import { newBook } from '../../src/core/model'
-import { autosave } from '../../src/platform/store'
+import { autosave, loadAutosave } from '../../src/platform/store'
 import { createTrip, deviceKey, listTrips, updateTrip } from '../../src/platform/trips'
 import { App } from '../../src/ui/App'
 import { reset, trouble } from './idb-maps'
@@ -61,7 +61,7 @@ describe('Choose photos', () => {
     render(<App />)
     await choose([jpg('a.jpg', 2_000_000)])
     const d = await screen.findByRole('dialog', { name: 'Name your trip' })
-    await waitFor(() => expect(d.textContent).toContain('These photos need 2.1 MB, and this browser has room for 1.5 MB.'))
+    await waitFor(() => expect(d.textContent).toContain('These photos need 5.2 MB, and this browser has room for 1.5 MB.'))
     expect(within(d).queryByRole('button', { name: 'Make this trip' })).toBeNull()
     expect(await listTrips()).toEqual([])
   })
@@ -71,6 +71,21 @@ describe('Choose photos', () => {
     await choose([jpg('a.jpg')])
     fireEvent.click(within(await screen.findByRole('dialog', { name: 'Name your trip' })).getByRole('button', { name: 'Make this trip' }))
     expect((await screen.findByRole('alert')).textContent).toMatch(/can't keep photos here.*private window.*Open the trip's folder instead/)
+  })
+  it('tells a full browser from a private window', async () => {
+    render(<App />)
+    await choose([jpg('a.jpg')]); trouble.bytes = -1
+    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Name your trip' })).getByRole('button', { name: 'Make this trip' }))
+    expect((await screen.findByRole('alert')).textContent).toContain('no room left in this browser')
+  })
+  it('keeps a name typed before the browser has answered', async () => {
+    await createTrip('My trip')
+    render(<App />)
+    await choose([jpg('a.jpg')])
+    const name = () => screen.getByLabelText('Name') as HTMLInputElement
+    fireEvent.change(name(), { target: { value: 'Goa' } })
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)) })
+    expect(name().value).toBe('Goa')
   })
   it('makes no trip of files that are no photos', async () => {
     render(<App />)
@@ -115,7 +130,7 @@ describe('Trips on this device', () => {
     await updateTrip(goa.id, { photos: Array.from({ length: 112 }, (_, i) => photo(`${i}.jpg`, 11_000_000)) })
     await autosave(deviceKey(goa), newBook('Goa', ''))
     const half = await createTrip('Nepal')
-    await updateTrip(half.id, { incomplete: true, photos: [photo('a.jpg', 2_000_000)] })
+    await updateTrip(half.id, { incomplete: { chosen: 9 }, photos: [photo('a.jpg', 2_000_000)] })
     render(<App />)
     const list = await screen.findByRole('region', { name: 'Trips on this device' })
     const [nepal, first] = [within(list).getByRole('listitem', { name: 'Nepal' }), within(list).getByRole('listitem', { name: 'Goa' })]
@@ -123,6 +138,27 @@ describe('Trips on this device', () => {
     expect(nepal.textContent).toMatch(/1 photo · 2 MB/); expect(nepal.textContent).toContain('Not all photos were copied')
     expect(first.textContent).not.toContain('Not all')
     expect(list.textContent).toMatch(KEPT)
+  })
+  it('that cannot be read are not taken for none', async () => {
+    await createTrip('Goa'); trouble.unread = ['travel-book-trips', 'travel-book-trips']
+    render(<App />)
+    expect((await screen.findByRole('alert')).textContent).toContain('The trips kept on this device could not be read')
+    trouble.unread = []
+    fireEvent.click(button('Try again'))
+    expect(await screen.findByRole('listitem', { name: 'Goa' })).toBeTruthy()
+  })
+  it('one whose book cannot be read is not opened as if it had none', async () => {
+    const goa = await createTrip('Goa'), book = { ...newBook('Goa', ''), title: 'Two weeks of work', photos: [{ id: 'a.jpg', relPath: 'a.jpg', size: 3, takenAt: null }] }
+    const { putPhoto } = await import('../../src/platform/trips')
+    await putPhoto(goa.id, jpg('a.jpg'), photo('a.jpg', 3)); await autosave(deviceKey(goa), book)
+    render(<App />)
+    await screen.findByRole('listitem', { name: 'Goa' })
+    trouble.unread = Array(9).fill('travel-book-autosave')
+    fireEvent.click(button('Continue Goa'))
+    expect((await screen.findByRole('alert')).textContent).toMatch(/book of "Goa" could not be read just now.*Nothing is lost/)
+    expect(((await loadAutosave(deviceKey(goa)).catch(() => null)) ?? { book: { title: '' } }).book.title).toMatch(/^(Two weeks of work)?$/)
+    trouble.unread = []
+    expect((await loadAutosave(deviceKey(goa)))!.book.title).toBe('Two weeks of work')
   })
   it('one is deleted after a question that says what goes', async () => {
     const goa = await createTrip('Goa'); await createTrip('Nepal')

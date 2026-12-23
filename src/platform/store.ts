@@ -1,10 +1,11 @@
 // IndexedDB persistence (idb-keyval): thumbnail cache, book autosave and uploaded stickers.
 // The autosave is keyed by folderKey(); thumbnails per photo (folder name, path, size), so adding one photo to
 // the folder does not throw away a thousand cached thumbnails.
-import { createStore, del, delMany, entries, get, keys, set, type UseStore } from 'idb-keyval'
+import { clear, createStore, del, delMany, entries, get, keys, set, type UseStore } from 'idb-keyval'
 import type { Backup } from '../core/backup'
 import type { Book } from '../core/model'
 import { isDeviceKey } from './folder'
+import { isFull, putSafely } from './idbWrite'
 import type { Thumb } from './thumbnail'
 
 // One database per store: idb-keyval creates a single object store per database.
@@ -48,7 +49,13 @@ const ofFolder = (k: string, folderName: string, folderKey: string): boolean =>
   k.startsWith(`${folderName}|`) && !isDeviceKey(k) && !isDeviceKey(folderKey)
 
 export function autosave(folderKey: string, book: Book, backup?: Backup): Promise<void> {
-  return set(folderKey, { savedAt: new Date().toISOString(), book, ...(backup ? { backup } : {}) } satisfies Autosave, saveStore())
+  const draft: Autosave = { savedAt: new Date().toISOString(), book, ...(backup ? { backup } : {}) }
+  return putSafely(saveStore(), folderKey, draft).catch(async (e) => {
+    if (!isFull(e)) throw e
+    // Thumbnails can be made again, the book cannot.
+    await clear(thumbStore())
+    await putSafely(saveStore(), folderKey, draft)
+  })
 }
 
 export async function loadAutosave(folderKey: string): Promise<Autosave | null> {

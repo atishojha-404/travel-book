@@ -9,7 +9,8 @@ import { deviceFolder } from '../platform/deviceFolder'
 import { PHOTO_ACCEPT, PHOTO_FILES_ACCEPT, canPickFolder, hasFolderWriteAccess, pickFolder, pickFolderReadOnly, pickPhotos, type TripFolder } from '../platform/folder'
 import { keepAwake } from '../platform/keepAwake'
 import { askToKeepStorage } from '../platform/keepStorage'
-import { createTrip, deleteTrip, type DeviceTrip } from '../platform/trips'
+import { isFull } from '../platform/idbWrite'
+import { TripGone, createTrip, deleteTrip, type DeviceTrip } from '../platform/trips'
 import { ChangeFolderDialog } from './ChangeFolderDialog'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ResumePrompt } from './ResumePrompt'
@@ -74,7 +75,9 @@ export function App() {
       await trip.openTrip(deviceFolder(made))
     } catch (e) {
       // Without even a record there is nowhere to keep them.
-      setError(made ? `The photos could not be copied: ${e instanceof Error ? e.message || e.name : String(e)}`
+      setError(e instanceof TripGone ? e.message
+        : isFull(e) ? 'There is no room left in this browser for another trip. Delete one, or free some space on this device.'
+        : made ? `The photos could not be copied: ${e instanceof Error ? e.message || e.name : String(e)}`
         : `This browser can't keep photos here, as in a private window.${canPickFolder() ? " Open the trip's folder instead." : ''}`)
     } finally {
       sleep()
@@ -87,7 +90,7 @@ export function App() {
   async function addPhotos() {
     let files: File[]
     try { files = await pickPhotos() } catch { return }
-    const stop = new AbortController(), bytes = files.reduce((n, f) => n + f.size, 0), room = await spaceFor(bytes)
+    const stop = new AbortController(), bytes = files.reduce((n, f) => n + f.size, 0), room = await spaceFor(bytes, files.length)
     if (!room.fits) { setNotice(`These photos need ${sizeText(room.needed)}, and this browser has room for ${sizeText(room.free ?? 0)}. None were added.`); return }
     setAdding({ done: 0, total: files.length, stop })
     const sleep = keepAwake()

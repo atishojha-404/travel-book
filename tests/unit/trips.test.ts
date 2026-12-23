@@ -5,7 +5,7 @@ import { newBook, type Book } from '../../src/core/model'
 import { deviceFolder } from '../../src/platform/deviceFolder'
 import { scanFolder } from '../../src/platform/scan'
 import { autosave, cacheThumb, clearFolderAutosaves, findAutosave, loadAutosave, putUserSticker, thumbKey } from '../../src/platform/store'
-import { createTrip, deleteTrip, deviceKey, freeName, getPhoto, getTrip, isDeviceKey, listTrips, putPhoto, updateTrip, type DeviceTrip } from '../../src/platform/trips'
+import { createTrip, deleteTrip, deviceKey, freeName, getPhoto, getTrip, isDeviceKey, listTrips, putPhoto, sweepPhotos, updateTrip, type DeviceTrip } from '../../src/platform/trips'
 import { folderNameOf, sameTrip, versionKey } from '../../src/platform/versions'
 import { dbs, reset, set, trouble } from './idb-maps'
 
@@ -49,6 +49,19 @@ describe('a trip on the device', () => {
     await expect(put(t, 'b.jpg', [1, 2, 3])).rejects.toMatchObject({ name: 'QuotaExceededError' })
     expect((await getTrip(t.id))!.photos.map((p) => p.relPath)).toEqual(['a.jpg'])
     expect(await getPhoto(t.id, 'b.jpg')).toBeNull()
+  })
+  it('that was deleted takes no more photos, and none is left lying', async () => {
+    const t = await createTrip('Goa')
+    await put(t, 'a.jpg', [1]); await deleteTrip(t.id)
+    await expect(put(t, 'b.jpg', [2])).rejects.toMatchObject({ name: 'TripGone' })
+    expect([...(dbs.get('travel-book-trip-photos')?.keys() ?? [])]).toEqual([])
+    expect(await listTrips()).toEqual([])
+  })
+  it('photos of no trip are cleared away, those of one never', async () => {
+    const t = await createTrip('Goa'); await put(t, 'a.jpg', [1])
+    await set('gone/x.jpg', new Blob(['x']), 'travel-book-trip-photos')
+    await sweepPhotos()
+    expect([...dbs.get('travel-book-trip-photos')!.keys()]).toEqual([`${t.id}/a.jpg`])
   })
   it('newest first, and what is noted about it stays', async () => {
     vi.useFakeTimers({ now: new Date('2026-12-23T10:00:00Z') })

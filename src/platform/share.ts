@@ -5,6 +5,7 @@ import './oldBrowsers'
 import type { Book } from '../core/model'
 import { mmToPt } from '../core/units'
 import { buildPdf, fileNameFor, pagesForCopy, zipWriter, type ExportDeps } from '../core/pdf/export'
+import { shownText } from '../core/pdf/text'
 import { flipbookParts, type FlipbookSpread } from '../core/share/flipbook'
 import { groupSpreads, qrLinks, spreadFileNames, type Spread } from '../core/share/spreads'
 import { downloadBlob } from './download'
@@ -20,6 +21,8 @@ export interface ShareResult {
   overSize: boolean
   missing: string[]
   missingStickers: string[]
+  /** Texts with letters that can't be printed (see ExportResult). */
+  missingLetters: string[]
 }
 
 type Canvas = OffscreenCanvas | HTMLCanvasElement
@@ -152,10 +155,12 @@ export async function makeShare(
   const tick = () => { done = Math.min(total, done + 1); onProgress({ done, total }) }
   const missingIds = new Set<string>()
   const missingStickers = new Set<string>()
+  const missingLetters = new Set<string>()
   const runDeps: ExportDeps = {
     ...deps,
     onMissing: (id) => { missingIds.add(id); deps.onMissing?.(id) },
     onMissingSticker: (id) => { missingStickers.add(id); deps.onMissingSticker?.(id) },
+    onMissingLetters: (text) => { missingLetters.add(shownText(text, deps.fonts)); deps.onMissingLetters?.(text) },
   }
   const spreads = groupSpreads(pages)
   let out: { name: string; blob: Blob; overSize: boolean }
@@ -217,6 +222,7 @@ export async function makeShare(
     name: out.name, size: out.blob.size, target: toFolder ? 'folder' : 'download', overSize: out.overSize,
     missing: [...missingIds].map((id) => byId.get(id) ?? id),
     missingStickers: [...missingStickers].map((id) => stickerPath.get(id) ?? id),
+    missingLetters: [...missingLetters],
   }
 }
 

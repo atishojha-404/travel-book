@@ -245,7 +245,7 @@ describe('coverForCopy', () => {
     const family = '👨‍👩‍👧‍👦'
     for (const design of ['kraft', 'plain'] as const) {
       const b = setCoverDesign(design)(laidOut({ w: 60, h: 60, preset: 'custom' }))
-      for (const [name, whole] of [[family.repeat(4), `^(${family})*…`], ['क्ष'.repeat(9), '^(क्ष)*…'], ['W'.repeat(20) + 'क्ष', '^W+(क्ष)?(…|\'s)']]) {
+      for (const [name, whole] of [[family.repeat(4), `^(${family})*(…|'s)`], ['क्ष'.repeat(9), '^(क्ष)*…'], ['W'.repeat(20) + 'क्ष', '^W+(क्ष)?(…|\'s)']]) {
         const el = nameOf(coverForCopy(b, asha({ name }))!)!
         expect(el.text, `${design} ${name}`).toMatch(new RegExp(whole))
       }

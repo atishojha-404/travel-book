@@ -9,9 +9,11 @@ import type { FittedText, PieceFonts } from '../../core/pieceText'
 import type { Part } from '../../core/pieces'
 
 type Slot = Extract<Part, { shape: 'slot' }>
-type Fit = (slot: Slot, fonts: PieceFonts) => FittedText | null
+type Fit = typeof import('../../core/pieceText').fitSlot
+type Letters = ReturnType<typeof import('../../platform/letters').deviceLetters>
 
 let fit: Fit | null = null
+let letters: Letters | null = null
 let fitLoading: Promise<void> | null = null
 const fonts = new Map<FontId, ArrayBuffer>()
 const fontLoading = new Map<FontId, Promise<void>>()
@@ -30,8 +32,8 @@ const fontsOf = (theme: StyleId): FontId[] => [...new Set<FontId>([STYLES[theme]
 /** Starts loading HarfBuzz and the style's piece fonts, if not already loaded or on their way. */
 export function ensurePieceFonts(theme: StyleId): void {
   const at = session
-  fitLoading ??= import('../../core/pieceText')
-    .then((m) => { if (at === session) { fit = m.fitSlot; changed() } })
+  fitLoading ??= Promise.all([import('../../core/pieceText'), import('../../platform/letters')])
+    .then(([m, l]) => { if (at === session) { fit = m.fitSlot; letters = l.deviceLetters(); changed() } })
     .catch(() => { if (at === session) fitLoading = null })
   for (const id of fontsOf(theme)) {
     if (fonts.has(id) || fontLoading.has(id)) continue
@@ -61,13 +63,17 @@ export function usePieceFonts(theme: StyleId): PieceFonts | null {
 
 /** fitSlot from pieceText, once loaded (usePieceFonts is non-null only after it is). */
 export function fitPieceSlot(slot: Slot, f: PieceFonts): FittedText | null {
-  return fit ? fit(slot, f) : null
+  if (!fit) return null
+  // The letters these fonts lack are the device's own, as in the PDF; without a canvas they stay boxes.
+  const l = letters?.usable() ? letters : null
+  return fit(slot, f, l ? { width: (t) => l.width(t, slot.font) } : undefined)
 }
 
 /** Tests: forget everything loaded, as at the start of a session. */
 export function resetPieceFonts(): void {
   session++
   fit = null
+  letters = null
   fitLoading = null
   fonts.clear()
   fontLoading.clear()

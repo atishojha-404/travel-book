@@ -37,7 +37,7 @@ const writable: TripFolder = { name: 'Langtang', canWrite: true, listVersionFile
 
 const result: ExportResult = {
   files: [{ name: 'Langtang - Sita.pdf', size: 2_500_000, pages: 8 }, { name: 'Langtang - Ram.pdf', size: 2_400_000, pages: 8 }, { name: 'Langtang.pdf', size: 2_400_000, pages: 8 }],
-  missing: ['RAW_0007.DNG'], missingStickers: ['stickers/u1.png'], target: 'download', downloadName: 'Langtang.zip', ms: 4200,
+  missing: ['RAW_0007.DNG'], missingStickers: ['stickers/u1.png'], missingLetters: ['𓀀 Asha'], target: 'download', downloadName: 'Langtang.zip', ms: 4200,
 }
 
 describe('ExportScreen', () => {
@@ -88,6 +88,7 @@ describe('ExportScreen', () => {
     expect(summary.textContent).toContain('RAW_0007.DNG')
     expect(summary.textContent).toContain('1 sticker missing')
     expect(screen.getByTestId('export-missing-sticker').textContent).toBe('stickers/u1.png')
+    expect(summary.textContent).toContain('Some letters can\'t be printed: 𓀀 Asha')
   })
 
   it('an export into the trip folder also writes travelbook.json there (the spec: on Save and on export)', async () => {
@@ -341,7 +342,7 @@ describe('Print shop group', () => {
   })
 })
 
-const shared: ShareResult = { name: 'Langtang - flipbook.html', size: 8_400_000, target: 'download', overSize: false, missing: [], missingStickers: [] }
+const shared: ShareResult = { name: 'Langtang - flipbook.html', size: 8_400_000, target: 'download', overSize: false, missing: [], missingStickers: [], missingLetters: ['𓀀 Asha'] }
 
 describe('ExportScreen: Share without printing', () => {
   it('shows the card with its words and both buttons', () => {

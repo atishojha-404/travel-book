@@ -1,12 +1,13 @@
 // Browser side of the PDF export: full-resolution photo decode → crop → JPEG at the export size,
 // sticker files (bundled Twemoji, or the user's from <trip>/stickers/ with IndexedDB as fallback),
 // the bundled paper textures and cover illustrations,
-// and the diary fonts. Everything stays on this machine.
+// the diary fonts, and the device's own for letters those lack. Everything stays on this machine.
 import type { MediaItem } from '../core/media'
 import type { Book, Box, FilterId, FontId } from '../core/model'
 import type { ExportDeps, StickerSource } from '../core/pdf/draw'
 import { encodeWindow, type ExportImageJob, type ExportImageResult } from './exportImage'
 import type { TripFolder } from './folder'
+import { deviceLetters } from './letters'
 import { illustrationUrl, paperUrl } from '../ui/render/paperAssets'
 import { getUserSticker } from './store'
 
@@ -63,10 +64,12 @@ export async function createExportDeps(o: ExportDepsOptions): Promise<ExportDeps
   const fonts = o.fonts ?? await loadFonts()
   const byId = new Map(o.items.map((i) => [i.id, i]))
   const fileAt = async (relPath: string): Promise<File | null> => (o.folder ? o.folder.getFile(relPath) : null)
+  const letters = deviceLetters()
   const worker = typeof Worker === 'undefined' ? null : exportWorker()
 
   return {
     fonts,
+    letters,
     // One photo at a time, decoded in a worker: the full-resolution bitmap is closed before the next one.
     async loadImage(photoId: string, crop: Box, target: { w: number; h: number }, quality: number, filter?: FilterId, brighten?: boolean) {
       const item = byId.get(photoId)
@@ -82,7 +85,7 @@ export async function createExportDeps(o: ExportDepsOptions): Promise<ExportDeps
         return null // missing or undecodable (e.g. a DNG without a preview): drawn as "Photo missing"
       }
     },
-    dispose() { worker?.dispose() },
+    dispose() { worker?.dispose(); letters.dispose() },
     async loadSticker(id: string): Promise<StickerSource | null> {
       const tw = /^tw:([0-9a-f]+(?:-[0-9a-f]+)*)$/.exec(id)
       if (tw) {

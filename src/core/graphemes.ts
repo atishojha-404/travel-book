@@ -12,3 +12,17 @@ export function cutGraphemes(cs: readonly string[], n: number): string {
   while (end > 0 && end < cs.length && cs[end - 1].endsWith('\u094d')) end--
   return cs.slice(0, end).join('').trimEnd()
 }
+
+/** Whether a visible character is shown as an emoji, a flag or a keycap. */
+export const isEmoji = (g: string): boolean => /[\p{Emoji_Presentation}\p{RI}\ufe0f\u20e3]|(?=[^\0-\u25ff])\p{Extended_Pictographic}/u.test(g)
+
+/** The East Asian letters that take a full em, and that lines break between without spaces. */
+export const isEastAsian = (g: string): boolean =>
+  /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}\p{Script=Yi}\u3000-\u303f\u30fb\u30fc\uff01-\uff60\uffe0-\uffe6]/u.test(g)
+
+/** About the most an emoji or a letter of a script none of the app's fonts have takes (em); null for the others. */
+export function wideEm(g: string): number | null {
+  if (isEmoji(g)) return 1.4
+  if (isEastAsian(g)) return 1.02
+  return /^(?![\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Devanagari}])\p{L}/u.test(g) ? 1 : null
+}

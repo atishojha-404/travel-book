@@ -8,6 +8,7 @@ import {
 } from 'pdf-lib'
 import { illustrationBox } from '../illustrations'
 import { strokePath, strokeWidthMm } from '../doodle'
+import { graphemes } from '../graphemes'
 import type { Book, Box, DoodleEl, Element, FilterId, FontId, IllustrationId, Page, PatternId, QrEl } from '../model'
 import { langOf, photoMissing } from '../lang'
 import { icon, pieceParts } from '../pieces'
@@ -24,7 +25,8 @@ import { qrMatrix, qrRuns } from '../qr'
 import { QR_INK, cleanQrCaption, qrLayout } from '../qrCode'
 import { bleedBox, mmToPt, pxForMm } from '../units'
 import { multiply, normalizeColor, parseSvg, type Matrix, type SvgDrawing } from './svg'
-import { layoutText, shapeToPath, type TextLayout } from './text'
+import { drawLetters, type DeviceLetters, type LetterCache } from './letters'
+import { layoutText, lettersMissing, needsDevice, shapeToPath, type TextFonts, type TextLayout } from './text'
 
 export type StickerSource = { kind: 'svg'; text: string } | { kind: 'png'; bytes: Uint8Array }
 export interface TraceEvent { page: number; type: 'text' | 'sticker' | 'doodle' | 'qr'; text?: string; url?: string; caption?: string; id?: string; vector?: true; strokes?: number }
@@ -45,6 +47,10 @@ export interface ExportDeps {
   /** SVG text of a bundled cover illustration; optional. Absent, rejected, null or unreadable: the layer is left out. */
   loadIllustration?(id: IllustrationId): Promise<string | null>
   fonts: Record<FontId, ArrayBuffer>
+  /** The device's own fonts, for letters the app's lack; optional. Absent or not ready: those letters are boxes. */
+  letters?: DeviceLetters
+  /** A text with letters that can't be printed (the whole text of an element or a label). */
+  onMissingLetters?(text: string): void
   onMissing?(photoId: string): void
   /** A sticker that could not be loaded or drawn (left out of the page). */
   onMissingSticker?(stickerId: string): void
@@ -62,11 +68,12 @@ export interface AssetCache {
   images: Map<string, Promise<Blob | null>>
   stickers: Map<string, Promise<StickerSource | null>>
   illustrations: Map<IllustrationId, Promise<SvgDrawing | null>>
+  letters: LetterCache
 }
 export const EXPORT_DPI = { print: 300, screen: 150 } as const
 export const JPEG_QUALITY = { print: 0.92, screen: 0.8 } as const
 
-export const newAssetCache = (): AssetCache => ({ images: new Map(), stickers: new Map(), illustrations: new Map() })
+export const newAssetCache = (): AssetCache => ({ images: new Map(), stickers: new Map(), illustrations: new Map(), letters: new Map() })
 
 export interface DrawContext {
   doc: PDFDocument
@@ -266,28 +273,56 @@ function drawDoodle(ctx: DrawContext, el: DoodleEl, h: number) {
 
 // ---- Text ----------------------------------------------------------------------------------------
 
-const fontsFor = (ctx: DrawContext, font: FontId) => ({ primary: ctx.deps.fonts[font], fallback: ctx.deps.fonts.kalam })
+type Drawn = void | Promise<void>
+/** How a text is drawn: its fonts, colour and opacity; `source` is the text named when letters of it can't be printed. */
+interface Ink { font: FontId; sizePt: number; color: string; opacity?: number; source: string }
 
-/** Draws laid-out lines with their block's top at `top` (pt from the frame bottom, y up) and left at `left`. */
-function drawLines(ctx: DrawContext, layout: TextLayout, left: number, top: number, ink: Color, opacity = 1) {
-  layout.lines.forEach((l, i) => {
-    if (!l.d) return
-    ctx.page.drawSvgPath(l.d, { x: left + l.x, y: top - i * layout.lineHeight - layout.baseline, color: ink, opacity })
+/**
+ * Runs `use` with the fonts for `text`: at once where the app's own draw it all, else when the device's are ready. The
+ * letters no font has are reported.
+ */
+function withFonts(ctx: DrawContext, font: FontId, text: string, use: (fonts: TextFonts) => Drawn): Drawn {
+  const { fonts: files, letters, onMissingLetters } = ctx.deps
+  const fonts: TextFonts = { primary: files[font], fallback: files.kalam }
+  if (!needsDevice(text, fonts)) return use(fonts)
+  const missing = lettersMissing(text, fonts).join('')
+  return (letters ? letters.ready(text, font).catch(() => false) : Promise.resolve(false)).then((ready) => {
+    if (missing && !(ready && !letters!.lacks(missing, font))) onMissingLetters?.(text)
+    return use(ready ? { ...fonts, device: { width: (t) => letters!.width(t, font) } } : fonts)
   })
 }
 
-function drawTextEl(ctx: DrawContext, el: Extract<Element, { type: 'text' }>, w: number, h: number) {
-  if (el.label || el.role === 'copy-name') return drawAddedLine(ctx, el, w, h)
-  const layout = layoutText(el.text, fontsFor(ctx, el.font), el.sizePt, w, el.align)
-  // Vertically centred in the box, overflowing equally both ways, like the editor's flex column.
-  const blockH = layout.lines.length * layout.lineHeight
-  drawLines(ctx, layout, 0, h - (h - blockH) / 2, color(el.color))
-  ctx.deps.trace?.({ page: ctx.pageIndex, type: 'text', text: el.text })
+/** Draws laid-out lines with their block's top at `top` (pt from the frame bottom, y up) and left at `left`. */
+function drawLines(ctx: DrawContext, layout: TextLayout, left: number, top: number, ink: Ink): Drawn {
+  const { font, sizePt, opacity = 1, source } = ink
+  const pics = layout.lines.flatMap((l, i) => {
+    const x = left + l.x, y = top - i * layout.lineHeight - layout.baseline
+    if (l.d) ctx.page.drawSvgPath(l.d, { x, y, color: color(ink.color), opacity })
+    return (l.pics ?? []).map((p) => ({ text: p.text, x: x + p.x, y }))
+  })
+  if (!pics.length) return
+  return (async () => {
+    for (const p of pics) {
+      const ok = await drawLetters(ctx.doc, ctx.page, ctx.cache.letters, ctx.deps.letters!, { ...p, font, sizePt, color: normalizeColor(ink.color) ?? '#000000', opacity })
+      if (!ok) ctx.deps.onMissingLetters?.(source)
+    }
+  })()
+}
+
+function drawTextEl(ctx: DrawContext, el: Extract<Element, { type: 'text' }>, w: number, h: number): Drawn {
+  return withFonts(ctx, el.font, el.text, (fonts) => {
+    ctx.deps.trace?.({ page: ctx.pageIndex, type: 'text', text: el.text })
+    if (el.label || el.role === 'copy-name') return drawAddedLine(ctx, el, fonts, w, h)
+    const layout = layoutText(el.text, fonts, el.sizePt, w, el.align)
+    // Vertically centred in the box, overflowing equally both ways, like the editor's flex column.
+    const blockH = layout.lines.length * layout.lineHeight
+    return drawLines(ctx, layout, 0, h - (h - blockH) / 2, { font: el.font, sizePt: el.sizePt, color: el.color, source: el.text })
+  })
 }
 
 /** A line the export adds to a cover: always one line, smaller when its real width needs it, and on its paper label when it has one. */
-function drawAddedLine(ctx: DrawContext, el: Extract<Element, { type: 'text' }>, w: number, h: number) {
-  const fonts = fontsFor(ctx, el.font), margin = el.label ? 2 * LABEL.padX : 0
+function drawAddedLine(ctx: DrawContext, el: Extract<Element, { type: 'text' }>, fonts: TextFonts, w: number, h: number): Drawn {
+  const margin = el.label ? 2 * LABEL.padX : 0
   const at = (sizePt: number) => layoutText(el.text, fonts, sizePt, w, 'center', LINE_HEIGHT, false)
   let sizePt = el.sizePt, layout = at(sizePt)
   const wide = layout.lines[0].width + margin * sizePt
@@ -296,28 +331,28 @@ function drawAddedLine(ctx: DrawContext, el: Extract<Element, { type: 'text' }>,
     const lw = layout.lines[0].width + margin * sizePt, lh = layout.lineHeight + 2 * LABEL.padY * sizePt
     ctx.page.pushOperators(pushGraphicsState(), setFillingColor(color(LABEL.paper)), ...roundedRect((w - lw) / 2, (h - lh) / 2, lw, lh, mmToPt(LABEL.radius)), fill(), popGraphicsState())
   }
-  drawLines(ctx, layout, 0, h - (h - layout.lineHeight) / 2, color(el.color))
-  ctx.deps.trace?.({ page: ctx.pageIndex, type: 'text', text: el.text })
+  return drawLines(ctx, layout, 0, h - (h - layout.lineHeight) / 2, { font: el.font, sizePt, color: el.color, source: el.text })
 }
 
 /**
  * `text` + `keep` as it fits on one line `w` wide: when too wide, `text` (less any "…" it already ends with) is
  * shortened by measured width and "…" goes between it and `keep`.
  */
-function fitLine(fonts: ReturnType<typeof fontsFor>, text: string, keep: string, sizePt: number, w: number): string {
-  const width = (t: string) => shapeToPath(t, fonts.primary, sizePt, fonts.fallback).width
+function fitLine(fonts: TextFonts, text: string, keep: string, sizePt: number, w: number): string {
+  const width = (t: string) => shapeToPath(t, fonts.primary, sizePt, fonts.fallback, fonts.device).width
   if (width(text + keep) <= w) return text + keep
-  const chars = Array.from(text.replace(/…$/u, ''))
+  const rest = text.replace(/…$/u, ''), chars = fonts.device ? graphemes(rest) : Array.from(rest)
   while (chars.length && width(chars.join('') + '…' + keep) > w) chars.pop()
   return chars.join('') + '…' + keep
 }
 
 /** One line, shortened with an ellipsis to fit `w`, centred in a `w` × `h` strip whose bottom-left is (x, y). */
-function drawCentredLine(ctx: DrawContext, text: string, font: FontId, sizePt: number, x: number, y: number, w: number, h: number, ink: Color, lineHeight: number) {
-  const fonts = fontsFor(ctx, font)
-  const layout = layoutText(fitLine(fonts, text, '', sizePt, w), fonts, sizePt, w, 'center', lineHeight, false)
-  drawLines(ctx, layout, x, y + h - (h - layout.lineHeight) / 2, ink)
-  ctx.deps.trace?.({ page: ctx.pageIndex, type: 'text', text })
+function drawCentredLine(ctx: DrawContext, text: string, font: FontId, sizePt: number, x: number, y: number, w: number, h: number, ink: string, lineHeight: number): Drawn {
+  return withFonts(ctx, font, text, (fonts) => {
+    ctx.deps.trace?.({ page: ctx.pageIndex, type: 'text', text })
+    const layout = layoutText(fitLine(fonts, text, '', sizePt, w), fonts, sizePt, w, 'center', lineHeight, false)
+    return drawLines(ctx, layout, x, y + h - (h - layout.lineHeight) / 2, { font, sizePt, color: ink, source: text })
+  })
 }
 
 /**
@@ -325,13 +360,12 @@ function drawCentredLine(ctx: DrawContext, text: string, font: FontId, sizePt: n
  * by measured width, keeping `keep` after it (the spine's " · 2"). Traces the line as drawn.
  */
 export function drawOneLine(ctx: DrawContext, box: Box, rotation: number, text: string, keep: string, font: FontId, sizePt: number, ink: string) {
-  return inFrame(ctx, box, rotation, (w, h) => {
-    const fonts = fontsFor(ctx, font)
+  return inFrame(ctx, box, rotation, (w, h) => withFonts(ctx, font, text + keep, (fonts) => {
     const line = fitLine(fonts, text, keep, sizePt, w)
-    const layout = layoutText(line, fonts, sizePt, w, 'center', LINE_HEIGHT, false)
-    drawLines(ctx, layout, 0, h - (h - layout.lineHeight) / 2, color(ink))
     ctx.deps.trace?.({ page: ctx.pageIndex, type: 'text', text: line })
-  })
+    const layout = layoutText(line, fonts, sizePt, w, 'center', LINE_HEIGHT, false)
+    return drawLines(ctx, layout, 0, h - (h - layout.lineHeight) / 2, { font, sizePt, color: ink, source: text })
+  }))
 }
 
 // ---- Photos --------------------------------------------------------------------------------------
@@ -361,10 +395,10 @@ function embedImage(ctx: DrawContext, photoId: string, crop: Box, winMm: { w: nu
 }
 
 /** Grey "Photo missing" box filling a w × h window at (x, y). */
-function drawMissing(ctx: DrawContext, x: number, y: number, w: number, h: number) {
+function drawMissing(ctx: DrawContext, x: number, y: number, w: number, h: number): Drawn {
   ctx.page.drawRectangle({ x, y, width: w, height: h, color: color(PHOTO_MISSING_BG) })
   const sizePt = Math.max(7, Math.min(14, w / 10))
-  drawCentredLine(ctx, photoMissing(langOf(ctx.book)), 'kalam', sizePt, x + 2, y, Math.max(1, w - 4), h, color(PHOTO_MISSING_INK), 1.15)
+  return drawCentredLine(ctx, photoMissing(langOf(ctx.book)), 'kalam', sizePt, x + 2, y, Math.max(1, w - 4), h, PHOTO_MISSING_INK, 1.15)
 }
 
 /** Quarter-circle Bézier control distance, as a fraction of the radius. */
@@ -414,7 +448,7 @@ async function drawPhoto(ctx: DrawContext, el: Extract<Element, { type: 'photo' 
     const img = await embedImage(ctx, el.photoId, el.crop, { w: el.box.w - 2 * CREW_FACE_RING_MM, h: el.box.h - 2 * CREW_FACE_RING_MM })
     page.pushOperators(pushGraphicsState(), ...ellipse(w / 2, h / 2, w / 2 - ring, h / 2 - ring), clip(), endPath())
     if (img) page.drawImage(img, { x: ring, y: ring, width: w - 2 * ring, height: h - 2 * ring })
-    else { fail(); drawMissing(ctx, ring, ring, w - 2 * ring, h - 2 * ring) }
+    else { fail(); await drawMissing(ctx, ring, ring, w - 2 * ring, h - 2 * ring) }
     page.pushOperators(popGraphicsState())
     return
   }
@@ -433,7 +467,7 @@ async function drawPhoto(ctx: DrawContext, el: Extract<Element, { type: 'photo' 
         // The caption follows the book's style; Diary's is Caveat in INK_BLUE at POLAROID_CAPTION_MM, as before.
         const cap = captionLook(ctx.book.theme)
         const sizePt = mmToPt(cap.sizeMm)
-        drawCentredLine(ctx, el.caption, cap.font, sizePt, mmToPt(I.side), 0, w - mmToPt(2 * I.side), mmToPt(I.bottom), color(cap.color), 1)
+        await drawCentredLine(ctx, el.caption, cap.font, sizePt, mmToPt(I.side), 0, w - mmToPt(2 * I.side), mmToPt(I.bottom), cap.color, 1)
       }
       break
     }
@@ -462,7 +496,7 @@ async function drawPhoto(ctx: DrawContext, el: Extract<Element, { type: 'photo' 
   if (clipPath) page.pushOperators(pushGraphicsState(), ...clipPath, clip(), endPath())
   const img = await embedImage(ctx, el.photoId, el.crop, winMm, el.filter, el.brighten)
   if (img) page.drawImage(img, { x: win.x, y: win.y, width: win.w, height: win.h })
-  else { fail(); drawMissing(ctx, win.x, win.y, win.w, win.h) }
+  else { fail(); await drawMissing(ctx, win.x, win.y, win.w, win.h) }
   if (clipPath) page.pushOperators(popGraphicsState())
 }
 
@@ -530,7 +564,7 @@ function drawTape(ctx: DrawContext, el: Extract<Element, { type: 'tape' }>, w: n
   ctx.page.drawSvgPath(d, { x: 0, y: h, color: color(el.color), opacity: TAPE_OPACITY })
 }
 
-function drawStamp(ctx: DrawContext, el: Extract<Element, { type: 'stamp' }>, w: number, h: number) {
+function drawStamp(ctx: DrawContext, el: Extract<Element, { type: 'stamp' }>, w: number, h: number): Drawn {
   const b = mmToPt(STAMP.border), r = Math.max(0, mmToPt(STAMP.radius) - b / 2)
   const x0 = b / 2, y0 = b / 2, x1 = w - b / 2, y1 = h - b / 2
   // Rounded rectangle along the middle of the CSS border (y down from the frame's top-left).
@@ -538,11 +572,13 @@ function drawStamp(ctx: DrawContext, el: Extract<Element, { type: 'stamp' }>, w:
   const ink = color(el.color)
   ctx.page.drawSvgPath(d, { x: 0, y: h, borderColor: ink, borderWidth: b, borderOpacity: STAMP.opacity, borderDashArray: [3 * b, 3 * b] })
   const sizePt = mmToPt(stampFontMm(el))
-  const fonts = fontsFor(ctx, 'special-elite')
-  const layout = layoutText(el.lines.join('\n'), fonts, sizePt, w - 2 * b, 'center', undefined, false)
-  const blockH = layout.lines.length * layout.lineHeight
-  drawLines(ctx, layout, b, h - (h - blockH) / 2, ink, STAMP.opacity)
   for (const l of el.lines) ctx.deps.trace?.({ page: ctx.pageIndex, type: 'text', text: l })
+  const text = el.lines.join('\n')
+  return withFonts(ctx, 'special-elite', text, (fonts) => {
+    const layout = layoutText(text, fonts, sizePt, w - 2 * b, 'center', undefined, false)
+    const blockH = layout.lines.length * layout.lineHeight
+    return drawLines(ctx, layout, b, h - (h - blockH) / 2, { font: 'special-elite', sizePt, color: el.color, opacity: STAMP.opacity, source: text })
+  })
 }
 
 // ---- QR codes ------------------------------------------------------------------------------------
@@ -551,7 +587,7 @@ const QR_CARD_RADIUS_MM = 1.5
 const QR_CAPTION_PT = 9
 
 /** A white rounded card, the dark modules as one filled path (a rectangle per run) and the caption on the strip, from qrLayout. */
-function drawQr(ctx: DrawContext, el: QrEl, w: number, h: number) {
+function drawQr(ctx: DrawContext, el: QrEl, w: number, h: number): Drawn {
   const { page } = ctx
   const { module, origin, caption } = qrLayout(el)
   page.drawSvgPath(rectPath({ x: 0, y: 0, w: el.box.w, h: el.box.h }, QR_CARD_RADIUS_MM), { x: 0, y: h, scale: mmToPt(1), color: rgb(1, 1, 1) })
@@ -569,10 +605,10 @@ function drawQr(ctx: DrawContext, el: QrEl, w: number, h: number) {
     page.drawLine({ start: { x: 0, y: h }, end: { x: w, y: 0 }, thickness: 1, color: grey })
   }
   const text = cleanQrCaption(el.caption ?? '')
-  if (caption && text) {
-    drawCentredLine(ctx, text, STYLES[ctx.book.theme].bodyFont, QR_CAPTION_PT, mmToPt(caption.x), h - mmToPt(caption.y + caption.h), mmToPt(caption.w), mmToPt(caption.h), ink, LINE_HEIGHT)
-  }
   ctx.deps.trace?.({ page: ctx.pageIndex, type: 'qr', url: el.url, ...(text ? { caption: text } : {}) })
+  if (caption && text) {
+    return drawCentredLine(ctx, text, STYLES[ctx.book.theme].bodyFont, QR_CAPTION_PT, mmToPt(caption.x), h - mmToPt(caption.y + caption.h), mmToPt(caption.w), mmToPt(caption.h), QR_INK, LINE_HEIGHT)
+  }
 }
 
 // ---- Travel pieces -------------------------------------------------------------------------------
@@ -636,14 +672,12 @@ async function drawPiece(ctx: DrawContext, el: Extract<Element, { type: 'piece' 
         break
       }
       case 'slot': {
-        const fit = fitSlot(p, ctx.deps.fonts)
-        if (fit) {
-          const ink = color(p.color)
-          const y0 = mmToPt(p.box.y + fit.top) + fit.baselinePt
-          fit.lines.forEach((l, i) => {
-            if (l.d) page.drawSvgPath(l.d, { x: mmToPt(p.box.x) + l.x, y: h - (y0 + i * fit.lineHeightPt), color: ink })
-          })
-        }
+        await withFonts(ctx, p.font, p.text, (fonts) => {
+          const fit = fitSlot(p, ctx.deps.fonts, fonts.device)
+          if (!fit) return
+          return drawLines(ctx, { lines: fit.lines.map((l) => ({ ...l, text: p.text })), lineHeight: fit.lineHeightPt, baseline: fit.baselinePt },
+            mmToPt(p.box.x), h - mmToPt(p.box.y + fit.top), { font: p.font, sizePt: fit.sizePt, color: p.color, source: p.text })
+        })
         ctx.deps.trace?.({ page: ctx.pageIndex, type: 'text', text: p.text })
         break
       }

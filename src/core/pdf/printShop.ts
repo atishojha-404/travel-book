@@ -1,5 +1,6 @@
 // Print-shop cover maths: spine width, spine fill and ink, and the one-line spine title.
 import { contrast } from '../coverColour'
+import { graphemes, wideEm } from '../graphemes'
 import type { Book, Page, PrintShop } from '../model'
 import { paperSpec } from '../paper'
 import { LINE_HEIGHT, PT_TO_MM } from '../style'
@@ -64,15 +65,20 @@ export function spineText(bookTitle: string, volume: number | null, spineMm: num
   if (spineMm < 6) return { text: null, sizePt: 0, reason: 'narrow' }
   const title = spineTitle(bookTitle)
   const suffix = spineSuffix(volume)
-  const full = [...title + suffix]
+  // By visible characters where the device draws wide letters of its own; by code points as ever where it draws none.
+  const chars = graphemes(title), parts = chars.some((g) => wideEm(g) !== null) ? chars : [...title]
+  const ems = (cs: string[]): number => cs.reduce((n, g) => n + (wideEm(g) ?? [...g].length * CHAR_EM), 0)
+  const full = ems([...parts, ...suffix])
   const lengthMm = trimH - 20, thickMm = spineMm - 4
   const em = (pt: number): number => pt * PT_TO_MM
   const fits = (pt: number): boolean => em(pt) * (LINE_HEIGHT + LINE_EXTRA) <= thickMm
   for (let pt = MAX_PT; pt >= MIN_PT; pt -= 0.5) {
-    if (fits(pt) && full.length * CHAR_EM * em(pt) <= lengthMm) return { text: title + suffix, sizePt: pt, reason: 'ok' }
+    if (fits(pt) && full * em(pt) <= lengthMm + 1e-9) return { text: title + suffix, sizePt: pt, reason: 'ok' }
   }
   if (!fits(MIN_PT)) return { text: null, sizePt: 0, reason: 'narrow' }
-  const room = Math.floor(lengthMm / (CHAR_EM * em(MIN_PT))) - [...suffix].length - 1
-  const kept = [...title].slice(0, Math.max(0, room)).join('').trimEnd()
+  const room = lengthMm / em(MIN_PT) - ems([...suffix, '…']) + 1e-9
+  let n = 0
+  for (let used = 0; n < parts.length && (used += ems([parts[n]])) <= room;) n++
+  const kept = parts.slice(0, n).join('').trimEnd()
   return { text: `${kept}…${suffix}`, sizePt: MIN_PT, reason: 'cut' }
 }

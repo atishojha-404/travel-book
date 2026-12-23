@@ -4,6 +4,7 @@
 import type { MediaItem } from '../media'
 import { uid, type Book, type Box, type CoverChoice, type CoverDesign, type Element, type FontId, type FrameId, type Page, type StyleId, type TitlePlace } from '../model'
 import { paperOf } from '../ops'
+import { graphemes, wideEm } from '../graphemes'
 import { rendered } from '../language'
 import type { Said } from '../lang'
 import { BAND_FRACTION } from '../paper'
@@ -366,7 +367,9 @@ function charEm(ch: string, factor: number): number {
 /** The most width (mm) `t` takes on one line at `pt`. */
 export function textWidthMm(t: string, font: FontId, pt: number): number {
   const factor = sizeFactor('copy-name', font)
-  return [...t].reduce((sum, ch) => sum + charEm(ch, factor), 0) * PT_TO_MM / factor * pt
+  // The device draws what the app's fonts lack at the size the style gives.
+  const em = graphemes(t).reduce((sum, g) => sum + (factor * (wideEm(g) ?? NaN) || [...g].reduce((w, ch) => w + charEm(ch, factor), 0)), 0)
+  return em * PT_TO_MM / factor * pt
 }
 
 /**

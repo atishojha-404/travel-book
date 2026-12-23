@@ -12,6 +12,7 @@ import { downloadBlob } from '../platform/download'
 import { DEDICATION_NOTE_MAX, MAX_CREW, layoutCrewPage, layoutDedicationPage } from '../core/layout/diary'
 import type { MediaItem } from '../core/media'
 import { uid, type Box, type CrewMember } from '../core/model'
+import { useArrangement } from './arrangement'
 import { usePhotoUrl } from './assets'
 import { FaceCrop } from './FaceCrop'
 import { Button, Card, IconButton } from './kit'
@@ -21,8 +22,9 @@ import { coverFit } from '../core/style'
 import { coverChoice } from '../core/styles'
 import { installFonts } from './render/fonts'
 import { useBook } from './useBook'
+import { useWidth } from './useWidth'
 
-const PREVIEW_SCALE = 2 // px per mm
+const PREVIEW_SCALE = 2 // px per mm, at most
 
 const clean = (m: CrewMember): CrewMember =>
   Object.fromEntries(Object.entries(m).filter(([, v]) => v !== undefined)) as unknown as CrewMember
@@ -89,6 +91,11 @@ export function CrewScreen({ items }: { items: MediaItem[] }) {
   const dedication = useMemo(() => layoutDedicationPage(book, active), [active, book.author, book.trim, book.safe, book.gutterSafe]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const copyCover = useMemo(() => coverForCopy(book, active), [book, active])
+
+  const { size } = useArrangement()
+  const previews = useRef<HTMLElement>(null)
+  const room = useWidth(previews)
+  const previewScale = size === 'wide' || room === null ? PREVIEW_SCALE : Math.min(PREVIEW_SCALE, room / book.trim.w)
 
   return (
     <div data-testid="crew-screen" className="tb-crew">
@@ -199,22 +206,22 @@ export function CrewScreen({ items }: { items: MediaItem[] }) {
         </ol>
       </div>
 
-      <aside className="tb-crew__previews">
+      <aside ref={previews} className="tb-crew__previews">
         <figure className="tb-crew__figure">
           <figcaption>Crew page</figcaption>
-          <div data-testid="crew-preview"><PageView page={crewPage} book={book} scale={PREVIEW_SCALE} style={{ boxShadow: '0 2px 10px #0004' }} /></div>
+          <div data-testid="crew-preview"><PageView page={crewPage} book={book} scale={previewScale} style={{ boxShadow: '0 2px 10px #0004' }} /></div>
         </figure>
         <div className="tb-crew__pair">
           <figure className="tb-crew__figure">
             <figcaption>Dedication{active ? `: ${active.name}'s copy` : ' (shared copy)'}</figcaption>
-            <div data-testid="dedication-preview"><PageView page={dedication} book={book} scale={PREVIEW_SCALE} style={{ boxShadow: '0 2px 10px #0004' }} /></div>
+            <div data-testid="dedication-preview"><PageView page={dedication} book={book} scale={previewScale} style={{ boxShadow: '0 2px 10px #0004' }} /></div>
           </figure>
           {active && (
             <figure className="tb-crew__figure">
               <figcaption>Their cover</figcaption>
               {copyCover
-                ? <div data-testid="copy-cover-preview"><PageView page={copyCover} book={book} scale={PREVIEW_SCALE} style={{ boxShadow: '0 2px 10px #0004' }} /></div>
-                : <div data-testid="copy-cover-placeholder" className="tb-crew__placeholder" style={{ width: book.trim.w * PREVIEW_SCALE, height: book.trim.h * PREVIEW_SCALE }}>Build the book to preview their cover</div>}
+                ? <div data-testid="copy-cover-preview"><PageView page={copyCover} book={book} scale={previewScale} style={{ boxShadow: '0 2px 10px #0004' }} /></div>
+                : <div data-testid="copy-cover-placeholder" className="tb-crew__placeholder" style={{ width: book.trim.w * previewScale, height: book.trim.h * previewScale }}>Build the book to preview their cover</div>}
             </figure>
           )}
         </div>

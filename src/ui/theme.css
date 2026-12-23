@@ -727,6 +727,48 @@ input[type='radio'] {
   margin-top: var(--tb-space-5);
 }
 
+/* On a phone a dialog is the whole screen, with its name at the top and its buttons at the bottom in view. A question
+   (ConfirmDialog, an alertdialog) stays a small box. */
+[data-size='small'] .tb-dialog-backdrop:has(> [role='dialog']) {
+  place-items: stretch;
+  padding: 0;
+}
+
+[data-size='small'] .tb-dialog[role='dialog'] {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tb-space-2);
+  width: 100%;
+  height: 100svh;
+  height: 100dvh;
+  max-height: none;
+  padding: 0 max(var(--tb-space-4), env(safe-area-inset-right)) 0 max(var(--tb-space-4), env(safe-area-inset-left));
+  border: 0;
+  border-radius: 0;
+}
+
+[data-size='small'] .tb-dialog[role='dialog'] > * {
+  flex: none;
+}
+
+[data-size='small'] .tb-dialog[role='dialog'] > :is(h2, .tb-editor__picker-head, .tb-bookstyle__head) {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  margin: 0;
+  padding: max(var(--tb-space-3), env(safe-area-inset-top)) 0 var(--tb-space-2);
+  background: var(--tb-surface);
+}
+
+[data-size='small'] .tb-dialog[role='dialog'] .tb-dialog-actions {
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  margin-top: auto;
+  padding: var(--tb-space-2) 0 max(var(--tb-space-3), env(safe-area-inset-bottom));
+  background: var(--tb-surface);
+}
+
 .tb-changefolder {
   display: grid;
   gap: var(--tb-space-3);
@@ -1522,6 +1564,12 @@ input[type='radio'] {
   text-align: center;
 }
 
+.tb-grid.tb-grid--inline {
+  flex: none;
+  height: auto;
+  overflow: visible;
+}
+
 /* ---------- Pick screen ---------- */
 .tb-pick {
   display: flex;
@@ -1934,27 +1982,49 @@ input[type='radio'] {
   color: var(--tb-accent-ink);
 }
 
-/* On a phone the settings above leave the photos no room: the screen scrolls, and the bar stays at the bottom of it. */
-@media (max-width: 600px) {
-  .tb-pick {
-    overflow-y: auto;
-  }
+/* On a phone the settings above leave the photos no room: the screen scrolls as one, and the bar stays at the bottom of it. */
+[data-size='small'] .tb-pick {
+  gap: var(--tb-space-2);
+  overflow-y: auto;
+  padding: var(--tb-space-2) max(var(--tb-space-3), env(safe-area-inset-right)) 0 max(var(--tb-space-3), env(safe-area-inset-left));
+  scroll-padding-bottom: 72px;
+}
 
-  .tb-pick:has(.tb-datebar) {
-    scroll-padding-bottom: 200px; /* the bar at its tallest */
-  }
+[data-size='small'] .tb-pick:has(.tb-datebar) {
+  scroll-padding-bottom: 200px; /* the bar at its tallest */
+}
 
-  .tb-pick > .tb-grid {
-    flex: 1 0 auto;
-    height: 60svh;
-  }
+[data-size='small'] .tb-pick > * {
+  flex: none;
+}
 
-  .tb-datebar {
-    position: sticky;
-    bottom: 0;
-    z-index: 5;
-    padding: var(--tb-space-2) var(--tb-space-3);
-  }
+[data-size='small'] .tb-pick__end {
+  align-items: stretch;
+  margin: 0;
+}
+
+[data-size='small'] .tb-pick__panel {
+  flex: 1 1 100%;
+}
+
+[data-size='small'] .tb-datebar,
+.tb-pick__foot {
+  position: sticky;
+  bottom: 0;
+  z-index: 5;
+  margin-top: auto;
+  padding: var(--tb-space-2) var(--tb-space-3) max(var(--tb-space-2), env(safe-area-inset-bottom));
+}
+
+.tb-pick__foot {
+  margin-inline: calc(-1 * var(--tb-space-3));
+  background: var(--tb-surface);
+  border-top: 1px solid var(--tb-border);
+}
+
+.tb-pick__foot .tb-btn {
+  width: 100%;
+  min-height: 44px;
 }
 
 /* ---------- Crew screen ---------- */
@@ -2267,18 +2337,38 @@ input[type='radio'] {
   box-shadow: 0 0 0 2px var(--tb-surface), 0 0 0 3px var(--tb-border-strong);
 }
 
-@media (max-width: 760px) {
-  .tb-crew {
-    flex-direction: column;
-    height: auto;
-  }
-  .tb-crew__main {
-    max-height: none;
-    width: 100%;
-  }
-  .tb-crew__head {
-    flex-wrap: wrap;
-  }
+/* Tablets: the previews take under half, scaled to it (see CrewScreen). */
+[data-size='medium'] .tb-crew__main {
+  min-width: 0;
+}
+
+[data-size='medium'] .tb-crew__previews {
+  flex: 0 0 45%;
+  min-width: 0;
+}
+
+/* Phones: one column that scrolls, the form first. */
+[data-size='small'] .tb-crew {
+  flex-direction: column;
+  align-items: stretch;
+  overflow-y: auto;
+  padding: var(--tb-space-3) max(var(--tb-space-3), env(safe-area-inset-right)) max(var(--tb-space-4), env(safe-area-inset-bottom)) max(var(--tb-space-3), env(safe-area-inset-left));
+}
+
+[data-size='small'] :is(.tb-crew__main, .tb-crew__previews) {
+  flex: none;
+  min-width: 0;
+  max-height: none;
+  overflow: visible;
+}
+
+[data-size='small'] .tb-crew__tools {
+  flex: 1 1 100%;
+  justify-content: flex-end;
+}
+
+[data-size='small'] :is(.tb-crew__head, .tb-crew__addrow, .tb-crew__names, .tb-crew__fields) {
+  flex-wrap: wrap;
 }
 
 .tb-crew__remove {
@@ -3033,6 +3123,10 @@ html:not([data-size='wide']) .tb-editor__main {
   place-items: start end;
 }
 
+[data-size='small'] .tb-bookstyle-backdrop .tb-dialog.tb-bookstyle {
+  max-height: none;
+}
+
 /* Done stays in reach however far down the panel is. */
 .tb-dialog.tb-bookstyle {
   padding-top: 0;
@@ -3319,6 +3413,10 @@ html:not([data-size='wide']) .tb-editor__main {
 
 .tb-editor__picker:focus {
   outline: none;
+}
+
+[data-size='small'] .tb-dialog.tb-editor__picker > .tb-grid {
+  flex: 1;
 }
 
 .tb-editor__picker-head {
@@ -3639,19 +3737,21 @@ html:not([data-size='wide']) .tb-editor__main {
   margin-top: var(--tb-space-3);
 }
 
-@media (max-width: 640px) {
-  .tb-check__row {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-  }
+/* Phones: one column; how bad and where, then what, then what to do about it. */
+[data-size='small'] .tb-export {
+  padding: var(--tb-space-3) max(var(--tb-space-3), env(safe-area-inset-right)) max(var(--tb-space-5), env(safe-area-inset-bottom)) max(var(--tb-space-3), env(safe-area-inset-left));
+}
 
-  .tb-check__message {
-    grid-column: 1 / 3;
-  }
+[data-size='small'] .tb-export > .tb-card {
+  padding: var(--tb-space-4);
+}
 
-  .tb-check__actions {
-    grid-column: 3;
-    grid-row: 1 / 3;
-  }
+[data-size='small'] .tb-check__row {
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+[data-size='small'] :is(.tb-check__message, .tb-check__actions) {
+  grid-column: 1 / -1;
 }
 
 /* Photo look (Inspector, a photo selected): frame drawings and filtered thumbnails in the paper swatch grid. */

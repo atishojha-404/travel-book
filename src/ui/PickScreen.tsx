@@ -1,7 +1,7 @@
 // Pick screen: the trip's photos by day, auto-picked ones outlined; click to toggle. Photos with no date come after
 // them, to be put on a day (see PhotoDates), then the videos, dimmed (they are not used in the book). Also the per-day
 // pick target, camera clock corrections and the Build / Rebuild button.
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { BookOpen, Check, ChevronDown } from 'lucide-react'
 import { shortDate } from '../core/dates'
 import { applyLook } from '../core/bookLook'
@@ -9,6 +9,7 @@ import { formatOffset, groupByDay, parseOffset, type MediaItem } from '../core/m
 import type { Book } from '../core/model'
 import { homeTrimmed } from '../core/layout/routeMap'
 import { setCameraOffset, setKeepHome, setPicks } from '../core/ops'
+import { useArrangement } from './arrangement'
 import { Badge, Button } from './kit'
 import { chosenLook, FROM_FILE, FROM_FILE_LABEL, useSavedLooks } from './LooksDialog'
 import { PageSizeSetting } from './PageSizeSetting'
@@ -78,6 +79,9 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
     return out
   }, [days, videos, picked, allSelected, dates.selected]) // eslint-disable-line react-hooks/exhaustive-deps
 
+  const { size, sideways } = useArrangement()
+  const phone = size === 'small'
+  const screen = useRef<HTMLDivElement>(null)
   const pickable = useMemo(() => new Set(days.filter((d) => d.date !== 'undated').flatMap((d) => d.items.map((i) => i.id))), [days])
   const pickedCount = book.picks.filter((id) => pickable.has(id)).length
   const cameras = useMemo(() => [...new Set(items.map((i) => i.camera).filter((c): c is string => !!c))].sort(), [items])
@@ -124,8 +128,9 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
     )
   }
 
+  const build = <Button variant="primary" icon={<BookOpen className="tb-icon" />} className="tb-pick__build" onClick={onBuild} disabled={busy || pickedCount === 0}>{hasPages ? 'Rebuild layout' : 'Build book'}</Button>
   return (
-    <div data-testid="pick-screen" className="tb-pick">
+    <div data-testid="pick-screen" ref={screen} className="tb-pick">
       <div className="tb-card tb-pick__bar">
         <Badge tone="accent"><span data-testid="pick-count">{pickedCount} of {pickable.size} photos picked</span></Badge>
         <label className="tb-pick__perday">
@@ -136,12 +141,12 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
         <span className="tb-hint tb-pick__note">Moving the slider re-picks the best photos of each day and replaces manual changes.</span>
         <div className="tb-pick__end">
           {!hasPages && <StartFromLook />}
-          <Button variant="primary" icon={<BookOpen className="tb-icon" />} className="tb-pick__build" onClick={onBuild} disabled={busy || pickedCount === 0}>{hasPages ? 'Rebuild layout' : 'Build book'}</Button>
+          {!phone && build}
         </div>
       </div>
       {hasPages && <p className="tb-hint tb-pick__rebuild">Pick changes reach the book when you rebuild the layout, which replaces your page edits and regenerates the crew page&apos;s names and faces from the crew list.</p>}
       <div className="tb-pick__panels">
-        <details className="tb-card tb-pick__panel" open>
+        <details className="tb-card tb-pick__panel" open={!phone}>
           <summary>Book settings<ChevronDown className="tb-icon tb-pick__chevron" aria-hidden="true" /></summary>
           <PageSizeSetting trim={book.trim} onChange={onTrim} disabled={busy} />
           {hasPages && <p className="tb-hint">Changing the page size lays the pages out again (you are asked first).</p>}
@@ -156,7 +161,10 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
         )}
       </div>
       <DatesStrip dates={dates} />
-      <PhotoGrid label="Trip photos" sections={sections} itemKey={(c) => c.id} renderItem={renderCell} pinned={dates.active} colsRef={dates.cols} />
+      <PhotoGrid label="Trip photos" sections={sections} itemKey={(c) => c.id} renderItem={renderCell} pinned={dates.active} colsRef={dates.cols}
+        {...(phone ? { columns: sideways ? 6 : 3, scrollWith: screen } : {})} />
+      {/* In reach wherever the photos are scrolled to, unless a day is being chosen there. */}
+      {phone && dates.selected.size === 0 && <div className="tb-pick__foot">{build}</div>}
       <DateBar dates={dates} days={days} />
     </div>
   )

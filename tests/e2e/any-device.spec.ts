@@ -80,6 +80,7 @@ test('the book is the biggest thing on the Edit screen', async ({ browser }) => 
 test('no drawer makes a 320 px screen scroll sideways, whatever the page size', async ({ browser }) => {
   await Promise.all(['8 in square', '12 in square', 'A4 landscape'].map(async (size) => {
     const page = await openAt(browser, [320, 640])
+    await page.getByText('Book settings').click()
     await page.getByLabel('Page size').selectOption({ label: size })
     await build(page)
     await page.getByRole('button', { name: 'Next page' }).click()
@@ -167,6 +168,85 @@ test('every drawer stays open on a tablet, either way up', async ({ browser }) =
     for (const name of ['Add', 'Stickers', 'Page', 'More']) await stays(name)
     await selectPhoto(page)
     for (const name of ['Caption', 'Look', 'Crop']) await stays(name)
+    await page.context().close()
+  }))
+})
+
+/** To a step, by its menu on phones and its button elsewhere. */
+async function goTo(page: Page, step: 'Pick' | 'Crew' | 'Edit' | 'Export') {
+  const menu = page.getByRole('button', { name: /^Step: / })
+  if (await menu.count()) { await menu.click(); await page.getByRole('menuitem', { name: step }).click() }
+  else await page.getByRole('navigation', { name: 'Book steps' }).getByRole('button', { name: step }).click()
+}
+/** No box that scrolls on this screen scrolls sideways. */
+const nothingSticksOut = async (page: Page, what: string) => {
+  await fits(page, what)
+  expect(await page.evaluate(() => Array.from(document.querySelectorAll('.tb-pick, .tb-crew, .tb-crew__main, .tb-crew__previews, .tb-export, [role=dialog]'))
+    .filter((e) => e.scrollWidth > e.clientWidth + 1).map((e) => `${e.className} ${e.scrollWidth} > ${e.clientWidth}`)), what).toEqual([])
+}
+const SMALLEST = [320, 640] as const
+
+test('Pick, Crew and Export fit the width on every size', async ({ browser }) => {
+  test.setTimeout(90_000)
+  await Promise.all([SMALLEST, PHONE, PHONE_SIDEWAYS, TABLET].map(async (dim) => {
+    const page = await openAt(browser, dim), at = dims(dim), small = dim !== TABLET
+    if (dim === PHONE) await expect(page.getByRole('button', { name: 'Build book' })).toBeInViewport({ ratio: 1 })
+    await nothingSticksOut(page, `Pick ${at}`)
+    if (small) await page.getByText('Book settings').click()
+    await page.getByLabel('Page size').selectOption({ label: 'A4 landscape' })
+    await goTo(page, 'Crew')
+    await page.getByRole('textbox', { name: 'New person name' }).fill('Asha')
+    await page.getByRole('button', { name: 'Add person' }).click()
+    await page.getByLabel('Dedication note').fill('For the long way up, and the longer way down.')
+    await nothingSticksOut(page, `Crew ${at}`)
+    for (const id of ['crew-preview', 'dedication-preview']) {
+      await page.getByTestId(id).scrollIntoViewIfNeeded()
+      const b = await boxOf(page, id)
+      expect(b.x, `${id} ${at}`).toBeGreaterThanOrEqual(0)
+      expect(b.x + b.width, `${id} ${at}`).toBeLessThanOrEqual(dim[0])
+      expect(b.width, `${id} ${at}`).toBeGreaterThan(Math.min(dim[0] * 0.35, 280))
+    }
+    await goTo(page, 'Pick')
+    await build(page)
+    await goTo(page, 'Export')
+    await page.getByRole('radio', { name: 'Separate cover for a print shop' }).check()
+    await expect(page.getByTestId('print-issue').first()).toBeVisible()
+    await nothingSticksOut(page, `Export ${at}`)
+    await page.context().close()
+  }))
+})
+
+test('dialogs fill a phone, with the way out in view', async ({ browser }) => {
+  test.setTimeout(90_000)
+  await Promise.all([SMALLEST, PHONE_SIDEWAYS].map(async (dim) => {
+    const page = await openAt(browser, dim), at = dims(dim)
+    await build(page)
+    const check = async (name: string | RegExp, out: string) => {
+      const dialog = page.getByRole('dialog', { name })
+      const b = (await dialog.boundingBox())!
+      expect([b.x, b.y, b.width, b.height], `${name} ${at}`).toEqual([0, 0, dim[0], dim[1]])
+      await expect(dialog.getByRole('button', { name: out, exact: true }), `${name} ${at}`).toBeInViewport({ ratio: 1 })
+      await nothingSticksOut(page, `${name} ${at}`)
+      await dialog.getByRole('button', { name: out, exact: true }).click()
+      await expect(dialog).toHaveCount(0)
+    }
+    const add = async (what: string) => { await bar(page).getByRole('button', { name: 'Add' }).click(); await drawer(page).getByRole('button', { name: what, exact: true }).click() }
+    await add('Photo'); await check('Choose a photo', 'Cancel')
+    await add('QR code'); await check('Add QR code', 'Cancel')
+    await bar(page).getByRole('button', { name: 'Book style' }).click(); await check('Book style', 'Done')
+    for (const [item, name] of [['Versions', 'Earlier versions'], ['Credits & licences', 'Credits & licences']]) {
+      await page.getByRole('button', { name: 'More options' }).click()
+      await page.getByRole('menuitem', { name: item }).click()
+      await check(name, 'Close')
+    }
+    for (let i = 0; i < (dim === SMALLEST ? 3 : 2); i++) await page.getByRole('button', { name: /^Next (page|spread)$/ }).click() // to a day
+    await add('More prompts…'); await check('More prompts', 'Cancel')
+    await goTo(page, 'Crew')
+    await page.getByRole('textbox', { name: 'New person name' }).fill('Asha')
+    await page.getByRole('button', { name: 'Add person' }).click()
+    await page.getByRole('button', { name: 'Choose face' }).click()
+    await page.getByRole('button', { name: 'IMG_0001.JPG' }).click()
+    await check('Choose a face', 'Cancel')
     await page.context().close()
   }))
 })

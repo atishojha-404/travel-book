@@ -7,6 +7,7 @@ import { DEDICATION_NOTE_MAX } from '../../src/core/layout/diary'
 import { setCoverDesign } from '../../src/core/look'
 import type { MediaItem } from '../../src/core/media'
 import { newBook, type Book, type CrewMember } from '../../src/core/model'
+import { ArrangementContext, type Arrangement } from '../../src/ui/arrangement'
 import { AssetContext, type AssetSource } from '../../src/ui/assets'
 import { CrewScreen } from '../../src/ui/CrewScreen'
 import { FaceCrop } from '../../src/ui/FaceCrop'
@@ -45,6 +46,23 @@ const addPerson = (name: string) => {
   fireEvent.click(screen.getByRole('button', { name: 'Add person' }))
 }
 const rows = () => screen.getAllByTestId('crew-member')
+
+describe('CrewScreen previews', () => {
+  const width = (at: Arrangement, room: number) => {
+    Object.defineProperty(HTMLElement.prototype, 'clientWidth', { get: () => room, configurable: true })
+    try {
+      const book = newBook('Goa', 'Atish')
+      render(<ArrangementContext.Provider value={at}><AssetContext.Provider value={assets}><BookProvider initial={book} folderKey="k" save={async () => {}}><CrewScreen items={items} /></BookProvider></AssetContext.Provider></ArrangementContext.Provider>)
+      return [parseFloat(within(screen.getByTestId('crew-preview')).getByTestId('page').style.width), book.trim.w]
+    } finally { Reflect.deleteProperty(HTMLElement.prototype, 'clientWidth'); cleanup() }
+  }
+  it('fit the width on phones and tablets, never larger than on a laptop', () => {
+    const [phone, w] = width({ size: 'small', sideways: false }, 300)
+    expect(phone).toBeCloseTo(300, 0)
+    expect(width({ size: 'medium', sideways: true }, 5000)[0]).toBeCloseTo(2 * w, 0)
+    expect(width({ size: 'wide', sideways: true }, 300)[0]).toBeCloseTo(2 * w, 0)
+  })
+})
 
 describe('CrewScreen people', () => {
   it('adds people (trimmed, Nepali included), rejects an empty name', () => {

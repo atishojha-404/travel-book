@@ -6,6 +6,7 @@ import type { DeviceTrip } from '../platform/trips'
 import { OPEN_FOLDER, OPEN_READ_ONLY } from './ChangeFolderDialog'
 import { CreditsLink } from './CreditsLink'
 import { Button, Callout, Card } from './kit'
+import { OfflineLine } from './OfflineLine'
 import { mainlyTouch } from './touch'
 import { TripsList } from './TripsList'
 
@@ -44,6 +45,7 @@ export function StartScreen({ error, onOpen, onChoosePhotos, onContinue, chooser
           <li><span className="tb-start__step-icon" aria-hidden="true"><Printer /></span>Print the book</li>
         </ol>
         <p className="tb-start__privacy"><ShieldCheck className="tb-icon" aria-hidden="true" /> Your photos never leave this device.</p>
+        <OfflineLine />
         {folders && !hasFolderWriteAccess() && (
           <Callout tone="info">
             <p>This browser opens folders read-only; the book will be downloaded instead of saved into the folder.</p>

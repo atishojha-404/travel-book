@@ -114,7 +114,8 @@ export function CrewScreen({ items }: { items: MediaItem[] }) {
         <Card title="Who was on this trip" className="tb-crew__add">
           <p className="tb-hint tb-crew__hint">The crew page&apos;s names and faces are regenerated from this list; anything you added to that page yourself is kept.</p>
           <form className="tb-crew__addrow" onSubmit={(e) => { e.preventDefault(); add() }}>
-            <input className="tb-input" aria-label="New person name" placeholder="Name" value={newName} onChange={(e) => setNewName(e.target.value)} />
+            <input className="tb-input" aria-label="New person name" placeholder="Name" value={newName} onChange={(e) => setNewName(e.target.value)}
+              data-unfinished={newName.trim() ? '' : undefined} />
             <Button type="submit" variant="primary" icon={<UserPlus size={16} />} disabled={!newName.trim()}>Add person</Button>
           </form>
           <div className="tb-row">

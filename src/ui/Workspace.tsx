@@ -15,6 +15,7 @@ import { namePhotos, needsPlaces } from '../core/places'
 import type { PrintIssue } from '../core/printCheck'
 import { pickPhotos, type Features } from '../core/score'
 import type { TripFolder } from '../platform/folder'
+import { useOffline } from '../offline/page'
 import { askToKeepStorage } from '../platform/keepStorage'
 import { loadPlaces } from '../platform/places'
 import { useArrangement } from './arrangement'
@@ -35,6 +36,7 @@ import { PlaceNote } from './PlaceNote'
 import { RelinkSummary, type RelinkInfo } from './RelinkSummary'
 import { SaveControls, useSaveWords } from './SaveControls'
 import { UndoRedo } from './UndoRedo'
+import { UpdateLine } from './UpdateLine'
 import { VersionsDialog } from './VersionsDialog'
 import { useBook } from './useBook'
 
@@ -77,7 +79,7 @@ function savedPerDay(items: MediaItem[], picks: string[], offsets: Record<string
 }
 
 export function Workspace({ assets, items: scanned, videos, features, phase, autoPick, onChangeFolder, status, folder = null, folderKey = '', continued = false, relink = null, notice = null, onNoticeClose, onAddPhotos }: Props) {
-  const { book, apply, rewriteQuiet, keepVersion, backup, closeReminder, canSaveProject, projectError, keepDraft } = useBook()
+  const { book, apply, rewriteQuiet, keepVersion, backup, closeReminder, canSaveProject, projectError, projectState, keepDraft } = useBook()
   const { size } = useArrangement()
   const compact = size !== 'wide'
   // A trip kept in the browser has no folder to change: its way out is to the list of them.
@@ -174,6 +176,20 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
   const lineDone = useRef(false)
   lineDone.current = downloadedAt !== null
   useLayoutEffect(() => { if (lineDone.current) setLineSince(null) }, [tab])
+
+  // The line that a new version is ready. It comes as a trip or a screen opens, or while the app is out of sight, and
+  // once closed not again: the next start uses the new version anyway.
+  const { update } = useOffline()
+  const [updateLine, setUpdateLine] = useState<'none' | 'shown' | 'closed'>('none')
+  const showUpdate = () => { if (update) setUpdateLine((l) => (l === 'closed' ? l : 'shown')) }
+  useLayoutEffect(showUpdate, [tab]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const onHide = () => { if (document.visibilityState === 'hidden') showUpdate() }
+    onHide()
+    document.addEventListener('visibilitychange', onHide)
+    return () => document.removeEventListener('visibilitychange', onHide)
+  }, [update]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [exporting, setExporting] = useState(false)
 
   /** Lays out once the place names are in, waiting at most PLACES_WAIT_MS; at once when none are being looked up. */
   async function layOutAfterPlaces(layout: () => void) {
@@ -275,6 +291,7 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
         {/* In the header there is no room for it: how the photos are coming in, and what went wrong. */}
         {compact && <div className="tb-header__line">{status}{projectError && <span role="alert" className="tb-header__error">{projectError}</span>}</div>}
         {lineSince !== null && <BackupLine downloadedAt={downloadedAt} onClose={() => { lineClosed.current = true; setLineSince(null); if (!downloadedAt) closeReminder() }} />}
+        {updateLine === 'shown' && <UpdateLine busy={exporting || findingPlaces || projectState === 'saving'} onClose={() => setUpdateLine('closed')} />}
         {notice && (
           <div data-testid="copy-notice" className="tb-notice">
             <p role="status">{notice}</p>
@@ -297,7 +314,7 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
           {/* Kept mounted once opened, so a running export survives a look at another tab. */}
           {exportOpened && hasPages && (
             <div style={{ display: tab === 'export' ? 'contents' : 'none' }}>
-              <ExportScreen items={items} folder={folder} folderKey={folderKey} onShow={showIssue} active={tab === 'export'} />
+              <ExportScreen items={items} folder={folder} folderKey={folderKey} onShow={showIssue} active={tab === 'export'} onRunning={setExporting} />
             </div>
           )}
         </div>

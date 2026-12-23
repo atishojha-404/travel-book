@@ -8,6 +8,7 @@ import type { ExportDeps, StickerSource } from '../core/pdf/draw'
 import { encodeWindow, type ExportImageJob, type ExportImageResult } from './exportImage'
 import type { TripFolder } from './folder'
 import { deviceLetters } from './letters'
+import { publicUrl } from './publicUrl'
 import { illustrationUrl, paperUrl } from '../ui/render/paperAssets'
 import { getUserSticker } from './store'
 
@@ -22,8 +23,6 @@ export const FONT_FILES: Record<FontId, string> = {
   nunito: 'Nunito-VariableFont_wght.ttf',
 }
 
-const base = (): string => import.meta.env.BASE_URL
-
 async function fetchBytes(url: string): Promise<ArrayBuffer> {
   const r = await fetch(url)
   if (!r.ok) throw new Error(`Could not load ${url} (${r.status})`)
@@ -36,7 +35,7 @@ const fontCache = new Map<FontId, Promise<ArrayBuffer>>()
 export function loadFont(id: FontId): Promise<ArrayBuffer> {
   let p = fontCache.get(id)
   if (!p) {
-    p = fetchBytes(`${base()}fonts/${FONT_FILES[id]}`)
+    p = fetchBytes(publicUrl(`fonts/${FONT_FILES[id]}`))
     p.catch(() => fontCache.delete(id)) // a failed fetch is tried again next time
     fontCache.set(id, p)
   }
@@ -89,7 +88,7 @@ export async function createExportDeps(o: ExportDepsOptions): Promise<ExportDeps
     async loadSticker(id: string): Promise<StickerSource | null> {
       const tw = /^tw:([0-9a-f]+(?:-[0-9a-f]+)*)$/.exec(id)
       if (tw) {
-        const r = await fetch(`${base()}stickers/${tw[1]}.svg`)
+        const r = await fetch(publicUrl(`stickers/${tw[1]}.svg`))
         return r.ok ? { kind: 'svg', text: await r.text() } : null
       }
       if (!id.startsWith('user:')) return null

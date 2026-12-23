@@ -4,6 +4,7 @@
 import { clear, createStore, del, delMany, entries, get, keys, set, type UseStore } from 'idb-keyval'
 import type { Backup } from '../core/backup'
 import type { Book } from '../core/model'
+import { giveUpKeptApp } from '../offline/room'
 import { isDeviceKey } from './folder'
 import { isFull, putSafely } from './idbWrite'
 import type { Thumb } from './thumbnail'
@@ -54,7 +55,12 @@ export function autosave(folderKey: string, book: Book, backup?: Backup): Promis
     if (!isFull(e)) throw e
     // Thumbnails can be made again, the book cannot.
     await clear(thumbStore())
-    await putSafely(saveStore(), folderKey, draft)
+    await putSafely(saveStore(), folderKey, draft).catch(async (e) => {
+      if (!isFull(e)) throw e
+      // Nor does anyone want the app kept for later at the price of their book.
+      await giveUpKeptApp().catch(() => {})
+      await putSafely(saveStore(), folderKey, draft)
+    })
   })
 }
 

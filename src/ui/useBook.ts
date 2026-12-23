@@ -42,6 +42,8 @@ export interface BookApi {
   saveState: SaveState
   /** Keeps the draft now rather than in a moment; whether the browser has it. */
   keepDraft(): Promise<boolean>
+  /** Resolves once the browser has the book as it then is, and all earlier versions; false when it can't keep the book. */
+  settle(): Promise<boolean>
   /** Whether the book on screen is what travelbook.json holds (written to the folder or downloaded). */
   projectState: ProjectState
   projectError: string | null
@@ -190,6 +192,14 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
   }, [enqueue])
   const flush = useCallback(() => { if (latest.current.book !== saved.current) write() }, [write])
   const keepDraft = useCallback(() => { flush(); return underWay.current }, [flush])
+  const settle = useCallback(async () => {
+    for (;;) {
+      const b = latest.current.book
+      if (!await keepDraft()) return false
+      await queue.current
+      if (latest.current.book === b) return true // not edited meanwhile
+    }
+  }, [keepDraft])
   /** Notes something about the book's copies, at once: the book itself may never change again. */
   const remember = useCallback((next: Backup) => { backupRef.current = next; setBackup(next); write() }, [write])
   const closeReminder = useCallback(() => remember({ ...backupRef.current, closedKey: digest(latest.current.book) }), [remember])
@@ -259,10 +269,10 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
 
   const api = useMemo<BookApi>(
     () => ({
-      book, apply, rewriteQuiet, undo, redo, canUndo: h.canUndo, canRedo: h.canRedo, saveState, keepDraft,
+      book, apply, rewriteQuiet, undo, redo, canUndo: h.canUndo, canRedo: h.canRedo, saveState, keepDraft, settle,
       projectState, projectError, projectWarning, projectTarget, backup, closeReminder, canSaveProject: !!persist, saveProject, keepVersion, versionsFull,
     }),
-    [book, apply, rewriteQuiet, undo, redo, h.canUndo, h.canRedo, saveState, keepDraft, projectState, projectError, projectWarning, projectTarget, backup, closeReminder, persist, saveProject, keepVersion, versionsFull],
+    [book, apply, rewriteQuiet, undo, redo, h.canUndo, h.canRedo, saveState, keepDraft, settle, projectState, projectError, projectWarning, projectTarget, backup, closeReminder, persist, saveProject, keepVersion, versionsFull],
   )
   return createElement(BookContext.Provider, { value: api }, children)
 }

@@ -31,6 +31,9 @@ jobs:
         run: npm run build
         env:
           VITE_BASE: /${{ github.event.repository.name }}/
+          # Set the repository variable WITHDRAW_OFFLINE to 1 and run this again to take opening without internet back:
+          # everyone who visits then gets the app from the internet only (see scripts/offline-release.ts).
+          WITHDRAW_OFFLINE: ${{ vars.WITHDRAW_OFFLINE }}
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

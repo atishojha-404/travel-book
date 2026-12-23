@@ -11,11 +11,13 @@ export default defineConfig({
   testDir: 'tests/e2e',
   timeout: 60_000,
   reporter: 'list',
-  use: { baseURL: `http://localhost:${PORT}`, trace: 'retain-on-failure' },
+  // Without the worker, which would load the whole app beside each test; offline.spec.ts is about it, with its own server.
+  use: { baseURL: `http://localhost:${PORT}`, trace: 'retain-on-failure', serviceWorkers: 'block' },
   projects: [
-    { name: 'chromium', testIgnore: /subpath/, use: { ...devices['Desktop Chrome'] } },
+    { name: 'chromium', testIgnore: /offline\.spec/, use: { ...devices['Desktop Chrome'] } },
     // The same build as GitHub Pages serves it: under /travel-book/ rather than at the root.
     { name: 'subpath', testMatch: /full\.spec\.ts/, use: { ...devices['Desktop Chrome'], baseURL: `http://localhost:${SUBPATH_PORT}/travel-book/` } },
+    { name: 'offline', testMatch: /offline\.spec\.ts/, use: { ...devices['Desktop Chrome'], serviceWorkers: 'allow' } },
   ],
   webServer: [
     {

@@ -1,12 +1,13 @@
 // Open a trip folder, stream its thumbnails, then the screens: Pick -> Crew <-> Edit (Workspace).
 // Reopening a folder that has a saved book (travelbook.json and/or the browser's autosave) offers to continue
 // it (the newer copy by default) or start fresh. Photos that were renamed or moved are relinked on open.
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, FileUp } from 'lucide-react'
 import { doneSummary } from '../core/progress'
 import { copyPhotos, copySummary, spaceFor } from '../platform/copyPhotos'
 import { deviceFolder } from '../platform/deviceFolder'
 import { PHOTO_ACCEPT, PHOTO_FILES_ACCEPT, canPickFolder, hasFolderWriteAccess, pickFolder, pickFolderReadOnly, pickPhotos, type TripFolder } from '../platform/folder'
+import { offline } from '../offline/page'
 import { keepAwake } from '../platform/keepAwake'
 import { askToKeepStorage } from '../platform/keepStorage'
 import { isFull } from '../platform/idbWrite'
@@ -26,6 +27,7 @@ import { useOpening } from './useOpening'
 import { Workspace } from './Workspace'
 
 export function App() {
+  useEffect(() => offline.start(), []) // the app is on screen: this version works
   const trip = useOpening()
   const { folder, items, videos, failures, phase, error, setError, resume, resumeError, initial, relinkInfo, key, assets, opening, progress, now, thumbCount, ask, setAsk } = trip
   // A travelbook.json picked by hand (read-only browsers cannot find one that is not inside the folder).

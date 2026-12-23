@@ -36,6 +36,8 @@ interface Props {
   onShow?(issue: PrintIssue): void
   /** Export is the open tab (it stays mounted when hidden): the print check runs only then. */
   active?: boolean
+  /** Told when an export starts and ends. */
+  onRunning?(running: boolean): void
 }
 
 const browserRun = (items: MediaItem[], folder: TripFolder | null, folderKey: string): RunExport => async (book, s, onProgress, signal) => {
@@ -74,7 +76,7 @@ type Status =
   | { state: 'cancelled' }
   | { state: 'error'; message: string }
 
-export function ExportScreen({ items, folder, folderKey, run, share, onShow, active = true }: Props) {
+export function ExportScreen({ items, folder, folderKey, run, share, onShow, active = true, onRunning }: Props) {
   const { book, apply, saveProject, canSaveProject } = useBook()
   const [quality, setQuality] = useState<ExportSettings['quality']>('print')
   const [perPerson, setPerPerson] = useState(true)
@@ -129,6 +131,7 @@ export function ExportScreen({ items, folder, folderKey, run, share, onShow, act
 
   // A phone that goes to sleep stops what it is doing.
   useEffect(() => (running ? keepAwake() : undefined), [running])
+  useEffect(() => onRunning?.(running), [running]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function startShare(kind: ShareKind) {
     const ac = new AbortController()

@@ -982,6 +982,24 @@ input[type='radio'] {
   font-size: var(--tb-fs-sm);
 }
 
+/* As tall as its button, or two lines on a small phone, whatever it says. */
+.tb-start__offline {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: var(--tb-space-1) var(--tb-space-3);
+  min-height: 44px;
+  margin-block: calc(-1 * var(--tb-space-2));
+  color: var(--tb-muted);
+  font-size: var(--tb-fs-sm);
+  text-align: center;
+}
+
+.tb-start__offline .tb-icon {
+  margin-inline-end: var(--tb-space-2);
+}
+
 .tb-start__choose {
   margin-top: var(--tb-space-2);
 }

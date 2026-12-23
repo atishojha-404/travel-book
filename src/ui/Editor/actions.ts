@@ -1,6 +1,7 @@
 // What the editor can do and what its bars show, shared by the laptop's toolbar and the bars of phones and tablets.
 import type { Page, PieceKind } from '../../core/model'
 import type { SpecialKind } from '../../core/layout/specialPages'
+import type { SaveState } from '../useBook'
 import type { MenuItem } from './MenuButton'
 import type { Show } from './paging'
 
@@ -47,7 +48,7 @@ export interface EditorView {
   guides: boolean
   printPreview: boolean
   show: Show
-  saveState: 'saved' | 'pending' | 'error'
+  saveState: SaveState
   writeItems: MenuItem<string>[]
   pieceItems: MenuItem<PieceKind>[]
   specialItems: MenuItem<SpecialKind>[]

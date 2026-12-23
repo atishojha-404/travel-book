@@ -8,18 +8,14 @@ import { PageView, PRINT_PREVIEW_FILTER } from '../render/PageView'
 import { STICKER_MIME } from '../stickers'
 import { DrawLayer } from './DrawLayer'
 import { ElementBox } from './ElementBox'
+import { spreadPages } from './paging'
 
 export interface Selection { pageId: string; elId: string }
 
 /** Draw mode: the pen, and where a finished stroke goes. */
 export interface Drawing { color: string; widthMm: number; onStroke(pageId: string, s: StrokeMm): void }
 
-/** Page indices shown on spread `s` ([left, right], null where there is no page). */
-export function spreadPages(pageCount: number, s: number): [number | null, number | null] {
-  const left = s === 0 ? null : 2 * s - 1
-  const right = 2 * s
-  return [left !== null && left < pageCount ? left : null, right < pageCount ? right : null]
-}
+export { spreadPages }
 
 export const spreadCount = (pageCount: number): number => Math.floor(pageCount / 2) + 1
 
@@ -27,6 +23,8 @@ interface Props {
   book: Book
   spread: number
   scale: number
+  /** Shows this page of the spread by itself (a page id). */
+  only?: string | null
   showGuides: boolean
   selection: Selection | null
   /** The page toolbar actions apply to (outlined). */
@@ -46,7 +44,7 @@ interface Props {
   printPreview?: boolean
 }
 
-export function SpreadView({ book, spread, scale, showGuides, selection, active = null, onSelect, onPageDown, onDropSticker, drawing = null, printPreview = false, autoEdit = null, onAutoEdit, onFinishAnswer }: Props) {
+export function SpreadView({ book, spread, scale, showGuides, selection, active = null, onSelect, onPageDown, onDropSticker, drawing = null, printPreview = false, only = null, autoEdit = null, onAutoEdit, onFinishAnswer }: Props) {
   const [l, r] = spreadPages(book.pages.length, spread)
   const dim = printPreview ? PRINT_PREVIEW_FILTER : undefined
   const blank = <div style={{ width: book.trim.w * scale, height: book.trim.h * scale, flex: 'none' }} />
@@ -79,12 +77,15 @@ export function SpreadView({ book, spread, scale, showGuides, selection, active 
       )} />
   )
 
-  const hasPanorama = [l, r].some((i) => i !== null && book.pages[i].elements.some(isPanoramaHalf))
+  const alone = [l, r].map((i) => (i === null ? null : book.pages[i])).find((p) => p && p.id === only)
+  const hasPanorama = !alone && [l, r].some((i) => i !== null && book.pages[i].elements.some(isPanoramaHalf))
 
   return (
     <div data-testid="spread" data-spread={spread} style={{ display: 'flex', justifyContent: 'center', width: 'fit-content', margin: '0 auto', position: 'relative' }}>
-      {l !== null ? view(book.pages[l]) : blank}
-      {r !== null ? view(book.pages[r]) : blank}
+      {alone ? view(alone) : <>
+        {l !== null ? view(book.pages[l]) : blank}
+        {r !== null ? view(book.pages[r]) : blank}
+      </>}
       {hasPanorama && <div data-testid="fold-line" aria-hidden="true" style={{ position: 'absolute', left: '50%', top: 0, bottom: 0, borderLeft: '1px dashed #2f6fd6', pointerEvents: 'none', zIndex: 2 }} />}
     </div>
   )

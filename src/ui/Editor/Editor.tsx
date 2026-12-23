@@ -20,6 +20,7 @@ import { rendered } from '../../core/language'
 import { pageSide, spreadOf } from '../../core/layout/spreads'
 import { safeBox } from '../../core/units'
 import { PEN_WIDTHS, commitStroke, type StrokeMm } from '../../core/doodle'
+import { useArrangement } from '../arrangement'
 import { AssetContext, type AssetSource } from '../assets'
 import { STYLES, coverChoice, pickTapeColor, roleDefault, sizeFactor } from '../../core/styles'
 import { installFonts } from '../render/fonts'
@@ -33,6 +34,7 @@ import { BookStylePanel } from './BookStylePanel'
 import { DrawBar, penHex, type PenWidthId } from './DrawBar'
 import { EditorToolbar } from './EditorToolbar'
 import { Inspector } from './Inspector'
+import { stepPage, type Show } from './paging'
 import { photoPatch } from './PagePaper'
 import { PhotoPicker } from './PhotoPicker'
 import { PromptDialog } from './PromptDialog'
@@ -41,6 +43,8 @@ import { SpreadView, spreadCount, spreadPages, type Selection } from './SpreadVi
 import { StickerTray } from './StickerTray'
 
 export const STICKER_SIZE_MM = 24
+/** Room (px) kept around the pages on each side; in step with .tb-editor__stage. */
+const STAGE_PAD = { small: 8, other: 24 }
 const NUDGE: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 
 interface Props {
@@ -53,6 +57,9 @@ interface Props {
   /** Lets the host keep the spread across leaving and re-entering the editor. */
   initialSpread?: number
   onSpreadChange?(spread: number): void
+  /** The page (its index) last used, for a host that comes back to one page rather than to a spread. */
+  initialPage?: number
+  onPageChange?(index: number): void
   /** The page (and element, if any) to start on, from the print check's "Show me"; read once, on mount. */
   initialSelection?: { pageId: string; elId: string | null } | null
 }
@@ -60,8 +67,9 @@ interface Props {
 const SPECIAL_KINDS: SpecialKind[] = ['stats', 'packing', 'moments', 'awards', 'map']
 const NO_ITEMS: MediaItem[] = []
 
-export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_ITEMS, initialSpread = 0, onSpreadChange, initialSelection = null }: Props) {
+export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_ITEMS, initialSpread = 0, onSpreadChange, initialPage, onPageChange, initialSelection = null }: Props) {
   const { book, apply, saveState } = useBook()
+  const { size, sideways } = useArrangement()
   const stickers = useStickerManifest(given)
   const [spread, setSpread] = useState(initialSpread)
   const [selection, setSelectionState] = useState<Selection | null>(
@@ -74,7 +82,10 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const [printPreview, setPrintPreview] = useState(false) // screen only: not saved, not an op
   const [fitScale, setFitScale] = useState(3)
   // The page last clicked: where Add photo / Delete page act when no element is selected.
-  const [activePage, setActivePage] = useState<string | null>(initialSelection?.pageId ?? null)
+  const [activePage, setActivePage] = useState<string | null>(initialSelection?.pageId ?? book.pages[initialPage ?? -1]?.id ?? null)
+  // Phones show one page at a time held upright, and both sideways; the owner can change either while the editor is open.
+  const [showOn, setShowOn] = useState<{ upright: Show; sideways: Show }>({ upright: 'one', sideways: 'both' })
+  const show: Show = size === 'small' ? showOn[sideways ? 'sideways' : 'upright'] : 'both'
   // 'paper': a photo as the paper of `paperPage`.
   const [picker, setPicker] = useState<'replace' | 'add' | 'paper' | null>(null)
   // The control that opened the picker ("Replace photo", "Add photo", the Photo paper or "Choose photo"): focus goes back to it on close.
@@ -128,13 +139,13 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
 
   useEffect(() => { installFonts() }, [])
 
-  // Fit two pages plus bleed guides into the stage.
+  // Fit the page or the two pages, plus bleed guides, into the stage.
   useLayoutEffect(() => {
     if (fixedScale !== undefined || !stage.current || typeof ResizeObserver === 'undefined') return
     const el = stage.current
     const fit = () => {
-      const pad = 48
-      const w = (el.clientWidth - pad) / (2 * book.trim.w + 2 * book.bleed)
+      const pad = 2 * (size === 'small' ? STAGE_PAD.small : STAGE_PAD.other)
+      const w = (el.clientWidth - pad) / ((show === 'one' ? 1 : 2) * book.trim.w + 2 * book.bleed)
       const h = (el.clientHeight - pad) / (book.trim.h + 2 * book.bleed)
       setFitScale(Math.max(0.5, Math.min(w, h)))
     }
@@ -142,7 +153,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
     const ro = new ResizeObserver(fit)
     ro.observe(el)
     return () => ro.disconnect()
-  }, [fixedScale, book.trim.w, book.trim.h, book.bleed])
+  }, [fixedScale, book.trim.w, book.trim.h, book.bleed, show, size])
 
   // Drop a selection whose element no longer exists (undo, delete).
   const selected = selection && book.pages.find((p) => p.id === selection.pageId)?.elements.some((e) => e.id === selection.elId) ? selection : null
@@ -297,6 +308,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const targetNo = target ? book.pages.indexOf(target) + 1 : 0
   const fixed = !target || !canDeletePage(book, target.id)
   const day = target?.day
+  useEffect(() => { if (targetNo) onPageChange?.(targetNo - 1) }, [targetNo]) // eslint-disable-line react-hooks/exhaustive-deps
   // dayPrompts reads only the book's pages, photos, camera offsets, picks and style.
   const prompts = useMemo(() => (day === undefined ? { shown: [], all: [] } : dayPrompts(book, day, items)),
     [book.pages, book.photos, book.cameraOffsetsMin, book.picks, book.theme, day, items]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -305,7 +317,12 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const pieceItems = useMemo(() => PIECE_KINDS.map((kind) => ({ key: kind, label: PIECE_LABEL[kind] })), [])
 
   const actions: EditorActions = {
-    go: (dir) => go(cur + dir),
+    go: (dir) => {
+      const to = stepPage(targetNo - 1, dir, book.pages.length, show)
+      if (to === null) return
+      if (show === 'one') setActivePage(book.pages[to].id)
+      go(spreadOf(to))
+    },
     addText: () => addCentred((cx, cy, w) => {
       const bw = Math.min(80, w)
       const { font, color } = roleDefault(book.theme, coverChoice(book), null, 'inside')
@@ -332,12 +349,13 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
     bookStyle: (opener) => { stopDrawing(); openBookStyle(opener, false) },
     setGuides: setShowGuides,
     setPrintPreview,
-    setShow: () => {},
+    setShow: (s) => setShowOn((on) => ({ ...on, [sideways ? 'sideways' : 'upright']: s })),
     preparePieces: () => ensurePieceFonts(book.theme),
   }
   const view: EditorView = {
-    label: `Pages ${label}`, place: [cur + 1, count], canGoBack: cur > 0, canGoOn: cur < count - 1,
-    target, targetNo, fixed, day, drawing, guides: showGuides, printPreview, show: 'both', saveState, writeItems, pieceItems, specialItems,
+    label: show === 'one' ? `Page ${targetNo} of ${book.pages.length}` : `Pages ${label}`, place: show === 'one' ? null : [cur + 1, count],
+    canGoBack: stepPage(targetNo - 1, -1, book.pages.length, show) !== null, canGoOn: stepPage(targetNo - 1, 1, book.pages.length, show) !== null,
+    target, targetNo, fixed, day, drawing, guides: showGuides, printPreview, show, saveState, writeItems, pieceItems, specialItems,
   }
   const selectedPhoto = selected && book.pages.find((p) => p.id === selected.pageId)?.elements.find((e) => e.id === selected.elId)
 
@@ -351,7 +369,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
         <div className="tb-editor__body">
           <StickerTray stickers={stickers} userStickers={book.userStickers} onAdd={(id) => addSticker(id)} onUpload={upload} />
           <div ref={stage} className="tb-editor__stage">
-            <SpreadView book={book} spread={cur} scale={scale} showGuides={showGuides} selection={selected} active={target?.id ?? null} printPreview={printPreview} autoEdit={autoEdit} onAutoEdit={() => setAutoEdit(null)} onFinishAnswer={finishWriting}
+            <SpreadView book={book} spread={cur} scale={scale} only={show === 'one' ? target?.id : null} showGuides={showGuides} selection={selected} active={target?.id ?? null} printPreview={printPreview} autoEdit={autoEdit} onAutoEdit={() => setAutoEdit(null)} onFinishAnswer={finishWriting}
               onSelect={(s) => { if (drawing) return; setSelection(s); if (s) setActivePage(s.pageId) }} onPageDown={setActivePage}
               onDropSticker={(pageId, id, x, y) => add(pageId, stickerAt(id, x, y))}
               drawing={drawing ? { color: penHex(book.theme, penColor), widthMm: PEN_WIDTHS.find((w) => w.id === penWidth)!.mm, onStroke } : null} />

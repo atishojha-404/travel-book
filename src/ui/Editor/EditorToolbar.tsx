@@ -17,9 +17,9 @@ export function EditorToolbar({ actions, view, drawButton }: Props) {
   return (
     <div role="toolbar" aria-label="Editor" className="tb-editor__bar">
       <div role="group" aria-label="Spreads" className="tb-editor__group">
-        <IconButton size="sm" label="Previous spread" icon={<ChevronLeft />} onClick={() => actions.go(-1)} disabled={!view.canGoBack} />
+        <IconButton size="sm" label={view.show === 'one' ? 'Previous page' : 'Previous spread'} icon={<ChevronLeft />} onClick={() => actions.go(-1)} disabled={!view.canGoBack} />
         <span data-testid="spread-label" className="tb-editor__spread">{view.label} {view.place && <span className="tb-muted">· {view.place[0]}/{view.place[1]}</span>}</span>
-        <IconButton size="sm" label="Next spread" icon={<ChevronRight />} onClick={() => actions.go(1)} disabled={!view.canGoOn} />
+        <IconButton size="sm" label={view.show === 'one' ? 'Next page' : 'Next spread'} icon={<ChevronRight />} onClick={() => actions.go(1)} disabled={!view.canGoOn} />
       </div>
       <div role="group" aria-label="Add to the page" className="tb-editor__group">
         <Button size="sm" variant="ghost" icon={<Type />} onClick={actions.addText}>Add text</Button>

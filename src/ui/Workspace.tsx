@@ -85,6 +85,7 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
   const tab: Tab = (chosen === 'edit' || chosen === 'export') && !hasPages ? 'pick' : chosen
   const [perDay, setPerDay] = useState(() => savedPerDay(items, book.picks, book.cameraOffsetsMin))
   const [spread, setSpread] = useState(0)
+  const [page, setPage] = useState<number | undefined>(undefined) // the page last used, where one is shown at a time
   // Where "Show me" sends Edit (the page, and the element to select if any); cleared once handed over, so a later
   // visit to Edit starts unselected.
   const [showSelection, setShowSelection] = useState<{ pageId: string; elId: string | null } | null>(null)
@@ -264,7 +265,8 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
               onBuild={() => (hasPages ? setConfirmRebuild(true) : build())} onTrim={changeTrim} />
           )}
           {tab === 'crew' && <CrewScreen items={items} />}
-          {tab === 'edit' && hasPages && <Editor assets={assets} items={items} initialSpread={spread} onSpreadChange={setSpread} initialSelection={showSelection} />}
+          {tab === 'edit' && hasPages && <Editor assets={assets} items={items} initialSpread={spread} onSpreadChange={setSpread}
+            initialPage={size === 'small' ? page : undefined} onPageChange={setPage} initialSelection={showSelection} />}
           {/* Kept mounted once opened, so a running export survives a look at another tab. */}
           {exportOpened && hasPages && (
             <div style={{ display: tab === 'export' ? 'contents' : 'none' }}>

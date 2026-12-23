@@ -7,7 +7,8 @@
 //     hash; the record that it is complete is written last.
 //  3. The page is answered from here at once only if it is the version this worker came with, complete, and its last
 //     start went well. In every other case it comes from the internet as without a worker, and from here only if that
-//     fails. So nobody stays on an old version that could not be replaced, or on one that does not start.
+//     fails: then the last version that is known to have started. So nobody stays on an old version that could not be
+//     replaced, or on one that does not start.
 //  4. All other files have an address of their own per content (scripts/offline-release.ts), so a window finds the files
 //     of its version by asking for them, whichever worker answers, until no window needs them. No list of who has which
 //     version has to be right.
@@ -22,9 +23,9 @@ export type { Release, ReleaseFile } from './release'
 
 /**
  * What a page asks, with its own version. keep: load some more of the files; state: only tell; started: the page works;
- * tidy: remove versions no window uses. Each gets a Status back.
+ * distrust: the server seems to have no worker any more, so ask the internet for the next page; tidy: remove versions no window uses. Each gets a Status back.
  */
-export interface Ask { type: 'keep' | 'state' | 'started' | 'tidy'; version: string }
+export interface Ask { type: 'keep' | 'state' | 'started' | 'distrust' | 'tidy'; version: string }
 export interface Status {
   /** The version this worker came with. */
   version: string
@@ -32,6 +33,8 @@ export interface Status {
   ready: boolean
   /** All of the version of the page that asks is kept. */
   kept: boolean
+  /** Kept, but its last start failed and none ever worked. */
+  doubtful?: boolean
   /** Still to download. */
   bytes: number
   /** Why this step got no further; it is worth trying again at another visit. */
@@ -41,10 +44,12 @@ export interface Status {
 
 /** A step of loading starts no more files after this long: browsers stop a worker that is at one thing for minutes. */
 export const STEP_MS = 3000
-/** How long the internet has to answer with the page when there is one here. */
+/** How long the internet has to answer with the page when a good one is here, and the store with anything. */
 export const WAIT_MS = 4000
 const FETCH_MS = 60_000
 const LANES = 4
+/** What only this app's page has, in releases with a worker or without: a login page put in its place has not. */
+const OUR_PAGE = /<title>Travel Book<\/title>|name="travel-book-version"/
 /** Left free for trips and their books, which matter more than opening without internet. */
 const SPARE_BYTES = 50_000_000
 /** After this long a window that was sent its page is there or gone. */
@@ -80,22 +85,22 @@ export function startWorker(sw: WorkerWorld, release: Release): void {
   /** Its last start went well. Taken away as a page is answered and put back when the page says it works. */
   const TRUSTED = at('?trusted')
 
+  /** It has started at least once. */
+  const STARTED = at('?started')
+
   const ownPaths = new Set(release.files.map(([p]) => p).filter((p) => p !== ''))
   /** Where files have an address per content, in any version. */
   const PER_CONTENT = /^(assets|[a-z]+-[0-9a-f]{8})\//
 
-  const versions = async () => (await caches.keys()).filter((n) => n.startsWith(prefix))
+  const names = async () => (await caches.keys()).filter((n) => n.startsWith(prefix))
   /** Reads from a version without making it. */
   const look = async (name: string, url: string) => ((await caches.has(name)) ? (await caches.open(name)).match(url) : undefined)
   const complete = async (name: string) => !!(await look(name, COMPLETE))
-  /** The other whole versions, the last one first. */
-  async function others(): Promise<string[]> {
-    const found = await Promise.all((await versions()).filter((n) => n !== own).map(async (name) => {
-      const mark = await look(name, COMPLETE)
-      return mark ? [{ name, at: Number(await mark.text()) }] : []
-    }))
-    return found.flat().sort((a, b) => b.at - a.at).map((v) => v.name)
-  }
+  /** All versions, the last one first; `at`, when it was complete, is 0 for a part of one. */
+  const versions = async () => (await Promise.all((await names()).map(async (name) =>
+    ({ name, at: Number(await (await look(name, COMPLETE))?.text() ?? 0), started: !!(await look(name, STARTED)) })))).sort((a, b) => b.at - a.at)
+  /** Of a store that does not answer, a few seconds are enough. */
+  const limited = <T,>(p: Promise<T>) => Promise.race([p, sw.sleep(WAIT_MS).then((): T => { throw new Error('The store does not answer') })])
 
   const hash = async (bytes: ArrayBuffer) => Array.from(new Uint8Array(await sw.crypto.subtle.digest('SHA-256', bytes)), (b) => b.toString(16).padStart(2, '0')).join('')
   const copy = (bytes: ArrayBuffer, from: Response) => new Response(bytes, { headers: { 'Content-Type': from.headers.get('Content-Type') ?? 'application/octet-stream' } })
@@ -103,37 +108,40 @@ export function startWorker(sw: WorkerWorld, release: Release): void {
   // ---- Answering
 
   async function file(r: Request, url: string): Promise<Response> {
-    try {
-      for (const name of [own, ...(await versions()).filter((n) => n !== own)]) {
+    const kept = async () => {
+      for (const name of [own, ...(await names()).filter((n) => n !== own)]) {
         const hit = await look(name, url)
         if (hit) return hit
       }
-    } catch { /* a store that can't be read: as if there were none */ }
-    return sw.fetch(r)
+    }
+    // A store that can't be read: as if there were none.
+    return await limited(kept()).catch(() => undefined) ?? sw.fetch(r)
   }
 
-  /** The page from the internet, asking the server whether the browser's copy is still good. */
-  const fresh = (url: string) => sw.fetch(url, { cache: 'no-cache', credentials: 'same-origin', redirect: 'manual' })
-
   async function page(url: string): Promise<Response> {
-    let mine = false, fallback: Response | undefined
-    try {
+    let mine = false
+    const trusted = async () => {
       mine = await complete(own)
-      if (mine && (await (await caches.open(own)).delete(TRUSTED))) {
-        const hit = await look(own, at(''))
-        if (hit) return hit
-      }
-      const [last] = mine ? [own] : await others()
-      fallback = last ? await look(last, at('')) : undefined
-    } catch { /* as above */ }
+      return mine && (await (await caches.open(own)).delete(TRUSTED)) ? look(own, at('')) : undefined
+    }
+    const hit = await limited(trusted()).catch(() => undefined)
+    if (hit) return hit
+    const late = sw.sleep(WAIT_MS).then(() => null)
+    // Asks the server whether the browser's copy is still good.
+    const answer = sw.fetch(url, { cache: 'no-cache', credentials: 'same-origin', redirect: 'manual' })
+    const ours = answer.then(async (r) => (r.ok && OUR_PAGE.test(await r.clone().text()) ? r : null)).catch(() => null)
     // The last start of this version did not get far. What is kept may be damaged: that is found and thrown out now,
     // so that the page about to come gets those files from the internet.
-    const checked = mine ? check().catch(() => {}) : undefined
-    const answer = fresh(url)
-    if (!fallback) return answer
-    const got = await Promise.race([answer.catch(() => null), sw.sleep(WAIT_MS).then(() => null)])
-    await checked
-    return got?.ok ? got : fallback
+    if (mine) await Promise.race([check().catch(() => {}), late])
+    const fallback = async () => {
+      const whole = (await versions()).filter((v) => v.at), started = whole.filter((v) => v.started)
+      const last = started.find((v) => v.name !== own) ?? started[0] ?? whole[0]
+      return last && { page: await look(last.name, at('')), started: last.started }
+    }
+    const last = await limited(fallback()).catch(() => undefined)
+    if (!last?.page) return answer
+    // One that was never seen to start may be a blank page: the internet then has all the time it needs.
+    return await (last.started ? Promise.race([ours, late]) : ours) ?? last.page
   }
 
   /** Throws out files of this version that are not what they should be; it then is no longer complete. */
@@ -154,14 +162,14 @@ export function startWorker(sw: WorkerWorld, release: Release): void {
     const here = async (name: string) => new Set((await (await caches.open(name)).keys()).map((r) => r.url))
     const have = (await caches.has(own)) ? await here(own) : new Set<string>()
     const files = release.files.filter(([p]) => !have.has(at(p)))
-    const before = files.length ? await Promise.all((await versions()).filter((n) => n !== own).map(here)) : []
+    const before = files.length ? await Promise.all((await names()).filter((n) => n !== own).map(here)) : []
     const bytes = files.filter(([p]) => !(PER_CONTENT.test(p) && before.some((s) => s.has(at(p))))).reduce((n, f) => n + f[1], 0)
     return { files, bytes }
   }
 
   async function get([path, , ...hashes]: ReleaseFile): Promise<Response> {
     // Unchanged since another version: not loaded again.
-    for (const name of (await versions()).filter((n) => n !== own)) {
+    for (const name of (await names()).filter((n) => n !== own)) {
       const old = await look(name, at(path))
       if (!old) continue
       const bytes = await old.clone().arrayBuffer()
@@ -214,15 +222,20 @@ export function startWorker(sw: WorkerWorld, release: Release): void {
   /** Removes the versions no window uses. `asking`: the version of the window that asks; null when none does. */
   async function tidy(asking: string | null): Promise<void> {
     const windows = (await sw.clients.matchAll({ type: 'window', includeUncontrolled: true })).filter((w) => w.url.startsWith(scope))
-    // What another window uses is not known, so then nothing goes; it will at a start with no other.
-    if (windows.length > (asking === null ? 0 : 1)) return
-    if (sw.now() - sent.at < ARRIVING_MS && sent.id && !windows.some((w) => w.id === sent.id)) return
+    const arriving = sw.now() - sent.at < ARRIVING_MS && !!sent.id && !windows.some((w) => w.id === sent.id)
+    const alone = !arriving && windows.length <= (asking === null ? 0 : 1)
+    if (release.withdrawn && !alone) return
     const stay = new Set(asking ? [prefix + asking] : [])
     if (!release.withdrawn) {
       stay.add(own)
-      if (!(await complete(own))) for (const last of (await others()).slice(0, 1)) stay.add(last)
+      const rest = (await versions()).filter((v) => v.name !== own), last = rest.find((v) => v.started) ?? rest.find((v) => v.at)
+      // Until this version has started, the last one that did is what opens if it can't.
+      if (last && !(alone && await look(own, STARTED))) stay.add(last.name)
+      // Which versions other windows use is not known; two more stay for them, so that it does not go on growing.
+      const most = stay.size + (last && stay.has(last.name) && last.name !== prefix + asking ? 1 : 2)
+      if (!alone) for (const v of rest) if (stay.size < most) stay.add(v.name)
     }
-    for (const name of await versions()) if (!stay.has(name)) await caches.delete(name)
+    for (const name of await names()) if (!stay.has(name)) await caches.delete(name)
     // The version of a page that has one may still be in use; else nothing is left to do here.
     if (release.withdrawn && !asking) await sw.registration.unregister()
   }
@@ -240,20 +253,21 @@ export function startWorker(sw: WorkerWorld, release: Release): void {
 
   sw.addEventListener('fetch', (e) => {
     const r = e.request, url = new URL(r.url)
-    if (r.method !== 'GET' || r.headers.has('range') || url.search) return
+    if (r.method !== 'GET' || r.headers.has('range')) return
     const plain = url.origin + url.pathname
     if (!plain.startsWith(scope)) return
     const path = plain.slice(scope.length)
     if (path === '' || path === 'index.html') {
       if (r.mode !== 'navigate' || release.withdrawn) return
       sent = { id: e.resultingClientId ?? '', at: sw.now() }
-      e.respondWith(page(plain))
-    } else if (ownPaths.has(path) || PER_CONTENT.test(path)) e.respondWith(file(r, plain))
+      e.respondWith(page(plain + url.search)) // links from elsewhere add things such as ?fbclid=
+    } else if (url.search) return
+    else if (ownPaths.has(path) || PER_CONTENT.test(path)) e.respondWith(file(r, plain))
   })
 
   sw.addEventListener('message', (e) => {
     const { type, version } = (e.data ?? {}) as Partial<Ask>
-    if (typeof version !== 'string' || !['keep', 'state', 'started', 'tidy'].includes(type ?? '')) return
+    if (typeof version !== 'string' || !['keep', 'state', 'started', 'distrust', 'tidy'].includes(type ?? '')) return
     e.waitUntil((async () => {
       const status: Status = { version: release.version, ready: false, kept: false, bytes: 0, ...(release.withdrawn ? { withdrawn: true } : {}) }
       try {
@@ -263,10 +277,17 @@ export function startWorker(sw: WorkerWorld, release: Release): void {
             const failed = await (stepping ??= step().finally(() => { stepping = null }))
             if (failed) status.failed = failed
           }
+          const { files, bytes } = await missing()
           status.ready = await complete(own)
-          if (type === 'started' && version === release.version && status.ready) await (await caches.open(own)).put(TRUSTED, new Response(''))
-          if (!status.ready) status.bytes = (await missing()).bytes
+          // The browser may have thrown some away.
+          if (status.ready && files.length) { await (await caches.open(own)).delete(COMPLETE); status.ready = false }
+          if (!status.ready) status.bytes = bytes
           status.kept = await complete(prefix + version)
+          const mark = async (name: string, m: string) => (await caches.open(name)).put(m, new Response('')).catch(() => {}) // no room
+          if (type === 'started' && status.kept) await mark(prefix + version, STARTED)
+          if (type === 'started' && status.kept && version === release.version) await mark(own, TRUSTED)
+          if (type === 'distrust' && status.ready) await (await caches.open(own)).delete(TRUSTED)
+          status.doubtful = status.ready && !(await look(own, TRUSTED)) && !(await look(own, STARTED))
         }
       } catch { status.failed ??= 'full' } // the store refuses: nothing can be kept here for now
       e.ports[0]?.postMessage(status)

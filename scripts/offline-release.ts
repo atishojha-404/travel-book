@@ -34,9 +34,9 @@ export function publicFolders(dir: string): Record<string, string> {
   return Object.fromEntries(folders.map((f) => [f, `${f}-${sha256(walk(`${dir}/${f}`).map((p) => `${p} ${sha256(readFileSync(`${dir}/${f}/${p}`))}`).join('\n')).slice(0, 8)}`]))
 }
 
-/** Every file of a build but the worker. The page comes under the address it is opened at. */
-export function listFiles(dir: string): ReleaseFile[] {
-  return walk(dir).filter((p) => p !== 'sw.js').map((path): ReleaseFile => {
+/** Every file of a build but the worker and the folders of `but`. The page comes under the address it is opened at. */
+export function listFiles(dir: string, but: string[] = []): ReleaseFile[] {
+  return walk(dir).filter((p) => p !== 'sw.js' && !but.some((f) => p.startsWith(`${f}/`))).map((path): ReleaseFile => {
     if (!/^[\w./~-]+$/.test(path)) throw new Error(`${path}: a name that is written differently in an address`)
     const data = readFileSync(`${dir}/${path}`)
     return [path === 'index.html' ? '' : path, PACKED.test(path) ? Math.min(data.length, gzipSync(data).length) : data.length, sha256(data),
@@ -47,7 +47,14 @@ export function listFiles(dir: string): ReleaseFile[] {
 
 export const versionOf = (files: ReleaseFile[]): string => sha256(files.map(([p, , ...h]) => `${p} ${h.join(' ')}`).join('\n')).slice(0, 16)
 
-export function offlineRelease(withdrawn = !!process.env.WITHDRAW_OFFLINE): Plugin {
+/** Taking it all back is not to happen by a slip: only 1 does, and a value that could mean either stops the build. */
+export function isWithdrawn(value: string | undefined): boolean {
+  if (value === '1') return true
+  if (!value || value === '0') return false
+  throw new Error(`WITHDRAW_OFFLINE is "${value}": it takes 1, or 0 or nothing`)
+}
+
+export function offlineRelease(withdrawn = isWithdrawn(process.env.WITHDRAW_OFFLINE)): Plugin {
   let config: ResolvedConfig, folders: Record<string, string> = {}
   return {
     name: 'travel-book-offline',
@@ -73,13 +80,17 @@ export function offlineRelease(withdrawn = !!process.env.WITHDRAW_OFFLINE): Plug
     async writeBundle({ dir }) {
       const out = dir!
       for (const name of readdirSync(config.publicDir)) cpSync(`${config.publicDir}/${name}`, `${out}/${folders[name] ?? name}`, { recursive: true })
+      // Also under their own names, for tabs opened before the folders were named after their contents: they still ask
+      // for fonts and stickers there. Nothing else does, and the worker does not keep them. Can go with a later release.
+      const plain = Object.keys(folders)
+      for (const name of plain) cpSync(`${config.publicDir}/${name}`, `${out}/${name}`, { recursive: true })
       let release: Release = { version: '', files: [], withdrawn: true }
       if (!withdrawn) {
-        const version = versionOf(listFiles(out)), page = readFileSync(`${out}/index.html`, 'utf8')
+        const version = versionOf(listFiles(out, plain)), page = readFileSync(`${out}/index.html`, 'utf8')
         const named = page.replace(`name="${VERSION_META}" content=""`, `name="${VERSION_META}" content="${version}"`)
         if (named === page) throw new Error('The page has no place for its version')
         writeFileSync(`${out}/index.html`, named)
-        release = { version, files: listFiles(out) }
+        release = { version, files: listFiles(out, plain) }
       }
       // A classic script in one file: not every browser takes a worker made of modules.
       await build({

@@ -2,10 +2,11 @@
 // The page's side of opening without internet: when it asks the worker for what, and what it makes of the answers.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LOOK_AGAIN_MS, createOffline, type OfflineOptions } from '../../src/offline/page'
+import { giveUpKeptApp } from '../../src/offline/room'
 import type { Ask, Status } from '../../src/offline/worker'
 
 const SCOPE = 'http://localhost/travel-book/'
-let said: Ask[], answers: (a: Ask) => Partial<Status> | null, idles: number, updates: number, registered: unknown[], clock: number
+let said: Ask[], answers: (a: Ask) => Partial<Status> | null, idles: number, pauses: number, served: boolean, updates: number, registered: unknown[], clock: number
 let reg: FakeReg | null
 class FakeWorker extends EventTarget {
   state = 'activated'
@@ -22,7 +23,7 @@ class FakeContainer extends EventTarget {
   getRegistration = async () => reg ?? undefined
 }
 let container: FakeContainer
-const make = (o: Partial<OfflineOptions> = {}) => createOffline({ container: container as never, version: 'A', scope: SCOPE, saveData: false, idle: async () => { idles++ }, now: () => clock, answerMs: 50, ...o })
+const make = (o: Partial<OfflineOptions> = {}) => createOffline({ container: container as never, version: 'A', scope: SCOPE, saveData: false, idle: async () => { idles++ }, pause: async () => { pauses++ }, now: () => clock, answerMs: 50, served: async () => served, ...o })
 const until = (f: () => void) => vi.waitFor(f, { timeout: 2000, interval: 5 })
 const types = () => said.map((a) => a.type)
 const hidden = (v: boolean) => { Object.defineProperty(document, 'visibilityState', { value: v ? 'hidden' : 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')) }
@@ -32,7 +33,7 @@ for (const t of [window, document]) {
   const add = t.addEventListener.bind(t)
   t.addEventListener = ((k: string, f: EventListener, o?: AddEventListenerOptions) => { heard.push(() => t.removeEventListener(k, f)); add(k, f, o) }) as typeof t.addEventListener
 }
-beforeEach(() => { said = []; answers = () => ({ ready: true, kept: true }); idles = updates = 0; registered = []; clock = 0; reg = null; container = new FakeContainer(); onUpdate = () => {} })
+beforeEach(() => { said = []; answers = () => ({ ready: true, kept: true }); idles = updates = pauses = 0; served = false; localStorage.clear(); registered = []; clock = 0; reg = null; container = new FakeContainer(); onUpdate = () => {} })
 afterEach(() => { for (const off of heard.splice(0)) off(); Reflect.deleteProperty(document, 'visibilityState') })
 
 describe('the page and its worker', () => {
@@ -72,17 +73,17 @@ describe('the page and its worker', () => {
   it('says nothing of a failure, and tries again at the next look', async () => {
     answers = (a) => (a.type === 'keep' ? { failed: 'network' } : {})
     const o = make(); o.start()
-    await until(() => expect(types()).toEqual(['state', 'keep'])); await until(() => expect(o.state().kind).toBe('none'))
+    await until(() => expect(types()).toEqual(['state', 'keep', 'keep', 'keep'])); await until(() => expect(o.state().kind).toBe('none')); expect(pauses).toBe(2)
     answers = () => ({ ready: true, kept: true })
     clock = LOOK_AGAIN_MS - 1; hidden(true); hidden(false); await new Promise((r) => setTimeout(r, 20))
-    expect(types()).toEqual(['state', 'keep'])
+    expect(types()).toEqual(['state', 'keep', 'keep', 'keep'])
     clock = LOOK_AGAIN_MS; hidden(true); hidden(false)
     await until(() => expect(o.state().kind).toBe('ready'))
     expect(updates).toBe(2)
   })
   it('tries again when the connection is back', async () => {
     answers = (a) => (a.type === 'keep' ? { failed: 'network' } : {})
-    const o = make(); o.start(); await until(() => expect(types()).toEqual(['state', 'keep']))
+    const o = make(); o.start(); await until(() => expect(types()).toEqual(['state', 'keep', 'keep', 'keep']))
     answers = () => ({ ready: true, kept: true }); await until(() => expect(o.state().kind).toBe('none'))
     window.dispatchEvent(new Event('online'))
     await until(() => expect(o.state().kind).toBe('ready'))
@@ -113,6 +114,32 @@ describe('the page and its worker', () => {
     answers = () => ({ version: 'B', ready: true, kept: true })
     container.dispatchEvent(new Event('controllerchange'))
     await until(() => expect(o.state().update).toBe(true))
+  })
+  it('has the worker doubt itself when the server has no worker any more, and not when there is no internet', async () => {
+    reg = new FakeReg(); onUpdate = () => { throw new TypeError('bad HTTP response code (404)') }
+    make().start(); await until(() => expect(types()).toContain('tidy')); expect(types()).not.toContain('distrust')
+    said = []; served = true; reg = new FakeReg()
+    const o = make(); o.start(); await until(() => expect(types()).toContain('tidy'))
+    expect(types().filter((t) => t !== 'state')).toEqual(['started', 'distrust', 'tidy'])
+    said = []; onUpdate = () => {}; clock = LOOK_AGAIN_MS; hidden(true); hidden(false) // and later it is there again
+    await until(() => expect(types()).toContain('started'))
+  })
+  it('does not offer a version whose start has failed', async () => {
+    answers = () => ({ version: 'X', ready: true, kept: true, doubtful: true })
+    const o = make(); o.start(); await until(() => expect(types()).toContain('tidy')); expect(o.state()).toMatchObject({ kind: 'ready', update: false })
+  })
+  it('does not try again for a day where it does not fit, unless asked to', async () => {
+    answers = (a) => (a.type === 'keep' ? { failed: 'full' } : {})
+    make().start(); await until(() => expect(types()).toEqual(['state', 'keep']))
+    said = []; clock = 23 * 3_600_000
+    const o = make(); o.start(); await until(() => expect(types()).toContain('state')); await new Promise((r) => setTimeout(r, 20)); expect(types()).not.toContain('keep'); expect(o.state().kind).toBe('none')
+    o.allow(); await until(() => expect(types()).toContain('keep'))
+    said = []; clock = 48 * 3_600_000; make().start(); await until(() => expect(types()).toContain('keep'))
+  })
+  it('no longer says it is ready once the files were given up for a book', async () => {
+    const o = make(); o.start(); await until(() => expect(types()).toContain('tidy')); expect(o.state().kind).toBe('ready')
+    vi.stubGlobal('caches', { keys: async () => ['travel-book-offline|/|A'], delete: async () => true })
+    await giveUpKeptApp(); expect(o.state()).toMatchObject({ kind: 'none', update: false })
   })
   it('says nothing once it is all withdrawn', async () => {
     answers = () => ({ withdrawn: true })

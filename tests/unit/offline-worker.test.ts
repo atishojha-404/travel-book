@@ -10,7 +10,9 @@ const sha = (s: string) => createHash('sha256').update(s).digest('hex')
 
 /** The site as deployed: path → text. */
 type Site = Record<string, string>
-const siteOf = (v: string, more: Site = {}): Site => ({ '': `page ${v}`, 'favicon.svg': `mark ${v}`, [`assets/index-${v}.js`]: `app ${v}`, 'fonts-0000aaaa/a.ttf': 'font', ...more })
+/** By this the worker knows the app's page from a login page. */
+const TAG = '<title>Travel Book</title>'
+const siteOf = (v: string, more: Site = {}): Site => ({ '': `${TAG}page ${v}`, 'favicon.svg': `mark ${v}`, [`assets/index-${v}.js`]: `app ${v}`, 'fonts-0000aaaa/a.ttf': 'font', ...more })
 const releaseOf = (version: string, site: Site): Release => ({ version, files: Object.entries(site).map(([p, s]) => [p, s.length, sha(s)]) })
 
 const boxes = new Map<string, Map<string, Response>>()
@@ -29,12 +31,13 @@ const caches = {
 }
 
 let site: Site, offline: boolean, asked: { path: string; cache?: string }[], windows: { id: string; url: string }[]
-let clock = 0, hang = false, free = Infinity
-beforeEach(() => { boxes.clear(); room = Infinity; free = Infinity; site = siteOf('A'); offline = hang = false; asked = []; windows = [{ id: 'w1', url: SCOPE }]; clock = 1_000_000 })
+let clock = 0, hang = false, late: Promise<void> | null = null, dead = false, free = Infinity
+beforeEach(() => { boxes.clear(); room = Infinity; free = Infinity; site = siteOf('A'); offline = hang = dead = false; late = null; asked = []; windows = [{ id: 'w1', url: SCOPE }]; clock = 1_000_000 })
 
 async function fakeFetch(input: string | Request, init?: RequestInit): Promise<Response> {
   const url = new URL(typeof input === 'string' ? input : input.url), path = url.pathname.replace('/travel-book/', '')
   asked.push({ path, cache: init?.cache })
+  if (late) await late
   if (hang) return new Promise(() => {})
   if (offline) throw new TypeError('Failed to fetch')
   const text = site[path]
@@ -50,7 +53,7 @@ function worker(release: Release) {
     clients: { claim: async () => { calls.claimed++ }, matchAll: async () => windows },
     caches, fetch: fakeFetch, crypto: globalThis.crypto,
     estimate: async () => ({ quota: free, usage: 0 }),
-    now: () => clock, sleep: () => (hang ? Promise.resolve() : new Promise(() => {})),
+    now: () => clock, sleep: () => new Promise((ok) => { if (hang || late || dead) setTimeout(ok, 30) }),
   } as never, release)
   const life = async (k: 'install' | 'activate') => { let p: Promise<unknown> = Promise.resolve(); on[k]?.({ waitUntil: (q: Promise<unknown>) => { p = q } } as never); await p }
   const send = async (type: string, version: string): Promise<Status> => {
@@ -65,7 +68,7 @@ function worker(release: Release) {
     const url = new URL(path, SCOPE).href
     const request = { url, method: o.method ?? 'GET', mode: o.mode ?? 'no-cors', headers: new Headers(o.headers), cache: 'default' }
     on.fetch({ request, resultingClientId: o.id ?? '', respondWith: (q: Promise<Response>) => { p = q }, waitUntil() {} } as never)
-    return p && await (await p as Response).text()
+    return p && (await (await p as Response).text()).replace(TAG, '')
   }
   const open = (path = '', id = '') => get(path, { mode: 'navigate', id })
   const keep = async (version = release.version) => { let s = await send('keep', version); for (let i = 0; i < 50 && !s.ready && !s.failed; i++) s = await send('keep', version); return s }
@@ -129,7 +132,7 @@ describe('keeping a version', () => {
   it('takes what has not changed from the version before', async () => {
     await keptA(); site = siteOf('B')
     const b = worker(B())
-    expect((await b.send('state', 'A')).bytes).toBe('page B'.length + 'mark B'.length + 'app B'.length)
+    expect((await b.send('state', 'A')).bytes).toBe(`${TAG}page B`.length + 'mark B'.length + 'app B'.length)
     await b.keep()
     expect(asked.map((x) => x.path)).not.toContain('fonts-0000aaaa/a.ttf')
     expect(await b.get('fonts-0000aaaa/a.ttf')).toBe('font')
@@ -156,7 +159,7 @@ describe('answering', () => {
   it('leaves everything else to the browser', async () => {
     const a = await keptA()
     for (const [path, o] of [['', { mode: 'navigate', method: 'POST' }], ['assets/index-A.js', { method: 'HEAD' }], ['assets/index-A.js', { headers: { Range: 'bytes=0-1' } }],
-      ['assets/index-A.js?x=1', {}], ['?from=mail', { mode: 'navigate' }], ['sw.js', {}], ['other.html', { mode: 'navigate' }], ['/other-site/', { mode: 'navigate' }],
+      ['assets/index-A.js?x=1', {}], ['?from=mail', { mode: 'cors' }], ['sw.js', {}], ['other.html', { mode: 'navigate' }], ['/other-site/', { mode: 'navigate' }],
       ['/assets/index-A.js', {}], ['https://elsewhere.org/travel-book/', { mode: 'navigate' }], ['', { mode: 'cors' }]] as const) expect(await a.get(path, o), path).toBeNull()
   })
   it('answers from what is kept without asking the internet, once the last start went well', async () => {
@@ -168,7 +171,7 @@ describe('answering', () => {
   it('fetches the page fresh after a start that did not work', async () => {
     const a = await keptA()
     await a.open() // and never a word that it started
-    site[''] = 'page repaired'
+    site[''] = `${TAG}page repaired`
     expect(await a.open()).toBe('page repaired')
     expect(asked[0]).toEqual({ path: '', cache: 'no-cache' })
     offline = true
@@ -187,7 +190,7 @@ describe('answering', () => {
     expect(await a.get('assets/index-A.js')).toBe('app A')
   })
   it('does not wait forever for a connection that does not answer', async () => {
-    const a = await keptA(); await a.open(); hang = true
+    const a = await keptA(); await a.open(); await a.send('started', 'A'); await a.open(); hang = true
     expect(await a.open()).toBe('page A')
     expect(WAIT_MS).toBeLessThanOrEqual(5000)
   })
@@ -210,7 +213,83 @@ describe('answering', () => {
   })
 })
 
+/** A works; X is all kept, and its start has just failed. */
+async function badRelease() {
+  const a = await keptA(); await a.open(); await a.send('started', 'A'); clock += 10
+  site = siteOf('X'); const x = worker(releaseOf('X', siteOf('X'))); await x.keep('A')
+  expect(await x.open()).toBe('page X')
+  return x
+}
+const promised = () => { let ok = () => {}; const p = new Promise<void>((r) => { ok = r }); return { p, ok } }
+
+describe('a release that does not start', () => {
+  it('is not used again where there is no internet, or a slow one', async () => {
+    const x = await badRelease()
+    offline = true
+    for (let i = 0; i < 3; i++) { expect(await x.open()).toBe('page A'); await x.send('started', 'A') }
+    offline = false; hang = true; expect(await x.open()).toBe('page A')
+    hang = false; expect(await x.open()).toBe('page X') // the internet has the last word
+    expect(await x.send('state', 'A')).toMatchObject({ ready: true, doubtful: true })
+  })
+  it('does not cost the version before it, though that has the only window', async () => {
+    const x = await badRelease(); windows = []
+    await x.send('tidy', 'X'); expect(boxes.has(NAME('A'))).toBe(true)
+    await x.send('started', 'X'); await x.send('tidy', 'X'); expect(boxes.has(NAME('A'))).toBe(false)
+  })
+  it('is passed over for the one before it, also when the next is on its way', async () => {
+    await badRelease(); clock += 10; site = siteOf('C'); const c = worker(releaseOf('C', siteOf('C'))); offline = true
+    expect(await c.open()).toBe('page A')
+  })
+  it('waits for the internet as long as it takes when nothing else is known to work', async () => {
+    const a = await keptA(); await a.open()
+    const { p, ok } = promised(); late = p; site[''] = `${TAG}page repaired`
+    const got = a.open(); await new Promise((r) => setTimeout(r, 80)); ok()
+    expect(await got).toBe('page repaired')
+    late = null; offline = true; expect(await a.open()).toBe('page A') // it may only have been closed early
+  })
+  it('when it did start before, and no other is left, it is still what opens without internet', async () => {
+    const a = await keptA(); await a.open(); await a.send('started', 'A'); await a.open(); offline = true
+    expect(await a.open()).toBe('page A')
+  })
+})
+
+describe('doubt', () => {
+  it('has the next page load ask the internet first, once', async () => {
+    const a = await keptA(); await a.open(); await a.send('started', 'A'); await a.send('distrust', 'A')
+    site[''] = `${TAG}page from before all this`
+    expect(await a.open()).toBe('page from before all this')
+    await a.send('started', 'A'); asked = []; expect(await a.open()).toBe('page A'); expect(asked).toEqual([])
+  })
+  it('does not take a login page for the app, except with nothing else to show', async () => {
+    const a = await keptA(); await a.open(); await a.send('started', 'A'); await a.send('distrust', 'A')
+    site[''] = 'Welcome to the hotel'; expect(await a.open()).toBe('page A')
+    boxes.clear(); expect(await a.open()).toBe('Welcome to the hotel')
+  })
+  it('goes to the internet when the store does not answer', async () => {
+    const a = await keptA(), has = caches.has, keys = caches.keys; dead = true
+    caches.has = caches.keys = () => new Promise<never>(() => {})
+    try { expect(await a.open()).toBe('page A'); expect(await a.get('assets/index-A.js')).toBe('app A'); expect(asked).toHaveLength(2) } finally { caches.has = has; caches.keys = keys }
+  })
+  it('notices files that are gone, and loads them again', async () => {
+    const a = await keptA(); boxes.get(NAME('A'))!.delete(`${SCOPE}favicon.svg`)
+    expect(await a.send('state', 'A')).toMatchObject({ ready: false, kept: false, bytes: 'mark A'.length })
+    expect(await a.keep()).toMatchObject({ ready: true }); expect(asked.map((x) => x.path)).toEqual(['favicon.svg'])
+  })
+  it('opens an address with a query as the page itself', async () => {
+    const a = await keptA(); offline = true
+    expect(await a.open('?fbclid=1')).toBe('page A')
+  })
+})
+
 describe('a new version', () => {
+  it('leaves no more than two old ones behind when there is always another window', async () => {
+    windows = [{ id: 'w1', url: SCOPE }, { id: 'w2', url: SCOPE }]
+    const a = await keptA(); await a.open(); await a.send('started', 'A')
+    let last = a
+    for (const v of ['B', 'C', 'D', 'E']) { clock += 10; site = siteOf(v); last = worker(releaseOf(v, siteOf(v))); await last.keep('A'); await last.send('tidy', v) }
+    expect([...boxes.keys()].sort()).toEqual(['A', 'D', 'E'].map(NAME)) // A is the only one that ever started
+    await last.send('tidy', 'D'); expect(boxes.has(NAME('D'))).toBe(true)
+  })
   it('leaves the open window its own files, and is used from the next page load', async () => {
     const a = await keptA(); await a.open(); await a.send('started', 'A')
     site = siteOf('B') // the server has A no more
@@ -232,7 +311,7 @@ describe('a new version', () => {
   })
   it('removes nothing while a page is on its way', async () => {
     await keptA(); site = siteOf('B')
-    const b = worker(B()); await b.keep('A')
+    const b = worker(B()); await b.keep('A'); await b.send('started', 'B')
     await b.open('', 'w9') // answered, and not yet among the windows
     await b.send('tidy', 'B')
     expect(boxes.has(NAME('A'))).toBe(true)

@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 import { afterEach, beforeEach, expect, it } from 'vitest'
-import { listFiles, publicFolders, versionOf } from '../../scripts/offline-release'
+import { isWithdrawn, listFiles, publicFolders, versionOf } from '../../scripts/offline-release'
 
 let dir: string
 const put = (path: string, data: string | Buffer) => { mkdirSync(join(dir, path, '..'), { recursive: true }); writeFileSync(join(dir, path), data) }
@@ -43,6 +43,17 @@ it('knows a packed file also as a server may unpack it', () => {
   const gz = gzipSync('places')
   put('index.html', 'page'); put('p/x.gz', gz)
   expect(listFiles(dir)[1].slice(2)).toEqual([sha(gz), sha('places')])
+})
+
+it('leaves out what is there only for pages of before', () => {
+  put('index.html', 'page'); put('fonts/a.ttf', 'x'); put('fonts-0000aaaa/a.ttf', 'x')
+  expect(listFiles(dir, ['fonts']).map((f) => f[0])).toEqual(['', 'fonts-0000aaaa/a.ttf'])
+})
+
+it('is withdrawn by 1 only; a word it does not know stops the build', () => {
+  expect(isWithdrawn('1')).toBe(true)
+  for (const off of [undefined, '', '0']) expect(isWithdrawn(off)).toBe(false)
+  for (const odd of ['true', 'no', ' 1']) expect(() => isWithdrawn(odd)).toThrow('WITHDRAW_OFFLINE')
 })
 
 it('gives the same version to the same files, and another when any byte differs', () => {

@@ -2,7 +2,7 @@
 // has it load the files bit by bit, and knows what to tell the person. Nothing here may keep the app from working:
 // whatever fails, it goes on as if there were no worker, and it is tried again at the next visit.
 import { useSyncExternalStore } from 'react'
-import { appScope } from './room'
+import { appScope, noteFull, onGivenUp, wasFull } from './room'
 import type { Ask, Status } from './worker'
 
 export interface OfflineState {
@@ -26,6 +26,10 @@ export interface OfflineOptions {
   saveData: boolean
   /** Resolves when the page has nothing better to do. */
   idle(): Promise<void>
+  /** Before a file that did not come is tried again. */
+  pause(): Promise<void>
+  /** Whether the server answers at all when asked for the worker, whatever it says. */
+  served(): Promise<boolean>
   now(): number
   /** How long the worker has for an answer: a browser may have stopped it. */
   answerMs: number
@@ -33,7 +37,7 @@ export interface OfflineOptions {
 
 export type Offline = ReturnType<typeof createOffline>
 
-export function createOffline({ container, version, scope, saveData, idle, now, answerMs }: OfflineOptions) {
+export function createOffline({ container, version, scope, saveData, idle, pause, served, now, answerMs }: OfflineOptions) {
   const withdrawn = version === 'withdrawn'
   let state: OfflineState = { kind: container && version && !withdrawn ? 'unknown' : 'off', bytes: 0, update: false }
   const listeners = new Set<() => void>()
@@ -54,7 +58,11 @@ export function createOffline({ container, version, scope, saveData, idle, now, 
   }
   /** Has the browser look for a new worker, and waits until one that is found has taken over. */
   async function newest(reg: ServiceWorkerRegistration): Promise<ServiceWorker | null> {
-    await reg.update().catch(() => {}) // without internet
+    try { await reg.update(); if (doubted) { doubted = false; if (reg.active) await say(reg.active, 'started') } } catch {
+      // Without internet that is nothing. But a server that answers and has no good worker may have gone back to a
+      // release from before there was one, and nobody may be held here by that: the next visit asks it for the page.
+      if (reg.active && await served().catch(() => false)) { doubted = true; await say(reg.active, 'distrust') }
+    }
     const next = reg.installing ?? reg.waiting
     if (next) {
       await new Promise<void>((ok) => {
@@ -67,23 +75,35 @@ export function createOffline({ container, version, scope, saveData, idle, now, 
     return reg.active
   }
 
-  let allowed = !saveData, looked = -Infinity, looking = false
+  /** The worker was told not to trust what it has. */
+  let doubted = false
+  /** Asked for by a press. */
+  let pressed = false
+  let looked = -Infinity, looking = false
   async function look() {
     if (looking) return
     looking = true
     looked = now()
     try {
       const worker = await newest(await container!.register(`${scope}sw.js`, { scope, updateViaCache: 'none' }))
+      const rest = !pressed && wasFull(now()), allowed = pressed || (!saveData && !rest)
+      let tries = 0, left = Infinity
       for (let ask: Ask['type'] = 'state'; worker; ask = 'keep') {
         const s = await say(worker, ask)
+        if (s?.failed === 'full') noteFull(now())
+        else if (s?.failed) {
+          if (s.bytes < left) tries = 0
+          left = s.bytes
+          if (tries++ < 2 && navigator.onLine !== false) { await pause(); continue }
+        }
         if (s?.withdrawn) { set({ kind: 'off', update: false }); return }
         if (!s || s.failed) { set({ kind: s?.kept ? 'ready' : 'none' }); return }
         if (s.ready) {
-          set({ kind: 'ready', update: s.version !== version })
+          set({ kind: 'ready', update: s.version !== version && !s.doubtful })
           await say(worker, 'tidy')
           return
         }
-        if (!allowed) { set(s.kept ? { kind: 'ready' } : { kind: 'ask', bytes: s.bytes }); return }
+        if (!allowed) { set(s.kept ? { kind: 'ready' } : rest ? { kind: 'none' } : { kind: 'ask', bytes: s.bytes }); return }
         set({ kind: s.kept ? 'ready' : 'getting' })
         if (ask === 'keep') await idle()
       }
@@ -98,6 +118,8 @@ export function createOffline({ container, version, scope, saveData, idle, now, 
     const reg = await present(), worker = reg && await newest(reg)
     if (worker) await say(worker, 'tidy', '')
   }
+
+  onGivenUp(() => { if (state.kind !== 'off') set({ kind: 'none', update: false }) })
 
   let started = false
   /** To be called when the app is on screen: that is what tells the worker that this version works. */
@@ -118,7 +140,7 @@ export function createOffline({ container, version, scope, saveData, idle, now, 
   return {
     start,
     /** The person wants it kept in spite of the data saver. Shown as begun at once. */
-    allow() { allowed = true; set({ kind: 'getting' }); void look() },
+    allow() { pressed = true; set({ kind: 'getting' }); void look() },
     state: () => state,
     subscribe: (f: () => void) => { listeners.add(f); return () => { listeners.delete(f) } },
   }
@@ -134,7 +156,9 @@ export const offline: Offline = createOffline({
   version: (typeof document !== 'undefined' && document.querySelector<HTMLMetaElement>('meta[name="travel-book-version"]')?.content) || null,
   scope: typeof document === 'undefined' ? '' : appScope(),
   saveData: typeof navigator !== 'undefined' && !!(navigator as { connection?: { saveData?: boolean } }).connection?.saveData,
-  idle, now: () => Date.now(), answerMs: 90_000,
+  idle, pause: () => new Promise((ok) => setTimeout(ok, 3000)),
+  served: async () => { await fetch(`${appScope()}sw.js`, { cache: 'no-store' }); return true },
+  now: () => Date.now(), answerMs: 90_000,
 })
 
 export const useOffline = (o: Offline = offline): OfflineState => useSyncExternalStore(o.subscribe, o.state)

@@ -177,7 +177,7 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
   lineDone.current = downloadedAt !== null
   useLayoutEffect(() => { if (lineDone.current) setLineSince(null) }, [tab])
 
-  // The line that a new version is ready. It comes as a trip or a screen opens, or while the app is out of sight, and
+  // The line that a new version is ready, never together with the one above, which goes first. It comes as a trip or a screen opens, or while the app is out of sight, and
   // once closed not again: the next start uses the new version anyway.
   const { update } = useOffline()
   const [updateLine, setUpdateLine] = useState<'none' | 'shown' | 'closed'>('none')
@@ -292,7 +292,7 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
         {/* In the header there is no room for it: how the photos are coming in, and what went wrong. */}
         {compact && <div className="tb-header__line">{status}{projectError && <span role="alert" className="tb-header__error">{projectError}</span>}</div>}
         {lineSince !== null && <BackupLine downloadedAt={downloadedAt} onClose={() => { lineClosed.current = true; setLineSince(null); if (!downloadedAt) closeReminder() }} />}
-        {updateLine === 'shown' && <UpdateLine busy={exporting || findingPlaces || projectState === 'saving'} onClose={() => setUpdateLine('closed')} />}
+        {updateLine === 'shown' && update && lineSince === null && <UpdateLine busy={exporting || findingPlaces || projectState === 'saving'} onClose={() => setUpdateLine('closed')} />}
         {notice && (
           <div data-testid="copy-notice" className="tb-notice">
             <p role="status">{notice}</p>

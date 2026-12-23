@@ -62,13 +62,13 @@ describe('the line on the start screen', () => {
 
 const items: MediaItem[] = ['a', 'b'].map((n, i) => ({ id: `${n}.jpg`, relPath: `${n}.jpg`, size: 1, kind: 'jpg', takenAt: `2024-11-05T0${i + 6}:00:00`, camera: 'c', orientation: 1, width: 400, height: 300 }))
 const assets: AssetSource = { photoUrl: async () => 'data:image/png;base64,AAAA', userStickerUrl: async () => null, saveUserSticker: async () => ({ id: 'x', relPath: 'x' }) }
-function trip(save: (k: string, b: Book) => Promise<void> = async () => {}, keep: () => Promise<{ stored: boolean }> = async () => ({ stored: true })) {
+function trip(save: (k: string, b: Book) => Promise<void> = async () => {}, keep: () => Promise<{ stored: boolean }> = async () => ({ stored: true }), continued = false) {
   let api!: ReturnType<typeof useBook>
   function Probe() { api = useBook(); return null }
   render(
     <BookProvider initial={{ ...newBook('Goa', 'A'), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })) }} folderKey="k" save={save} keep={keep} newestVersionAt={async () => null}
       persist={async () => 'download'}>
-      <Probe /><Workspace assets={assets} items={items} videos={[]} features={new Map()} phase="done" autoPick={false} onChangeFolder={() => {}} status={null} />
+      <Probe /><Workspace assets={assets} items={items} videos={[]} features={new Map()} phase="done" autoPick={false} onChangeFolder={() => {}} continued={continued} status={null} />
     </BookProvider>)
   return () => api
 }
@@ -83,6 +83,17 @@ describe('a new version while a trip is open', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close this message' }))
     expect(offered()).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Crew' })); expect(offered()).toBeNull()
+  })
+  it('never stands under the line about the only copy: that one goes first', () => {
+    now.state = { kind: 'ready', bytes: 0, update: true }
+    trip(undefined, undefined, true)
+    expect(screen.queryByTestId('backup-line')).not.toBeNull(); expect(offered()).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Close this message' }))
+    expect(screen.queryByTestId('backup-line')).toBeNull(); expect(offered()).not.toBeNull()
+  })
+  it('goes away when the new version was given up', () => {
+    now.state = { kind: 'ready', bytes: 0, update: true }
+    trip(); state({ kind: 'none', update: false }); expect(offered()).toBeNull()
   })
   it('moves nothing under someone\'s hands: it waits for another step, or until they look elsewhere', () => {
     trip(); state({ kind: 'ready', update: true })

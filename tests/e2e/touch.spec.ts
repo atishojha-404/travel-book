@@ -271,3 +271,27 @@ test('all that can be done with a photo fits one bar, on the smallest phone and 
     await page.context().close()
   }))
 })
+
+test('drawing: one finger draws where it is, also zoomed in, and two zoom', async ({ browser }) => {
+  const page = await openAt(browser, PHONE), f = await fingers(page)
+  await toDay(page, f)
+  await page.getByRole('toolbar').getByRole('button', { name: 'Add', exact: true }).tap()
+  await page.locator('.tb-drawer').getByRole('button', { name: 'Draw' }).tap()
+  const doodle = page.getByTestId('spread').locator('[data-type=doodle]')
+  // Two fingers first: no line, and the page is larger.
+  const b0 = await sheetBox(page)
+  await f.down(1, 150, 500); await f.move({ 1: [160, 500] }); await f.down(2, 250, 500); await f.move({ 1: [105, 500], 2: [305, 500] }); await f.up(2); await f.move({ 1: [140, 540] }); await f.up(1)
+  await expect(doodle).toHaveCount(0)
+  const b = await sheetBox(page)
+  expect(b.width / b0.width).toBeGreaterThan(1.9)
+  // One finger: a line from (100, 450) to (260, 520), not a page turned nor a view moved.
+  await f.drag(100, 450, 260, 520, 16)
+  await expect(doodle).toHaveCount(1)
+  expect(await sheetBox(page)).toEqual(b)
+  await expect(label(page)).toHaveText(/^Page 4 of 8/)
+  const d = (await doodle.boundingBox())!, mm = b.width / 203.2
+  expect(Math.abs(d.x + d.width / 2 - 180) / mm).toBeLessThan(0.5); expect(Math.abs(d.y + d.height / 2 - 485) / mm).toBeLessThan(0.5)
+  await undo(page).tap()
+  await expect(doodle).toHaveCount(0)
+  await page.context().close()
+})

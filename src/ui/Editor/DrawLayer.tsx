@@ -1,11 +1,13 @@
 // Draw mode's layer over one page: it sits above the page's elements (so nothing underneath is selected or moved),
 // takes the pointer with a crosshair and touch-action none (a finger draws instead of scrolling), and turns one drag
-// into one stroke in page mm, clamped to the trim. Only one pointer draws at a time. The live line is drawn here; the
+// into one stroke in page mm, clamped to the trim. Only one pointer draws at a time; useStageGestures says when two
+// fingers zoom instead, and keeps a palm away while a pen draws. The live line is drawn here; the
 // book changes only on pointerup (onStroke). Cancel, unmount or leaving draw mode drops the unfinished line. Only the
 // primary button draws (a pen's tip and a finger report it too), so a pen's barrel or eraser button does nothing.
 // If the pointer could not be captured, a release anywhere in the window still ends the stroke.
 import { useEffect, useLayoutEffect, useRef, useState, type PointerEvent } from 'react'
 import type { StrokeMm } from '../../core/doodle'
+import { CANCEL } from './gestures'
 
 interface Props {
   pageId: string
@@ -79,9 +81,12 @@ export function DrawLayer({ pageId, scale, trim, color, widthMm, onStroke }: Pro
   useEffect(() => {
     const up = (e: globalThis.PointerEvent) => latestEnd.current(e.pointerId, true)
     const cancel = (e: globalThis.PointerEvent) => latestEnd.current(e.pointerId, false)
+    // A second finger, or a pen after a palm: the line so far was not meant.
+    const drop = () => { if (active.current !== null) latestEnd.current(active.current, false) }
+    window.addEventListener(CANCEL, drop)
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', cancel)
-    return () => { window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cancel) }
+    return () => { window.removeEventListener(CANCEL, drop); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', cancel) }
   }, [])
 
   return (

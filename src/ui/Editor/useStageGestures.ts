@@ -1,6 +1,6 @@
 // Watches fingers on the pages before anything under them does, and says what they mean: a tap, a swipe to another
 // page, moving the view, or zooming with two of them. A drag of the selected element, of its handles and of the pen is left to them. Mouse and
-// pen are left alone altogether.
+// pen are left alone altogether, and while a pen is down fingers count for nothing.
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { isFinger } from '../touch'
 import { CANCEL, EDGE, TAP_SLOP, clampZoom, swipeOf } from './gestures'
@@ -50,6 +50,8 @@ export function useStageGestures(options: Options): void {
     const stage = latest.current.stage.current
     if (!stage) return
     let one: One | null = null, two: Two | null = null
+    /** The pen that is down. */
+    let pen: number | null = null
     /** The fingers that are down, and where. */
     const glass = new Map<number, Point>()
     /** Whether the last press here was a finger's: its long press opens no menu. */
@@ -63,6 +65,13 @@ export function useStageGestures(options: Options): void {
 
     const down = (e: PointerEvent) => {
       byFinger = isFinger(e)
+      if (e.pointerType === 'pen') {
+        // The hand that holds it may rest on the screen, and often gets there first.
+        pen = e.pointerId
+        if (glass.size) { one = two = null; settleSheet(); window.dispatchEvent(new Event(CANCEL)) }
+        return
+      }
+      if (byFinger && pen !== null) { e.stopPropagation(); return }
       if (!byFinger || !(e.target instanceof Element)) return
       if (e.isPrimary) { glass.clear(); one = null; two = null } // the first finger down: an earlier one's end was never told
       glass.set(e.pointerId, { x: e.clientX, y: e.clientY })
@@ -118,6 +127,7 @@ export function useStageGestures(options: Options): void {
     }
 
     const end = (e: PointerEvent) => {
+      if (e.pointerId === pen) pen = null
       if (two && (e.pointerId === two.a || e.pointerId === two.b)) {
         const t = two, { zoom, onZoom } = latest.current
         two = null // the finger left over does nothing until it is lifted too

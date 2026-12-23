@@ -80,9 +80,9 @@ interface Made { separate: boolean; volumes: boolean; copies: number }
 
 /** `part`: what to say instead when a part of the app could not be loaded. */
 interface Failure { message: string; part: string | null }
-const failure = (e: unknown): Failure => {
+const failure = async (e: unknown): Promise<Failure> => {
   const message = e instanceof Error ? e.message : String(e)
-  return { message, part: missingPart(message) }
+  return { message, part: await missingPart(message) }
 }
 
 type Status =
@@ -143,7 +143,7 @@ export function ExportScreen({ items, folder, folderKey, run, share, onShow, act
       if (result.target === 'folder' && canSaveProject) void saveProject()
     } catch (e) {
       if (ac.signal.aborted || (e instanceof DOMException && e.name === 'AbortError')) setStatus({ state: 'cancelled' })
-      else setStatus({ state: 'error', ...failure(e) })
+      else setStatus({ state: 'error', ...await failure(e) })
     } finally {
       if (abort.current === ac) abort.current = null
     }
@@ -162,7 +162,7 @@ export function ExportScreen({ items, folder, folderKey, run, share, onShow, act
       setStatus({ state: 'shared', kind, result })
     } catch (e) {
       if (ac.signal.aborted || (e instanceof DOMException && e.name === 'AbortError')) setStatus({ state: 'share-cancelled' })
-      else setStatus({ state: 'share-error', kind, ...failure(e) })
+      else setStatus({ state: 'share-error', kind, ...await failure(e) })
     } finally {
       if (abort.current === ac) abort.current = null
     }

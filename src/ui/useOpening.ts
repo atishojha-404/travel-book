@@ -223,7 +223,8 @@ export function useOpening() {
         }
         if (live()) thumbDone(t)
       } catch (err) {
-        if (live()) setFailures((fs) => [...fs, { id: item.id, kind: item.kind, error: missingPart(errorText(err), 'open the trip again') ?? errorText(err) }])
+        const error = await missingPart(errorText(err), 'open the trip again') ?? errorText(err)
+        if (live()) setFailures((fs) => [...fs, { id: item.id, kind: item.kind, error }])
       }
     })
     scan.items.forEach((item, i) => ready.current.set(item.id, jobs[i]))

@@ -6,7 +6,7 @@ import { createStore, del, delMany, get, keys, values, type UseStore } from 'idb
 import { withRoom } from '../offline/room'
 import { deviceKeyOf } from './folder'
 import { changeSafely, isFull, putSafely } from './idbWrite'
-import { clearTripData, loadAutosave, markDeleted } from './store'
+import { clearTripData, loadAutosave, markDeleted, unmarkDeleted } from './store'
 import { deleteAllVersions } from './versions'
 
 export { isDeviceKey } from './folder'
@@ -127,9 +127,14 @@ export async function deleteTrip(id: string): Promise<void> {
   if (!trip) return
   const key = deviceKey(trip)
   markDeleted(key)
-  await deleteAllVersions(trip.name, (_b, v) => v.folderKey === key)
-  await clearTripData(key)
-  await del(id, tripStore())
+  try {
+    await deleteAllVersions(trip.name, (_b, v) => v.folderKey === key)
+    await clearTripData(key)
+    await del(id, tripStore())
+  } catch (e) {
+    unmarkDeleted(key) // still there: what is done in it is kept again
+    throw e
+  }
   await delMany((await keys(photoStore())).filter((k) => typeof k === 'string' && k.startsWith(`${id}/`)), photoStore())
 }
 

@@ -20,6 +20,10 @@ beforeEach(() => {
   vi.stubGlobal('caches', { keys: async () => names, delete: async (n: string) => { names = names.filter((x) => x !== n); trouble.bytes = Infinity; await del('any'); return true } })
 })
 afterEach(() => vi.unstubAllEnvs())
+/** What the app's address answers when asked for its worker. */
+const answers = (body: string | null, ok = true) => vi.stubGlobal('fetch', vi.fn(async () => { if (body === null) throw new TypeError('Failed to fetch'); return { ok, text: async () => body } }))
+const WORKER = 'const p=`travel-book-offline|${a}|`'
+beforeEach(() => answers(WORKER))
 
 it('are given up for a draft that does not fit, and only this app\'s', async () => {
   trouble.bytes = -1
@@ -80,6 +84,22 @@ it('without internet are given up for the draft only: nobody could load them aga
   await expect(putUserSticker('k', 's', new Blob(['x']))).rejects.toBeTruthy(); await expect(saveLook('Mine', lookOf(book, []))).rejects.toBeTruthy()
   expect(names).toEqual(kept)
   await autosave('k', book); expect(names).toHaveLength(2)
+})
+it('nor are they with a connection that has no internet behind it: a login page, an error or nothing', async () => {
+  const kept = [...names]
+  for (const [what, body, ok] of [['login page', '<h1>Welcome to the hotel</h1>', true], ['error', WORKER, false], ['nothing', null, true]] as const) {
+    answers(body, ok); trouble.bytes = -1
+    await expect(createTrip('Hills'), what).rejects.toMatchObject({ name: 'QuotaExceededError' }); expect(names, what).toEqual(kept)
+  }
+  vi.stubGlobal('navigator', { storage: { estimate: async () => ({ quota: 14e6, usage: 12e6 }) } })
+  expect(await spaceFor(5e6, 1)).toMatchObject({ fits: false, free: 2e6 })
+  await autosave('k', book); expect(names).toHaveLength(2) // the draft all the same
+})
+it('and an answer that never comes is not waited for long', async () => {
+  vi.stubGlobal('fetch', (_: string, o: RequestInit) => new Promise((_ok, no) => o.signal!.addEventListener('abort', () => no(new DOMException('', 'AbortError')))))
+  trouble.bytes = -1; const t0 = Date.now(), kept = [...names]
+  await expect(createTrip('Hills')).rejects.toMatchObject({ name: 'QuotaExceededError' })
+  expect(Date.now() - t0).toBeLessThan(6000); expect(names).toEqual(kept)
 })
 it('a store that is really full still says so', async () => {
   trouble.bytes = -1; vi.stubGlobal('caches', { keys: async () => [], delete: async () => true })

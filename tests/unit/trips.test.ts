@@ -119,4 +119,13 @@ describe('trips and folders of the same name', () => {
     expect(left.filter((k) => k.includes(b.id)).length).toBe(6) // record, photo, draft, sticker, thumbnail, version
     expect(left).toContain('My trip|2|7'); expect(left).toContain('My trip|a.jpg|3')
   })
+  it('that could not be deleted goes on keeping what is done in it', async () => {
+    const t = await createTrip('Goa'), k = deviceKey(t)
+    trouble.undeletable = ['travel-book-trips']
+    await expect(deleteTrip(t.id)).rejects.toBeTruthy()
+    expect((await listTrips()).map((x) => x.name)).toEqual(['Goa'])
+    await autosave(k, bookOf([])); expect(await loadAutosave(k)).not.toBeNull()
+    await putUserSticker(k, 's', new Blob(['x']))
+    await deleteTrip(t.id); await expect(autosave(k, bookOf([]))).rejects.toThrow('deleted') // and once it is, not
+  })
 })

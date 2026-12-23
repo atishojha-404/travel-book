@@ -8,7 +8,7 @@ import type { ExportDeps, StickerSource } from '../core/pdf/draw'
 import { encodeWindow, type ExportImageJob, type ExportImageResult } from './exportImage'
 import type { TripFolder } from './folder'
 import { deviceLetters } from './letters'
-import { missingPart } from './missingPart'
+import { isMissingPart } from './missingPart'
 import { publicUrl } from './publicUrl'
 import { illustrationUrl, paperUrl } from '../ui/render/paperAssets'
 import { getUserSticker } from './store'
@@ -67,7 +67,7 @@ export async function createExportDeps(o: ExportDepsOptions): Promise<ExportDeps
   const byId = new Map(o.items.map((i) => [i.id, i]))
   const fileAt = async (relPath: string): Promise<File | null> => (o.folder ? o.folder.getFile(relPath) : null)
   const letters = deviceLetters()
-  const lacking = (e: unknown) => { if (e instanceof Error && missingPart(e.message)) o.onLacking?.(e) }
+  const lacking = (e: unknown) => { if (e instanceof Error && isMissingPart(e.message)) o.onLacking?.(e) }
   /** A file of the app itself. */
   const part = (url: string) => fetch(url).catch((e) => { lacking(e); throw e })
   const worker = typeof Worker === 'undefined' ? null : exportWorker()

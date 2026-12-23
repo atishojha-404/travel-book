@@ -2859,7 +2859,7 @@ html:not([data-size='wide']) .tb-editor__main {
   box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.08);
 }
 
-html:not([data-size='wide']) .tb-editor__body {
+.tb-editor__body {
   position: relative;
 }
 
@@ -2882,6 +2882,31 @@ html:not([data-size='wide']) .tb-editor__body {
   border-radius: 22px;
 }
 
+/* In the middle of the stage's foot: between the two panels. */
+.tb-touchbar {
+  position: absolute;
+  left: 232px;
+  right: 256px;
+  bottom: 12px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  width: max-content;
+  margin-inline: auto;
+  padding: 2px;
+  border: 1px solid var(--tb-border);
+  border-radius: 14px;
+  background: var(--tb-surface);
+  box-shadow: var(--tb-shadow-md);
+}
+
+.tb-touchbar .tb-zoom {
+  position: static;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
 /* Fingers here are watched by useStageGestures; the browser neither scrolls nor opens its menu for a picture. */
 .tb-editor__stage,
 .tb-editor__stage :not(textarea) {
@@ -2893,6 +2918,11 @@ html:not([data-size='wide']) .tb-editor__body {
 
 :is([data-size='medium'], [data-size='small']) .tb-editor__stage {
   align-items: safe center; /* a page taller than the stage can be scrolled to its top */
+  justify-content: safe center;
+}
+
+.tb-editor__stage[data-zoomed] {
+  align-items: safe center;
   justify-content: safe center;
 }
 

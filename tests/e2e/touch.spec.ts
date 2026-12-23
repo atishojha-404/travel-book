@@ -295,3 +295,26 @@ test('drawing: one finger draws where it is, also zoomed in, and two zoom', asyn
   await expect(doodle).toHaveCount(0)
   await page.context().close()
 })
+
+test('a large tablet held sideways has the laptop layout, and all the gestures', async ({ browser }) => {
+  const page = await openAt(browser, [1366, 1024]), f = await fingers(page)
+  await expect(page.locator('html')).toHaveAttribute('data-size', 'wide')
+  const s = (await stage(page).boundingBox())!, mid = [s.x + s.width / 2, s.y + s.height - 60] as const
+  const before = (await sheetBox(page))
+  for (let i = 0; i < 2; i++) await f.drag(mid[0] + 100, mid[1], mid[0] - 100, mid[1])
+  await expect(label(page)).toHaveText(/3\/5$/)
+  const [x, y] = await middle(photos(page).first())
+  await f.tap(x, y)
+  const touch = page.getByRole('toolbar', { name: 'Touch' })
+  await expect(touch.getByRole('button', { name: 'Keep shape' })).toBeInViewport({ ratio: 1 })
+  expect((await stage(page).boundingBox())!).toEqual(s) // it floats: nothing moved for it
+  await f.drag(x, y, x + 60, y + 30)
+  const [x1] = await middle(photos(page).first())
+  expect(Math.abs(x1 - x - 60)).toBeLessThan(2)
+  await pinch(f, s.x + s.width / 2, s.y + s.height / 2, 100, 220)
+  expect((await sheetBox(page)).width / before.width).toBeGreaterThan(2)
+  for (let i = 0; i < 6; i++) await f.drag(s.x + 150, s.y + 200, s.x + s.width - 40, s.y + 600)
+  const p = await sheetBox(page)
+  expect(p.x).toBeGreaterThanOrEqual(s.x); expect(p.y).toBeGreaterThanOrEqual(s.y) // the left page's corner can be reached
+  await page.context().close()
+})

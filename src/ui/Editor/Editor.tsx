@@ -26,7 +26,7 @@ import { AssetContext, type AssetSource } from '../assets'
 import { STYLES, coverChoice, pickTapeColor, roleDefault, sizeFactor } from '../../core/styles'
 import { installFonts } from '../render/fonts'
 import { ensurePieceFonts } from '../render/pieceFonts'
-import { isFinger } from '../touch'
+import { isFinger, useTouch } from '../touch'
 import { useStickerManifest, type StickerDef } from '../stickers'
 import { useBook } from '../useBook'
 import { useKeyboardInset } from '../useKeyboardInset'
@@ -47,6 +47,7 @@ import { PhotoPicker } from './PhotoPicker'
 import { PromptDialog } from './PromptDialog'
 import { QrForm } from './QrForm'
 import { SelectionBar, selectionActions, textLabel } from './SelectionBar'
+import { TouchBar } from './TouchBar'
 import { SpreadView, spreadCount, spreadPages, type Selection } from './SpreadView'
 import { StickerTray } from './StickerTray'
 
@@ -190,6 +191,11 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
 
   // A page in another arrangement is looked at anew.
   useEffect(() => { setZoom(1) }, [size, sideways, show])
+  // A laptop's own bar for a finger comes once one has touched the book, and goes, with its zoom, when the mouse is used.
+  const touch = useTouch()
+  const [fingerOnBook, setFingerOnBook] = useState(false)
+  const fingerBar = !compact && touch && fingerOnBook
+  useEffect(() => { if (!touch) { setFingerOnBook(false); if (!compact) setZoom(1) } }, [touch, compact])
   // The point of the pages (in shares of them) to be found at `to` once they are laid out as zoomed.
   const anchor = useRef<{ u: number; v: number; to: Point } | null>(null)
   function zoomTo(z: number, from?: Point, to = from) {
@@ -500,13 +506,17 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
         <div ref={main} className="tb-editor__main">
           <div className="tb-editor__body">
             {!compact && <StickerTray stickers={stickers} userStickers={book.userStickers} onAdd={(id) => addSticker(id)} onUpload={upload} />}
-            <div key="stage" ref={stage} className="tb-editor__stage" onPointerDown={(e) => { if (e.target === e.currentTarget && !isFinger(e)) setDrawer(null) }}>
+            <div key="stage" ref={stage} className="tb-editor__stage" data-zoomed={zoom > 1 || undefined}
+              onPointerDownCapture={(e) => { if (isFinger(e)) setFingerOnBook(true) }}
+              onPointerDown={(e) => { if (e.target === e.currentTarget && !isFinger(e)) setDrawer(null) }}>
               <SpreadView sheet={sheet} keepShape={keepShape} book={book} spread={cur} scale={scale} only={show === 'one' ? target?.id : null} showGuides={showGuides} selection={selected} active={target?.id ?? null} printPreview={printPreview} autoEdit={autoEdit} onAutoEdit={() => setAutoEdit(null)} onFinishAnswer={finishWriting}
                 onSelect={select} onEditText={compact ? (el) => { if (textLabel(el)) openText(el.id) } : undefined} onPageDown={setActivePage}
                 onDropSticker={(pageId, id, x, y) => add(pageId, stickerAt(id, x, y))}
                 drawing={drawing ? { color: penHex(book.theme, penColor), widthMm: PEN_WIDTHS.find((w) => w.id === penWidth)!.mm, onStroke } : null} />
             </div>
             {compact && <ZoomButtons zoom={zoom} onZoom={(z) => zoomTo(z)} />}
+            {fingerBar && <TouchBar el={selectedEl || null} zoom={zoom} onZoom={(z) => zoomTo(z)} keepShape={keepShape} onKeepShape={setKeepShape}
+              onEditText={() => { if (selected) setAutoEdit(selected.elId) }} onReplace={(opener) => openPicker('replace', opener)} onDelete={deleteSelected} onDone={() => setSelection(null)} />}
             {!compact && <Inspector selection={selected} onReplacePhoto={(opener) => openPicker('replace', opener)}
               page={target} pageNumber={targetNo} onOpenBookStyle={(opener) => openBookStyle(opener, true)} items={items} onFinishAnswer={finishWriting}
               onChoosePaperPhoto={choosePaperPhoto} onDelete={deleteSelected} />}

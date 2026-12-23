@@ -10,6 +10,7 @@ import { isFinger } from '../touch'
 import { DrawLayer } from './DrawLayer'
 import { ElementBox } from './ElementBox'
 import { spreadPages } from './paging'
+import { canKeepShape } from './SelectionBar'
 
 export interface Selection { pageId: string; elId: string }
 
@@ -35,6 +36,8 @@ interface Props {
   onSelect(s: Selection | null): void
   /** A click on a page (its background or an element). */
   onPageDown?(pageId: string): void
+  /** A finger's resize keeps the proportions of what has them to keep. */
+  keepShape?: boolean
   onDropSticker(pageId: string, stickerId: string, xMm: number, yMm: number): void
   /** Set while drawing: each page gets a draw layer over its elements. */
   drawing?: Drawing | null
@@ -49,7 +52,7 @@ interface Props {
   printPreview?: boolean
 }
 
-export function SpreadView({ book, sheet, spread, scale, showGuides, selection, active = null, onSelect, onPageDown, onDropSticker, drawing = null, printPreview = false, only = null, autoEdit = null, onAutoEdit, onEditText, onFinishAnswer }: Props) {
+export function SpreadView({ book, sheet, spread, scale, showGuides, selection, active = null, onSelect, onPageDown, onDropSticker, drawing = null, printPreview = false, only = null, autoEdit = null, onAutoEdit, onEditText, onFinishAnswer, keepShape = false }: Props) {
   const [l, r] = spreadPages(book.pages.length, spread)
   const dim = printPreview ? PRINT_PREVIEW_FILTER : undefined
   const blank = <div style={{ width: book.trim.w * scale, height: book.trim.h * scale, flex: 'none' }} />
@@ -74,7 +77,7 @@ export function SpreadView({ book, sheet, spread, scale, showGuides, selection, 
       }}
       renderElement={(el, content) => (
         <ElementBox el={el} pageId={page.id} scale={scale}
-          selected={selection?.pageId === page.id && selection.elId === el.id} drawing={!!drawing} dim={dim} autoEdit={autoEdit === el.id} onAutoEdit={onAutoEdit} onEditText={onEditText && (() => onEditText(el))}
+          selected={selection?.pageId === page.id && selection.elId === el.id} keepShape={keepShape && canKeepShape(el)} drawing={!!drawing} dim={dim} autoEdit={autoEdit === el.id} onAutoEdit={onAutoEdit} onEditText={onEditText && (() => onEditText(el))}
           onSelect={() => onSelect({ pageId: page.id, elId: el.id })}
           onFinishAnswer={onFinishAnswer && ((v) => onFinishAnswer(page.id, el.id, v))}>
           {content}

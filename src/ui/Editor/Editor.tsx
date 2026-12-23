@@ -151,6 +151,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const compact = size !== 'wide'
   const [drawer, setDrawer] = useState<DrawerId | null>(null)
   const drawerOpener = useRef<HTMLElement | null>(null)
+  const [keepShape, setKeepShape] = useState(true) // for a finger, which has no Shift
   const takeFocus = useRef(false)
   // The element whose words are to be typed in as soon as its drawer opens.
   const typeInto = useRef<string | null>(null)
@@ -485,7 +486,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const turner = <PageTurner actions={actions} view={view} />
   const bar = !compact ? drawBar : drawBar || (selectedEl
     ? <SelectionBar el={selectedEl} open={open} onOpen={onOpen} takeFocus={takeFocus} onReplace={(opener) => { setDrawer(null); openPicker('replace', opener) }}
-        onDelete={deleteSelected} onDone={() => { setDrawer(null); setSelection(null) }}>{size === 'medium' && turner}</SelectionBar>
+        keepShape={keepShape} onKeepShape={setKeepShape} onDelete={deleteSelected} onDone={() => { setDrawer(null); setSelection(null) }}>{size === 'medium' && turner}</SelectionBar>
     : <CompactBar actions={actions} open={open} onOpen={onOpen} takeFocus={takeFocus}>{barFirst && turner}</CompactBar>)
 
   return (
@@ -500,7 +501,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
           <div className="tb-editor__body">
             {!compact && <StickerTray stickers={stickers} userStickers={book.userStickers} onAdd={(id) => addSticker(id)} onUpload={upload} />}
             <div key="stage" ref={stage} className="tb-editor__stage" onPointerDown={(e) => { if (e.target === e.currentTarget && !isFinger(e)) setDrawer(null) }}>
-              <SpreadView sheet={sheet} book={book} spread={cur} scale={scale} only={show === 'one' ? target?.id : null} showGuides={showGuides} selection={selected} active={target?.id ?? null} printPreview={printPreview} autoEdit={autoEdit} onAutoEdit={() => setAutoEdit(null)} onFinishAnswer={finishWriting}
+              <SpreadView sheet={sheet} keepShape={keepShape} book={book} spread={cur} scale={scale} only={show === 'one' ? target?.id : null} showGuides={showGuides} selection={selected} active={target?.id ?? null} printPreview={printPreview} autoEdit={autoEdit} onAutoEdit={() => setAutoEdit(null)} onFinishAnswer={finishWriting}
                 onSelect={select} onEditText={compact ? (el) => { if (textLabel(el)) openText(el.id) } : undefined} onPageDown={setActivePage}
                 onDropSticker={(pageId, id, x, y) => add(pageId, stickerAt(id, x, y))}
                 drawing={drawing ? { color: penHex(book.theme, penColor), widthMm: PEN_WIDTHS.find((w) => w.id === penWidth)!.mm, onStroke } : null} />

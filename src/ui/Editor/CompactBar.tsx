@@ -26,13 +26,15 @@ export interface BarButtonProps {
   /** The accessible name, where the label is short for it. */
   name?: string
   expanded?: boolean
+  /** For a button that is on or off. */
+  pressed?: boolean
   danger?: boolean
   onClick(button: HTMLButtonElement): void
 }
 
 /** An icon over its word. */
-export const BarButton = ({ icon, label, name, expanded, danger, onClick }: BarButtonProps) => (
-  <button type="button" className={danger ? 'tb-bar__btn tb-bar__btn--danger' : 'tb-bar__btn'} aria-label={name} aria-expanded={expanded} onClick={(e) => onClick(e.currentTarget)}>
+export const BarButton = ({ icon, label, name, expanded, pressed, danger, onClick }: BarButtonProps) => (
+  <button type="button" className={danger ? 'tb-bar__btn tb-bar__btn--danger' : 'tb-bar__btn'} aria-label={name} aria-expanded={expanded} aria-pressed={pressed} onClick={(e) => onClick(e.currentTarget)}>
     {icon}<span>{label}</span>
   </button>
 )

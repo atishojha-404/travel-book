@@ -17,18 +17,21 @@ import { TrimClip } from '../render/PageView'
 import { POLAROID_INSET } from '../../core/style'
 import { captionLook } from '../../core/styles'
 import { textCss } from '../render/TextEl'
-import { isFinger } from '../touch'
+import { isFinger, useTouch } from '../touch'
 import { useBook } from '../useBook'
-import { CANCEL, TAP_SLOP } from './gestures'
+import { CANCEL, HANDLE_HIT, HANDLE_LOOK, TAP_SLOP, handleOut, rotateSide, settle } from './gestures'
 
 export const MIN_SIZE_MM = 3
 export const DRAG_THRESHOLD_PX = 3
 const HANDLE_PX = 10
+/** A finger's handle: a clear box to hold, with what is seen of it in the middle. */
+const HIT = { display: 'grid', placeItems: 'center' } as const
+const LOOK = { width: HANDLE_LOOK, height: HANDLE_LOOK, background: '#fff', border: '1.5px solid #2f6fd6', boxSizing: 'border-box' } as const
 
 
 type Gesture = { px: number; py: number; active: boolean } & (
   | { kind: 'move'; x0: number; y0: number }
-  | { kind: 'rotate'; cx: number; cy: number }
+  | { kind: 'rotate'; cx: number; cy: number; from: number }
   | { kind: 'resize'; corner: Corner; x0: number; y0: number })
 
 const rad = (d: number) => (d * Math.PI) / 180
@@ -61,6 +64,8 @@ interface Props {
   pageId: string
   scale: number
   selected: boolean
+  /** A finger's resize keeps its proportions (a mouse has Shift). */
+  keepShape?: boolean
   /** Draw mode: the element ignores the pointer, so a press on any part of it (even past the page edge) neither
    * selects nor moves it. */
   drawing?: boolean
@@ -77,8 +82,9 @@ interface Props {
   children: ReactNode
 }
 
-export function ElementBox({ el, pageId, scale, selected, drawing = false, dim, autoEdit = false, onAutoEdit, onEditText, onSelect, onFinishAnswer, children }: Props) {
+export function ElementBox({ el, pageId, scale, selected, keepShape = false, drawing = false, dim, autoEdit = false, onAutoEdit, onEditText, onSelect, onFinishAnswer, children }: Props) {
   const { apply, book } = useBook()
+  const touch = useTouch()
   const root = useRef<HTMLDivElement>(null)
   const gesture = useRef<Gesture | null>(null)
   const [preview, setPreview] = useState<{ box: Box; rotation: number } | null>(null)
@@ -109,7 +115,7 @@ export function ElementBox({ el, pageId, scale, selected, drawing = false, dim, 
     gesture.current = { kind: 'move', x0: e.clientX, y0: e.clientY, px: e.clientX, py: e.clientY, active: false }
   }
 
-  type Start = { kind: 'rotate'; cx: number; cy: number } | { kind: 'resize'; corner: Corner; x0: number; y0: number }
+  type Start = { kind: 'rotate'; cx: number; cy: number; from: number } | { kind: 'resize'; corner: Corner; x0: number; y0: number }
   function startHandle(e: PointerEvent<HTMLDivElement>, g: Start) {
     if (e.button !== 0) return
     e.stopPropagation()
@@ -128,8 +134,10 @@ export function ElementBox({ el, pageId, scale, selected, drawing = false, dim, 
       return { box: { ...el.box, x: el.box.x + dx, y: el.box.y + dy }, rotation: el.rotation }
     }
     if (g.kind === 'rotate') {
-      let a = pointerAngle(g.cx, g.cy, e.clientX, e.clientY)
+      let a = pointerAngle(g.cx, g.cy, e.clientX, e.clientY) - g.from
+      if (a <= -180) a += 360
       a = e.shiftKey ? round(a, 15) : round(a, 0.5)
+      if (isFinger(e)) a = settle(a)
       return { box: el.box, rotation: a === -180 ? 180 : a }
     }
     const dx = (e.clientX - g.x0) / scale, dy = (e.clientY - g.y0) / scale
@@ -138,7 +146,7 @@ export function ElementBox({ el, pageId, scale, selected, drawing = false, dim, 
       const sized = qrResizeBox(el, resizeBox(el.box, el.rotation, g.corner, dx, dy, true))
       return { box: pinCorner(el.box, el.rotation, g.corner, sized.w, sized.h), rotation: el.rotation }
     }
-    return { box: resizeBox(el.box, el.rotation, g.corner, dx, dy, e.shiftKey || el.type === 'piece' || el.type === 'doodle'), rotation: el.rotation }
+    return { box: resizeBox(el.box, el.rotation, g.corner, dx, dy, e.shiftKey || (isFinger(e) && keepShape) || el.type === 'piece' || el.type === 'doodle'), rotation: el.rotation }
   }
 
   function onPointerMove(e: PointerEvent<HTMLElement>) {
@@ -165,18 +173,25 @@ export function ElementBox({ el, pageId, scale, selected, drawing = false, dim, 
   const locked = isPanoramaHalf(el)
   const canEditInline = el.type === 'text' || (el.type === 'photo' && el.frame === 'polaroid' && el.role !== 'crew-face')
 
+  // By finger the handles are larger than they look, and further out on a small thing. The rotate handle goes beyond
+  // them, under the thing where there is no page above it.
+  const outX = touch ? handleOut(box.w * scale) : 0, outY = touch ? handleOut(box.h * scale) : 0
+  const away = HANDLE_HIT + outY
+  const turnAt = touch ? rotateSide(box, rotation, scale, book.trim, away) : 'top'
+
   const handle = (corner: Corner) => {
     const [sx, sy] = CORNER_SIGN[corner]
+    const px = touch ? HANDLE_HIT : HANDLE_PX, x = -px / 2 - outX, y = -px / 2 - outY
     return (
       <div key={corner} data-handle={corner}
         onPointerDown={(e) => startHandle(e, { kind: 'resize', corner, x0: e.clientX, y0: e.clientY })}
         onPointerMove={onPointerMove} onPointerUp={onPointerUp}
         style={{
-          position: 'absolute', width: HANDLE_PX, height: HANDLE_PX, background: '#fff', border: '1.5px solid #2f6fd6', borderRadius: 2,
-          left: sx < 0 ? -HANDLE_PX / 2 : undefined, right: sx > 0 ? -HANDLE_PX / 2 : undefined,
-          top: sy < 0 ? -HANDLE_PX / 2 : undefined, bottom: sy > 0 ? -HANDLE_PX / 2 : undefined,
+          position: 'absolute', width: px, height: px, ...(touch ? HIT : { background: '#fff', border: '1.5px solid #2f6fd6', borderRadius: 2 }),
+          left: sx < 0 ? x : undefined, right: sx > 0 ? x : undefined,
+          top: sy < 0 ? y : undefined, bottom: sy > 0 ? y : undefined,
           cursor: corner === 'nw' || corner === 'se' ? 'nwse-resize' : 'nesw-resize', touchAction: 'none', boxSizing: 'border-box',
-        }} />
+        }}>{touch && <span aria-hidden="true" style={{ ...LOOK, borderRadius: 3 }} />}</div>
     )
   }
 
@@ -221,13 +236,15 @@ export function ElementBox({ el, pageId, scale, selected, drawing = false, dim, 
           <div data-handle="rotate" title="Rotate (Shift snaps to 15°)"
             onPointerDown={(e) => {
               const r = root.current!.getBoundingClientRect()
-              startHandle(e, { kind: 'rotate', cx: r.left + r.width / 2, cy: r.top + r.height / 2 })
+              startHandle(e, { kind: 'rotate', cx: r.left + r.width / 2, cy: r.top + r.height / 2, from: turnAt === 'bottom' ? 180 : 0 })
             }}
             onPointerMove={onPointerMove} onPointerUp={onPointerUp}
             style={{
-              position: 'absolute', left: '50%', top: -28, width: 14, height: 14, marginLeft: -7, borderRadius: '50%',
-              background: '#fff', border: '1.5px solid #2f6fd6', cursor: 'grab', touchAction: 'none', boxSizing: 'border-box',
-            }} />
+              position: 'absolute', left: '50%', cursor: 'grab', touchAction: 'none', boxSizing: 'border-box',
+              ...(touch
+                ? { ...HIT, width: HANDLE_HIT, height: HANDLE_HIT, marginLeft: -HANDLE_HIT / 2, [turnAt]: -away - HANDLE_HIT / 2 }
+                : { top: -28, width: 14, height: 14, marginLeft: -7, borderRadius: '50%', background: '#fff', border: '1.5px solid #2f6fd6' }),
+            }}>{touch && <span aria-hidden="true" style={{ ...LOOK, borderRadius: '50%' }} />}</div>
         </>
       )}
     </div>

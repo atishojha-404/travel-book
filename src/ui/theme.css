@@ -2504,7 +2504,7 @@ input[type='radio'] {
   height: 20px;
 }
 
-.tb-bar__btn[aria-expanded='true'] {
+.tb-bar__btn:is([aria-expanded='true'], [aria-pressed='true']) {
   background: var(--tb-accent-tint);
   color: var(--tb-accent-ink);
 }
@@ -2519,6 +2519,22 @@ input[type='radio'] {
   border-bottom: 1px solid var(--tb-border);
 }
 
+/* Narrow tablets: the words go under the icons, so that all there is to do with a photo stays in one row. */
+@media (max-width: 960px) {
+  [data-size='medium'] .tb-bar {
+    flex-wrap: nowrap;
+  }
+
+  [data-size='medium'] .tb-bar__btn {
+    flex-direction: column;
+    gap: 2px;
+    padding: 2px var(--tb-space-1);
+    font-size: 11px;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+}
+
 [data-size='medium'] .tb-bar .tb-turner {
   margin-inline-end: auto;
 }
@@ -2531,6 +2547,13 @@ input[type='radio'] {
   padding: 2px;
   font-size: 11px;
   line-height: 1.2;
+}
+
+/* Each as wide as its word asks for: seven of equal width would break the longest on a small phone. */
+[data-size='small']:not([data-sideways]) .tb-bar__btn {
+  flex: 1 1 auto;
+  padding-inline: 0;
+  white-space: nowrap;
 }
 
 [data-size='small']:not([data-sideways]) .tb-bar {

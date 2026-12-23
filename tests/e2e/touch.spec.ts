@@ -204,3 +204,70 @@ test('zoomed in, what is selected or added is brought into view', async ({ brows
   await expect.poll(inView, { message: 'text' }).toBe(true)
   await page.context().close()
 })
+
+/** The selected element's box in shares of its page's width, and its turn. */
+const state = (page: Page) => selected(page).evaluate((e: HTMLElement) => {
+  const w = e.closest('[data-testid=page]')!.getBoundingClientRect().width, n = (v: string) => Math.round((parseFloat(v) / w) * 1000) / 1000
+  return { x: n(e.style.left), y: n(e.style.top), w: n(e.style.width), h: n(e.style.height), turn: Number(/rotate\((-?[\d.]+)deg/.exec(e.style.transform)?.[1] ?? 0) }
+})
+async function dragHandle(page: Page, f: Awaited<ReturnType<typeof fingers>>, name: string, dx: number, dy: number) {
+  const [x, y] = await middle(selected(page).locator(`[data-handle="${name}"]`))
+  await f.drag(x, y, x + dx, y + dy)
+}
+
+for (const dim of [[320, 640], PHONE] as Dim[]) {
+  test(`a tiny sticker is moved, resized and turned by finger at ${dim[0]} px, in the corner and askew`, async ({ browser }) => {
+    const page = await openAt(browser, dim), f = await fingers(page)
+    const bar = (name: string) => page.getByRole('toolbar').getByRole('button', { name, exact: true })
+    for (let i = 0; i < 2; i++) await f.drag(250, dim[1] - 120, 60, dim[1] - 120) // the dedication page, nearly empty
+    await bar('Stickers').tap()
+    await page.locator('.tb-drawer').getByRole('button', { name: 'Snow-capped mountain' }).tap()
+    await expect(selected(page)).toHaveCount(1)
+    // 24 mm made tiny: by its corner, towards its middle.
+    const s0 = await state(page), px = (await sheetBox(page)).width
+    await dragHandle(page, f, 'se', -s0.w * px * 0.75, -s0.w * px * 0.75)
+    const tiny = await state(page)
+    expect(tiny.w * 203).toBeLessThan(8); expect(tiny.w / tiny.h).toBeCloseTo(1, 1)
+    // To the page's corner, by its middle.
+    const p = await sheetBox(page), [x, y] = await middle(selected(page))
+    await f.drag(x, y, p.x + 12, p.y + 12)
+    const corner = await state(page)
+    expect(corner.x).toBeLessThan(0.05); expect(corner.y).toBeLessThan(0.05); expect(corner.w).toBe(tiny.w)
+    // Larger and turned there, a step each.
+    await dragHandle(page, f, 'se', 40, 40)
+    const larger = await state(page)
+    expect(larger.w).toBeGreaterThan(corner.w * 1.5); expect(larger.x).toBeCloseTo(corner.x, 2)
+    const [cx, cy] = await middle(selected(page)), [hx, hy] = await middle(selected(page).locator('[data-handle="rotate"]'))
+    expect(hy).toBeGreaterThan(cy) // under it, as above it there is no page
+    const r = Math.hypot(hx - cx, hy - cy)
+    await f.down(1, hx, hy); await f.move({ 1: [cx + r * Math.SQRT1_2, cy + r * Math.SQRT1_2] }); await f.up(1)
+    const askew = await state(page)
+    expect(Math.abs(askew.turn + 45)).toBeLessThan(3); expect(askew.w).toBe(larger.w)
+    // Askew it is moved and resized as well.
+    const [mx, my] = await middle(selected(page))
+    await f.drag(mx, my, mx + 90, my + 90)
+    const moved = await state(page)
+    expect((moved.x - askew.x) * px).toBeCloseTo(90, -1); expect(moved.turn).toBe(askew.turn)
+    await dragHandle(page, f, 'se', 40, 0)
+    expect((await state(page)).w).toBeGreaterThan(moved.w)
+    for (const back of [moved, askew, larger, corner, tiny]) { await undo(page).tap(); await expect.poll(() => state(page)).toEqual(back) }
+    await page.context().close()
+  })
+}
+
+test('all that can be done with a photo fits one bar, on the smallest phone and tablet', async ({ browser }) => {
+  await Promise.all(([[320, 640], [700, 900], [740, 900]] as Dim[]).map(async (dim) => {
+    const page = await openAt(browser, dim), f = await fingers(page)
+    const before = (await page.getByRole('toolbar', { name: 'Editor' }).boundingBox())!
+    const [x, y] = await middle(photos(page).first())
+    await f.tap(x, y)
+    const bar = page.getByRole('toolbar', { name: 'Selected' })
+    await expect(bar.getByRole('button', { name: 'Keep shape' })).toBeVisible()
+    const b = (await bar.boundingBox())!
+    expect(Math.abs(b.height - before.height), `${dim[0]}`).toBeLessThanOrEqual(1)
+    expect(await bar.evaluate((e) => e.scrollWidth - e.clientWidth), `${dim[0]}`).toBeLessThanOrEqual(0)
+    const cut = await bar.getByRole('button').evaluateAll((all) => all.filter((e) => e.scrollWidth > e.clientWidth || e.getBoundingClientRect().right > innerWidth).map((e) => e.textContent))
+    expect(cut, `${dim[0]}`).toEqual([])
+    await page.context().close()
+  }))
+})

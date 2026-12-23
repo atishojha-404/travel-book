@@ -12,6 +12,8 @@ import { POLAROID_CAPTION_MM } from '../../src/core/style'
 import { createAssetSource, type AssetSource } from '../../src/ui/assets'
 import { Editor } from '../../src/ui/Editor/Editor'
 import { MIN_SIZE_MM } from '../../src/ui/Editor/ElementBox'
+import { ArrangementContext } from '../../src/ui/arrangement'
+import { TouchProvider } from '../../src/ui/touch'
 import { UndoRedo } from '../../src/ui/UndoRedo'
 import { STICKER_MIME, type StickerDef } from '../../src/ui/stickers'
 import { BookProvider, useBook } from '../../src/ui/useBook'
@@ -575,5 +577,78 @@ describe('panorama halves in the editor', () => {
     const book: Book = { ...base, pages: [page('a'), page('b'), page('c'), page('d')] }
     const r = render(<BookProvider initial={book} folderKey="k" save={vi.fn(async () => {})}><Editor assets={fakeAssets()} scale={5} stickers={[]} initialSpread={1} /></BookProvider>)
     expect(r.queryAllByTestId('fold-line')).toHaveLength(0)
+  })
+})
+
+describe('by finger', () => {
+  const photo = (over: Partial<Element> = {}): Element => ({ id: 'e1', type: 'photo', box: { x: 60, y: 60, w: 60, h: 40 }, rotation: 0, photoId: 'x', crop: { x: 0, y: 0, w: 1, h: 1 }, frame: 'none', ...over }) as Element
+  function touchSetup(el: Element) {
+    let api!: ReturnType<typeof useBook>
+    function Probe() { api = useBook(); return null }
+    const book: Book = { ...newBook('T', 'A'), pages: [page('p1', [el]), page('p2'), page('p3'), page('p4')] }
+    const r = render(
+      <TouchProvider><ArrangementContext.Provider value={{ size: 'small', sideways: false }}>
+        <BookProvider initial={book} folderKey="k" save={async () => {}}><Probe /><Editor assets={fakeAssets()} scale={5} stickers={[]} initialPage={0} /></BookProvider>
+      </ArrangementContext.Provider></TouchProvider>)
+    const root = () => r.container.querySelector<HTMLElement>('[data-id="e1"]')!
+    const press = (n: HTMLElement, type: string, moves: [number, number][]) => {
+      const at = ([x, y]: [number, number]) => ({ clientX: x, clientY: y, pointerId: 1, isPrimary: true, button: 0, pointerType: type })
+      fireEvent.pointerDown(n, at(moves[0])); for (const m of moves.slice(1)) fireEvent.pointerMove(n, at(m)); fireEvent.pointerUp(n, at(moves.at(-1)!))
+    }
+    press(root(), 'touch', [[1, 1]])
+    const handle = (name: string) => r.container.querySelector<HTMLElement>(`[data-handle="${name}"]`)!
+    const now = () => api.book.pages[0].elements[0] as Extract<Element, { type: 'photo' }>
+    /** Turns it by a drag of the rotate handle to `deg` as seen from its middle (0 is straight up). */
+    const turnTo = (deg: number, type = 'touch') => {
+      root().getBoundingClientRect = () => ({ left: 100, top: 100, width: 100, height: 100, right: 200, bottom: 200, x: 100, y: 100, toJSON() {} })
+      const a = (deg * Math.PI) / 180
+      press(handle('rotate'), type, [[150, 50], [150 + 80 * Math.sin(a), 150 - 80 * Math.cos(a)]])
+    }
+    return { ...r, root, press, handle, now, turnTo }
+  }
+
+  it('handles are 44 px to the touch and 16 px to the eye; by mouse as they were', () => {
+    const t = touchSetup(photo())
+    for (const h of ['nw', 'ne', 'sw', 'se', 'rotate']) {
+      expect([t.handle(h).style.width, t.handle(h).style.height]).toEqual(['44px', '44px'])
+      expect((t.handle(h).firstElementChild as HTMLElement).style.width).toBe('16px')
+    }
+    act(() => { window.dispatchEvent(new PointerEvent('pointerdown', { pointerType: 'mouse' })) })
+    expect(t.handle('nw').style.width).toBe('10px')
+    expect(t.handle('rotate').style.width).toBe('14px')
+  })
+  it('leave the middle of a small thing free', () => {
+    const t = touchSetup(photo({ box: { x: 60, y: 60, w: 4, h: 4 } })) // 20 px
+    expect([t.handle('nw').style.left, t.handle('nw').style.top]).toEqual(['-44px', '-44px'])
+    expect([t.handle('se').style.right, t.handle('se').style.bottom]).toEqual(['-44px', '-44px'])
+  })
+  it('a corner keeps the shape unless Keep shape is off; Shift does it for a mouse', () => {
+    const t = touchSetup(photo())
+    const ratio = () => t.now().box.w / t.now().box.h
+    t.press(t.handle('se'), 'touch', [[0, 0], [100, 10]])
+    expect(t.now().box.w).toBeGreaterThan(60); expect(ratio()).toBeCloseTo(1.5, 3)
+    fireEvent.click(t.getByRole('button', { name: 'Keep shape' }))
+    expect(t.getByRole('button', { name: 'Keep shape' }).getAttribute('aria-pressed')).toBe('false')
+    t.press(t.handle('se'), 'touch', [[0, 0], [100, 0]])
+    expect(ratio()).not.toBeCloseTo(1.5, 1)
+  })
+  it('text is always resized freely', () => {
+    const t = touchSetup({ id: 'e1', type: 'text', box: { x: 60, y: 60, w: 60, h: 20 }, rotation: 0, text: 'Hi', font: 'kalam', sizePt: 14, color: '#000000', align: 'left' })
+    expect(t.queryByRole('button', { name: 'Keep shape' })).toBeNull()
+    t.press(t.handle('se'), 'touch', [[0, 0], [100, 0]])
+    expect(t.now().box).toMatchObject({ w: 80, h: 20 })
+  })
+  it('turning settles near the quarters, not by mouse', () => {
+    const t = touchSetup(photo())
+    t.turnTo(88); expect(t.now().rotation).toBe(90)
+    t.turnTo(85); expect(t.now().rotation).toBe(85)
+    t.turnTo(88, 'mouse'); expect(t.now().rotation).toBe(88)
+  })
+  it('at the top of the page the rotate handle is under it, and turns it the same way', () => {
+    const t = touchSetup(photo({ box: { x: 60, y: 0, w: 60, h: 40 } }))
+    expect(t.handle('rotate').style.bottom).toBe('-66px')
+    expect(t.handle('rotate').style.top).toBe('')
+    t.turnTo(180 + 30)
+    expect(t.now().rotation).toBe(30)
   })
 })

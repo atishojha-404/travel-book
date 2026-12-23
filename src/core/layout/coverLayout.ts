@@ -363,13 +363,18 @@ function charEm(ch: string, factor: number): number {
   return /\p{Ll}/u.test(ch) ? 0.53 : 0.62
 }
 
+/** The most width (mm) `t` takes on one line at `pt`. */
+export function textWidthMm(t: string, font: FontId, pt: number): number {
+  const factor = sizeFactor('copy-name', font)
+  return [...t].reduce((sum, ch) => sum + charEm(ch, factor), 0) * PT_TO_MM / factor * pt
+}
+
 /**
  * The size, `pt` or less, at which `t` takes one line in `box`. For a long line it is 7 pt at the least, and whether it
  * fits then is told; only a place too low for that makes it smaller.
  */
 export function linePt(t: string, font: FontId, box: Box, pt: number): { pt: number; fits: boolean } {
-  const factor = sizeFactor('copy-name', font)
-  const wide = [...t].reduce((sum, ch) => sum + charEm(ch, factor), 0) * PT_TO_MM / factor
+  const wide = textWidthMm(t, font, 1)
   const most = Math.min(pt, Math.max(MIN_PT, box.h / lineMm(1))), size = Math.min(most, Math.max(7, box.w / wide))
   return { pt: size, fits: size * wide <= box.w + 1e-9 }
 }

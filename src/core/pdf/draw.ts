@@ -15,7 +15,7 @@ import { fitSlot } from '../pieceText'
 import { DOT_DIAMETER_MM, WEAVE_PITCH_MM, WEAVE_WIDTH_MM, paperSpec, type PaperSpec } from '../paper'
 import { patternShapes } from '../pattern'
 import {
-  CREW_FACE_RING_MM, FILM, LINE_HEIGHT, LINE_PITCH_MM, LINE_WIDTH_MM, PHOTO_MISSING_BG, PHOTO_MISSING_INK,
+  CREW_FACE_RING_MM, FILM, LABEL, LINE_HEIGHT, LINE_PITCH_MM, LINE_WIDTH_MM, PHOTO_MISSING_BG, PHOTO_MISSING_INK,
   POLAROID_CARD, POLAROID_INSET, STAMP, TAPE_OPACITY, TAPE_TORN, filmHoles, pictureWindowBox, pictureWindowHasRoom,
   roundedRadius, stampFontMm,
 } from '../style'
@@ -277,10 +277,26 @@ function drawLines(ctx: DrawContext, layout: TextLayout, left: number, top: numb
 }
 
 function drawTextEl(ctx: DrawContext, el: Extract<Element, { type: 'text' }>, w: number, h: number) {
+  if (el.label || el.role === 'copy-name') return drawAddedLine(ctx, el, w, h)
   const layout = layoutText(el.text, fontsFor(ctx, el.font), el.sizePt, w, el.align)
   // Vertically centred in the box, overflowing equally both ways, like the editor's flex column.
   const blockH = layout.lines.length * layout.lineHeight
   drawLines(ctx, layout, 0, h - (h - blockH) / 2, color(el.color))
+  ctx.deps.trace?.({ page: ctx.pageIndex, type: 'text', text: el.text })
+}
+
+/** A line the export adds to a cover: always one line, smaller when its real width needs it, and on its paper label when it has one. */
+function drawAddedLine(ctx: DrawContext, el: Extract<Element, { type: 'text' }>, w: number, h: number) {
+  const fonts = fontsFor(ctx, el.font), margin = el.label ? 2 * LABEL.padX : 0
+  const at = (sizePt: number) => layoutText(el.text, fonts, sizePt, w, 'center', LINE_HEIGHT, false)
+  let sizePt = el.sizePt, layout = at(sizePt)
+  const wide = layout.lines[0].width + margin * sizePt
+  if (wide > w + 1e-6) { sizePt *= w / wide; layout = at(sizePt) }
+  if (el.label) {
+    const lw = layout.lines[0].width + margin * sizePt, lh = layout.lineHeight + 2 * LABEL.padY * sizePt
+    ctx.page.pushOperators(pushGraphicsState(), setFillingColor(color(LABEL.paper)), ...roundedRect((w - lw) / 2, (h - lh) / 2, lw, lh, mmToPt(LABEL.radius)), fill(), popGraphicsState())
+  }
+  drawLines(ctx, layout, 0, h - (h - layout.lineHeight) / 2, color(el.color))
   ctx.deps.trace?.({ page: ctx.pageIndex, type: 'text', text: el.text })
 }
 

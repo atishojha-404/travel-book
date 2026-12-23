@@ -14,7 +14,7 @@ import { coverHeroId, coverPhotoIds, setCollageCount, setCoverColor, setCoverDes
 import { setTrim, updateElement } from '../../src/core/ops'
 import { copyNameText, coverForCopy, pagesForCopy } from '../../src/core/pdf/plan'
 import { BAND_FRACTION } from '../../src/core/paper'
-import { LINE_HEIGHT, PT_TO_MM } from '../../src/core/style'
+import { LABEL, LINE_HEIGHT, PT_TO_MM } from '../../src/core/style'
 import { STYLES } from '../../src/core/styles'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
@@ -164,9 +164,13 @@ describe('coverForCopy', () => {
     // A short, wide trim leaves no room under the dates: the box moves up to end at the band.
     const flat = setCoverDesign('photo')(laidOut({ w: 200, h: 60, preset: 'custom' }))
     const el = nameOf(coverForCopy(flat, asha())!)!
-    expect(el.box.y + el.box.h).toBeCloseTo(band(flat) - 1)
-    expect(el.box.h).toBeCloseTo(7 * PT_TO_MM * LINE_HEIGHT)
-    expect(el.sizePt).toBe(7)
+    const spots = coverSpots(flat, { design: 'photo' }, true)
+    expect(spots.copyName.y + spots.copyName.h).toBeCloseTo(band(flat) - 1)
+    expect(spots.copyName.h).toBeCloseTo(7 * PT_TO_MM * LINE_HEIGHT)
+    // That is over the dates here, so the name goes on a label below them.
+    expect(el.label).toBe(true)
+    expect(el.box.y).toBeGreaterThanOrEqual(spots.dates.y + spots.dates.h - 0.5)
+    expect(el.sizePt).toBeGreaterThanOrEqual(7)
   })
 
   test('on every PAGE_PRESET and style a 30-character name on a photo cover stays inside the band and its box', () => {
@@ -210,7 +214,8 @@ describe('coverForCopy', () => {
         const b = setCoverDesign(design)(laidOut({ w, h, preset }))
         const el = nameOf(coverForCopy(b, asha({ name }))!)!
         expect(el.text, `${preset} ${design}`).toBe(`${name}'s copy`)
-        expect(el.sizePt, `${preset} ${design}`).toBeGreaterThanOrEqual(10)
+        // On Kraft the name is on a label over the photo, which goes by the letters' real widths: thirty of W are wide.
+        expect(el.sizePt, `${preset} ${design}`).toBeGreaterThanOrEqual(design === 'kraft' ? 7 : 10)
         expect(oneLine(el), `${preset} ${design}`).toBe(true)
       }
     }
@@ -229,7 +234,8 @@ describe('coverForCopy', () => {
     const start = nameOf(coverForCopy(b, asha({ name: 'W' }))!)!.sizePt
     const el = nameOf(coverForCopy(b, asha({ name: 'W'.repeat(30) }))!)!
     expect(start).toBeGreaterThan(7)
-    expect(el.sizePt).toBe(7) // stepped all the way down, since cutting only starts at 7 pt
+    expect(el.sizePt).toBeGreaterThanOrEqual(7)
+    expect(el.sizePt).toBeLessThan(7.6) // all the way down but for less than a letter's width, since cutting only starts at 7 pt
     expect(el.text.endsWith("…'s copy")).toBe(true)
     expect(el.text.length).toBeLessThan("W's copy".length + 29)
     expect(oneLine(el)).toBe(true)
@@ -331,11 +337,12 @@ describe('a friend\'s copy of every cover', () => {
     }
   }, 60_000)
 
-  test('the name reads on every colour, and its colour is the title\'s', () => {
+  test('the name reads on every colour, and its colour is the title\'s, or the label\'s where it is on one', () => {
     for (const { design, at } of PLACES) for (const color of ['#ffffff', '#8a6d29', '#2c3e5c', '#b9c8ab']) {
       const b0 = cover(laidOut(), design, at), b = setCoverColor(color)(b0), page = coverForCopy(b, asha())!
       const title = page.elements.find((e): e is TextEl => e.type === 'text' && e.role === 'title')!
-      expect(nameOf(page)!.color, `${design} ${color}`).toBe(title.color)
+      expect(nameOf(page)!.color, `${design} ${color}`).toBe(nameOf(page)!.label ? LABEL.ink : title.color)
+      if (nameOf(page)!.label) expect([design, at]).toEqual([expect.stringMatching(/kraft|illustrated/), 'top'])
       if (isNew(design)) expect(contrast(nameOf(page)!.color, color), `${design} ${color}`).toBeGreaterThanOrEqual(4.5)
     }
   })

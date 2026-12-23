@@ -14,6 +14,8 @@ export const DIARY_INK = '#3b3a36'
 export const CREAM = '#fdf6e3'
 /** The CREW stamp on the crew page (a little darker than STAMP_RED). */
 export const CREW_STAMP_RED = '#a23b2a'
+/** The paper label under a line an export adds to a cover where a photo or a picture is: its colours, its margin beside and above the words (em) and its corners (mm). */
+export const LABEL = { paper: '#f8eed3', ink: DIARY_INK, padX: 0.5, padY: 0.08, radius: 1 } as const
 /** Washi tape on polaroids and from the toolbar. */
 export const TAPE_YELLOW = '#f4d03f'
 

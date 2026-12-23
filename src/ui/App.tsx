@@ -4,7 +4,7 @@
 import { useRef, useState } from 'react'
 import { Check, FileUp } from 'lucide-react'
 import { doneSummary } from '../core/progress'
-import { copyPhotos, copySummary } from '../platform/copyPhotos'
+import { copyPhotos, copySummary, spaceFor } from '../platform/copyPhotos'
 import { deviceFolder } from '../platform/deviceFolder'
 import { canPickFolder, hasFolderWriteAccess, pickFolder, pickFolderReadOnly, pickPhotos, type TripFolder } from '../platform/folder'
 import { askToKeepStorage } from '../platform/keepStorage'
@@ -12,8 +12,9 @@ import { createTrip, deleteTrip, type DeviceTrip } from '../platform/trips'
 import { ChangeFolderDialog } from './ChangeFolderDialog'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ResumePrompt } from './ResumePrompt'
+import { sizeText } from './sizeText'
 import { CreditsLink } from './CreditsLink'
-import { CopyProgress } from './CopyProgress'
+import { AddingDialog, CopyProgress } from './CopyProgress'
 import { NewTripDialog } from './NewTripDialog'
 import { OpeningView } from './OpeningView'
 import { ProgressPill } from './ProgressPill'
@@ -75,6 +76,24 @@ export function App() {
         : `This browser can't keep photos here, as in a private window.${canPickFolder() ? " Open the trip's folder instead." : ''}`)
     } finally {
       setCopying(null)
+    }
+  }
+
+  /** More photos for the open trip. */
+  const [adding, setAdding] = useState<{ done: number; total: number; stop: AbortController } | null>(null)
+  async function addPhotos() {
+    let files: File[]
+    try { files = await pickPhotos() } catch { return }
+    const stop = new AbortController(), bytes = files.reduce((n, f) => n + f.size, 0), room = await spaceFor(bytes)
+    if (!room.fits) { setNotice(`These photos need ${sizeText(room.needed)}, and this browser has room for ${sizeText(room.free ?? 0)}. None were added.`); return }
+    setAdding({ done: 0, total: files.length, stop })
+    try {
+      const result = await trip.addPhotos(files, { signal: stop.signal, onProgress: (done, total) => setAdding({ done, total, stop }) })
+      if (result) setNotice(copySummary(result))
+    } catch (e) {
+      setNotice(`The photos could not be added: ${e instanceof Error ? e.message || e.name : String(e)}`)
+    } finally {
+      setAdding(null)
     }
   }
 
@@ -169,12 +188,13 @@ export function App() {
       <>
       <BookProvider key={key} initial={initial.book} folderKey={key} persist={trip.persist} savedProject={initial.savedProject} backup={initial.backup}>
         <Workspace assets={assets} items={items} videos={videos} features={trip.features} phase={phase === 'idle' ? 'scanning' : phase}
-          autoPick={initial.auto} onChangeFolder={folder?.device ? leave : changeFolder} notice={notice} onNoticeClose={() => setNotice(null)} status={status} folder={folder} folderKey={key} continued={initial.continued} relink={relinkInfo} />
+          autoPick={initial.auto} onChangeFolder={folder?.device ? leave : changeFolder} notice={notice} onNoticeClose={() => setNotice(null)} onAddPhotos={folder?.device ? () => void addPhotos() : undefined} status={status} folder={folder} folderKey={key} continued={initial.continued} relink={relinkInfo} />
       </BookProvider>
       {changing && (
         <ChangeFolderDialog error={error} onOpen={(readOnly) => open(readOnly)} returnFocusTo={changeFrom} chooser={chooser}
           onClose={() => { setChanging(false); setError(null); forgetChosen() }} />
       )}
+      {adding && <AddingDialog done={adding.done} total={adding.total} onStop={() => adding.stop.abort()} />}
       {ask && (
         <ConfirmDialog title="Replace travelbook.json?" confirmLabel="Replace travelbook.json"
           message={ask.message} onCancel={() => { ask.answer(false); setAsk(null) }} onConfirm={() => { ask.answer(true); setAsk(null) }} />

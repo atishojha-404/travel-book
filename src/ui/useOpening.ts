@@ -7,12 +7,14 @@ import { newBook, type Book } from '../core/model'
 import { throttled, type OpenProgress } from '../core/progress'
 import type { Features } from '../core/score'
 import { relink, sharesPhotos, startChoice, withPhotos, type Candidate } from '../core/serialize'
+import { copyPhotos, type CopyResult } from '../platform/copyPhotos'
 import type { TripFolder } from '../platform/folder'
 import { askToKeepStorage } from '../platform/keepStorage'
 import { readFolderProject, readProjectText, restoreStickers, saveProject, SaveCancelled, type FolderProject } from '../platform/project'
 import { errorText, scanFolder, type ScanFailure, type ScanResult } from '../platform/scan'
 import { cacheThumb, clearAutosave, clearFolderAutosaves, dropLegacyThumbs, findAutosave, getThumb, thumbKey } from '../platform/store'
 import { ThumbnailQueue, type Thumb } from '../platform/thumbs'
+import { getTrip } from '../platform/trips'
 import { addVersion, type NewVersion } from '../platform/versions'
 import { createAssetSource } from './assets'
 import type { RelinkInfo } from './RelinkSummary'
@@ -124,13 +126,14 @@ export function useOpening() {
     const token = ++run.current
     const live = () => run.current === token
     queue.current?.dispose()
-    const q = (queue.current = new ThumbnailQueue())
+    queue.current = new ThumbnailQueue()
+    batches.current = 0
     setFolder(f); setItems([]); setVideos([]); setFailures([]); setPhase('scanning'); setThumbCount(0)
     setKey(null); setResume(null); setInitial(null); setResumeError(null); setRelinkInfo(null)
     overwriteWarning.current = null
     counted.current = 0
     // Progress updates are throttled; a value still pending from an older open is dropped.
-    const thumbs = (thumbSink.current = throttled<number>((n) => { if (live()) setThumbCount(n) }, 100))
+    thumbSink.current = throttled<number>((n) => { if (live()) setThumbCount(n) }, 100)
     const scanSink = throttled<OpenProgress>((p) => { if (live()) setScanProgress(p) }, 100)
     let last: OpenProgress = { phase: 'listing', done: 0, total: null, phaseStartedAt: Date.now(), failures: 0 }
     setScanProgress(last); setNow(Date.now())
@@ -156,23 +159,8 @@ export function useOpening() {
     setFailures(scan.failures)
     setKey(scan.key)
     setPhase('thumbnails')
-    for (const item of scan.items) thumbKeys.current.set(item.id, thumbKey(f.key ?? f.name, item))
+    const jobs = makeThumbs(f, scan, live)
     if (!f.device) void dropLegacyThumbs(f.name).catch(() => {})
-
-    const jobs = scan.items.map(async (item) => {
-      const tk = thumbKeys.current.get(item.id)!
-      try {
-        let t = await getThumb(tk).catch(() => null)
-        if (!t) {
-          t = await q.enqueue(item, () => scan.files.get(item.id)!.file())
-          await cacheThumb(tk, t).catch(() => {})
-        }
-        if (live()) thumbDone(t)
-      } catch (err) {
-        if (live()) setFailures((fs) => [...fs, { id: item.id, kind: item.kind, error: errorText(err) }])
-      }
-    })
-    scan.items.forEach((item, i) => ready.current.set(item.id, jobs[i]))
 
     const draft = draftBook(f.name, scan.items)
     const project: FolderProject = pickedFile !== undefined
@@ -194,9 +182,55 @@ export function useOpening() {
       else setResume(r)
     }
 
+    await jobs
+  }
+
+  /** How many batches of thumbnails are being made: the trip's own, and one for each time photos are added to it. */
+  const batches = useRef(0)
+  /** Makes the thumbnails of what was just read; the phase is done once no batch is left. */
+  async function makeThumbs(f: TripFolder, scan: ScanResult, live: () => boolean): Promise<void> {
+    const q = queue.current!
+    batches.current++
+    for (const item of scan.items) thumbKeys.current.set(item.id, thumbKey(f.key ?? f.name, item))
+    const jobs = scan.items.map(async (item) => {
+      const tk = thumbKeys.current.get(item.id)!
+      try {
+        let t = await getThumb(tk).catch(() => null)
+        if (!t) {
+          t = await q.enqueue(item, () => scan.files.get(item.id)!.file())
+          await cacheThumb(tk, t).catch(() => {})
+        }
+        if (live()) thumbDone(t)
+      } catch (err) {
+        if (live()) setFailures((fs) => [...fs, { id: item.id, kind: item.kind, error: errorText(err) }])
+      }
+    })
+    scan.items.forEach((item, i) => ready.current.set(item.id, jobs[i]))
     await Promise.all(jobs)
-    thumbs.flush()
-    if (live()) setPhase('done')
+    if (!live()) return
+    thumbSink.current?.flush()
+    if (--batches.current === 0) setPhase('done')
+  }
+
+  /**
+   * Copies more photos into the open trip, which has to be one kept in the browser, and reads them. The book learns of
+   * them from `items` (see Workspace); nothing in it changes by itself.
+   */
+  async function addPhotos(files: File[], opts: Parameters<typeof copyPhotos>[2] = {}): Promise<CopyResult | null> {
+    const f = folder, token = run.current, live = () => run.current === token
+    const kept = f?.device ? await getTrip(f.device) : null
+    if (!f || !kept) return null
+    const result = await copyPhotos(kept, files, opts)
+    if (!live() || !result.added.length) return result
+    const added = new Set(result.added)
+    const scan = await scanFolder({ ...f, async *list() { for await (const e of f.list()) if (added.has(e.relPath)) yield e } })
+    if (!live()) return result
+    setThumbsStartedAt(Date.now())
+    setItems((all) => [...all, ...scan.items].sort((a, b) => a.relPath.localeCompare(b.relPath)))
+    setFailures((all) => [...all, ...scan.failures])
+    setPhase('thumbnails')
+    void makeThumbs(f, scan, live)
+    return result
   }
 
   /** The trip that is open, as last shown. */
@@ -262,6 +296,6 @@ export function useOpening() {
 
   return {
     folder, items, videos, failures, phase, error, setError, resume, resumeError, initial, relinkInfo, key, assets, features: features.current,
-    thumbCount, now, opening, progress, ask, setAsk, persist, openTrip, begin, startFresh, close,
+    thumbCount, now, opening, progress, ask, setAsk, persist, openTrip, begin, startFresh, close, addPhotos,
   }
 }

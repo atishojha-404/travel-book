@@ -43,6 +43,14 @@ async function yourTrips(page: Page) {
   else await page.getByRole('button', { name: 'Your trips' }).click()
   await expect(page.getByRole('button', { name: 'Choose photos' })).toBeVisible()
 }
+/** From the next load on, each photo takes a while to be read, as on a slow phone. */
+const slow = (p: Page) => p.addInitScript(() => {
+  const read = Blob.prototype.arrayBuffer
+  Blob.prototype.arrayBuffer = async function (this: Blob) {
+    if (this.size <= 16) await new Promise((ok) => setTimeout(ok, 500)) // the look at its first bytes
+    return read.call(this)
+  }
+})
 /** Waits for the draft to be kept. */
 const settled = (page: Page) => page.waitForTimeout(1500)
 
@@ -82,14 +90,6 @@ for (const dim of [PHONE, LAPTOP]) {
 
 test('cancelling leaves nothing; a page closed half-way leaves what was copied', async ({ browser }) => {
   const page = await start(browser)
-  /** Each photo takes this long to be kept. */
-  const slow = (p: Page) => p.addInitScript(() => {
-    const put = IDBObjectStore.prototype.put
-    IDBObjectStore.prototype.put = function (this: IDBObjectStore, v: unknown, k?: IDBValidKey) {
-      if (v instanceof Blob) { const end = performance.now() + 300; while (performance.now() < end) { /* a slow phone */ } }
-      return put.call(this, v, k)
-    }
-  })
   await slow(page); await page.reload()
   await choose(page, SIX); await make(page)
   await expect(page.getByRole('progressbar')).toBeVisible()
@@ -179,5 +179,55 @@ test('starting fresh in a folder of the same name and photos leaves the trip on 
   await page.reload()
   await trip(page, 'My trip').getByRole('button', { name: 'Continue' }).click()
   await expect(page.getByTestId('editor')).toBeVisible()
+  await page.context().close()
+})
+
+test('photos added to a trip that is open leave its book as it is', async ({ browser }) => {
+  test.setTimeout(90_000)
+  for (const dim of [PHONE, LAPTOP]) {
+    const page = await start(browser, dim)
+    await choose(page, SIX.slice(0, 3)); await make(page, 'Goa'); await opened(page)
+    const count = page.getByTestId('pick-count'), picks = await count.textContent()
+    expect(picks).toMatch(/ of 3 photos/)
+    await page.getByRole('button', { name: 'Build book' }).click(); await expect(page.getByTestId('editor')).toBeVisible()
+    const pages = await page.getByTestId('editor').getAttribute('data-pages'), undo = page.getByRole('button', { name: 'Undo' })
+    await goTo(page, 'Pick')
+    await choose(page, [...SIX.slice(2), P('RAW_0007.DNG')], 'Add photos')
+    await expect(page.locator('.tb-notice')).toContainText('4 photos added. 1 was there already.')
+    await opened(page)
+    await expect(count).toHaveText(picks!.replace(' of 3 ', ' of 6 ')) // on their days, not picked; the DNG has none
+    await expect(page.getByTestId('photo-missing')).toHaveCount(0)
+    await goTo(page, 'Edit')
+    await expect(page.getByTestId('editor')).toHaveAttribute('data-pages', pages!)
+    // Back before the build, and forward again: the new photos are known all along.
+    await undo.click(); await expect(count).toContainText(' of 6 ')
+    await page.getByRole('button', { name: 'Redo' }).click()
+    await goTo(page, 'Pick'); await page.getByRole('button', { name: /^IMG_0006\.JPG/ }).click(); await settled(page)
+    await page.reload()
+    await expect(trip(page, 'Goa')).toContainText('7 photos')
+    await trip(page, 'Goa').getByRole('button', { name: 'Continue' }).click(); await opened(page)
+    await expect(page.getByTestId('relink-summary')).toHaveCount(0)
+    await goTo(page, 'Pick')
+    await expect(page.getByRole('button', { name: /^IMG_0006\.JPG, picked/ })).toBeVisible()
+    await choose(page, SIX.slice(0, 2), 'Add photos')
+    await expect(page.locator('.tb-notice')).toContainText('No photos added. 2 were there already.')
+    await page.context().close()
+  }
+})
+
+test('photos can be added while the first are still being read, and stopping keeps those that are in', async ({ browser }) => {
+  const page = await start(browser)
+  await slow(page)
+  await page.reload()
+  await choose(page, SIX.slice(0, 2)); await make(page)
+  await expect(page.getByTestId('pick-screen')).toBeVisible()
+  await choose(page, SIX.slice(2), 'Add photos')
+  const d = page.getByRole('dialog', { name: 'Adding photos' })
+  await expect(d).toContainText(/^.*[1-3] of 4 photos copied/)
+  await d.getByRole('button', { name: 'Stop' }).click()
+  await expect(page.locator('.tb-notice')).toContainText(/^[1-3] photos? added before you stopped/)
+  await opened(page)
+  const n = Number((await page.locator('.tb-notice').textContent())![0]) + 2
+  await expect(page.getByTestId('pick-count')).toContainText(` of ${n} photos`)
   await page.context().close()
 })

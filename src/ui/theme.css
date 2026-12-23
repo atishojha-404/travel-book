@@ -1053,6 +1053,10 @@ input[type='radio'] {
   text-align: center;
 }
 
+.tb-pick__more {
+  flex: none;
+}
+
 .tb-notice {
   display: flex;
   flex: none;

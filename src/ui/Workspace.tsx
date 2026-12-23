@@ -9,6 +9,7 @@ import { dayOf, groupByDay, type MediaItem } from '../core/media'
 import { spreadOf } from '../core/layout/spreads'
 import type { Book } from '../core/model'
 import { setPicks, setTrim } from '../core/ops'
+import { withPhotos } from '../core/serialize'
 import { datedItems } from '../core/photoDates'
 import { namePhotos, needsPlaces } from '../core/places'
 import type { PrintIssue } from '../core/printCheck'
@@ -61,6 +62,8 @@ interface Props {
   /** What came of copying the photos in. */
   notice?: string | null
   onNoticeClose?(): void
+  /** Chooses more photos for this trip. */
+  onAddPhotos?(): void
 }
 
 /** Slider start: the most photos picked on any one day, so a continued book shows what it was built with. */
@@ -71,7 +74,7 @@ function savedPerDay(items: MediaItem[], picks: string[], offsets: Record<string
   return most ? Math.min(MAX_PER_DAY, Math.max(MIN_PER_DAY, most)) : PICKS_PER_DAY
 }
 
-export function Workspace({ assets, items: scanned, videos, features, phase, autoPick, onChangeFolder, status, folder = null, folderKey = '', continued = false, relink = null, notice = null, onNoticeClose }: Props) {
+export function Workspace({ assets, items: scanned, videos, features, phase, autoPick, onChangeFolder, status, folder = null, folderKey = '', continued = false, relink = null, notice = null, onNoticeClose, onAddPhotos }: Props) {
   const { book, apply, rewriteQuiet, keepVersion, backup, closeReminder, canSaveProject, projectError } = useBook()
   const { size } = useArrangement()
   const compact = size !== 'wide'
@@ -80,6 +83,8 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
   const saveWords = useSaveWords(!!folder?.canWrite)
   // Every screen and every build gets the photos on the days they count for (see photoDates), not only as scanned.
   const items = useMemo(() => datedItems(scanned, book), [scanned, book.photos, book.picks, book.cameraOffsetsMin]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Photos added while the trip is open are known to the book, and to every step back, without being a change to it.
+  useLayoutEffect(() => { if (folder?.device) rewriteQuiet((b) => withPhotos(b, scanned)) }, [scanned]) // eslint-disable-line react-hooks/exhaustive-deps
   const itemsFor = (b: Book) => datedItems(scanned, b)
   const friendsNotesWarning = (hasFriendNotes(book) ? FRIENDS_NOTES_WARNING : '') + (hasWriting(book) ? WRITING_WARNING : '')
   const picks = new Set(book.picks)
@@ -138,11 +143,11 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
   // edit: the names go in without an undo step and leave a saved book saved.
   const live = useRef(true)
   useEffect(() => { live.current = true; return () => { live.current = false } }, [])
-  const placesStarted = useRef(false)
+  const placesFor = useRef(-1) // looked up for so many photos; more may be added
   const placesPending = useRef<Promise<void> | null>(null)
   useEffect(() => {
-    if (placesStarted.current || !needsPlaces(book, items)) return
-    placesStarted.current = true
+    if (placesFor.current === items.length || !needsPlaces(book, items)) return
+    placesFor.current = items.length
     const pending = loadPlaces().then((index) => {
       if (index && live.current) rewriteQuiet((b) => namePhotos(b, items, index))
     }).finally(() => { if (placesPending.current === pending) placesPending.current = null })
@@ -274,7 +279,7 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
           {tab === 'pick' && (
             <PickScreen items={items} videos={videos} perDay={perDay} busy={busy || findingPlaces} hasPages={hasPages}
               onPerDay={(n) => { setPerDay(n); rePick(n, 'repick-slider') }}
-              onBuild={() => (hasPages ? setConfirmRebuild(true) : build())} onTrim={changeTrim} />
+              onBuild={() => (hasPages ? setConfirmRebuild(true) : build())} onTrim={changeTrim} onAddPhotos={onAddPhotos} />
           )}
           {tab === 'crew' && <CrewScreen items={items} />}
           {tab === 'edit' && hasPages && <Editor assets={assets} items={items} initialSpread={spread} onSpreadChange={setSpread}

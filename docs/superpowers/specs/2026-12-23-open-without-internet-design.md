@@ -38,9 +38,22 @@ for writing during a trip needs it.
 - **New versions.** Looked for at each start and when the app comes back to view after an hour or more. When one is ready:
   - at a start, before a trip is opened, it is used at once, without a visible reload after someone has begun;
   - with a trip open, a small line says "A new version is ready" with **Use it now** (saves the book first, asks nothing if all is
-    kept) and a close button. Otherwise it is used at the next start.
-- **Repair.** If a kept version can't start, the next visit with internet fetches the page fresh. A build made with a
-  switch removes the worker and its files from everyone who visits, in case the whole idea has to be withdrawn.
+    kept) and a close button. Otherwise it is used at the next start. The line that a book is only in the browser goes
+    first; the two are never there together.
+- **Repair.** Each version has a note that it has started, and another that its last start went well. When a kept version
+  can't start, the next visit asks the internet for the page. Without internet, or on a slow line, the last other version
+  that has started opens instead; it stays until a newer one has started. With no version known to work, the internet gets
+  all the time it needs.
+- **A server without the worker.** When the server answers but has no good `sw.js`, as after a plain revert, the next visit
+  asks the internet first. Still, the feature is never reverted but withdrawn, and the workflow stops without `sw.js`.
+- **Only our own page.** What the internet sends in place of a kept page has to be this app's page: a login page is not.
+- **Withdrawal.** A build made with `WITHDRAW_OFFLINE=1` removes the worker and its files from everyone who visits, in case
+  the whole idea has to be withdrawn. `0` or nothing is off; any other value stops the build.
+- **Limits.** With always another window open, at most two old versions stay beside those known to be in use. A store that
+  does not answer in a few seconds is passed over. A file that fails is tried twice more. Where it does not fit, it is not
+  tried again for a day; a book's draft that does not fit takes the room of the app's files.
+- **Tabs from before the first release** find fonts, stickers, papers and places at their old addresses, which the site
+  serves as well for now.
 - **Only our own names.** Stored files carry the app's own prefix and path; only those are ever removed.
 - **No internet and never visited:** the browser's own message, as today. A failed first download is tried again later
   without a word.

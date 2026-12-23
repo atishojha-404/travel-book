@@ -25,7 +25,7 @@ export class Site {
   down = false
   /** Paths below the app asked for, since last emptied. */
   asked: string[] = []
-  /** Changes an answer: its new text, 'fail' for a broken connection, 'hang' for none at all, or as it is. */
+  /** Changes an answer: its new text, 'fail' for a broken connection, 'hang' for none at all, 'missing' for a 404, or as it is. */
   meddle: (path: string, n: number) => string | undefined = () => undefined
   private base: string
   private server: Server
@@ -42,9 +42,10 @@ export class Site {
       const change = this.meddle(name, this.asked.length)
       if (change === 'fail') { q.socket.destroy(); return }
       if (change === 'hang') return
+      if (change === 'missing') { send(404, 'text/plain', 'not found'); return }
       const file = join(this.dir, name || 'index.html')
       if (name.includes('..') || !existsSync(file) || !extname(file)) { send(404, 'text/plain', 'not found'); return }
-      send(200, TYPES[extname(file)] ?? 'application/octet-stream', change ?? readFileSync(file))
+      send(200, change?.startsWith('<h1>') ? TYPES['.html'] : TYPES[extname(file)] ?? 'application/octet-stream', change ?? readFileSync(file))
     })
   }
   async start(): Promise<this> { await new Promise<void>((ok) => this.server.listen(0, 'localhost', ok)); return this }

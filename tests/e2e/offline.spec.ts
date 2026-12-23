@@ -31,6 +31,12 @@ async function person(browser: Browser, o: Parameters<Browser['newContext']>[0] 
   await c.addInitScript(() => { delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker })
   return c
 }
+/** Release B as from before there was a worker: its page has no version, and at sw.js there is nothing, or the site's page for what is not there. */
+async function serveBefore(there: 'nothing' | 'a page'): Promise<void> {
+  site.dir = builds.B
+  const page = readFileSync(`${builds.B}/index.html`, 'utf8').replace(/<meta name="travel-book-version"[^>]*>/, '')
+  site.meddle = (p) => (p === '' ? page : p !== 'sw.js' ? undefined : there === 'nothing' ? 'missing' : '<h1>Not here</h1>')
+}
 const line = (p: Page) => p.getByTestId('offline-line')
 const ready = (p: Page) => expect(line(p)).toHaveText('Ready to use without internet', { timeout: 30_000 })
 const shows = (p: Page, v: 'A' | 'B' | 'W') => expect(p.getByText(`printable diary book, ${v}`)).toBeVisible()
@@ -52,6 +58,8 @@ async function makeTrip(page: Page, name: string, files: string[]) {
   await expect(page.getByTestId('status')).toHaveAttribute('data-phase', 'done', { timeout: 30_000 })
 }
 const step = (p: Page, name: string) => p.getByRole('navigation', { name: 'Book steps' }).getByRole('button', { name }).click()
+/** The line that a book is only in the browser goes before the one about a new version. */
+const closeBackup = async (p: Page) => { await expect(p.getByTestId('update-line')).toHaveCount(0); await p.getByTestId('backup-line').getByRole('button', { name: 'Close this message' }).click() }
 async function buildBook(page: Page) { await page.getByRole('button', { name: 'Build book' }).click(); await expect(page.getByTestId('editor')).toBeVisible({ timeout: 15_000 }) }
 /** Whether a book the browser keeps has the name of a place. */
 const namesPlaces = async () => {
@@ -120,7 +128,7 @@ for (const [where, A, B] of [['at the root', 'rootA', 'rootB'], ['under /travel-
     await makeTrip(page, 'Goa', SIX)
     await expect.poll(async () => (await stores(page)).length, { timeout: 30_000 }).toBe(2)
     await expect(page.getByTestId('update-line')).toHaveCount(0) // not while someone looks at the page
-    await buildBook(page)
+    await buildBook(page); await closeBackup(page)
     const offer = page.getByTestId('update-line')
     await expect(offer).toContainText('A new version is ready')
     // Parts it never loaded before come from its own version, which the server no longer has.
@@ -206,6 +214,46 @@ test('a release that does not start is left as soon as there is a better one', a
   const good = await visit(c); await shows(good, 'B'); await ready(good)
 })
 
+for (const net of ['none', 'slow'] as const) {
+  test(`after a release that does not start, the one before it opens where the internet is ${net}`, async ({ browser }) => {
+    const c = await person(browser), first = await kept(c, 'A'); await first.reload(); await ready(first); await first.close() // it has started from what is kept
+    site.dir = builds.broken
+    const page = await visit(c); await expect(line(page)).toContainText('A new version is ready', { timeout: 30_000 }); await page.close()
+    if (net === 'none') await cut(c)
+    else site.meddle = (p) => (p === '' ? 'hang' : undefined)
+    const bad = await visit(c); await expect(bad.locator('#root')).toBeEmpty(); await bad.waitForTimeout(500); await bad.close()
+    for (let i = 0; i < 2; i++) { const p = await visit(c); await shows(p, 'A'); await p.waitForTimeout(500); await expect(line(p)).not.toContainText('new version'); await p.close() }
+    await cut(c, false); site.meddle = () => undefined; site.dir = builds.B; const good = await visit(c); await shows(good, 'B')
+  })
+}
+
+for (const how of ['nothing', 'a page'] as const) {
+  test(`a release with ${how} where the worker was does not hold anyone to the version before`, async ({ browser }) => {
+    const c = await person(browser); await (await kept(c, 'A')).close(); await serveBefore(how)
+    const page = await visit(c); await shows(page, 'A'); await expect(line(page)).toHaveText(/^Ready/); await page.waitForTimeout(2500); await page.close()
+    for (let i = 0; i < 2; i++) { const p = await visit(c); await shows(p, 'B'); await p.close() }
+    await cut(c); await shows(await visit(c), 'A') // better than nothing
+  })
+}
+
+test('a login page never takes the place of what is kept', async ({ browser }) => {
+  const c = await person(browser), page = await kept(c, 'A')
+  site.meddle = (p) => (p === '' || p === 'sw.js' ? '<h1>Welcome to the hotel</h1>' : undefined)
+  // As after a start that was cut short: the internet is asked first.
+  await page.evaluate(async () => { const s = await caches.open((await caches.keys())[0]); for (const r of await s.keys()) if (r.url.endsWith('?trusted')) await s.delete(r) })
+  await page.reload(); await shows(page, 'A'); await page.waitForTimeout(2500)
+  await page.reload(); await shows(page, 'A') // though the worker was in doubt by then
+  const other = await person(browser), p = await visit(other); await expect(p.getByText('Welcome to the hotel')).toBeVisible()
+})
+
+test('a tab opened before all this still finds its fonts and stickers, and a link with something added opens offline', async ({ browser }) => {
+  const c = await person(browser), page = await kept(c, 'A')
+  for (const f of ['fonts/Kalam-Bold.ttf', 'stickers/index.json', 'papers/map.jpg', 'places/places.bin.gz', 'illustrations/city.svg', 'licenses/SOURCES.txt']) expect(await page.evaluate(async (p) => (await fetch(p)).status, f), f).toBe(200)
+  expect(await page.evaluate(async () => (await (await caches.open((await caches.keys())[0])).keys()).filter((r) => /\/(fonts|stickers)\//.test(r.url)).length)).toBe(0)
+  await cut(c); const p = await c.newPage(); await p.goto(`${site.url}?fbclid=1`); await shows(p, 'A'); expect(p.url()).toBe(`${site.url}?fbclid=1`)
+  await makeTrip(p, 'Goa', [HEIC, ...SIX.slice(0, 1)]); await expect(p.getByTestId('thumb-error')).toHaveCount(0)
+})
+
 test('files damaged in the store are found and loaded again', async ({ browser }) => {
   const c = await person(browser), page = await kept(c, 'A')
   await page.evaluate(async () => { const s = await caches.open((await caches.keys())[0]); for (const r of await s.keys()) if (/assets\/index-.*js/.test(r.url)) await s.put(r, new Response('damaged', { headers: { 'Content-Type': 'text/javascript' } })) })
@@ -251,7 +299,7 @@ test('where it does not fit, the app works as before and takes up nothing', asyn
 test('an export is finished before a new version is used', async ({ browser }) => {
   const c = await person(browser); await (await kept(c, 'A')).close(); site.dir = builds.B
   const page = await visit(c); await expect(line(page)).toContainText('A new version is ready', { timeout: 30_000 })
-  await makeTrip(page, 'Goa', SIX); await buildBook(page); await step(page, 'Export')
+  await makeTrip(page, 'Goa', SIX); await buildBook(page); await closeBackup(page); await step(page, 'Export')
   const use = page.getByTestId('update-line').getByRole('button', { name: 'Use it now' }); await expect(use).toBeEnabled()
   await page.getByRole('button', { name: 'Export PDFs' }).click(); await expect(use).toBeDisabled()
   await expect(page.getByTestId('update-line')).toContainText('when this is done')

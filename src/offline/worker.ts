@@ -128,7 +128,8 @@ export function startWorker(sw: WorkerWorld, release: Release): void {
     if (hit) return hit
     const late = sw.sleep(WAIT_MS).then(() => null)
     // Asks the server whether the browser's copy is still good.
-    const answer = sw.fetch(url, { cache: 'no-cache', credentials: 'same-origin', redirect: 'manual' })
+    const stop = new AbortController()
+    const answer = sw.fetch(url, { cache: 'no-cache', credentials: 'same-origin', redirect: 'manual', signal: stop.signal })
     const ours = answer.then(async (r) => (r.ok && OUR_PAGE.test(await r.clone().text()) ? r : null)).catch(() => null)
     // The last start of this version did not get far. What is kept may be damaged: that is found and thrown out now,
     // so that the page about to come gets those files from the internet.
@@ -141,7 +142,9 @@ export function startWorker(sw: WorkerWorld, release: Release): void {
     const last = await limited(fallback()).catch(() => undefined)
     if (!last?.page) return answer
     // One that was never seen to start may be a blank page: the internet then has all the time it needs.
-    return await (last.started ? Promise.race([ours, late]) : ours) ?? last.page
+    const got = await (last.started ? Promise.race([ours, late]) : ours)
+    if (!got) stop.abort() // the browser would have the next request for the page wait for this one
+    return got ?? last.page
   }
 
   /** Throws out files of this version that are not what they should be; it then is no longer complete. */

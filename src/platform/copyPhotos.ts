@@ -2,7 +2,7 @@
 // names that say little (image.jpg for each, or another number each time), so a name never decides: the same photo is
 // known by what is in it, and another of the same name is kept under a new one.
 import { isMediaPath, isVideoPath } from '../core/media'
-import { getPhoto, getTrip, isFull, putPhoto, updateTrip, type DeviceTrip } from './trips'
+import { getPhoto, getTrip, isFull, putPhoto, removePhotos, updateTrip, type DeviceTrip } from './trips'
 
 export interface CopyResult {
   /** The names they were kept under. */
@@ -45,7 +45,25 @@ async function sameBytes(a: Blob, b: Blob): Promise<boolean> {
   return true
 }
 
-const reason = (e: unknown): string => (e instanceof Error && e.name === 'NotReadableError' ? 'the device did not hand it over' : e instanceof Error ? e.message : String(e))
+const ROOM_SHARE = 0.1, ROOM_MOST = 20e6
+/**
+ * A full store takes nothing more, however small, and the book of these photos has to be kept too: the last ones added
+ * go again, a tenth of what is there but no more than 20 MB, and one at least. The trip stays marked as incomplete.
+ */
+async function makeRoom(id: string, r: CopyResult, has: { relPath: string; size: number }[]): Promise<void> {
+  const size = new Map(has.map((p) => [p.relPath, p.size]))
+  const enough = Math.min(ROOM_MOST, has.reduce((n, p) => n + p.size, 0) * ROOM_SHARE)
+  const gone: string[] = []
+  for (let freed = 0; r.added.length && (!gone.length || freed < enough);) {
+    const last = r.added.pop()!
+    gone.unshift(last)
+    freed += size.get(last) ?? 0
+  }
+  r.full.unshift(...gone)
+  if (gone.length) await removePhotos(id, gone)
+}
+
+const reason = (e: unknown): string => (e instanceof Error && e.name === 'NotReadableError' ? 'the device did not hand it over' : e instanceof Error ? e.message || e.name : String(e))
 
 export async function copyPhotos(
   trip: DeviceTrip, files: readonly File[], { signal, onProgress }: { signal?: AbortSignal; onProgress?(done: number, total: number): void } = {},
@@ -90,7 +108,8 @@ export async function copyPhotos(
     }
     onProgress?.(i + 1, files.length)
   }
-  await updateTrip(trip.id, (t) => { const { incomplete: _, ...done } = t; return done })
+  if (r.full.length) await makeRoom(trip.id, r, has)
+  else await updateTrip(trip.id, (t) => { const { incomplete: _, ...done } = t; return done })
   return r
 }
 

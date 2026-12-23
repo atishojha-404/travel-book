@@ -156,8 +156,8 @@ export function useOpening() {
     setFailures(scan.failures)
     setKey(scan.key)
     setPhase('thumbnails')
-    for (const item of scan.items) thumbKeys.current.set(item.id, thumbKey(f.name, item))
-    void dropLegacyThumbs(f.name).catch(() => {})
+    for (const item of scan.items) thumbKeys.current.set(item.id, thumbKey(f.key ?? f.name, item))
+    if (!f.device) void dropLegacyThumbs(f.name).catch(() => {})
 
     const jobs = scan.items.map(async (item) => {
       const tk = thumbKeys.current.get(item.id)!
@@ -184,18 +184,26 @@ export function useOpening() {
     const choice = startChoice(project.kind === 'ok' ? project.project : null, saved)
     const problem = project.kind === 'bad' ? project.message : null
     if (!choice && !problem) setInitial({ book: draft, auto: true, savedProject: null })
-    else setResume({ choice, problem, draft, file: project.kind, stickerData: project.kind === 'ok' ? project.project.userStickerData : {},
+    else {
+      const r: Resume = { choice, problem, draft, file: project.kind, stickerData: project.kind === 'ok' ? project.project.userStickerData : {},
       autosaveKey: saved?.key ?? null, backup: cleanBackup(saved?.backup),
       fileCopy: project.kind === 'ok' ? { at: validTime(project.project.savedAt), key: digest(project.project.book), by: 'file' } : null,
-      skipped: project.kind === 'ok' ? project.project.skipped : [] })
+      skipped: project.kind === 'ok' ? project.project.skipped : [] }
+      // A trip kept in the browser has only its draft: there is nothing to ask.
+      if (f.device && choice) await begin(choice.primary, r, { folder: f, key: scan.key, items: scan.items })
+      else setResume(r)
+    }
 
     await Promise.all(jobs)
     thumbs.flush()
     if (live()) setPhase('done')
   }
 
+  /** The trip that is open, as last shown. */
+  const opened = { folder, key, items }
+
   /** Continue with a saved copy: its photos are relinked to what is in the folder now. */
-  async function begin(c: Candidate, r: Resume) {
+  async function begin(c: Candidate, r: Resume, { folder, key, items }: { folder: TripFolder | null; key: string | null; items: MediaItem[] } = opened) {
     void askToKeepStorage() // in the click
     const linked = relink(c.book, items)
     setRelinkInfo({ relinked: linked.relinked, missing: linked.missing, ambiguous: linked.ambiguous, changed: linked.changed, skipped: c.source === 'file' ? r.skipped : [] })
@@ -231,6 +239,14 @@ export function useOpening() {
     setInitial({ book: r.draft, auto: true, savedProject: null }); setResume(null)
   }
 
+  /** Leaves the trip for the start screen. Its book keeps itself as it goes (see BookProvider). */
+  function close() {
+    run.current++
+    queue.current?.dispose()
+    setFolder(null); setItems([]); setVideos([]); setFailures([]); setPhase('idle'); setError(null); setKey(null)
+    setResume(null); setInitial(null); setResumeError(null); setRelinkInfo(null)
+  }
+
   // The opening view replaces the start card until the resume prompt or the workspace is ready to show.
   const opening = !!folder && !resume && !initial && (phase === 'scanning' || phase === 'thumbnails')
   useEffect(() => {
@@ -246,6 +262,6 @@ export function useOpening() {
 
   return {
     folder, items, videos, failures, phase, error, setError, resume, resumeError, initial, relinkInfo, key, assets, features: features.current,
-    thumbCount, now, opening, progress, ask, setAsk, persist, openTrip, begin, startFresh,
+    thumbCount, now, opening, progress, ask, setAsk, persist, openTrip, begin, startFresh, close,
   }
 }

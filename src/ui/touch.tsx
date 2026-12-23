@@ -3,13 +3,16 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 
 export const isFinger = (e: { pointerType: string }): boolean => e.pointerType === 'touch'
 
+/** Whether a finger is the main way to point here, whatever was used last. */
+export const mainlyTouch = (): boolean => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+
 /** False without a provider: a component shown by itself is used with a mouse. */
 export const TouchContext = createContext(false)
 export const useTouch = (): boolean => useContext(TouchContext)
 
 export function TouchProvider({ children }: { children: ReactNode }) {
   // Before the first press: what the device is mainly pointed at with.
-  const [touch, setTouch] = useState(() => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)
+  const [touch, setTouch] = useState(mainlyTouch)
   useEffect(() => {
     const onDown = (e: PointerEvent) => {
       if (isFinger(e)) setTouch(true)

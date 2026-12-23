@@ -2,7 +2,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('idb-keyval', () => import('./idb-maps'))
 import { copyPhotos, copySummary, spaceFor, type CopyResult } from '../../src/platform/copyPhotos'
-import { createTrip, getPhoto, getTrip, type DeviceTrip } from '../../src/platform/trips'
+import { createTrip, getPhoto, getTrip, updateTrip, type DeviceTrip } from '../../src/platform/trips'
 import { reset, trouble } from './idb-maps'
 
 let trip: DeviceTrip
@@ -48,13 +48,21 @@ describe('copying photos into a trip', () => {
     const r = await copyPhotos(trip, [file('1000012345', [1], 'image/heic'), file('photo', [2, 2], 'image/jpeg')])
     expect(r.added).toEqual(['1000012345.heic', 'photo.jpg'])
   })
-  it('a full store: what is in stays, that photo is not half there, and the rest are named', async () => {
-    trouble.bytes = 5
-    const r = await copyPhotos(trip, [file('a.jpg', [1, 1]), file('b.jpg', [2, 2]), file('c.jpg', [3, 3]), file('d.jpg', [4])])
+  it('a full store: the last photo makes room for the book, the ones before it stay, and the rest are named', async () => {
+    trouble.bytes = 7
+    const r = await copyPhotos(trip, [file('a.jpg', [1, 1]), file('b.jpg', [2, 2]), file('c.jpg', [3, 3]), file('d.jpg', [4, 4]), file('e.jpg', [5])])
     expect(r.added).toEqual(['a.jpg', 'b.jpg'])
-    expect(r.full).toEqual(['c.jpg', 'd.jpg'])
+    expect(r.full).toEqual(['c.jpg', 'd.jpg', 'e.jpg'])
     expect(await kept()).toEqual(['a.jpg', 'b.jpg'])
-    expect(await getPhoto(trip.id, 'c.jpg')).toBeNull()
+    expect(await getPhoto(trip.id, 'c.jpg')).toBeNull(); expect(await getPhoto(trip.id, 'd.jpg')).toBeNull()
+    expect((await getTrip(trip.id))!.incomplete).toBe(true) // and says so in the list
+    await updateTrip(trip.id, { placeNoteSeen: true }) // there is room to write again
+  })
+  it('a full store takes back only what was just added, never what the trip had', async () => {
+    await copyPhotos(trip, [file('a.jpg', [1, 1]), file('b.jpg', [2, 2])])
+    trouble.bytes = 5
+    const r = await copyPhotos((await getTrip(trip.id))!, [file('c.jpg', [3, 3])])
+    expect([r.added, r.full, await kept()]).toEqual([[], ['c.jpg'], ['a.jpg', 'b.jpg']])
   })
   it('stops before the next photo when cancelled, one at a time throughout', async () => {
     const stop = new AbortController(), seen: number[] = []

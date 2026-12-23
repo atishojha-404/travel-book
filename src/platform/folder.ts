@@ -183,6 +183,34 @@ export function pickFolderReadOnly(): Promise<TripFolder> {
   })
 }
 
+/** Whether this browser can open a folder at all; phones have come to it late. */
+export const canPickFolder = (): boolean => hasFolderWriteAccess() || 'webkitdirectory' in document.createElement('input')
+
+/** What to choose from: pictures, which brings a phone's gallery. */
+export const PHOTO_ACCEPT = 'image/*'
+
+/** The device's own chooser for photos, many at once. Must be called from a press. Rejects with an AbortError on cancel. */
+export function pickPhotos(accept = PHOTO_ACCEPT): Promise<File[]> {
+  return new Promise((resolve, reject) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = accept
+    input.multiple = true
+    input.style.display = 'none'
+    input.dataset.testid = 'photos-input'
+    const none = () => { input.remove(); reject(new DOMException('No photos chosen', 'AbortError')) }
+    input.addEventListener('change', () => {
+      const files = Array.from(input.files ?? [])
+      if (!files.length) { none(); return }
+      input.remove()
+      resolve(files)
+    })
+    input.addEventListener('cancel', none)
+    document.body.append(input)
+    input.click()
+  })
+}
+
 type PickerWindow = Window & {
   showDirectoryPicker?: (opts: { id?: string; mode: 'read' | 'readwrite' }) => Promise<FileSystemDirectoryHandle>
 }

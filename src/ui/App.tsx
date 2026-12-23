@@ -2,16 +2,22 @@
 // Reopening a folder that has a saved book (travelbook.json and/or the browser's autosave) offers to continue
 // it (the newer copy by default) or start fresh. Photos that were renamed or moved are relinked on open.
 import { useRef, useState } from 'react'
-import { Check, FileUp, FolderOpen, Images, Printer, ShieldCheck, Users } from 'lucide-react'
+import { Check, FileUp } from 'lucide-react'
 import { doneSummary } from '../core/progress'
-import { hasFolderWriteAccess, pickFolder, pickFolderReadOnly, type TripFolder } from '../platform/folder'
-import { ChangeFolderDialog, OPEN_FOLDER, OPEN_READ_ONLY } from './ChangeFolderDialog'
+import { copyPhotos, copySummary } from '../platform/copyPhotos'
+import { deviceFolder } from '../platform/deviceFolder'
+import { canPickFolder, hasFolderWriteAccess, pickFolder, pickFolderReadOnly, pickPhotos, type TripFolder } from '../platform/folder'
+import { askToKeepStorage } from '../platform/keepStorage'
+import { createTrip, deleteTrip, type DeviceTrip } from '../platform/trips'
+import { ChangeFolderDialog } from './ChangeFolderDialog'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ResumePrompt } from './ResumePrompt'
 import { CreditsLink } from './CreditsLink'
-import { Button, Callout, Card } from './kit'
+import { CopyProgress } from './CopyProgress'
+import { NewTripDialog } from './NewTripDialog'
 import { OpeningView } from './OpeningView'
 import { ProgressPill } from './ProgressPill'
+import { StartScreen } from './StartScreen'
 import { BookProvider } from './useBook'
 import { useOpening } from './useOpening'
 import { Workspace } from './Workspace'
@@ -33,6 +39,45 @@ export function App() {
   const [changing, setChanging] = useState(false)
   const changeFrom = useRef<HTMLElement | null>(null)
 
+  // Photos chosen for a new trip, until it has a name; then their copying.
+  const [naming, setNaming] = useState<File[] | null>(null)
+  const [copying, setCopying] = useState<{ name: string; done: number; total: number; stop: AbortController } | null>(null)
+  /** What came of copying, where there is more to say than that all went well. */
+  const [notice, setNotice] = useState<string | null>(null)
+
+  async function choosePhotos() {
+    setError(null)
+    try { setNaming(await pickPhotos()) } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError')) setError(String(e))
+    }
+  }
+
+  async function makeTrip(name: string, files: File[]) {
+    void askToKeepStorage() // in the press
+    setNaming(null)
+    const stop = new AbortController()
+    let made: DeviceTrip | null = null
+    try {
+      made = await createTrip(name)
+      const { id, name: kept } = made
+      setCopying({ name: kept, done: 0, total: files.length, stop })
+      const result = await copyPhotos(made, files, { signal: stop.signal, onProgress: (done, total) => setCopying({ name: kept, done, total, stop }) })
+      if (result.cancelled || !result.added.length) {
+        await deleteTrip(id)
+        if (!result.cancelled) setError(copySummary(result))
+        return
+      }
+      setNotice(result.same || result.videos || result.notPhotos || result.failed.length || result.full.length ? copySummary(result) : null)
+      await trip.openTrip(deviceFolder(made))
+    } catch (e) {
+      // Without even a record there is nowhere to keep them.
+      setError(made ? `The photos could not be copied: ${e instanceof Error ? e.message || e.name : String(e)}`
+        : `This browser can't keep photos here, as in a private window.${canPickFolder() ? " Open the trip's folder instead." : ''}`)
+    } finally {
+      setCopying(null)
+    }
+  }
+
   async function open(readOnly = false) {
     setError(null)
     let f: TripFolder
@@ -45,6 +90,9 @@ export function App() {
     forgetChosen()
     await trip.openTrip(f, { pickedFile })
   }
+
+  /** From a trip on this device back to the list of them. */
+  function leave() { setNotice(null); trip.close() }
 
   /** Change folder asks how to open the new one where there is a choice; the open book stays until a folder is picked. */
   function changeFolder() {
@@ -121,7 +169,7 @@ export function App() {
       <>
       <BookProvider key={key} initial={initial.book} folderKey={key} persist={trip.persist} savedProject={initial.savedProject} backup={initial.backup}>
         <Workspace assets={assets} items={items} videos={videos} features={trip.features} phase={phase === 'idle' ? 'scanning' : phase}
-          autoPick={initial.auto} onChangeFolder={changeFolder} status={status} folder={folder} folderKey={key} continued={initial.continued} relink={relinkInfo} />
+          autoPick={initial.auto} onChangeFolder={folder?.device ? leave : changeFolder} notice={notice} onNoticeClose={() => setNotice(null)} status={status} folder={folder} folderKey={key} continued={initial.continued} relink={relinkInfo} />
       </BookProvider>
       {changing && (
         <ChangeFolderDialog error={error} onOpen={(readOnly) => open(readOnly)} returnFocusTo={changeFrom} chooser={chooser}
@@ -135,35 +183,15 @@ export function App() {
     )
   }
 
+  if (opening) return <main className="tb-start">{status}<footer className="tb-start__footer"><CreditsLink /></footer></main>
+  if (copying) {
+    return <main className="tb-start"><CopyProgress name={copying.name} done={copying.done} total={copying.total} onCancel={() => copying.stop.abort()} /></main>
+  }
   return (
-    <main className="tb-start">
-      {opening ? status : (
-        <Card className="tb-start__card">
-          <h1 className="tb-wordmark tb-start__wordmark">Travel Book</h1>
-          <p className="tb-start__tagline">Turn a trip folder into a printable diary book</p>
-          <Button variant="primary" size="lg" icon={<FolderOpen />} onClick={() => open()} className="tb-start__open">{OPEN_FOLDER}</Button>
-          {hasFolderWriteAccess() && (
-            <Button variant="ghost" size="sm" className="tb-start__readonly" onClick={() => open(true)}>{OPEN_READ_ONLY}</Button>
-          )}
-          {hasFolderWriteAccess() && chooser}
-          <ol className="tb-start__steps">
-            <li><span className="tb-start__step-icon" aria-hidden="true"><Images /></span>Pick the best photos</li>
-            <li><span className="tb-start__step-icon" aria-hidden="true"><Users /></span>Add your crew</li>
-            <li><span className="tb-start__step-icon" aria-hidden="true"><Printer /></span>Print the book</li>
-          </ol>
-          <p className="tb-start__privacy"><ShieldCheck className="tb-icon" aria-hidden="true" /> Your photos never leave this device.</p>
-          {!hasFolderWriteAccess() && (
-            <Callout tone="info">
-              <p>This browser opens folders read-only; the book will be downloaded instead of saved into the folder.</p>
-              <p className="tb-start__choose">Continuing a book you downloaded earlier? Choose its travelbook.json before opening the folder.</p>
-              {chooser}
-            </Callout>
-          )}
-          {error && <Callout tone="error">{error}</Callout>}
-          {folder && status}
-        </Card>
-      )}
-      <footer className="tb-start__footer"><CreditsLink /></footer>
-    </main>
+    <>
+      <StartScreen error={error} onOpen={(readOnly) => void open(readOnly)} onChoosePhotos={() => void choosePhotos()} chooser={chooser} status={folder && status}
+        onContinue={(t) => { void askToKeepStorage(); void trip.openTrip(deviceFolder(t)) }} />
+      {naming && <NewTripDialog files={naming} onCancel={() => setNaming(null)} onMake={(name) => void makeTrip(name, naming)} />}
+    </>
   )
 }

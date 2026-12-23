@@ -15,6 +15,9 @@ const LINK = "Can't choose your folder? Open it read-only"
 type W = { showDirectoryPicker?: unknown }
 const setPicker = (on: boolean) => { if (on) (window as W).showDirectoryPicker = vi.fn(async () => { throw new DOMException('x', 'AbortError') }); else delete (window as W).showDirectoryPicker }
 
+// Every browser that shows the callout can open folders read-only; happy-dom does not say so.
+if (!('webkitdirectory' in HTMLInputElement.prototype)) Object.defineProperty(HTMLInputElement.prototype, 'webkitdirectory', { value: false, writable: true, configurable: true })
+
 beforeEach(() => setPicker(true))
 afterEach(() => { cleanup(); vi.restoreAllMocks(); setPicker(false) })
 

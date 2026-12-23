@@ -4,7 +4,7 @@
 // where a folder's are (store.ts, versions.ts), under the trip's key.
 import { createStore, del, delMany, get, keys, set, update, values, type UseStore } from 'idb-keyval'
 import { deviceKeyOf } from './folder'
-import { clearTripData } from './store'
+import { clearTripData, loadAutosave } from './store'
 import { deleteAllVersions } from './versions'
 
 export { isDeviceKey } from './folder'
@@ -38,6 +38,9 @@ export function freeName(name: string, taken: readonly string[]): string {
   }
 }
 
+/** The one line said of what a browser may do with trips kept in it. */
+export const MAY_BE_CLEARED = "Your browser may clear trips you haven't opened for a while. Keep your own photos, and press Save in the book now and then to download a copy of it."
+
 export const deviceKey = (t: Pick<DeviceTrip, 'id' | 'name'>): string => deviceKeyOf(t.name, t.id)
 
 export async function listTrips(): Promise<DeviceTrip[]> {
@@ -53,6 +56,11 @@ export async function createTrip(name: string): Promise<DeviceTrip> {
   const trip: DeviceTrip = { id: crypto.randomUUID(), name: freeName(name, (await listTrips()).map((t) => t.name)), createdAt: new Date().toISOString(), photos: [] }
   await set(trip.id, trip, tripStore())
   return trip
+}
+
+/** When a trip's book was last changed: its draft's time, or when it was made. */
+export async function lastChanged(t: DeviceTrip): Promise<string> {
+  return (await loadAutosave(deviceKey(t)).catch(() => null))?.savedAt ?? t.createdAt
 }
 
 /** Changes a trip's record as it is now; nothing when it is gone. */
@@ -73,7 +81,19 @@ export async function putPhoto(id: string, file: Blob, meta: TripPhoto): Promise
     // Safari has had versions that refuse to keep a file ("Error preparing Blob/File data"); its bytes they do keep.
     await set(k, { bytes: await file.arrayBuffer() }, photoStore())
   }
-  await updateTrip(id, (t) => ({ ...t, photos: [...t.photos.filter((p) => p.relPath !== meta.relPath), meta] }))
+  try {
+    await updateTrip(id, (t) => ({ ...t, photos: [...t.photos.filter((p) => p.relPath !== meta.relPath), meta] }))
+  } catch (e) {
+    await del(k, photoStore()) // not recorded, it would only take up room
+    throw e
+  }
+}
+
+/** Takes photos out of a trip again. */
+export async function removePhotos(id: string, relPaths: readonly string[]): Promise<void> {
+  // The copies first: with the store full, that is what makes room to write the record.
+  await delMany(relPaths.map((p) => photoKey(id, p)), photoStore())
+  await updateTrip(id, (t) => ({ ...t, photos: t.photos.filter((p) => !relPaths.includes(p.relPath)) }))
 }
 
 export async function getPhoto(id: string, relPath: string): Promise<File | null> {

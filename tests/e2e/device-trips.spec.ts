@@ -1,0 +1,183 @@
+// Trips made of chosen photos, whose copies the browser keeps: made, continued, added to and deleted.
+import { expect, test, type Browser, type Page } from '@playwright/test'
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import { unzipSync } from 'fflate'
+import { PDFDocument } from 'pdf-lib'
+
+const TRIP = fileURLToPath(new URL('../fixtures/trip', import.meta.url))
+const P = (n: string) => `${TRIP}/${n}`
+const SIX = ['IMG_0001.JPG', 'IMG_0002.JPG', 'IMG_0003.JPG', 'IMG_0004.JPG', 'IMG_0005.jpeg', 'IMG_0006.JPG'].map(P)
+const PHONE = [390, 844] as const, LAPTOP = [1440, 900] as const
+type Dim = readonly [number, number]
+
+async function start(browser: Browser, [width, height]: Dim = PHONE): Promise<Page> {
+  const touch = width < 1200, ctx = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch })
+  const page = await ctx.newPage()
+  await page.addInitScript(() => { delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker })
+  await page.goto('/')
+  return page
+}
+async function choose(page: Page, files: string[], button = 'Choose photos') {
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: button }).click()
+  await (await chooser).setFiles(files)
+}
+const make = async (page: Page, name?: string) => {
+  const d = page.getByRole('dialog', { name: 'Name your trip' })
+  if (name) await d.getByLabel('Name').fill(name)
+  await d.getByRole('button', { name: 'Make this trip' }).click()
+}
+const opened = (page: Page) => expect(page.getByTestId('status')).toHaveAttribute('data-phase', 'done', { timeout: 30_000 })
+const trips = (page: Page) => page.getByRole('region', { name: 'Trips on this device' })
+const trip = (page: Page, name: string) => trips(page).getByRole('listitem', { name, exact: true })
+async function goTo(page: Page, step: string) {
+  const menu = page.getByRole('button', { name: /^Step: / })
+  if (await menu.count()) { await menu.click(); await page.getByRole('menuitem', { name: step }).click() }
+  else await page.getByRole('navigation', { name: 'Book steps' }).getByRole('button', { name: step }).click()
+}
+/** Back to the start screen, from the header or its menu. */
+async function yourTrips(page: Page) {
+  const more = page.getByRole('button', { name: 'More options' })
+  if (await more.count()) { await more.click(); await page.getByRole('menuitem', { name: 'Your trips' }).click() }
+  else await page.getByRole('button', { name: 'Your trips' }).click()
+  await expect(page.getByRole('button', { name: 'Choose photos' })).toBeVisible()
+}
+/** Waits for the draft to be kept. */
+const settled = (page: Page) => page.waitForTimeout(1500)
+
+for (const dim of [PHONE, LAPTOP]) {
+  test(`a book from chosen photos at ${dim[0]} px, there again the next day`, async ({ browser }) => {
+    test.setTimeout(90_000)
+    const page = await start(browser, dim), errors: string[] = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    await choose(page, SIX); await make(page, 'Goa'); await opened(page)
+    await goTo(page, 'Crew')
+    await page.getByRole('textbox', { name: 'New person name' }).fill('Asha'); await page.getByRole('button', { name: 'Add person' }).click()
+    await goTo(page, 'Pick')
+    await page.getByRole('button', { name: 'Build book' }).click()
+    await expect(page.getByTestId('editor')).toBeVisible()
+    const pages = await page.getByTestId('editor').getAttribute('data-pages')
+    await settled(page)
+
+    await page.reload()
+    await expect(trip(page, 'Goa')).toContainText('6 photos')
+    await trip(page, 'Goa').getByRole('button', { name: 'Continue' }).click()
+    await expect(page.getByTestId('editor')).toHaveAttribute('data-pages', pages!) // no question asked
+    await opened(page)
+    await expect(page.getByTestId('photo-missing')).toHaveCount(0)
+    await expect(page.getByTestId('relink-summary')).toHaveCount(0)
+    await goTo(page, 'Crew'); await expect(page.getByTestId('crew-member')).toHaveCount(1)
+    await goTo(page, 'Export')
+    await page.getByRole('radio', { name: /^Screen/ }).check()
+    const download = page.waitForEvent('download')
+    await page.getByRole('button', { name: 'Export PDFs' }).click()
+    const zip = unzipSync(readFileSync(await (await download).path()))
+    expect((await PDFDocument.load(Object.values(zip)[0])).getPageCount()).toBe(Number(pages))
+    await expect(page.getByTestId('export-missing')).toHaveCount(0)
+    expect(errors).toEqual([])
+    await page.context().close()
+  })
+}
+
+test('cancelling leaves nothing; a page closed half-way leaves what was copied', async ({ browser }) => {
+  const page = await start(browser)
+  /** Each photo takes this long to be kept. */
+  const slow = (p: Page) => p.addInitScript(() => {
+    const put = IDBObjectStore.prototype.put
+    IDBObjectStore.prototype.put = function (this: IDBObjectStore, v: unknown, k?: IDBValidKey) {
+      if (v instanceof Blob) { const end = performance.now() + 300; while (performance.now() < end) { /* a slow phone */ } }
+      return put.call(this, v, k)
+    }
+  })
+  await slow(page); await page.reload()
+  await choose(page, SIX); await make(page)
+  await expect(page.getByRole('progressbar')).toBeVisible()
+  await expect(page.getByText(/^[1-5] of 6 photos copied/)).toBeVisible()
+  await page.getByRole('button', { name: 'Cancel' }).click()
+  await expect(page.getByRole('button', { name: 'Choose photos' })).toBeVisible()
+  await expect(trips(page)).toHaveCount(0)
+  expect(await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((ok) => { const r = indexedDB.open('travel-book-trip-photos'); r.onsuccess = () => ok(r.result) })
+    return new Promise((ok) => { const r = db.transaction('photos').objectStore('photos').count(); r.onsuccess = () => ok(r.result) })
+  })).toBe(0)
+
+  await choose(page, SIX); await make(page)
+  await expect(page.getByText(/^[2-5] of 6 photos copied/)).toBeVisible()
+  await page.reload()
+  await expect(trip(page, 'My trip')).toContainText('Not all photos were copied')
+  await trip(page, 'My trip').getByRole('button', { name: 'Continue' }).click()
+  await opened(page)
+  expect(await page.getByTestId('thumb').count()).toBeGreaterThanOrEqual(2)
+  await page.context().close()
+})
+
+test('too little room is said before anything is copied', async ({ browser }) => {
+  const page = await start(browser)
+  await page.evaluate(() => { navigator.storage.estimate = async () => ({ quota: 60_000, usage: 20_000 }) })
+  await choose(page, SIX)
+  await expect(page.getByRole('dialog', { name: 'Name your trip' })).toContainText(/These photos need [\d.]+ [KM]B, and this browser has room for [\d.]+ KB/)
+  await expect(page.getByRole('button', { name: 'Make this trip' })).toHaveCount(0)
+  await page.context().close()
+})
+
+// Chrome says there is room for 10 GB whatever there is, so what fits is only found out by trying.
+test('a store that fills up keeps what is in, and names the rest', async ({ browser }, info) => {
+  const page = await start(browser), cdp = await page.context().newCDPSession(page), origin = new URL(page.url()).origin
+  await expect(page.getByRole('button', { name: 'Choose photos' })).toBeVisible()
+  const { usage } = await cdp.send('Storage.getUsageAndQuota', { origin })
+  await cdp.send('Storage.overrideQuotaForOrigin', { origin, quotaSize: usage + 3_500_000 })
+  // A megabyte each: what follows a picture's end is not looked at.
+  const large = SIX.map((f, i) => { const to = info.outputPath(`IMG_${i}.JPG`); writeFileSync(to, Buffer.concat([readFileSync(f), Buffer.alloc(1_000_000, i)])); return to })
+  await choose(page, large); await make(page); await opened(page)
+  const said = await page.locator('.tb-notice').textContent()
+  const added = Number(/^(\d) photos? added\. There was no room for (\d) more: IMG_/.exec(said!)?.[1])
+  expect(added).toBeGreaterThan(0); expect(added).toBeLessThan(6)
+  await expect(page.getByTestId('thumb')).toHaveCount(added)
+  // The book of them can be kept all the same.
+  await page.getByRole('button', { name: 'Build book' }).click(); await expect(page.getByTestId('editor')).toBeVisible()
+  await settled(page); await expect(page.getByText('Autosave failed')).toHaveCount(0)
+  await page.reload()
+  await expect(trip(page, 'My trip')).toContainText('Not all photos were copied')
+  await trip(page, 'My trip').getByRole('button', { name: 'Continue' }).click()
+  await expect(page.getByTestId('editor')).toBeVisible()
+  await page.context().close()
+})
+
+test('Your trips keeps the draft; a deleted trip is gone, and the others are not', async ({ browser }) => {
+  for (const dim of [PHONE, LAPTOP]) {
+    const page = await start(browser, dim)
+    await choose(page, SIX.slice(0, 3)); await make(page, 'Goa'); await opened(page)
+    await page.getByRole('button', { name: 'Build book' }).click()
+    await yourTrips(page) // at once: the draft is not yet kept by itself
+    await choose(page, SIX.slice(3)); await make(page, 'Goa'); await opened(page)
+    await yourTrips(page)
+    await expect(trip(page, 'Goa 2')).toContainText('3 photos')
+    await trip(page, 'Goa 2').getByRole('button', { name: 'Delete' }).click()
+    await page.getByRole('button', { name: 'Delete trip' }).click()
+    await expect(trip(page, 'Goa 2')).toHaveCount(0)
+    await page.reload()
+    await expect(trip(page, 'Goa 2')).toHaveCount(0)
+    await trip(page, 'Goa').getByRole('button', { name: 'Continue' }).click()
+    await expect(page.getByTestId('editor')).toBeVisible()
+    await page.context().close()
+  }
+})
+
+test('starting fresh in a folder of the same name and photos leaves the trip on the device as it was', async ({ browser }, info) => {
+  const page = await start(browser, LAPTOP), dir = info.outputPath('My trip')
+  mkdirSync(dir); for (const f of SIX) copyFileSync(f, `${dir}/${f.split('/').pop()}`)
+  const openFolder = async () => { const c = page.waitForEvent('filechooser'); await page.getByRole('button', { name: 'Open trip folder' }).click(); await (await c).setFiles(dir) }
+  await choose(page, SIX); await make(page); await opened(page)
+  await page.getByRole('button', { name: 'Build book' }).click(); await expect(page.getByTestId('editor')).toBeVisible(); await settled(page)
+  await yourTrips(page)
+  await openFolder(); await opened(page) // no draft offered: the one here is not of this folder
+  await expect(page.getByTestId('pick-screen')).toBeVisible()
+  await page.getByRole('button', { name: 'Build book' }).click(); await settled(page)
+  await page.reload()
+  await openFolder(); await page.getByRole('button', { name: 'Start fresh' }).click(); await page.getByRole('button', { name: 'Discard and start fresh' }).click(); await opened(page)
+  await page.reload()
+  await trip(page, 'My trip').getByRole('button', { name: 'Continue' }).click()
+  await expect(page.getByTestId('editor')).toBeVisible()
+  await page.context().close()
+})

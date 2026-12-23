@@ -51,6 +51,18 @@ describe('exporting a trip kept in the browser', () => {
     setup(vi.fn(async () => { throw new TypeError('Failed to fetch dynamically imported module: https://x/a.js') }), book(), undefined, device); go()
     expect((await screen.findByRole('alert')).textContent).toBe('This part of the app needs internet. Your book is safe: keep this window open, and try again when you are connected.')
   })
+  it('is cancelled at once, even while it is found out why it failed', async () => {
+    let end!: () => void
+    const asked = vi.fn(() => new Promise<Response>((_, no) => { end = () => no(new TypeError('Failed to fetch')) })); vi.stubGlobal('fetch', asked)
+    const lacks = vi.fn(async () => { throw new TypeError('Failed to fetch dynamically imported module: https://x/a.js') })
+    setup(lacks, book(), undefined, device, lacks)
+    for (const name of ['Export PDFs', 'Make flipbook']) {
+      asked.mockClear(); fireEvent.click(screen.getByRole('button', { name })); await waitFor(() => expect(asked).toHaveBeenCalled())
+      fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }))
+      await waitFor(() => expect(screen.queryByRole('button', { name: 'Cancel' }), name).toBeNull(), { timeout: 500 })
+      end(); await new Promise((ok) => setTimeout(ok, 20)); expect(screen.queryByText(/needs internet|newer version/), name).toBeNull()
+    }
+  })
   it('that lacks a part of the app says to load the page anew, in every browser\'s words', async () => {
     for (const why of ['Failed to fetch dynamically imported module: https://x/assets/export-1.js', 'error loading dynamically imported module: https://x/assets/export-1.js', 'Importing a module script failed.']) {
       setup(vi.fn(async () => { throw new TypeError(why) }), book(), undefined, device); go()

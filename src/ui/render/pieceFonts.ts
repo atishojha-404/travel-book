@@ -65,8 +65,15 @@ export function usePieceFonts(theme: StyleId): PieceFonts | null {
 export function fitPieceSlot(slot: Slot, f: PieceFonts): FittedText | null {
   if (!fit) return null
   // The letters these fonts lack are the device's own, as in the PDF; without a canvas they stay boxes.
-  const l = letters?.usable() ? letters : null
-  return fit(slot, f, l ? { width: (t) => l.width(t, slot.font) } : undefined)
+  const l = letters
+  try {
+    if (l?.usable()) return fit(slot, f, { width: (t) => {
+      const w = l.width(t, slot.font)
+      if (!Number.isFinite(w)) throw new Error('no width')
+      return w
+    } })
+  } catch { /* the canvas failed */ }
+  return fit(slot, f)
 }
 
 /** Tests: forget everything loaded, as at the start of a session. */

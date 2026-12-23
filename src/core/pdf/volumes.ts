@@ -1,12 +1,12 @@
 // Splitting a long book into volumes at export: where the cuts go, what a volume is called and the pages each holds.
 // Pure functions over a copy's pages (see pagesForCopy), so the export run and its tests need no PDF code.
 import { coverSpots, hasLinePlaces, linePt } from '../layout/coverLayout'
-import { LEAST_PT, labelled, readsAsIs, sharedBand, wholeLine } from '../layout/addedLines'
+import { LEAST_PT, placed, readsAsIs, sharedBand, wholeLine } from '../layout/addedLines'
 import { text } from '../layout/diary'
 import { isPanoramaHalf } from '../layout/panorama'
 import { langOf, volumeLine, type LangId } from '../lang'
 import { padToMultipleOf4 } from '../layout/spreads'
-import { LABEL, LINE_HEIGHT, PT_TO_MM } from '../style'
+import { LINE_HEIGHT, PT_TO_MM } from '../style'
 import { coverChoice, roleDefault, stylePaper } from '../styles'
 import { onPage } from '../units'
 import type { Book, Box, Element, Page } from '../model'
@@ -99,7 +99,8 @@ function coverWithVolume(book: Book, cover: Page, label: string, v: number): Pag
     // text() scales by the font; the size on the cover is the point size asked for.
     return { ...text(book, box, label, null, pt, { align: 'center', color: ink }, choice), sizePt: pt }
   }
-  let size = Math.min(16, Math.max(9, titleSize * 0.4))
+  const usual = Math.min(16, Math.max(9, titleSize * 0.4))
+  let size = usual
   let el = line(size)
   const withLines = (...lines: Element[]): Page => ({ ...cover, elements: [...cover.elements.filter(e => !lines.some(l => l.id === e.id)), ...lines] })
   // In its own place it is made to fit that, whatever the owner has put there.
@@ -116,9 +117,7 @@ function coverWithVolume(book: Book, cover: Page, label: string, v: number): Pag
     el = line(size)
   }
   if (readsAsIs(book, cover, el)) return withLines(el)
-  // The label's top is where the line's would be.
-  const on = line(LABEL_PT)
-  return withLines(labelled(book, cover, { ...on, box: { ...on.box, h: on.box.h + 2 * LABEL.padY * LABEL_PT * PT_TO_MM } }, wholeLine(label, on.font)))
+  return withLines(placed(book, cover, line(usual), wholeLine(label, el.font), LABEL_PT))
 }
 
 /**

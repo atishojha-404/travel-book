@@ -84,8 +84,13 @@ export function glyphRuns(text: string, primary: ArrayBuffer, fallback?: ArrayBu
 /** The fonts of a text: the chosen one, Kalam behind it, and the device's own for the letters both lack (their widths, in em). */
 export interface TextFonts { primary: ArrayBuffer; fallback?: ArrayBuffer; device?: { width(text: string): number } }
 
-/** Letters written right to left: a line with one is drawn whole by the device, which puts its words in order. */
+/** Letters written right to left. */
 const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u
+/** Whether a text is only right-to-left words: turned round whole, as HarfBuzz does it, they are in order. */
+const ONLY_RTL = /^[\u0590-\u05ff\ufb1d-\ufb4f]([\u0590-\u05ff\ufb1d-\ufb4f ]*[\u0590-\u05ff\ufb1d-\ufb4f])?$/u
+export const isRightToLeft = (text: string): boolean => RTL.test(text)
+/** An emoji asked for as a picture rather than a letter: the device's, as on screen, also when a font has the letter. */
+const AS_EMOJI = /\p{Emoji}\ufe0f/u
 /** A tab or an odd space without a glyph: nothing to see, and no letter. */
 const BLANK = /^[\s\p{Cc}]+$/u
 
@@ -109,19 +114,27 @@ function lacks(g: string, primary: ArrayBuffer, fallback: ArrayBuffer): boolean 
 /** The visible characters of `text` that neither font can draw, in order. */
 export const lettersMissing = (text: string, { primary, fallback = primary }: TextFonts): string[] =>
   /^[\x20-\x7e\n]*$/.test(text) ? [] : graphemes(text).filter((g) => g !== '\n' && !BLANK.test(g) && lacks(g, primary, fallback))
-/** Whether `text` has something the fonts have no glyph for, letter or not: only then is the device asked. */
+const isDevices = (g: string, primary: ArrayBuffer, fallback: ArrayBuffer): boolean => AS_EMOJI.test(g) || lacks(g, primary, fallback)
+/**
+ * Whether a line is drawn whole by the device: it has right-to-left letters that the fonts lack, or that stand among
+ * other words or signs, which only the device puts in order.
+ */
+const isWhole = (line: string, primary: ArrayBuffer, fallback: ArrayBuffer): boolean =>
+  RTL.test(line) && !(ONLY_RTL.test(line) && !graphemes(line).some((g) => lacks(g, primary, fallback)))
+/** Whether the device draws some of `text`: only then is it asked. */
 export const needsDevice = (text: string, { primary, fallback = primary }: TextFonts): boolean =>
-  !/^[\x20-\x7e\n]*$/.test(text) && (RTL.test(text) || graphemes(text).some((g) => g !== '\n' && lacks(g, primary, fallback)))
+  !/^[\x20-\x7e\n]*$/.test(text)
+  && (text.split('\n').some((l) => isWhole(l, primary, fallback)) || graphemes(text).some((g) => g !== '\n' && isDevices(g, primary, fallback)))
 
 /** A line in runs of one kind: the app's fonts', or the device's in parts to draw on their own. */
 function splitRuns(text: string, { primary, fallback = primary }: TextFonts): { text: string; device: boolean }[] {
-  if (RTL.test(text)) return [{ text, device: true }]
+  if (isWhole(text, primary, fallback)) return [{ text, device: true }]
   const runs: { text: string; device: boolean }[] = []
   let before = ''
   for (const g of graphemes(text)) {
     const last = runs.at(-1)
     // Where the browser can't tell visible characters apart, joiners and marks stay with what they join.
-    const device = last && /^[\p{M}\u200c\u200d]+$/u.test(g) ? last.device : lacks(g, primary, fallback)
+    const device = last && /^[\p{M}\u200c\u200d]+$/u.test(g) ? last.device : isDevices(g, primary, fallback)
     if (last?.device === device && !(device && standsAlone(before) && standsAlone(g))) last.text += g
     else runs.push({ text: g, device })
     before = g

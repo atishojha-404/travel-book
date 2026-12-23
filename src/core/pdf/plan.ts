@@ -1,6 +1,6 @@
 // What an export makes: which copies, their file names and pages. Kept free of the PDF and font
 // code so the Export screen can show the plan without loading HarfBuzz.
-import { LEAST_PT, copyNameText, cutToFit, labelled, nameLine, readsAsIs } from '../layout/addedLines'
+import { LEAST_PT, copyNameText, cutToFit, nameLine, placed, readsAsIs } from '../layout/addedLines'
 import { coverSpots, hasLinePlaces } from '../layout/coverLayout'
 import { fitsLine, layoutDedicationPage, text } from '../layout/diary'
 import { langOf } from '../lang'
@@ -56,7 +56,7 @@ export function coverForCopy(book: Book, member: CrewMember | null): Page | unde
   while (size > LEAST_PT && !fitsLine(el.text, size, box)) size = Math.max(LEAST_PT, size - 1)
   const line = { ...el, text: cutToFit(member.name, lang, (t) => fitsLine(t, size, box)), sizePt: size }
   // Whatever is under it: on the plain cover it stays as it is, elsewhere it goes on a label.
-  return withLine(cover, readsAsIs(book, cover, line) ? line : labelled(book, cover, el, nameLine(member.name, lang, el.font)))
+  return withLine(cover, readsAsIs(book, cover, line) ? line : placed(book, cover, el, nameLine(member.name, lang, el.font)))
 }
 const sized = ({ text: t, pt }: { text: string; pt: number }) => ({ text: t, sizePt: pt })
 const withLine = (cover: Page, line: Element): Page => ({ ...cover, elements: [...cover.elements, line] })

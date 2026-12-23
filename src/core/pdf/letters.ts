@@ -72,36 +72,56 @@ async function embed(doc: PDFDocument, key: string, l: Letters): Promise<PDFRef>
   return ref
 }
 
+/** The device could not do what it said it could: the text is drawn again without it. */
+export class DeviceFailed extends Error {}
+
+/** `ask` of the device; whatever goes wrong there is a DeviceFailed. */
+export function askDevice<T>(ask: () => T): T {
+  try { return ask() } catch (e) { throw new DeviceFailed(String(e)) }
+}
+export function deviceWidth(device: DeviceLetters, text: string, font: FontId): number {
+  const w = askDevice(() => device.width(text, font))
+  if (typeof w !== 'number' || !Number.isFinite(w) || w < 0) throw new DeviceFailed(`no width for ${text}`)
+  return w
+}
+
+const isPicture = (p: LetterPicture): boolean =>
+  [p.w, p.h].every((v) => Number.isInteger(v) && v >= 0) && Number.isFinite(p.left) && Number.isFinite(p.baseline) && p.rgba.length === 4 * p.w * p.h
+
 export interface LettersAt { text: string; font: FontId; sizePt: number; color: string; opacity: number; x: number; y: number }
 
 /**
- * Draws a run of the device's letters with the pen at (x, y) on the baseline (pt, y up). Made once per text, font, size
- * and colour in `cache`, and once in each document. False when the device could not.
+ * Makes a run of the device's letters for the pen at (x, y) on the baseline (pt, y up), once per text, font, size and
+ * colour in `cache` and once in each document, and gives what puts it on `page`. Nothing is on the page before that;
+ * a DeviceFailed when the device could not.
  */
-export async function drawLetters(doc: PDFDocument, page: PDFPage, cache: LetterCache, device: DeviceLetters, at: LettersAt): Promise<boolean> {
+export async function makeLetters(doc: PDFDocument, page: PDFPage, cache: LetterCache, device: DeviceLetters, at: LettersAt): Promise<() => void> {
   const { text, font, sizePt, color, opacity } = at
   const key = [font, sizePt.toFixed(3), color, opacity, text].join('|')
   let made = cache.get(key)
   if (!made) {
     made = (async () => {
-      const width = Math.max(1, device.width(text, font))
+      const width = Math.max(1, deviceWidth(device, text, font))
       const px = Math.min((sizePt / 72) * LETTER_DPI, Math.sqrt(LETTER_MAX_PX / (width * TALL)), LETTER_MAX_SIDE / width)
       const p = device.draw(text, font, px, color)
-      return p && { w: p.w / px, h: p.h / px, left: p.left / px, baseline: p.baseline / px, px: { w: p.w, h: p.h }, ...split(p, color, opacity) }
+      if (!p || !isPicture(p)) return null
+      return { w: p.w / px, h: p.h / px, left: p.left / px, baseline: p.baseline / px, px: { w: p.w, h: p.h }, ...split(p, color, opacity) }
     })().catch(() => null)
     cache.set(key, made)
   }
   const l = await made
-  if (!l) return false
-  if (l.px.w === 0 || l.px.h === 0) return true
-  let known = names.get(page)
-  if (!known) names.set(page, known = new Map())
-  let name = known.get(key)
-  if (!name) known.set(key, name = page.node.newXObject('Letters', await embed(doc, key, l)))
-  page.pushOperators(
-    pushGraphicsState(),
-    concatTransformationMatrix(l.w * sizePt, 0, 0, l.h * sizePt, at.x + l.left * sizePt, at.y - (l.h - l.baseline) * sizePt),
-    drawObject(name), popGraphicsState(),
-  )
-  return true
+  if (!l) throw new DeviceFailed(`no picture of ${text}`)
+  if (l.px.w === 0 || l.px.h === 0) return () => {}
+  const ref = await embed(doc, key, l).catch((e) => { throw new DeviceFailed(String(e)) })
+  return () => {
+    let known = names.get(page)
+    if (!known) names.set(page, known = new Map())
+    let name = known.get(key)
+    if (!name) known.set(key, name = page.node.newXObject('Letters', ref))
+    page.pushOperators(
+      pushGraphicsState(),
+      concatTransformationMatrix(l.w * sizePt, 0, 0, l.h * sizePt, at.x + l.left * sizePt, at.y - (l.h - l.baseline) * sizePt),
+      drawObject(name), popGraphicsState(),
+    )
+  }
 }

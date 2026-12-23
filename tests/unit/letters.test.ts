@@ -13,8 +13,9 @@ import { buildCoverPdf } from '../../src/core/pdf/coverSheet'
 import { buildPdf, exportAll, type ExportDeps } from '../../src/core/pdf/export'
 import { LETTER_MAX_PX, type DeviceLetters } from '../../src/core/pdf/letters'
 import { spineText } from '../../src/core/pdf/printShop'
-import { layoutText, lettersMissing, shapeToPath } from '../../src/core/pdf/text'
+import { layoutText, lettersMissing, needsDevice, shapeToPath } from '../../src/core/pdf/text'
 import { mmToPt } from '../../src/core/units'
+import { deviceLetters } from '../../src/platform/letters'
 
 const buf = (name: string) => { const b = readFileSync(`public/fonts/${name}.ttf`); return b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer }
 const fonts: Record<FontId, ArrayBuffer> = {
@@ -45,7 +46,8 @@ const pageOf = (...elements: Element[]): Page => ({ id: 'p', kind: 'content', ba
 const book = (...elements: Element[]): Book => ({ ...newBook('Trip', 'Me'), pages: [{ id: 'c', kind: 'cover', background: 'plain', elements: [] }, pageOf(...elements), pageOf(), { id: 'b', kind: 'back', background: 'plain', elements: [] }] })
 const make = (deps: ExportDeps, ...elements: Element[]) => buildPdf(newBook('Trip', 'Me'), print, deps, null, { pages: [pageOf(...elements)] })
 
-interface Pic { w: number; h: number; mask: number[]; rgb: number[]; colourPixels: number }
+/** Its pixels are unpacked only when a test reads them. */
+interface Pic { w: number; h: number; readonly mask: Uint8Array; readonly rgb: Uint8Array; colourPixels: number }
 async function look(bytes: Uint8Array) {
   const pdf = await PDFDocument.load(bytes), pics: Pic[] = [], code: string[] = []
   for (const [, o] of pdf.context.enumerateIndirectObjects()) {
@@ -54,9 +56,8 @@ async function look(bytes: Uint8Array) {
     if (o.dict.get(PDFName.of('Subtype')) === PDFName.of('Image')) {
       const m = o.dict.lookup(PDFName.of('SMask'))
       if (!(m instanceof PDFRawStream)) continue
-      const rgb = [...decodePDFRawStream(o).decode()]
-      pics.push({ w: n(m.dict, 'Width'), h: n(m.dict, 'Height'), mask: [...decodePDFRawStream(m).decode()], rgb, colourPixels: n(o.dict, 'Width') * n(o.dict, 'Height') })
-      expect(rgb.length).toBe(3 * n(o.dict, 'Width') * n(o.dict, 'Height'))
+      const unpack = (x: PDFRawStream) => decodePDFRawStream(x).decode()
+      pics.push({ w: n(m.dict, 'Width'), h: n(m.dict, 'Height'), get mask() { return unpack(m) }, get rgb() { return unpack(o) }, colourPixels: n(o.dict, 'Width') * n(o.dict, 'Height') })
     } else if (!o.dict.get(PDFName.of('Type'))) code.push(Buffer.from(decodePDFRawStream(o).decode()).toString('latin1'))
   }
   const text = code.join('\n')
@@ -93,7 +94,7 @@ describe('text with letters the app\'s fonts lack', () => {
     expect(d.draw.mock.calls[0][2]).toBeCloseTo((20 / 72) * 600, 5)
     expect(pics).toHaveLength(2)
     expect([pics[0].w, pics[0].h]).toEqual([167, 167])
-    expect(pics[0].rgb).toEqual([0x2b, 0x3a, 0x67]) // one colour, once
+    expect([...pics[0].rgb]).toEqual([0x2b, 0x3a, 0x67]) // one colour, once
     expect(new Set(pics[0].mask)).toEqual(new Set([128, 255]))
     const word = shapeToPath('Asha ', fonts.caveat, 20, fonts.kalam).width
     expect(at).toHaveLength(2)
@@ -116,7 +117,8 @@ describe('text with letters the app\'s fonts lack', () => {
     const d = device(), { pics } = await look(await make(depsOf(d), textEl(`${FAMILY}${FLAG}${HAND}`), textEl(`${KEY} and ${HEART}`, { box: { x: 20, y: 90, w: 120, h: 30 } })))
     expect(drawnTexts(d)).toEqual([FAMILY, FLAG, HAND, KEY, HEART])
     expect(pics[0].colourPixels).toBe(pics[0].w * pics[0].h)
-    expect(pics[0].rgb.slice(0, 6)).toEqual([255, 0, 0, 255, 1, 0])
+    expect(pics[0].rgb.length).toBe(3 * pics[0].colourPixels)
+    expect([...pics[0].rgb.slice(0, 6)]).toEqual([255, 0, 0, 255, 1, 0])
   })
 
   test('a line with right-to-left letters is one picture; the lines beside it are not', async () => {
@@ -142,8 +144,8 @@ describe('text with letters the app\'s fonts lack', () => {
   test('a stamp\'s letters are as faint as its words; the text of a turned element is drawn in its frame', async () => {
     const d = device()
     const { pics } = await look(await make(depsOf(d), { id: 's', type: 'stamp', box: { x: 10, y: 90, w: 60, h: 20 }, rotation: 30, lines: ['北京', 'VISITED'], color: '#a23b2a' }))
-    expect(Math.max(...pics[0].mask)).toBeLessThan(255)
-    expect(Math.max(...pics[0].mask)).toBeGreaterThan(150)
+    expect(pics[0].mask.reduce((a, b) => Math.max(a, b))).toBeLessThan(255)
+    expect(pics[0].mask.reduce((a, b) => Math.max(a, b))).toBeGreaterThan(150)
   })
 
   test('the same text, size and colour is made once for every copy, and is in each PDF once', async () => {
@@ -158,7 +160,8 @@ describe('text with letters the app\'s fonts lack', () => {
   })
 
   test('a very large title is made of no more pixels than the cap', async () => {
-    const d = device(), { pics, at } = await look(await make(depsOf(d), textEl('رحلة إلى مصر', { sizePt: 200, box: { x: 0, y: 0, w: 1000, h: 100 } })))
+    const d = device({ draw: vi.fn((t: string, _f: FontId, px: number) => { const w = Math.round(px * t.length), h = Math.round(px); return { rgba: new Uint8ClampedArray(4 * w * h), w, h, left: 0, baseline: 0 } }) })
+    const { pics, at } = await look(await make(depsOf(d), textEl('رحلة إلى مصر', { sizePt: 200, box: { x: 0, y: 0, w: 1000, h: 100 } })))
     expect(pics[0].w * pics[0].h).toBeLessThanOrEqual(LETTER_MAX_PX)
     expect(at[0].w).toBeCloseTo(12 * 200, 0)
   })
@@ -264,5 +267,95 @@ describe('letters that can\'t be printed', () => {
     const [t] = (await exportAll(long, print, depsOf(), null, () => {}, { download: () => {} })).missingLetters
     expect(t).toMatch(/^….*你.*…$/)
     expect(t.length).toBeLessThanOrEqual(62)
+  })
+})
+
+describe('a canvas that fails part-way', () => {
+  const texts = ['Hi 你好', 'سارة and 王', 'fine 😀']
+  const els = texts.map((t, i) => textEl(t, { role: i ? undefined : 'copy-name', label: i ? undefined : true, box: { x: 20, y: 20 + 40 * i, w: 120, h: 30 } }))
+  /** `ok` for the first `n` calls, then `bad`. */
+  const after = <A extends unknown[], R>(n: number, ok: (...a: A) => R, bad: () => R) => { let i = 0; return vi.fn((...a: A) => (i++ < n ? ok(...a) : bad())) }
+  const boom = (): never => { throw new Error('the canvas is gone') }
+  const nothing = (rgba: unknown, w = 4, h = 4, left = 0) => ({ rgba: rgba as Uint8ClampedArray, w, h, left, baseline: 3 })
+  const WAYS: Record<string, (n: number) => Partial<DeviceLetters>> = {
+    'lacks throws': (n) => ({ lacks: after(n, () => false, boom) }),
+    'width throws': (n) => ({ width: after(n, (t: string) => t.length, boom) }),
+    'width is not a number': (n) => ({ width: after(n, (t: string) => t.length, () => NaN) }),
+    'width is null': (n) => ({ width: after(n, (t: string) => t.length, () => null as unknown as number) }),
+    'no picture': (n) => ({ draw: after(n, device().draw, () => null as never) }),
+    'the picture throws': (n) => ({ draw: after(n, device().draw, boom) }),
+    'the picture has no size': (n) => ({ draw: after(n, device().draw, () => nothing(new Uint8ClampedArray(64), NaN)) }),
+    'the picture has no place': (n) => ({ draw: after(n, device().draw, () => nothing(new Uint8ClampedArray(64), 4, 4, NaN)) }),
+    'the picture is short of pixels': (n) => ({ draw: after(n, device().draw, () => nothing(new Uint8ClampedArray(3))) }),
+    'the picture has no pixels': (n) => ({ draw: after(n, device().draw, () => nothing(null)) }),
+  }
+  test('at any step, at once or later: the export finishes, those texts are in the app\'s fonts and named', async () => {
+    for (const [what, way] of Object.entries(WAYS)) for (const n of [0, 1, 2]) {
+      const named: string[] = []
+      const { text, pics } = await look(await make(depsOf({ ...device(), ...way(n) }, { onMissingLetters: (t) => named.push(t) }), ...els))
+      expect(new Set(named).size, `${what} after ${n}`).toBe(named.length)
+      if (n === 0) {
+        expect(named, what).toEqual(texts)
+        expect(pics, what).toEqual([])
+        expect(text, what).toBe((await look(await make(depsOf(), ...els))).text)
+      } else expect(named.at(-1), `${what} after ${n}`).toBe(texts[2])
+    }
+  })
+  test('when the pictures can\'t be packed', async () => {
+    const named: string[] = [], plain = (await look(await make(depsOf(), ...els))).text
+    vi.stubGlobal('Blob', class { constructor() { throw new Error('no room') } })
+    const bytes = await make(depsOf(device(), { onMissingLetters: (t) => named.push(t) }), ...els)
+    vi.unstubAllGlobals()
+    expect(named).toEqual(texts)
+    expect((await look(bytes)).text).toBe(plain)
+  })
+  test('each text is traced once', async () => {
+    const traced: unknown[] = []
+    await make(depsOf(device({ draw: boom }), { trace: (e) => traced.push(e.text) }), ...els)
+    expect(traced).toEqual(texts)
+  })
+  test('the browser\'s canvas failing after it was tried', async () => {
+    for (const bad of ['measure', 'nan', 'read', 'null'] as const) {
+      let live = true
+      const ctx = {
+        canvas: { width: 0, height: 0 }, fillRect() {}, fillText() {},
+        measureText: (t: string) => {
+          if (!live && bad === 'measure') throw new Error('gone')
+          const v = !live && bad === 'nan' ? NaN : 10 * t.length
+          return { width: v, actualBoundingBoxLeft: 0, actualBoundingBoxRight: v, actualBoundingBoxAscent: 8, actualBoundingBoxDescent: 2 }
+        },
+        getImageData: (_x: number, _y: number, w: number, h: number) => {
+          if (!live && bad === 'read') throw new Error('gone')
+          if (!live && bad === 'null') return null
+          return { data: w === 2 ? Uint8ClampedArray.from([0x40, 0x80, 0xc0, 255, 0, 0, 0, 0]) : new Uint8ClampedArray(4 * w * h) }
+        },
+      }
+      vi.stubGlobal('document', { createElement: (t: string) => (t === 'canvas' ? { getContext: () => ctx } : { dataset: {} }), head: { appendChild() {} }, fonts: { load: async () => { live = false } } })
+      const named: string[] = [], letters = deviceLetters()
+      const bytes = await make(depsOf(letters, { onMissingLetters: (t) => named.push(t) }), ...els)
+      vi.unstubAllGlobals()
+      expect(named, bad).toEqual(texts)
+      expect((await look(bytes)).pics, bad).toEqual([])
+    }
+  })
+})
+
+describe('letters a font has', () => {
+  const amatic = { primary: fonts.amatic, fallback: fonts.kalam }
+  test('Hebrew in a font with Hebrew stays with the font; mixed with other words the device keeps them in order', () => {
+    expect([needsDevice('שָׂרָה', amatic), needsDevice('שרה כהן', amatic)]).toEqual([false, false])
+    expect(needsDevice('שרה כהן', { primary: fonts.caveat, fallback: fonts.kalam })).toBe(true)
+    // HarfBuzz would turn the whole line round, Latin and numbers too.
+    for (const t of ["שרה's copy", 'שרה 2024', 'שרה!', 'Hi שרה']) expect(needsDevice(t, amatic), t).toBe(true)
+  })
+  test('a character asked for as an emoji is one, as on screen; without a device it is no lost letter', async () => {
+    const patrick = { font: 'patrick-hand' as const }
+    const plain = device(), asked = device(), named: string[] = []
+    await make(depsOf(plain), textEl('I ♥ Goa ™', patrick))
+    await make(depsOf(asked), textEl('I ♥\ufe0f Goa ™\ufe0f', patrick))
+    expect([drawnTexts(plain), drawnTexts(asked)]).toEqual([[], ['♥\ufe0f', '™\ufe0f']])
+    await make(depsOf(undefined, { onMissingLetters: (t) => named.push(t) }), textEl('I ♥\ufe0f Goa', patrick))
+    expect(named).toEqual([])
+    expect(needsDevice('a\ufe0f नमस्ते\ufe0f', { primary: fonts.caveat, fallback: fonts.kalam })).toBe(false)
   })
 })

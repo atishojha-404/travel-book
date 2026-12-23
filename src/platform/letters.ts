@@ -53,7 +53,7 @@ export function deviceLetters(): DeviceLetters & { usable(): boolean; dispose():
       const x = context()!
       setUp(x, font, MEASURE_PX)
       w = x.measureText(text).width / MEASURE_PX
-      if (text.length <= 16) widths.set(key, w)
+      if (text.length <= 16 && Number.isFinite(w)) widths.set(key, w)
     }
     return w
   }

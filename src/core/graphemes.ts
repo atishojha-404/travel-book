@@ -22,7 +22,12 @@ export const isEastAsian = (g: string): boolean =>
 
 /** About the most an emoji or a letter of a script none of the app's fonts have takes (em); null for the others. */
 export function wideEm(g: string): number | null {
+  if (g.length === 1 && g < '\u0250') return null
   if (isEmoji(g)) return 1.4
   if (isEastAsian(g)) return 1.02
   return /^(?![\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Devanagari}])\p{L}/u.test(g) ? 1 : null
 }
+
+/** Whether `t` has letters of a script with marks high above or deep below its line: any but the Latin, Greek, Cyrillic and East Asian ones. */
+export const isTallScript = (t: string): boolean =>
+  [...t].some((ch) => /(?![\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}])\p{L}/u.test(ch) && !isEastAsian(ch))

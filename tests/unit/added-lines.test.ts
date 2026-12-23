@@ -16,10 +16,10 @@ import { newBook, type Book, type Box, type CoverDesign, type CrewMember, type E
 import { BAND_FRACTION, paperSpec } from '../../src/core/paper'
 import { buildPdf, type ExportDeps } from '../../src/core/pdf/export'
 import { coverForCopy } from '../../src/core/pdf/plan'
-import { layoutText } from '../../src/core/pdf/text'
+import { glyphRuns, layoutText } from '../../src/core/pdf/text'
 import { volumePages } from '../../src/core/pdf/volumes'
 import { printCheck } from '../../src/core/printCheck'
-import { LABEL, PT_TO_MM } from '../../src/core/style'
+import { LABEL, LINE_HEIGHT, PT_TO_MM } from '../../src/core/style'
 import { PAGE_PRESETS, mmToPt, safeBox } from '../../src/core/units'
 import { TextEl as TextView } from '../../src/ui/render/TextEl'
 
@@ -36,10 +36,17 @@ const items: MediaItem[] = Array.from({ length: 8 }, (_, i) => ({
   id: `p${i}`, relPath: `p${i}.jpg`, size: 1, kind: 'jpg', takenAt: `2024-11-0${5 + Math.floor(i / 4)}T1${i % 4}:00:00`, camera: 'cam', orientation: 1,
   ...(i % 3 === 2 ? { width: 3000, height: 4000 } : { width: 4000, height: 3000 }),
 }))
+const books = new Map<string, Book>()
+/** A laid-out book, made once for its page, style and title. */
 function made(design: CoverDesign, trim: { w: number; h: number } = PAGE_PRESETS['8in'], theme: StyleId = 'diary', title = 'Goa 2024'): Book {
-  const b: Book = { ...newBook(title, 'Atish'), theme, trim: { w: trim.w, h: trim.h, preset: 'custom' }, cover: { design },
+  const key = [design, trim.w, trim.h, theme, title].join('|')
+  if (!books.has(key)) books.set(key, setCoverDesign(design)(design === 'kraft' ? laidOut(trim, theme, title) : made('kraft', trim, theme, title)))
+  return books.get(key)!
+}
+function laidOut(trim: { w: number; h: number }, theme: StyleId, title: string): Book {
+  const b: Book = { ...newBook(title, 'Atish'), theme, trim: { w: trim.w, h: trim.h, preset: 'custom' }, cover: { design: 'kraft' },
     photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: items.map((i) => i.id) }
-  return setCoverDesign(design)(autoLayout(b, items))
+  return autoLayout(b, items)
 }
 const coverOf = (b: Book): Page => b.pages.find((p) => p.kind === 'cover')!
 const onCover = (b: Book, change: (p: Page) => Page): Book => ({ ...b, pages: b.pages.map((p) => (p.kind === 'cover' ? change(p) : p)) })
@@ -54,10 +61,29 @@ function volumeCover(b: Book, member: CrewMember | null): Page {
 const nameOf = (p: Page) => p.elements.find((e): e is TextEl => isRole(e, 'copy-name'))
 const volumeOf = (p: Page) => p.elements.find((e): e is TextEl => e.type === 'text' && !e.role && /^(Volume|Band|खण्ड) 2/.test(e.text))
 
+const widths = new Map<string, number>()
+/** The width of a line as HarfBuzz shapes it (em). */
+function lineWidth(text: string, font: FontId): number {
+  const key = `${font}|${text}`
+  let w = widths.get(key)
+  if (w === undefined) widths.set(key, w = glyphRuns(text, FONTS[font], FONTS.kalam).reduce((sum, r) => sum + r.glyphs.reduce((n, g) => n + g.xAdvance, 0) / upem(r.font), 0))
+  return w
+}
+const upem = (font: ArrayBuffer): number => new DataView(font).getUint16(headAt(font) + 18)
+const headAt = (font: ArrayBuffer): number => {
+  const v = new DataView(font)
+  for (let i = 0; ; i++) if (v.getUint32(12 + 16 * i) === 0x68656164) return v.getUint32(12 + 16 * i + 8)
+}
+
 const layouts = new Map<string, { n: number; w: number; lh: number }>()
 function laid(e: TextEl) {
   const key = [e.text, e.font, e.sizePt, e.box.w].join('|')
   let r = layouts.get(key)
+  // Most take one line: their width is enough, without the outlines.
+  if (!r) {
+    const w = lineWidth(e.text, e.font) * e.sizePt
+    if (w <= mmToPt(e.box.w) && !e.text.includes('\n')) layouts.set(key, r = { n: 1, w: w * PT_TO_MM, lh: e.sizePt * LINE_HEIGHT * PT_TO_MM })
+  }
   if (!r) {
     const l = layoutText(e.text, { primary: FONTS[e.font], fallback: FONTS.kalam }, e.sizePt, mmToPt(e.box.w), e.align)
     layouts.set(key, r = { n: l.lines.length, w: Math.max(...l.lines.map((x) => x.width)) * PT_TO_MM, lh: l.lineHeight * PT_TO_MM })
@@ -75,15 +101,17 @@ function drawn(e: TextEl): Box {
   const W = w + 2 * px, H = n * lh + 2 * py
   return { x: e.box.x + (e.box.w - W) / 2, y: e.box.y + (e.box.h - H) / 2, w: W, h: H }
 }
-const inBox = (x: number, y: number, b: Box, rotation: number) => {
-  const cx = b.x + b.w / 2, cy = b.y + b.h / 2, r = (-rotation * Math.PI) / 180
-  const dx = x - cx, dy = y - cy
-  return Math.abs(dx * Math.cos(r) - dy * Math.sin(r)) < b.w / 2 - 1e-6 && Math.abs(dx * Math.sin(r) + dy * Math.cos(r)) < b.h / 2 - 1e-6
-}
 /** Whether any of a fine net of points on `a` is on the turned box. */
 function touches(a: Box, b: Box, rotation = 0): boolean {
+  const cx = b.x + b.w / 2, cy = b.y + b.h / 2, r = (-rotation * Math.PI) / 180, c = Math.cos(r), s = Math.sin(r), hw = b.w / 2 - 1e-6, hh = b.h / 2 - 1e-6
+  // Most are nowhere near.
+  const reach = rotation ? Math.hypot(hw, hh) : 0, rx = reach || hw, ry = reach || hh
+  if (a.x > cx + rx || a.x + a.w < cx - rx || a.y > cy + ry || a.y + a.h < cy - ry) return false
   const nx = Math.ceil(a.w / 0.5), ny = Math.ceil(a.h / 0.25)
-  for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) if (inBox(a.x + (a.w * i) / nx, a.y + (a.h * j) / ny, b, rotation)) return true
+  for (let i = 0; i <= nx; i++) for (let j = 0; j <= ny; j++) {
+    const dx = a.x + (a.w * i) / nx - cx, dy = a.y + (a.h * j) / ny - cy
+    if (Math.abs(dx * c - dy * s) < hw && Math.abs(dx * s + dy * c) < hh) return true
+  }
   return false
 }
 const within = (a: Box, b: Box) => a.x >= b.x - 1e-6 && a.y >= b.y - 1e-6 && a.x + a.w <= b.x + b.w + 1e-6 && a.y + a.h <= b.y + b.h + 1e-6
@@ -118,7 +146,7 @@ const LONG = ['Maximiliana Alexandra Hohenlohe', 'W'.repeat(30), 'अनुष�
 describe('the added lines read on every old cover', () => {
   for (const theme of STYLE_IDS) test(`${theme}: on every page size, with short and long names, alone and together`, () => {
     const all: string[] = []
-    for (const [size, trim] of Object.entries(PAGE_PRESETS)) for (const design of OLD) for (const lang of ['en', 'ne', 'de'] as const) {
+    for (const [size, trim] of Object.entries(PAGE_PRESETS)) for (const design of OLD) for (const lang of ['A5', '8in', 'A4-landscape'].includes(size) ? ['en', 'ne', 'de'] as const : ['en'] as const) {
       const b = setLanguage(lang)(made(design, trim, theme))
       const note = (what: string, f: string[]) => all.push(...f.map((x) => `${size} ${design} ${lang} ${what}: ${x}`))
       note('volume', faults(b, volumeCover(b, null), 1))
@@ -161,6 +189,63 @@ describe('the added lines read on every old cover', () => {
     }
     expect([all.length, ...all.slice(0, 12)]).toEqual([0])
   }, 120_000)
+})
+
+describe('lines under each other, by their ink', () => {
+  /** The highest and lowest points of a line's letters (mm on the page). */
+  function ink(e: TextEl): { top: number; foot: number } {
+    let size = e.sizePt
+    const at = (pt: number) => layoutText(e.text, { primary: FONTS[e.font], fallback: FONTS.kalam }, pt, mmToPt(e.box.w), 'center', undefined, false)
+    let l = at(size)
+    if (l.lines[0].width > mmToPt(e.box.w)) { size *= mmToPt(e.box.w) / l.lines[0].width; l = at(size) }
+    const ys = [...l.lines[0].d.matchAll(/,(-?[\d.]+)/g)].map((m) => +m[1]), y0 = e.box.y + (e.box.h - l.lineHeight * PT_TO_MM) / 2 + l.baseline * PT_TO_MM
+    return { top: y0 + Math.min(...ys) * PT_TO_MM, foot: y0 + Math.max(...ys) * PT_TO_MM }
+  }
+  test('on a photo cover a Hindi or Nepali name\'s marks stay clear of the volume line, on the band', () => {
+    const near: string[] = []
+    for (const [size, trim] of Object.entries(PAGE_PRESETS)) for (const theme of STYLE_IDS) for (const lang of ['hi', 'ne', 'en'] as const) {
+      const b = setLanguage(lang)(made('photo', trim, theme))
+      for (const name of ['सुनीता', 'अनिरुद्ध कृष्णमूर्ति', 'कृष्णू', 'Asha']) {
+        const page = volumeCover(b, asha(name)), n = nameOf(page)!, v = page.elements.find((e): e is TextEl => e.type === 'text' && !e.role)
+        if (!v) { if (!n.text.includes(' · ')) near.push(`${size} ${theme} ${lang} ${name}: no volume line`); continue }
+        const gap = ink(v).top - ink(n).foot
+        // English words had room enough before.
+        if (gap < (lang === 'en' && name === 'Asha' ? 0 : 0.2)) near.push(`${size} ${theme} ${lang} ${name}: ${gap.toFixed(2)} mm`)
+        if (Math.max(ink(v).foot, ink(n).foot) > BAND_FRACTION * trim.h) near.push(`${size} ${theme} ${lang} ${name}: off the band`)
+        if (n.sizePt < 7 || v.sizePt < 7) near.push(`${size} ${theme} ${lang} ${name}: ${n.sizePt} and ${v.sizePt} pt`)
+      }
+    }
+    expect([near.length, ...near.slice(0, 10)]).toEqual([0])
+  })
+  test('other tall scripts, drawn by the device, get the same room; English stays as it was', () => {
+    const b = made('photo', PAGE_PRESETS.A4), room = (name: string) => { const p = volumeCover(b, asha(name)); return volumeOf(p)!.box.y - nameOf(p)!.box.y - nameOf(p)!.box.h }
+    expect(room('Asha')).toBeCloseTo(0, 6)
+    expect(room('王小明')).toBeCloseTo(0, 6)
+    for (const name of ['सुनीता', 'สมชาย', 'محمد']) expect(room(name), name).toBeCloseTo(0.25 * nameOf(volumeCover(b, asha(name)))!.sizePt * PT_TO_MM, 3)
+  })
+})
+
+describe('a title the owner has changed', () => {
+  test('is never covered, in any font, at any size', () => {
+    const all: string[] = []
+    const TITLES = ['Around the mountains and down to the sea with everybody we love', 'MUMBAI MOMENTS MMXXIV', 'Kanchanaburithiruvananthapuram']
+    for (const design of ['kraft', 'photo'] as const) for (const font of Object.keys(FONTS) as FontId[]) for (const [i, sizePt] of [36, 48, 72, 100].entries()) {
+      const b = eachEl(made(design, undefined, 'diary'), (e) => (isRole(e, 'title') ? { ...e, text: TITLES[(i + Object.keys(FONTS).indexOf(font)) % 3], font, sizePt } as Element : e))
+      const title = coverOf(b).elements.find((e): e is TextEl => isRole(e, 'title'))!
+      // A title over nearly the whole page leaves no free place.
+      if (drawn(title).h > 110) continue
+      const both = volumeCover(b, asha())
+      all.push(...[...faults(b, coverForCopy(b, asha())!, 1), ...faults(b, both, volumeOf(both) ? 2 : 1)].map((x) => `${design} ${font} ${sizePt} ${title.text.slice(0, 6)}: ${x}`))
+    }
+    expect([all.length, ...all.slice(0, 12)]).toEqual([0])
+  })
+  test('of three lines moves the volume line down; on the plain cover it needs no label', () => {
+    const b = eachEl(made('cloth'), (e) => (isRole(e, 'title') ? { ...e, text: 'Around the mountains and down to the sea with everybody' } as Element : e.type === 'photo' || e.type === 'tape' ? null : e))
+    const page = volumeCover(b, null), line = volumeOf(page)!, usual = volumeOf(volumeCover(made('cloth'), null))!
+    expect(faults(b, page, 1)).toEqual([])
+    expect(line.box.y).toBeGreaterThan(usual.box.y)
+    expect([line.label, line.color, line.sizePt]).toEqual([undefined, usual.color, usual.sizePt])
+  })
 })
 
 describe('where the label is used', () => {

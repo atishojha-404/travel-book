@@ -40,19 +40,22 @@ for writing during a trip needs it.
   - with a trip open, a small line says "A new version is ready" with **Use it now** (saves the book first, asks nothing if all is
     kept) and a close button. Otherwise it is used at the next start. The line that a book is only in the browser goes
     first; the two are never there together.
-- **Repair.** Each version has a note that it has started, and another that its last start went well. When a kept version
-  can't start, the next visit asks the internet for the page. Without internet, or on a slow line, it opens all the same if it
-  ever started, as that start may only have been cut short; else the last other version that has started, which stays until a newer one has started. With no version known to work, the internet gets
-  all the time it needs.
+- **Repair.** Each version has a note that it has started, and another that its last start went well. When a kept
+  version can't start, the next visit asks the internet for the page. Without internet, or on a slow line, it opens all
+  the same if it ever started, as that start may only have been cut short; else the last other version that has started,
+  which stays until a newer one has started. With no version known to work, the internet gets all the time it needs.
 - **A server without the worker.** When the server answers but has no good `sw.js`, as after a plain revert, the next visit
   asks the internet first. Still, the feature is never reverted but withdrawn, and the workflow stops without `sw.js`.
 - **Only our own page.** What the internet sends in place of a kept page has to be this app's page: a login page is not.
 - **Withdrawal.** A build made with `WITHDRAW_OFFLINE=1` removes the worker and its files from everyone who visits, in case
   the whole idea has to be withdrawn. `0` or nothing is off; any other value stops the build.
 - **Limits.** With always another window open, at most two old versions stay beside those known to be in use. A store that
-  does not answer in a few seconds is passed over. A file that fails is tried twice more. Where it does not fit, it is not
-  tried again for a day; anything of the person's that does not fit (trips, photos, books,
-  versions, stickers, looks) takes the room of the app's files.
+  does not answer in a few seconds is passed over. A file that fails is tried twice more.
+- **Room.** Where the app does not fit, it is not tried again for a day. A trip, photo, version, sticker or look that does
+  not fit takes the room of the app's files, but only when it is really written and there is internet to load them again;
+  choosing photos removes nothing. Without internet only the draft of the open book does. A write that waits for room is
+  dropped once a newer one, or a deletion, has overtaken it.
+- **A part that can't be loaded** without internet is said to need it, and the window is to be kept open; never to reload.
 - **Tabs from before the first release** find fonts, stickers, papers and places at their old addresses, which the site
   serves as well for now.
 - **Only our own names.** Stored files carry the app's own prefix and path; only those are ever removed.

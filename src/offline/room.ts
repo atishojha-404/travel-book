@@ -16,15 +16,31 @@ export function wasFull(now: number): boolean {
 const heard = new Set<() => void>()
 /** Told when the kept files are given up. */
 export const onGivenUp = (f: () => void): void => { heard.add(f) }
+/** Told when another window did so, by the note it leaves. */
+export const onGivenUpElsewhere = (f: () => void): void => window.addEventListener('storage', (e) => { if (e.key === key()) f() })
+
+const keptNames = async () => (await caches.keys()).filter((n) => n.startsWith(storePrefix(appScope())))
+/** Without internet nobody could load them again, so then they are not to be had. */
+const canGiveUp = () => typeof caches !== 'undefined' && navigator.onLine !== false
+
+/** How much room giving them up would make. */
+export async function keptBytes(): Promise<number> {
+  if (!canGiveUp()) return 0
+  let sum = 0
+  for (const name of await keptNames()) {
+    const store = await caches.open(name)
+    for (const r of await store.keys()) sum += (await (await store.match(r))?.blob())?.size ?? 0
+  }
+  return sum
+}
 
 /** Removes the app's own files kept for opening without internet, to make room; whether there were any. They are loaded again another day. */
 export async function giveUpKeptApp(): Promise<boolean> {
   if (typeof caches === 'undefined' || typeof document === 'undefined') return false
-  const prefix = storePrefix(appScope())
-  noteFull(Date.now())
   for (const f of heard) f()
   let any = false
-  for (const name of await caches.keys()) if (name.startsWith(prefix)) any = await removeStore(caches, name) || any
+  for (const name of await keptNames()) any = await removeStore(caches, name) || any
+  noteFull(Date.now()) // last: other windows then look again
   return any
 }
 
@@ -32,24 +48,19 @@ export async function giveUpKeptApp(): Promise<boolean> {
 const WAITS_MS = [0, 250, 750, 1500]
 const pause = (ms: number) => new Promise<void>((ok) => { setTimeout(ok, ms) })
 
-/** Writes something of the person's. Where it does not fit, the app's own files go, and it is tried again for a moment. */
-export async function withRoom<T>(write: () => Promise<T>): Promise<T> {
+/**
+ * Writes something of the person's. Where it does not fit, the app's own files go, and it is tried again for a moment;
+ * without internet only for a `draft`, the one thing that matters more than that the app opens. By a later try the world
+ * may have moved on: `write` has to look itself whether it is still wanted.
+ */
+export async function withRoom<T>(write: () => Promise<T>, draft = false): Promise<T> {
   let error: unknown
   try { return await write() } catch (e) { error = e }
-  if (!isFull(error) || typeof caches === 'undefined') throw error
+  if (!isFull(error) || typeof caches === 'undefined' || !(draft || canGiveUp())) throw error
   for (const ms of WAITS_MS) {
     await giveUpKeptApp().catch(() => {}) // each time, as the worker may just be adding to them
     await pause(ms)
     try { return await write() } catch (e) { if (!isFull(e)) throw e; error = e }
   }
   throw error
-}
-
-/** More than all that is ever kept of the app: what lacks more room than this does not fit without it either. */
-const KEPT_MOST = 60_000_000
-/** Makes `lacking()` bytes free by giving up the app's own files, if they can be enough; it is asked again as room comes back. */
-export async function freeRoom(lacking: () => Promise<number>): Promise<void> {
-  const first = await lacking()
-  if (first <= 0 || first > KEPT_MOST || !await giveUpKeptApp().catch(() => false)) return
-  for (const ms of WAITS_MS) { await pause(ms); if (await lacking() <= 0) return }
 }

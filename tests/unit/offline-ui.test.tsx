@@ -118,6 +118,14 @@ describe('a new version while a trip is open', () => {
     await act(async () => { done() })
     await waitFor(() => expect(restart).toHaveBeenCalledOnce())
   })
+  it('says that the book is kept though the write before the last one ended after it', async () => {
+    const done: (() => void)[] = []
+    const api = trip(() => new Promise((ok) => { done.push(ok) }))
+    act(() => api().apply(setPicks(['a.jpg']))); act(() => { void api().keepDraft() })
+    act(() => api().apply(setPicks(['b.jpg']))); act(() => { void api().keepDraft() })
+    await act(async () => { done[1]() }); expect(api().saveState).toBe('saved')
+    await act(async () => { done[0]() }); expect(api().saveState).toBe('saved')
+  })
   it('waits for an earlier version that is still being kept', async () => {
     now.state = { kind: 'ready', bytes: 0, update: true }
     let done = (_: { stored: boolean }) => {}

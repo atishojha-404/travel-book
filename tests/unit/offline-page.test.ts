@@ -2,7 +2,7 @@
 // The page's side of opening without internet: when it asks the worker for what, and what it makes of the answers.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LOOK_AGAIN_MS, createOffline, type OfflineOptions } from '../../src/offline/page'
-import { giveUpKeptApp } from '../../src/offline/room'
+import { giveUpKeptApp, noteFull } from '../../src/offline/room'
 import type { Ask, Status } from '../../src/offline/worker'
 
 const SCOPE = 'http://localhost/travel-book/'
@@ -140,6 +140,11 @@ describe('the page and its worker', () => {
     const o = make(); o.start(); await until(() => expect(types()).toContain('tidy')); expect(o.state().kind).toBe('ready')
     vi.stubGlobal('caches', { keys: async () => ['travel-book-offline|/|A'], delete: async () => true })
     await giveUpKeptApp(); expect(o.state()).toMatchObject({ kind: 'none', update: false })
+  })
+  it('asks again how it stands when another window gave the files up', async () => {
+    const o = make(); o.start(); await until(() => expect(types()).toContain('tidy')); expect(o.state().kind).toBe('ready')
+    answers = () => ({}); noteFull(0); window.dispatchEvent(new StorageEvent('storage', { key: localStorage.key(0) }))
+    await until(() => expect(o.state()).toMatchObject({ kind: 'none', update: false }))
   })
   it('stops loading once the files were given up', async () => {
     answers = (a) => { if (a.type === 'keep') void giveUpKeptApp(); return {} }

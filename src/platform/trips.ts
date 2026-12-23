@@ -6,7 +6,7 @@ import { createStore, del, delMany, get, keys, values, type UseStore } from 'idb
 import { withRoom } from '../offline/room'
 import { deviceKeyOf } from './folder'
 import { changeSafely, isFull, putSafely } from './idbWrite'
-import { clearTripData, loadAutosave } from './store'
+import { clearTripData, loadAutosave, markDeleted } from './store'
 import { deleteAllVersions } from './versions'
 
 export { isDeviceKey } from './folder'
@@ -126,6 +126,7 @@ export async function deleteTrip(id: string): Promise<void> {
   const trip = await getTrip(id)
   if (!trip) return
   const key = deviceKey(trip)
+  markDeleted(key)
   await deleteAllVersions(trip.name, (_b, v) => v.folderKey === key)
   await clearTripData(key)
   await del(id, tripStore())

@@ -170,7 +170,9 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
   const [backup, setBackup] = useState<Backup>(givenBackup ?? {})
   const backupRef = useRef(backup)
   const underWay = useRef<Promise<boolean>>(Promise.resolve(true))
+  const writes = useRef(0)
   const write = useCallback(() => {
+    const turn = ++writes.current, last = () => writes.current === turn // only the last one tells how the book stands
     const { book: b, folderKey: k, save: s } = latest.current
     const prev = saved.current
     saved.current = b
@@ -178,14 +180,13 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
     const known = backupRef.current
     underWay.current = (known.copy || known.closedKey ? s(k, b, known) : s(k, b)).then(
       () => {
-        setSaveState(latest.current.book === b ? 'saved' : 'pending')
-        void enqueue(b, 'auto')
+        if (last()) { setSaveState(latest.current.book === b ? 'saved' : 'pending'); void enqueue(b, 'auto') }
         return true
       },
       () => {
         // Forget the failed write so the next flush (debounce, pagehide, unmount) retries it.
         if (saved.current === b) saved.current = prev === b ? null : prev
-        setSaveState('error')
+        if (last()) setSaveState('error')
         return false
       },
     )

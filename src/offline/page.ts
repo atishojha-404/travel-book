@@ -2,7 +2,7 @@
 // has it load the files bit by bit, and knows what to tell the person. Nothing here may keep the app from working:
 // whatever fails, it goes on as if there were no worker, and it is tried again at the next visit.
 import { useSyncExternalStore } from 'react'
-import { appScope, noteFull, onGivenUp, wasFull } from './room'
+import { appScope, noteFull, onGivenUp, onGivenUpElsewhere, wasFull } from './room'
 import type { Ask, Status } from './worker'
 
 export interface OfflineState {
@@ -107,7 +107,7 @@ export function createOffline({ container, version, scope, saveData, idle, pause
           await say(worker, 'tidy')
           return
         }
-        if (!allowed) { set(s.kept ? { kind: 'ready' } : rest ? { kind: 'none' } : { kind: 'ask', bytes: s.bytes }); return }
+        if (!allowed) { set(s.kept ? { kind: 'ready' } : rest ? { kind: 'none', update: false } : { kind: 'ask', bytes: s.bytes }); return }
         set({ kind: s.kept ? 'ready' : 'getting' })
         if (ask === 'keep') await idle()
       }
@@ -137,6 +137,7 @@ export function createOffline({ container, version, scope, saveData, idle, pause
     }).catch(() => {}).finally(() => idle().then(look))
     container.addEventListener('controllerchange', () => void look())
     window.addEventListener('online', () => { if (state.kind === 'none') void look() })
+    onGivenUpElsewhere(() => void look())
     window.addEventListener('pageshow', (e) => { if (e.persisted) void look() })
     document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && now() - looked >= LOOK_AGAIN_MS) void look() })
   }

@@ -8,6 +8,7 @@ import type { Book } from '../core/model'
 import { isDeviceKey } from './folder'
 import { withRoom } from '../offline/room'
 import { isFull, putSafely } from './idbWrite'
+import { isDeleted } from './store'
 import { photosAllIn, sameBook, sharesPhotos } from '../core/serialize'
 
 export type VersionReason =
@@ -177,7 +178,10 @@ const isEntry = (e: unknown): e is IndexEntry => {
   return typeof x?.savedAt === 'string' && typeof x.folderKey === 'string' && typeof x.named === 'boolean'
 }
 
-const putVersion = (key: string, v: Version): Promise<void> => putSafely(versionStore(), key, v)
+const putVersion = async (key: string, v: Version): Promise<void> => {
+  if (isDeleted(v.folderKey)) throw new Error('This trip was deleted.')
+  await putSafely(versionStore(), key, v)
+}
 
 /**
  * Index entries go after their versions. One left behind is removed at the next add, so only the tidying waits for
@@ -267,8 +271,10 @@ async function storeOne(v: NewVersion): Promise<{ result: AddResult; tidy?: () =
     if (plan.refused) return { result: { stored: false, refused: plan.refused } }
     if (plan.relabel) {
       const { id, reason } = plan.relabel
-      const old = await get<Version>(keyOf(id), versionStore())
-      if (old) await withRoom(() => putVersion(keyOf(id), { ...old, reason }))
+      await withRoom(async () => {
+        const old = await get<Version>(keyOf(id), versionStore()) // each time: it may have been deleted meanwhile
+        if (old) await putVersion(keyOf(id), { ...old, reason })
+      })
     }
     const { add } = plan
     if (!add) return { result: { stored: false } }

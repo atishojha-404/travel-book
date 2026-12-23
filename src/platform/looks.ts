@@ -54,15 +54,22 @@ export async function saveLook(name: string, look: Look): Promise<SavedLook> {
   return saved
 }
 
+const lastRename = new Map<string, symbol>()
 export async function renameLook(id: string, name: string): Promise<void> {
   const n = clean(name)
   if (!n) throw new Error('A look needs a name.')
-  const [old] = await getMany<unknown>([id], lookStore())
-  const rec = readRecord(old)
-  if (rec) await withRoom(() => set(id, { ...rec, name: n }, lookStore()))
+  const me = Symbol()
+  lastRename.set(id, me)
+  await withRoom(async () => {
+    const [old] = await getMany<unknown>([id], lookStore())
+    const rec = readRecord(old)
+    // Nor when it was deleted or named again while this waited for room.
+    if (rec && lastRename.get(id) === me) await set(id, { ...rec, name: n }, lookStore())
+  })
 }
 
 export async function deleteLook(id: string): Promise<void> {
+  lastRename.delete(id)
   await del(id, lookStore())
 }
 

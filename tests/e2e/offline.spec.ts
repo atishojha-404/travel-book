@@ -305,6 +305,42 @@ test('where it does not fit, the app works as before and takes up nothing', asyn
   await page.evaluate(() => localStorage.clear()); await page.reload(); await ready(page); await expect(page.getByRole('button', { name: 'Continue Goa' })).toBeVisible()
 })
 
+test('photos that do not fit cost nobody the app while there is no internet, and choosing some costs nothing at all', async ({ browser }, info) => {
+  // Room for the app and little more. Chrome looks again only once what it found free at first is used up: hence so many.
+  const c = await person(browser); await serve('A'); const page = await c.newPage(), cdp = await c.newCDPSession(page)
+  await cdp.send('Storage.overrideQuotaForOrigin', { origin: site.origin, quotaSize: 14_000_000 }); await page.goto(site.url); await ready(page)
+  await makeTrip(page, 'Goa', SIX.slice(0, 2)); await buildBook(page); await page.waitForTimeout(1500); await cut(c)
+  const large = [...SIX.slice(2), ...FIVE].map((f, i) => { const to = info.outputPath(`IMG_${i}.JPG`); writeFileSync(to, Buffer.concat([readFileSync(f), Buffer.alloc(2_000_000, i)])); return to })
+  await step(page, 'Pick'); const chooser = page.waitForEvent('filechooser'); await page.getByRole('button', { name: 'Add photos' }).click(); await (await chooser).setFiles(large)
+  await expect(page.getByTestId('copy-notice')).toContainText(/no room for/, { timeout: 15_000 }); expect(await stores(page)).toHaveLength(1)
+  expect((await exportPdf(page)).getPageCount() % 4).toBe(0)
+  await page.reload(); await shows(page, 'A'); await expect(line(page)).toHaveText(/^Ready|Everything still works/) // the emulation can say either after a reload
+  await choose(page, large); const d = page.getByRole('dialog', { name: 'Name your trip' }); await expect(d).toContainText(/MB/); await page.waitForTimeout(500); await d.getByRole('button', { name: 'Cancel' }).click()
+  expect(await stores(page)).toHaveLength(1)
+})
+
+test('without internet and without its files, a part that is lacking is said so, and works when connected again', async ({ browser }) => {
+  const c = await person(browser), page = await kept(c, 'A'); await makeTrip(page, 'Goa', [...SIX.slice(0, 2)]); await buildBook(page); await step(page, 'Export')
+  await page.evaluate(async () => { for (const n of await caches.keys()) { const s = await caches.open(n); for (const r of await s.keys()) await s.delete(r); await caches.delete(n) } }); await cut(c)
+  const said = 'This part of the app needs internet. Your book is safe: keep this window open, and try again when you are connected.'
+  await page.getByRole('button', { name: 'Export PDFs' }).click(); await expect(page.getByTestId('export-status')).toHaveText(said)
+  await page.getByRole('button', { name: 'Make flipbook' }).click(); await expect(page.getByTestId('share-notice')).toHaveText(said)
+  await cut(c, false); expect((await exportPdf(page)).getPageCount() % 4).toBe(0)
+  // Reading photos needs a part too, and HEIC another.
+  await cut(c); await page.getByRole('button', { name: 'Your trips' }).click(); await makeTrip(page, 'Hills', [SIX[0], HEIC])
+  await page.locator('summary', { hasText: 'could not be read' }).click(); await expect(page.getByTestId('thumb-error').filter({ hasText: '.heic' })).toContainText(said)
+})
+
+test('an export that lacks only the HEIC part makes no book with holes', async ({ browser }, info) => {
+  const c = await person(browser), page = await kept(c, 'A'), heic = info.outputPath('IMG-20241102-WA0001.heic'); copyFileSync(HEIC, heic)
+  await makeTrip(page, 'Goa', [SIX[0], heic]); const picture = page.getByRole('button', { name: /^IMG-20241102-WA0001\.heic/ })
+  if (await picture.getAttribute('aria-pressed') !== 'true') await picture.click()
+  await buildBook(page); await step(page, 'Export')
+  expect(await page.evaluate(async () => { let n = 0; for (const name of await caches.keys()) { const s = await caches.open(name); for (const r of await s.keys()) if (/assets\/(lib)?heic|assets\/libheif/.test(r.url)) { await s.delete(r); n++ } } return n })).toBeGreaterThan(1)
+  await cut(c); await page.getByRole('button', { name: 'Export PDFs' }).click()
+  await expect(page.getByTestId('export-status')).toContainText('This part of the app needs internet', { timeout: 15_000 }); await expect(page.getByTestId('export-result')).toHaveCount(0)
+})
+
 test('an export is finished before a new version is used', async ({ browser }) => {
   const c = await person(browser); await (await kept(c, 'A')).close(); site.dir = builds.B
   const page = await visit(c); await expect(line(page)).toContainText('A new version is ready', { timeout: 30_000 })

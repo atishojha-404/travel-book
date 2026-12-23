@@ -111,7 +111,7 @@ class WorkerPool {
     w.onerror = (e) => {
       // A crashed worker (e.g. out of memory) fails its job and is replaced.
       e.preventDefault()
-      for (const [id, p] of this.pending) if (p.worker === w) { this.pending.delete(id); p.reject(new Error(`thumbnail worker failed: ${e.message}`)) }
+      for (const [id, p] of this.pending) if (p.worker === w) { this.pending.delete(id); p.reject(new Error(e.message ? `thumbnail worker failed: ${e.message}` : 'Could not load the thumbnail worker')) }
       w.terminate()
       this.all.delete(w)
       this.idle = this.idle.filter((x) => x !== w)

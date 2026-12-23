@@ -1,6 +1,6 @@
 // Friends' notes: the offline file a friend fills in, and the reading of the file that comes back. The returned file
 // is untrusted: only the JSON in its data block is read (never parsed as HTML, never run), and every field is checked.
-import { MONTHS } from './dates'
+import { MONTHS, isRealDay } from './dates'
 import { dayPlace } from './dayPlace'
 import type { MediaItem } from './media'
 import type { Said } from './lang'
@@ -27,20 +27,12 @@ export const MAX_NOTES_FILE_BYTES = 2_000_000
 const MAX_OFF_DAY_NOTES = 20 // notes for dates that are not days of the book
 const MAX_FIELD = 500 // ids, names, titles and day labels
 
-/** A real calendar date written YYYY-MM-DD. */
-function isDate(s: string): boolean {
-  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(s)
-  if (!m) return false
-  const d = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]))
-  return d.getUTCFullYear() === +m[1] && d.getUTCMonth() === +m[2] - 1 && d.getUTCDate() === +m[3]
-}
-
 /** The book's days that have a real date, in day order, each with its label: `Day 3 · 5 Nov · Kathmandu`. */
 export function notesFileDays(book: Book, items: MediaItem[]): { date: string; label: string }[] {
   const days = [...new Set(book.pages.flatMap((p) => (p.day === undefined ? [] : [p.day])))].sort((a, b) => a - b)
   return days.flatMap((day) => {
     const date = realDayDate(book, day, items)
-    if (!date || !isDate(date)) return []
+    if (!date || !isRealDay(date)) return []
     const place = dayPlace(book, day)
     return [{ date, label: `Day ${day} · ${+date.slice(8)} ${MONTHS[+date.slice(5, 7) - 1]}${place ? ` · ${place}` : ''}` }]
   })
@@ -149,7 +141,7 @@ export function readNotesFile(text: string): NotesFile | null {
     for (const d of o.days) {
       if (!isObject(d)) return null
       const label = field(d.label)
-      if (typeof d.date !== 'string' || !isDate(d.date) || label === null) return null
+      if (typeof d.date !== 'string' || !isRealDay(d.date) || label === null) return null
       days.push({ date: d.date, label })
     }
     const entries = Object.entries(o.notes)
@@ -158,7 +150,7 @@ export function readNotesFile(text: string): NotesFile | null {
     const dayDates = new Set(days.map((d) => d.date))
     let offDay = 0
     for (const [date, v] of entries) {
-      if (!isDate(date) || typeof v !== 'string') return null
+      if (!isRealDay(date) || typeof v !== 'string') return null
       const n = note(v)
       if (!n) continue
       if (!dayDates.has(date) && ++offDay > MAX_OFF_DAY_NOTES) continue

@@ -7,7 +7,7 @@ export interface MediaItem {
   relPath: string
   size: number
   kind: 'jpg' | 'png' | 'heic' | 'dng'
-  takenAt: string | null // local wall-clock, YYYY-MM-DDTHH:mm:ss, no timezone
+  takenAt: string | null // what the file itself says: local wall-clock, YYYY-MM-DDTHH:mm:ss, no timezone
   camera: string | null
   orientation: number
   width: number
@@ -16,6 +16,12 @@ export interface MediaItem {
   alt?: number // metres above sea level, only with gps
   speedKmh?: number // GPS speed, only with gps
   utc?: number // ms since 1970 UTC, from the GPS stamp or the camera's UTC offset
+  /** Only without takenAt: the day it counts for, from its file name or set by hand, and its time if known (see ./photoDates). */
+  dated?: { day: string; time?: string; from: 'name' | 'hand' }
+  /** Only without takenAt: the day its file name holds, whether or not it counts. */
+  nameDay?: string
+  /** That day counts by itself, unless one was set by hand. */
+  nameCounts?: true
 }
 
 export type ExifInfo = Pick<MediaItem, 'takenAt' | 'camera' | 'orientation' | 'width' | 'height' | 'gps' | 'alt' | 'speedKmh' | 'utc'>
@@ -208,30 +214,41 @@ function parseWall(s: string): number {
   return Date.UTC(y, mo - 1, da, h, mi, se)
 }
 
+/** When it was taken by the corrected clock, or null when its time of day isn't known (it may still have a day: dayOf). */
 export function correctedTime(item: MediaItem, offsets: Record<string, number>): Date | null {
-  if (!item.takenAt) return null
+  const wall = item.takenAt ?? (item.dated?.time ? `${item.dated.day}T${item.dated.time}` : null)
+  if (!wall) return null
   const off = (item.camera && offsets[item.camera]) || 0
-  return new Date(parseWall(item.takenAt) + off * 60_000)
+  return new Date(parseWall(wall) + off * 60_000)
 }
+
+const byTime = (a: { t: number | null; item: MediaItem }, b: { t: number | null; item: MediaItem }): number =>
+  a.t !== null && b.t !== null ? a.t - b.t : a.t !== null ? -1 : b.t !== null ? 1 : a.item.relPath.localeCompare(b.item.relPath)
 
 const p2 = (n: number) => String(n).padStart(2, '0')
 const dateKey = (d: Date) => `${d.getUTCFullYear()}-${p2(d.getUTCMonth() + 1)}-${p2(d.getUTCDate())}`
 
+/** The day (YYYY-MM-DD) a photo counts for, or null. */
+export function dayOf(item: MediaItem, offsets: Record<string, number>): string | null {
+  const t = correctedTime(item, offsets)
+  return t ? dateKey(t) : item.dated?.day ?? null
+}
+
+/** The photos by day, each day's in time order and then those without a time in name order; those without a day last. */
 export function groupByDay(items: MediaItem[], offsets: Record<string, number>): { day: number; date: string | 'undated'; items: MediaItem[] }[] {
-  const dated = new Map<string, { t: number; item: MediaItem }[]>()
+  const dated = new Map<string, { t: number | null; item: MediaItem }[]>()
   const undated: MediaItem[] = []
   for (const item of items) {
-    const t = correctedTime(item, offsets)
-    if (!t) { undated.push(item); continue }
-    const k = dateKey(t)
+    const k = dayOf(item, offsets)
+    if (k === null) { undated.push(item); continue }
     const arr = dated.get(k) ?? []
-    arr.push({ t: t.getTime(), item })
+    arr.push({ t: correctedTime(item, offsets)?.getTime() ?? null, item })
     dated.set(k, arr)
   }
   const days = [...dated.keys()].sort().map((date, i) => ({
     day: i + 1,
     date,
-    items: dated.get(date)!.sort((a, b) => a.t - b.t).map((x) => x.item),
+    items: dated.get(date)!.sort(byTime).map((x) => x.item),
   }))
   if (undated.length) days.push({ day: days.length + 1, date: 'undated', items: undated })
   return days

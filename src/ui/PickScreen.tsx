@@ -1,6 +1,6 @@
-// Pick screen: the trip's photos by day, auto-picked ones outlined; click to toggle. Photos with
-// no date and videos are shown dimmed (they cannot be placed in the book). Also the per-day pick
-// target, camera clock corrections and the Build / Rebuild button.
+// Pick screen: the trip's photos by day, auto-picked ones outlined; click to toggle. Photos with no date come after
+// them, to be put on a day (see PhotoDates), then the videos, dimmed (they are not used in the book). Also the per-day
+// pick target, camera clock corrections and the Build / Rebuild button.
 import { useEffect, useMemo, useState } from 'react'
 import { BookOpen, Check, ChevronDown } from 'lucide-react'
 import { shortDate } from '../core/dates'
@@ -12,6 +12,7 @@ import { setCameraOffset, setKeepHome, setPicks } from '../core/ops'
 import { Badge, Button } from './kit'
 import { chosenLook, FROM_FILE, FROM_FILE_LABEL, useSavedLooks } from './LooksDialog'
 import { PageSizeSetting } from './PageSizeSetting'
+import { DateBar, DateMark, DATE_WORDS, DatesStrip, usePhotoDates } from './PhotoDates'
 import { PhotoGrid, PhotoThumb, type GridSection } from './PhotoGrid'
 import { useBook } from './useBook'
 
@@ -22,9 +23,8 @@ export const MAX_PER_DAY = 15
 /** 'YYYY-MM-DD' -> '5 Nov 2024' (split, never parsed, so the viewer's timezone never shifts the day). */
 export const formatDay = shortDate
 
-interface Cell { id: string; label: string; item?: MediaItem; reason?: string }
+interface Cell { id: string; label: string; item?: MediaItem; undated?: true; reason?: string }
 
-const NO_DATE = 'No date: it cannot be placed on a day'
 const VIDEO = 'Video: not used in the book — add a QR code to link to it instead'
 
 interface Props {
@@ -45,18 +45,26 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
   const picked = useMemo(() => new Set(book.picks), [book.picks])
   const days = useMemo(() => groupByDay(items, book.cameraOffsetsMin), [items, book.cameraOffsetsMin])
 
+  const dates = usePhotoDates(items, days)
+  const { allSelected, selectAll } = dates
+
   const sections = useMemo<GridSection<Cell>[]>(() => {
     const out: GridSection<Cell>[] = []
     for (const d of days) {
       const undated = d.date === 'undated'
-      const cells = d.items.map<Cell>((it) => ({ id: it.id, label: it.relPath, item: it, ...(undated ? { reason: NO_DATE } : {}) }))
+      const cells = d.items.map<Cell>((it) => ({ id: it.id, label: it.relPath, item: it, ...(undated ? { undated } : {}) }))
       const n = undated ? 0 : d.items.filter((it) => picked.has(it.id)).length
       out.push({
         key: d.date, items: cells,
-        header: (
+        header: undated ? (
+          <div className="tb-pick__undated">
+            <h3 className="tb-pick__day"><span className="tb-pick__day-title">No date</span> <Badge>{cells.length} not used</Badge></h3>
+            <Button size="sm" variant="ghost" onClick={() => selectAll()}>{allSelected ? 'Select none' : 'Select all'}</Button>
+          </div>
+        ) : (
           <h3 className="tb-pick__day">
-            <span className="tb-pick__day-title">{undated ? 'Undated' : `Day ${d.day} · ${formatDay(d.date)}`}</span>{' '}
-            <Badge tone={undated || n === 0 ? 'neutral' : 'success'}>{undated ? `${cells.length} not used` : `${n}/${cells.length} picked`}</Badge>
+            <span className="tb-pick__day-title">{`Day ${d.day} · ${formatDay(d.date)}`}</span>{' '}
+            <Badge tone={n === 0 ? 'neutral' : 'success'}>{`${n}/${cells.length} picked`}</Badge>
           </h3>
         ),
       })
@@ -68,7 +76,7 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
       })
     }
     return out
-  }, [days, videos, picked])
+  }, [days, videos, picked, allSelected, dates.selected]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const pickable = useMemo(() => new Set(days.filter((d) => d.date !== 'undated').flatMap((d) => d.items.map((i) => i.id))), [days])
   const pickedCount = book.picks.filter((id) => pickable.has(id)).length
@@ -79,16 +87,36 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
   }
 
   const renderCell = (c: Cell) => {
+    if (c.undated) return renderUndated(c)
     const on = !c.reason && picked.has(c.id)
-    return (
+    const from = c.item?.dated && DATE_WORDS[c.item.dated.from]
+    const tile = (
       <button type="button" aria-pressed={c.reason ? undefined : on} disabled={!!c.reason}
-        aria-label={c.reason ? `${c.label} (${c.reason.split(':')[0].toLowerCase()})` : `${c.label}${on ? ', picked' : ', not picked'}`}
-        title={c.reason ?? c.label} onClick={() => toggle(c.id)}
+        aria-label={c.reason ? `${c.label} (${c.reason.split(':')[0].toLowerCase()})` : `${c.label}${from ? `, ${from.toLowerCase()}` : ''}${on ? ', picked' : ', not picked'}`}
+        title={c.reason ?? (from ? `${c.label}. ${from}.` : c.label)} onClick={() => toggle(c.id)}
         className={`tb-pick__tile${on ? ' is-picked' : ''}${c.reason ? ' is-unusable' : ''}`}>
         <span className="tb-pick__media">
           {c.item ? <PhotoThumb id={c.id} alt={c.label} /> : <span className="tb-pick__name">{c.label}</span>}
         </span>
         {c.reason && <span className="tb-pick__tag">{c.reason.split(':')[0]}</span>}
+        {on && <span aria-hidden="true" className="tb-pick__check"><Check className="tb-icon" strokeWidth={3} /></span>}
+      </button>
+    )
+    if (!from) return tile
+    return <div className={`tb-pick__cell${dates.selected.has(c.id) ? ' is-selected' : ''}`}>{tile}<DateMark item={c.item!} dates={dates} /></div>
+  }
+
+  /** A photo without a day: pressing it selects it, to be put on one. */
+  const renderUndated = (c: Cell) => {
+    const on = dates.selected.has(c.id), named = c.item?.nameDay
+    return (
+      <button type="button" data-date-tile={c.id} tabIndex={c.id === dates.active ? 0 : -1} aria-pressed={on}
+        aria-label={`${c.label}, no date${named ? `, its name says ${formatDay(named)}` : ''}`}
+        title={`${c.label}. No date${named ? `, but its name says ${formatDay(named)}` : ''}.`}
+        onClick={(e) => dates.press(c.id, e)} onKeyDown={(e) => dates.onKeyDown(c.id, e)} onKeyUp={dates.onKeyUp}
+        className={`tb-pick__tile tb-pick__tile--undated${on ? ' is-selected' : ''}`}>
+        <span className="tb-pick__media"><PhotoThumb id={c.id} alt="" /></span>
+        <span className="tb-pick__tag">{named ? `${formatDay(named)}?` : 'No date'}</span>
         {on && <span aria-hidden="true" className="tb-pick__check"><Check className="tb-icon" strokeWidth={3} /></span>}
       </button>
     )
@@ -125,7 +153,9 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
           </details>
         )}
       </div>
-      <PhotoGrid label="Trip photos" sections={sections} itemKey={(c) => c.id} renderItem={renderCell} />
+      <DatesStrip dates={dates} />
+      <PhotoGrid label="Trip photos" sections={sections} itemKey={(c) => c.id} renderItem={renderCell} pinned={dates.active} colsRef={dates.cols} />
+      <DateBar dates={dates} days={days} />
     </div>
   )
 }

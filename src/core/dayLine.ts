@@ -2,10 +2,11 @@
 import { dayLineText } from './lang'
 import type { MediaItem } from './media'
 
-/** The largest altitude (m) among the items, or null when none has one. Those in `airborne` (see ./flight) are left out. */
+/** The largest altitude (m) among the items, or null when none has one. Those in `airborne` (see ./flight) are left out, and
+ * those without a time, which can't be told from a plane's window photos. */
 export function highestAlt(items: MediaItem[], airborne?: ReadonlySet<string>): number | null {
   let most: number | null = null
-  for (const i of items) if (i.alt !== undefined && !airborne?.has(i.id) && (most === null || i.alt > most)) most = i.alt
+  for (const i of items) if (i.alt !== undefined && !(i.dated && !i.dated.time) && !airborne?.has(i.id) && (most === null || i.alt > most)) most = i.alt
   return most
 }
 

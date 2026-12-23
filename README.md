@@ -62,6 +62,10 @@ saved as `travelbook.json` in your trip folder (and, as a backup, in your browse
 1. **Open trip folder** and choose the folder with your photos (JPG, PNG, HEIC and DNG previews).
 2. **Pick**: the app suggests the best photos (sharp, well exposed, no near-duplicates). Toggle
    photos, move the target slider, and fix camera clock offsets if a camera was off.
+   - Photos without a date in their data, such as those sent by WhatsApp, get the day in their file
+     name when it falls within the trip. They carry a small mark, and you can change the day.
+   - The rest are under **No date**: select one or many (Shift for a range, Ctrl+A for all) and
+     put them on a day of the trip or on another date. That also picks them.
 3. **Crew**: add everyone on the trip, with an optional nickname, face photo and a personal
    dedication note. Each person gets their own dedication page in their copy.
 4. **Build book**, then edit: drag, resize and rotate photos; edit captions and text; add stickers,

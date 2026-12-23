@@ -10,6 +10,8 @@ export interface PhotoRef {
   takenAt: string | null // ISO local time
   /** The nearest named place to where it was taken, from the offline place list; absent when unknown. */
   place?: string
+  /** The day (YYYY-MM-DD) the owner put a photo without a date on, or null where they took away the one in its file name. */
+  setDay?: string | null
 }
 export const PLACE_MAX_CHARS = 200
 export type FontId = 'caveat' | 'kalam' | 'special-elite' | 'patrick-hand' | 'shadows' | 'amatic' | 'playfair' | 'nunito'

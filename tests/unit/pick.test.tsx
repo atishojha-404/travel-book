@@ -79,15 +79,15 @@ describe('PickScreen', () => {
     expect(api().book.picks.sort()).toEqual(['p0.jpg', 'p1.jpg'])
   })
 
-  it('undated photos and videos are dimmed with a reason and cannot be picked', () => {
+  it('a photo without a date is not picked but selected, and videos are dimmed with a reason', () => {
     const { api } = setup([item(0), item(1, { id: 'nodate.jpg', relPath: 'nodate.jpg', takenAt: null })], { videos: ['clip.MOV'] })
     const undated = screen.getByRole('button', { name: /nodate\.jpg/ }) as HTMLButtonElement
-    expect(undated.disabled).toBe(true)
+    expect(undated.disabled).toBe(false)
     expect(undated.title).toMatch(/no date/i)
-    expect(undated.classList.contains('is-unusable')).toBe(true)
     expect(undated.textContent).toMatch(/no date/i) // labelled on the tile, not only in the tooltip
     fireEvent.click(undated)
     expect(api().book.picks).toEqual([])
+    expect(undated.getAttribute('aria-pressed')).toBe('true')
     const video = screen.getByRole('button', { name: /clip\.MOV/ }) as HTMLButtonElement
     expect(video.disabled).toBe(true)
     expect(video.title).toMatch(/video/i)

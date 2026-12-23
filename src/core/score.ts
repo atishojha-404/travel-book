@@ -129,12 +129,14 @@ export function isRejected(f: Features): boolean {
   return f.meanLuma < MIN_LUMA || f.meanLuma > MAX_LUMA || f.clipped > MAX_CLIPPED || f.isScreenshot || !!f.isTiny
 }
 
-interface Cand { id: string; t: number; f: Features; q: number }
+/** `t` is null when its time isn't known; `at` is its place in the day. */
+interface Cand { id: string; t: number | null; at: number; f: Features; q: number }
 
 function isNearDup(a: Cand, b: Cand): boolean {
   const d = hamming(a.f.dhash, b.f.dhash)
   if (d <= DUP_HAMMING_ANY_TIME) return true
-  return d <= DUP_HAMMING_BURST && Math.abs(a.t - b.t) <= DUP_BURST_SECONDS * 1000
+  // Photos whose time isn't known are no burst.
+  return d <= DUP_HAMMING_BURST && a.t !== null && b.t !== null && Math.abs(a.t - b.t) <= DUP_BURST_SECONDS * 1000
 }
 
 export function pickPhotos(items: MediaItem[], feats: Map<string, Features>, offsets: Record<string, number>, targetPerDay = 8): string[] {
@@ -142,29 +144,33 @@ export function pickPhotos(items: MediaItem[], feats: Map<string, Features>, off
   for (const day of groupByDay(items, offsets)) {
     if (day.date === 'undated') continue
     const cands: Cand[] = []
-    for (const item of day.items) {
+    for (const [at, item] of day.items.entries()) {
       const f = feats.get(item.id)
       const t = correctedTime(item, offsets)
-      if (!f || !t || isRejected(f)) continue
-      cands.push({ id: item.id, t: t.getTime(), f, q: qualityScore(f) })
+      if (!f || isRejected(f)) continue
+      cands.push({ id: item.id, t: t?.getTime() ?? null, at, f, q: qualityScore(f) })
     }
     // Near-duplicates: best quality first, drop anything close to an already kept photo.
-    cands.sort((a, b) => b.q - a.q || a.t - b.t)
+    cands.sort((a, b) => b.q - a.q || a.at - b.at)
     const good: Cand[] = []
     for (const c of cands) if (!good.some((k) => isNearDup(c, k))) good.push(c)
     if (!good.length) continue
 
     const n = Math.min(good.length, targetPerDay, Math.max(2, Math.round(good.length * 0.25)))
-    const t0 = Math.min(...good.map((c) => c.t))
-    const range = Math.max(...good.map((c) => c.t)) - t0
+    // Photos without a time get their share of the day by quality; the others are spread over its hours.
+    const timed = good.filter((c): c is Cand & { t: number } => c.t !== null)
+    const slots = timed.length ? Math.max(1, Math.round((n * timed.length) / good.length)) : 0
+    const t0 = Math.min(...timed.map((c) => c.t))
+    const range = Math.max(...timed.map((c) => c.t)) - t0
     const chosen = new Set<Cand>()
-    for (let s = 0; s < n; s++) {
+    for (let s = 0; s < slots; s++) {
       // good is already sorted by quality, so the first match is the slot's best.
-      const best = good.find((c) => Math.min(n - 1, range ? Math.floor(((c.t - t0) / range) * n) : 0) === s)
+      const best = timed.find((c) => Math.min(slots - 1, range ? Math.floor(((c.t - t0) / range) * slots) : 0) === s)
       if (best) chosen.add(best)
     }
-    for (const c of good) { if (chosen.size >= n) break; chosen.add(c) }
-    picks.push(...[...chosen].sort((a, b) => a.t - b.t).map((c) => c.id))
+    for (const c of timed) { if (chosen.size >= slots) break; chosen.add(c) }
+    for (const c of good) { if (chosen.size >= n) break; if (c.t === null) chosen.add(c) }
+    picks.push(...[...chosen].sort((a, b) => a.at - b.at).map((c) => c.id))
   }
   return picks
 }

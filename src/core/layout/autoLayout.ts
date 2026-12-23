@@ -1,7 +1,7 @@
 // Building a whole book from the trip: cover, crew and dedication pages, a page or more per day of picks, padding
 // to a multiple of 4, and the back cover. Kept apart from diary.ts so the back cover (which builds on diary.ts) can
 // be filled here without an import cycle.
-import { groupByDay, correctedTime, type MediaItem } from '../media'
+import { dayOf, groupByDay, type MediaItem } from '../media'
 import { type Book, type Element, type Page, uid } from '../model'
 import type { Said } from '../lang'
 import { rendered } from '../language'
@@ -24,9 +24,6 @@ import { fitWidth } from './specialCommon'
 import { chapterOpener, findChapters } from './chapters'
 import { routePoints, routeUsable } from './routeMap'
 import { padToMultipleOf4, pageSide } from './spreads'
-
-const pad2 = (n: number) => String(n).padStart(2, '0')
-const isoDate = (d: Date) => `${d.getUTCFullYear()}-${pad2(d.getUTCMonth() + 1)}-${pad2(d.getUTCDate())}`
 
 /**
  * What a photo's draft caption says: `Day N · sunrise` (or `sunset`) when its place and world time put it in the low
@@ -66,8 +63,8 @@ export function autoLayout(book: Book, items: MediaItem[], features?: Map<string
   const offsets = book.cameraOffsetsMin
 
   // Date range spans every dated item, picked or not.
-  const times = items.map((i) => correctedTime(i, offsets)).filter((d): d is Date => d !== null).map((d) => d.getTime()).sort((a, b) => a - b)
-  const dateRange: Book['dateRange'] = times.length ? [isoDate(new Date(times[0])), isoDate(new Date(times[times.length - 1]))] : null
+  const allDays = items.map((i) => dayOf(i, offsets)).filter((d): d is string => d !== null).sort()
+  const dateRange: Book['dateRange'] = allDays.length ? [allDays[0], allDays[allDays.length - 1]] : null
   let next: Book = { ...book, dateRange }
 
   const days = groupByDay(items.filter((i) => picked.has(i.id)), offsets).filter((g) => g.date !== 'undated' && g.items.length)

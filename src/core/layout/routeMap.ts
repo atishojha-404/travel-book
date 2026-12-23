@@ -1,6 +1,6 @@
 import { mostCommonPlace } from '../dayPlace'
 import { doodleFromStrokes } from '../doodle'
-import { correctedTime, groupByDay, type MediaItem } from '../media'
+import { correctedTime, dayOf, groupByDay, type MediaItem } from '../media'
 import { uid, type Book, type Box, type Element, type Page } from '../model'
 import { STYLES } from '../styles'
 import { safeBox } from '../units'
@@ -48,8 +48,8 @@ interface PhotoPoint extends RoutePoint { id: string }
 /** Picked photos with gps and a time, in time order, without bad fixes, bursts at one spot and spikes. */
 function cleanedPoints(book: Book, items: MediaItem[]): PhotoPoint[] {
   const picks = new Set(book.picks)
-  // Day numbers come from every dated pick, with or without gps, so they match the book's day pages.
-  const picked = items.filter((i) => picks.has(i.id) && i.takenAt)
+  // Day numbers come from every pick with a day, with or without gps or a time, so they match the book's day pages.
+  const picked = items.filter((i) => picks.has(i.id) && dayOf(i, book.cameraOffsetsMin) !== null)
   const raw: PhotoPoint[] = []
   for (const { day, items: dayItems } of groupByDay(picked, book.cameraOffsetsMin)) {
     for (const i of dayItems) {

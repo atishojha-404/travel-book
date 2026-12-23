@@ -1,0 +1,135 @@
+// The day of a photo whose own data has none: set by hand (kept in the book, `PhotoRef.setDay`) or read from its file
+// name. This is the one place it is worked out; everything else reads `dated` through correctedTime, dayOf and
+// groupByDay (./media). `takenAt` is left alone: books are matched to renamed files by it, so it only ever says what
+// the file itself says.
+import { isRealDay } from './dates'
+import { dayOf, type MediaItem } from './media'
+import type { Book, PhotoRef } from './model'
+import type { Op } from './ops'
+
+export interface NameDate {
+  day: string // YYYY-MM-DD
+  /** Local time of day, HH:mm:ss, when the name has one that is the photo's. */
+  time?: string
+  /** The name was given when the photo was taken, so its day counts wherever it falls. */
+  sure: boolean
+}
+
+export const MIN_NAME_DAY = '1990-01-01'
+const p2 = (n: number) => String(n).padStart(2, '0')
+/** The day after today by this computer's clock: a photo may come from a place where it is tomorrow already. */
+export function tomorrow(now = new Date()): string {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+  return `${d.getFullYear()}-${p2(d.getMonth() + 1)}-${p2(d.getDate())}`
+}
+
+// No lookbehind anywhere here: older Safaris refuse the whole script over one.
+const DATE = /(\d{4})([-.]?)(\d{2})\2(\d{2})/g
+/** Right after a date: a time with or without separators, thousandths, AM or PM. */
+const TIME = /^(?:[-_T ]|\s\p{L}{1,3}\s)?(?:(\d{2})(\d{2})(\d{2})|(\d{1,2})([-.:])(\d{2})\5(\d{2}))(?:[-_.]?\d{3})?(?!\d)(?:\s?([AP])M\b)?/iu
+/** What may stand right before a date that is written without separators. */
+const GLUED = /(?:^|[^A-Za-z])(?:IMG|MVIMG|VID|Screenshot)$/i
+/** Named when sent, not when taken. */
+const CHAT = /(?:^|[^A-Za-z])(?:WhatsApp|Telegram)(?![A-Za-z])|-WA\d+|(?:^|[^A-Za-z])signal-\d|(?:^|[^A-Za-z0-9])photo_\d{4}-\d{2}-\d{2}_/i
+/** Pixel phones name photos in world time, which is hours off and can be the day before or after. */
+const WORLD_TIME = /(?:^|[^A-Za-z])PXL_\d/i
+const SCREENSHOT = /screen ?shot/i
+
+function timeAfter(rest: string): { time?: string; length: number } | null {
+  const m = TIME.exec(rest)
+  if (!m) return null
+  let h = Number(m[1] ?? m[4])
+  const half = m[8]?.toUpperCase()
+  if (half && (h < 1 || h > 12)) return { length: m[0].length }
+  if (half) h = (h % 12) + (half === 'P' ? 12 : 0)
+  const mi = m[2] ?? m[6], s = m[3] ?? m[7]
+  return h < 24 && Number(mi) < 60 && Number(s) < 60 ? { time: `${p2(h)}:${mi}:${s}`, length: m[0].length } : { length: m[0].length }
+}
+
+/**
+ * The date a file name holds, or null. It must be a real day from 1990 to tomorrow and stand by itself, not inside a
+ * longer number or word; a name with two different days says nothing.
+ */
+export function dateFromName(relPath: string, last = tomorrow()): NameDate | null {
+  const name = relPath.slice(relPath.lastIndexOf('/') + 1).replace(/\.[^.]*$/, '').slice(0, 300)
+  let day: string | null = null, time: string | undefined
+  for (const m of name.matchAll(DATE)) {
+    const before = name.slice(0, m.index), rest = name.slice(m.index + m[0].length)
+    if (/\d$/.test(before) || /\d[-.]$/.test(before) || (/[A-Za-z]$/.test(before) && !(m[2] === '' && GLUED.test(before)))) continue
+    const at = timeAfter(rest)
+    // Digits right after the date are its time or part of another number.
+    if (/^\d/.test(rest) ? !at?.time : !at && /^[A-Za-z]/.test(rest)) continue
+    const iso = `${m[1]}-${m[3]}-${m[4]}`
+    if (!isRealDay(iso) || iso < MIN_NAME_DAY || iso > last) continue
+    if (day !== null && day !== iso) return null
+    day = iso
+    time ??= at?.time
+  }
+  if (day === null) return null
+  if (CHAT.test(name) || WORLD_TIME.test(name)) return { day, sure: false }
+  return { day, ...(time ? { time } : {}), sure: !SCREENSHOT.test(name) }
+}
+
+/** An item as it was scanned, without the days of an earlier datedItems. */
+function bare(i: MediaItem): MediaItem {
+  if (!i.dated && !i.nameDay) return i
+  const { dated: _d, nameDay: _n, nameCounts: _c, ...rest } = i
+  void _d; void _n; void _c
+  return rest
+}
+
+/**
+ * The scanned photos with the days that stand in where their own data has none. A day set by hand wins. A date from the
+ * name counts by itself when the name was given on taking the photo; one from a chat (or a screenshot) only from the
+ * first to the last day the other photos are known to cover, or when there are no such days. Otherwise it is only
+ * offered (`nameDay`). The same list when there is nothing to add.
+ */
+export function datedItems(items: MediaItem[], photos: readonly PhotoRef[], offsets: Record<string, number>, last = tomorrow()): MediaItem[] {
+  if (items.every((i) => i.takenAt)) return items
+  const byHand = new Map(photos.flatMap((p) => (p.setDay === undefined ? [] : [[p.id, p.setDay] as const])))
+  const names = items.map((i) => (i.takenAt ? null : dateFromName(i.relPath, last)))
+  const named = (i: MediaItem, n: NameDate): MediaItem => ({ ...i, dated: { day: n.day, ...(n.time ? { time: n.time } : {}), from: 'name' } })
+  let first: string | null = null, end: string | null = null
+  items.forEach((i, k) => {
+    const n = names[k]
+    const day = i.takenAt ? dayOf(i, offsets) : n?.sure ? dayOf(named(i, n), offsets) : null
+    if (day === null) return
+    if (first === null || day < first) first = day
+    if (end === null || day > end) end = day
+  })
+  const inTrip = (day: string) => first === null || end === null || (day >= first && day <= end)
+  let changed = false
+  const out = items.map((given, k) => {
+    if (given.takenAt) return given
+    const i = bare(given), n = names[k], hand = byHand.get(i.id)
+    if (!n && !hand) return i
+    changed = true
+    const counts = !!n && (n.sure || inTrip(n.day))
+    const offered: Partial<MediaItem> = n ? { nameDay: n.day, ...(counts ? { nameCounts: true } : {}) } : {}
+    if (hand !== undefined) return { ...i, ...offered, ...(hand ? { dated: { day: hand, from: 'hand' as const } } : {}) }
+    return { ...(counts ? named(i, n) : i), ...offered }
+  })
+  return changed ? out : items
+}
+
+/**
+ * Puts photos on a day and picks them, or with null takes their date away and the pick with it; undefined goes back to
+ * the date in the file name. All in one edit. That a date was taken away is noted only where the name would give it back.
+ */
+export const setPhotoDays = (days: ReadonlyMap<string, string | null | undefined>): Op => (b: Book) => {
+  const add = new Set<string>(), drop = new Set<string>()
+  let changed = false
+  const photos = b.photos.map((p) => {
+    if (!days.has(p.id)) return p
+    let day = days.get(p.id)
+    if (day === null) { drop.add(p.id); if (!dateFromName(p.relPath)) day = undefined } else add.add(p.id)
+    if (p.setDay === day) return p
+    changed = true
+    const { setDay: _old, ...rest } = p
+    void _old
+    return day === undefined ? rest : { ...rest, setDay: day }
+  })
+  for (const id of b.picks) add.delete(id)
+  const picks = add.size || b.picks.some((id) => drop.has(id)) ? [...b.picks.filter((id) => !drop.has(id)), ...add] : b.picks
+  return changed || picks !== b.picks ? { ...b, ...(changed ? { photos } : {}), picks } : b
+}

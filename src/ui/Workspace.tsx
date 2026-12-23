@@ -3,12 +3,13 @@
 // thumbnails finish, and (re)building the layout.
 import { FolderOpen, History } from 'lucide-react'
 import { CreditsLink } from './CreditsLink'
-import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { autoLayout } from '../core/layout/autoLayout'
 import { groupByDay, type MediaItem } from '../core/media'
 import { spreadOf } from '../core/layout/spreads'
 import type { Book } from '../core/model'
 import { setPicks, setTrim } from '../core/ops'
+import { datedItems } from '../core/photoDates'
 import { namePhotos, needsPlaces } from '../core/places'
 import type { PrintIssue } from '../core/printCheck'
 import { pickPhotos, type Features } from '../core/score'
@@ -60,8 +61,11 @@ function savedPerDay(items: MediaItem[], picks: string[], offsets: Record<string
   return most ? Math.min(MAX_PER_DAY, Math.max(MIN_PER_DAY, most)) : PICKS_PER_DAY
 }
 
-export function Workspace({ assets, items, videos, features, phase, autoPick, onChangeFolder, status, folder = null, folderKey = '', relink = null }: Props) {
+export function Workspace({ assets, items: scanned, videos, features, phase, autoPick, onChangeFolder, status, folder = null, folderKey = '', relink = null }: Props) {
   const { book, apply, rewriteQuiet, keepVersion } = useBook()
+  // Every screen and every build gets the photos on the days they count for (see photoDates), not only as scanned.
+  const items = useMemo(() => datedItems(scanned, book.photos, book.cameraOffsetsMin), [scanned, book.photos, book.cameraOffsetsMin])
+  const itemsFor = (b: Book) => datedItems(scanned, b.photos, b.cameraOffsetsMin)
   const friendsNotesWarning = (hasFriendNotes(book) ? FRIENDS_NOTES_WARNING : '') + (hasWriting(book) ? WRITING_WARNING : '')
   const hasPages = book.pages.length > 0
   const [chosen, setTab] = useState<Tab>(hasPages ? 'edit' : 'pick')
@@ -92,7 +96,11 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
   useEffect(() => {
     if (!autoPick || phase !== 'done' || picked.current) return
     picked.current = true
-    rePick(perDay)
+    // Photos put on a day while the thumbnails were still arriving stay picked.
+    apply((b) => {
+      const auto = pickPhotos(itemsFor(b), features, b.cameraOffsetsMin, perDay), have = new Set(auto), kept = new Set(b.picks)
+      return setPicks([...auto, ...b.photos.flatMap((p) => (p.setDay && kept.has(p.id) && !have.has(p.id) ? [p.id] : []))])(b)
+    })
   }) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Photo place names, looked up once the trip's photos are read (a new scan or a reopened book). Opening is not an
@@ -131,7 +139,7 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
     const rebuild = hasPages
     void layOutAfterPlaces(() => {
       if (rebuild) void keepVersion('before-build')
-      apply((b) => autoLayout(b, items, features))
+      apply((b) => autoLayout(b, itemsFor(b), features)) // as the book is now: dates may have been set meanwhile
       setSpread(0)
       setTab('edit')
     })
@@ -149,7 +157,7 @@ export function Workspace({ assets, items, videos, features, phase, autoPick, on
     if (!t) return
     void layOutAfterPlaces(() => {
       void keepVersion('before-page-size')
-      apply((b) => autoLayout(setTrim(t)(b), items, features))
+      apply((b) => autoLayout(setTrim(t)(b), itemsFor(b), features))
       setSpread(0)
       setTab('edit')
     })

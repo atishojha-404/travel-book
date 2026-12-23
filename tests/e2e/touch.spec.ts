@@ -1,6 +1,8 @@
 // Editing by finger, with real touches (Chrome's own, several at once), on phones and tablets.
 import { expect, test, type Browser, type Locator, type Page } from '@playwright/test'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
+import { PDFDocument } from 'pdf-lib'
 
 const TRIP = fileURLToPath(new URL('../fixtures/trip', import.meta.url))
 const PHONE = [390, 844] as const
@@ -407,3 +409,72 @@ test('why something cannot be used is written where there is no mouse to point w
     await page.context().close()
   }
 })
+
+for (const dim of [PHONE, [820, 1180]] as Dim[]) {
+  test(`a whole book by finger at ${dim.join('x')}`, async ({ browser }) => {
+    test.setTimeout(90_000)
+    const page = await openAt(browser, dim), f = await fingers(page), phone = dim[0] < 700
+    const errors: string[] = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    const s = (await stage(page).boundingBox())!, foot = s.y + s.height - 30, bar = (name: string) => page.getByRole('toolbar').getByRole('button', { name, exact: true })
+    const swipe = async () => { await f.drag(s.x + s.width * 0.75, foot, s.x + s.width * 0.25, foot) }
+    for (let i = 0; i < (phone ? 3 : 2); i++) await swipe()
+    // A photo: moved, made smaller, turned.
+    const photo = photos(page).first(), [x, y] = await middle(photo)
+    await f.tap(x, y)
+    const s0 = await state(page)
+    await f.drag(x, y, x + 20, y + 40)
+    await dragHandle(page, f, 'se', -40, -40)
+    const s1 = await state(page)
+    expect(s1.w).toBeLessThan(s0.w); expect(s1.w / s1.h).toBeCloseTo(s0.w / s0.h, 1); expect(s1.y).toBeGreaterThan(s0.y)
+    const [cx, cy] = await middle(selected(page)), [hx, hy] = await middle(selected(page).locator('[data-handle="rotate"]')), r = Math.hypot(hx - cx, hy - cy)
+    await f.down(1, hx, hy); await f.move({ 1: [cx + r * Math.sin(0.02), cy - r * Math.cos(0.02)] }); await f.up(1)
+    const kept = await state(page), id = await selected(page).getAttribute('data-id')
+    expect(kept.turn).toBe(0) // settled upright
+    await bar('Done').tap()
+    // Zoomed in, a line; then a sticker, pulled to a corner.
+    await pinch(f, s.x + s.width / 2, s.y + s.height / 2, 100, 200)
+    await bar('Add').tap(); await page.locator('.tb-drawer').getByRole('button', { name: 'Draw' }).tap()
+    await f.drag(s.x + s.width / 2 + 20, s.y + s.height / 2, s.x + s.width / 2 + 120, s.y + s.height / 2 + 40, 12)
+    await page.getByRole('button', { name: 'Done' }).tap()
+    await page.getByRole('button', { name: 'Fit' }).tap()
+    await expect(page.locator('[data-type=doodle]')).toHaveCount(1)
+    await bar('Stickers').tap(); await page.locator('.tb-drawer').getByRole('button', { name: 'Snow-capped mountain' }).tap()
+    const [sx, sy] = await middle(selected(page)), p = (await page.getByTestId('page').last().boundingBox())!
+    await f.drag(sx, sy, p.x + p.width - 40, p.y + 40)
+    const sticker = await state(page)
+    expect(sticker.x).toBeGreaterThan(0.6); expect(sticker.y).toBeLessThan(0.2)
+    await undo(page).tap(); await page.getByRole('button', { name: 'Redo' }).tap()
+    await expect.poll(() => state(page)).toEqual(sticker)
+    await bar('Done').tap()
+    // The PDF, twice, with looking about in between.
+    const pages = Number(await page.getByTestId('editor').getAttribute('data-pages'))
+    const goTo = async (step: string) => {
+      if (phone) { await page.getByRole('button', { name: /^Step: / }).tap(); await page.getByRole('menuitem', { name: step }).tap() }
+      else await page.getByRole('navigation', { name: 'Book steps' }).getByRole('button', { name: step }).tap()
+    }
+    const pdf = async () => {
+      const download = page.waitForEvent('download')
+      await page.getByRole('button', { name: 'Export PDFs' }).tap()
+      return readFileSync(await (await download).path())
+    }
+    await page.clock.setFixedTime(new Date('2026-12-23T10:00:00'))
+    await goTo('Export'); await page.getByRole('radio', { name: /^Screen/ }).check()
+    const one = await pdf()
+    expect((await PDFDocument.load(one)).getPageCount()).toBe(pages)
+    await goTo('Edit')
+    await pinch(f, s.x + s.width / 2, s.y + s.height / 2, 100, 250); await f.drag(s.x + 100, foot, s.x + 200, foot - 100)
+    await page.getByRole('button', { name: 'Fit' }).tap()
+    await photos(page).first().tap(); await swipe()
+    await goTo('Export')
+    expect((await pdf()).equals(one)).toBe(true)
+    // And the photo is where it was left.
+    await goTo('Edit')
+    const el = page.locator(`[data-testid=el][data-id="${id}"]`)
+    for (let i = 0; i < 3 && !(await el.count()); i++) await page.getByRole('button', { name: /^Previous (page|spread)$/ }).tap()
+    await el.tap()
+    expect(await state(page)).toEqual(kept)
+    expect(errors).toEqual([])
+    await page.context().close()
+  })
+}

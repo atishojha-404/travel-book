@@ -4185,8 +4185,12 @@ html:not([data-size='wide']) .tb-editor__main {
 
   /* 44 px buttons in a header that is still one row of 56. */
   .tb-header--compact {
-    padding-block: 5px;
-    padding-top: max(5px, env(safe-area-inset-top));
+    padding-block: 4px;
+    padding-top: max(4px, env(safe-area-inset-top));
+  }
+
+  .tb-header--compact .tb-stepper {
+    padding-block: 0;
   }
 
   [data-size='small'] .tb-header--compact,

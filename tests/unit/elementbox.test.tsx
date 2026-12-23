@@ -632,6 +632,11 @@ describe('by finger', () => {
     t.press(t.handle('se'), 'touch', [[0, 0], [100, 0]])
     expect(ratio()).not.toBeCloseTo(1.5, 1)
   })
+  it('a handle answers to a small pull, so that a slight tilt can be put right', () => {
+    const t = touchSetup(photo())
+    t.press(t.handle('se'), 'touch', [[0, 0], [5, 0]])
+    expect(t.now().box.w).toBeGreaterThan(60)
+  })
   it('text is always resized freely', () => {
     const t = touchSetup({ id: 'e1', type: 'text', box: { x: 60, y: 60, w: 60, h: 20 }, rotation: 0, text: 'Hi', font: 'kalam', sizePt: 14, color: '#000000', align: 'left' })
     expect(t.queryByRole('button', { name: 'Keep shape' })).toBeNull()

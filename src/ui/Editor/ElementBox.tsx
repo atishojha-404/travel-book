@@ -127,7 +127,7 @@ export function ElementBox({ el, pageId, scale, selected, keepShape = false, dra
   function next(e: PointerEvent<HTMLElement>): { box: Box; rotation: number } | null {
     const g = gesture.current
     if (!g) return null
-    if (!g.active && Math.hypot(e.clientX - g.px, e.clientY - g.py) < (isFinger(e) ? TAP_SLOP : DRAG_THRESHOLD_PX)) return null
+    if (!g.active && Math.hypot(e.clientX - g.px, e.clientY - g.py) < (isFinger(e) && g.kind === 'move' ? TAP_SLOP : DRAG_THRESHOLD_PX)) return null // a handle is held on purpose
     g.active = true
     if (g.kind === 'move') {
       const dx = (e.clientX - g.x0) / scale, dy = (e.clientY - g.y0) / scale

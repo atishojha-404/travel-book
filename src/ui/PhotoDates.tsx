@@ -197,6 +197,7 @@ export function DateBar({ dates, days }: { dates: PhotoDates; days: Day[] }) {
       <IconButton size="sm" label="Clear the selection" icon={<X />} onClick={() => { dates.clear(); dates.start() }} />
       <Button size="sm" variant="ghost" aria-pressed={dates.rangeNext} title="Then press another photo: all from the last one you pressed to it are selected"
         className="tb-datebar__range" onClick={() => dates.setRangeNext(!dates.rangeNext)}>Select a range</Button>
+      {dates.rangeNext && <span className="tb-why">Now tap another photo: all up to it are selected</span>}
       <span className="tb-datebar__put">
         <label className="tb-pick__field">Put on
           <select className="tb-select" value={day} onChange={(e) => { setChoice(e.target.value); setOther(null) }}>

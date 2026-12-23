@@ -144,13 +144,13 @@ describe('Draw mode', () => {
     expect(t.api().canUndo).toBe(false)
   })
 
-  it('a second pointer while drawing is ignored', () => {
+  it('while a pen draws, a palm on the screen is ignored', () => {
     const t = setup()
     fireEvent.click(t.drawButton())
     const el = t.layer('p3')!
-    const at = (x: number, y: number, id: number) => ({ clientX: x * SCALE, clientY: y * SCALE, pointerId: id, button: 0, pointerType: 'touch' })
+    const at = (x: number, y: number, id: number) => ({ clientX: x * SCALE, clientY: y * SCALE, pointerId: id, button: 0, pointerType: id === 1 ? 'pen' : 'touch' })
     fireEvent.pointerDown(el, at(20, 20, 1))
-    fireEvent.pointerDown(el, at(100, 100, 2)) // a second finger
+    fireEvent.pointerDown(el, at(100, 100, 2)) // the palm
     fireEvent.pointerMove(el, at(120, 120, 2))
     fireEvent.pointerMove(el, at(40, 20, 1))
     fireEvent.pointerUp(el, at(120, 120, 2))
@@ -162,6 +162,34 @@ describe('Draw mode', () => {
     // Only the first finger's line: the box stays near y = 20 mm and left of x = 100 mm.
     expect(d[0].box.y + d[0].box.h).toBeLessThan(30)
     expect(d[0].box.x + d[0].box.w).toBeLessThan(50)
+  })
+  it('a second finger drops the line being drawn; what is left of the two draws nothing', () => {
+    const t = setup()
+    fireEvent.click(t.drawButton())
+    const el = t.layer('p3')!
+    const at = (x: number, y: number, id: number) => ({ clientX: x * SCALE, clientY: y * SCALE, pointerId: id, isPrimary: id === 1, button: 0, pointerType: 'touch' })
+    fireEvent.pointerDown(el, at(20, 20, 1)); fireEvent.pointerMove(el, at(40, 20, 1))
+    fireEvent.pointerDown(el, at(100, 100, 2))
+    fireEvent.pointerUp(el, at(100, 100, 2))
+    fireEvent.pointerMove(el, at(60, 60, 1)); fireEvent.pointerUp(el, at(60, 60, 1))
+    expect(t.api().canUndo).toBe(false)
+    fireEvent.pointerDown(el, at(20, 20, 1)); fireEvent.pointerMove(el, at(40, 20, 1)); fireEvent.pointerUp(el, at(40, 20, 1))
+    expect(t.api().canUndo).toBe(true)
+  })
+  it('a pen takes over from the palm that came first', () => {
+    const t = setup()
+    fireEvent.click(t.drawButton())
+    const el = t.layer('p3')!
+    const at = (x: number, y: number, id: number) => ({ clientX: x * SCALE, clientY: y * SCALE, pointerId: id, isPrimary: true, button: 0, pointerType: id === 1 ? 'pen' : 'touch' })
+    fireEvent.pointerDown(el, at(150, 150, 2)); fireEvent.pointerMove(el, at(152, 150, 2))
+    fireEvent.pointerDown(el, at(20, 20, 1)); fireEvent.pointerMove(el, at(40, 20, 1)); fireEvent.pointerMove(el, at(155, 150, 2))
+    fireEvent.pointerUp(el, at(40, 20, 1)); fireEvent.pointerUp(el, at(155, 150, 2))
+    const d = t.doodles('p3')
+    expect(d).toHaveLength(1)
+    expect(d[0].box.x + d[0].box.w).toBeLessThan(50) // the pen's line, not the palm's
+    let n = 0
+    while (t.api().canUndo) { act(() => t.api().undo()); n++ }
+    expect(n).toBe(1)
   })
 
   it('a line dragged onto the other page stays on its own page, clamped to the trim', () => {

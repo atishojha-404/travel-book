@@ -114,6 +114,7 @@ export function SwatchGroup<T extends string>({ label, options, value, onSelect,
           </button>
         ))}
       </div>
+      {options.filter((o) => o.disabled && o.title).map((o) => <span key={o.value} className="tb-why">{o.label}: {o.title}</span>)}
     </div>
   )
 }
@@ -208,6 +209,7 @@ export function PagePaper({ page, pageNumber, onChoosePhoto, onOpenBookStyle }: 
         <Button size="sm" variant="ghost" disabled={allSame} title={allSame ? `All ${kindWords} already use this paper` : undefined}
           onClick={() => apply(paperForAll(page.kind, mine))}>{`Use on all ${kindWords}`}</Button>
       )}
+      {kindWords && allSame && <span className="tb-why">All {kindWords} already use this paper</span>}
     </section>
   )
 }

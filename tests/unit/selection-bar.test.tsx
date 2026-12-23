@@ -6,7 +6,7 @@ import { newBook, type Element, type Page, type PageKind } from '../../src/core/
 import { ArrangementContext, type Arrangement } from '../../src/ui/arrangement'
 import type { AssetSource } from '../../src/ui/assets'
 import { Editor } from '../../src/ui/Editor/Editor'
-import { selectionActions, textLabel } from '../../src/ui/Editor/SelectionBar'
+import { canKeepShape, selectionActions, textLabel } from '../../src/ui/Editor/SelectionBar'
 import { UndoRedo } from '../../src/ui/UndoRedo'
 import { BookProvider, useBook } from '../../src/ui/useBook'
 
@@ -44,6 +44,12 @@ describe('what can be done with the selected thing', () => {
   ])('%s', (name, actions, label) => {
     expect(selectionActions(E[name])).toEqual(actions)
     expect(textLabel(E[name])).toBe(label)
+  })
+})
+
+describe('keeping the shape', () => {
+  it('is offered for what can be stretched, and is no question for the others', () => {
+    expect(Object.keys(E).filter((k) => canKeepShape(E[k]))).toEqual(['polaroid', 'photo', 'face', 'stamp', 'sticker', 'tape'])
   })
 })
 
@@ -181,6 +187,14 @@ describe('typing in the drawer', () => {
     expect(within(screen.getByTestId('spread')).queryByRole('textbox')).toBeNull()
     w.turn(LAPTOP); dbl()
     expect(within(screen.getByTestId('spread')).getByRole('textbox')).toBeTruthy()
+  })
+  it('Escape after typing that began on the page gives the focus to what was typed in', () => {
+    setup(PHONE, [E.text]); tap('text')
+    fireEvent.doubleClick(document.querySelector('[data-id="text"]')!)
+    expect(document.activeElement).toBe(field())
+    fireEvent.keyDown(field(), { key: 'Escape' })
+    expect(drawer()).toBeNull()
+    expect(document.activeElement).toBe(document.querySelector('[data-id="text"]'))
   })
   it('half-typed words live through a turn of the phone and a change to a laptop, as one step', () => {
     const w = setup(PHONE, [E.text])

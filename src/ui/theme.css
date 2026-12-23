@@ -188,6 +188,11 @@ a {
   outline-offset: 2px;
 }
 
+/* Two quick taps are two taps, such as on Undo, not a zoom; two fingers still zoom the page. */
+html {
+  touch-action: manipulation;
+}
+
 /* ---------- Layout ---------- */
 
 .tb-page {
@@ -2499,7 +2504,7 @@ input[type='radio'] {
   height: 20px;
 }
 
-.tb-bar__btn[aria-expanded='true'] {
+.tb-bar__btn:is([aria-expanded='true'], [aria-pressed='true']) {
   background: var(--tb-accent-tint);
   color: var(--tb-accent-ink);
 }
@@ -2514,6 +2519,22 @@ input[type='radio'] {
   border-bottom: 1px solid var(--tb-border);
 }
 
+/* Narrow tablets: the words go under the icons, so that all there is to do with a photo stays in one row. */
+@media (max-width: 960px) {
+  [data-size='medium'] .tb-bar {
+    flex-wrap: nowrap;
+  }
+
+  [data-size='medium'] .tb-bar__btn {
+    flex-direction: column;
+    gap: 2px;
+    padding: 2px var(--tb-space-1);
+    font-size: 11px;
+    line-height: 1.2;
+    white-space: nowrap;
+  }
+}
+
 [data-size='medium'] .tb-bar .tb-turner {
   margin-inline-end: auto;
 }
@@ -2526,6 +2547,13 @@ input[type='radio'] {
   padding: 2px;
   font-size: 11px;
   line-height: 1.2;
+}
+
+/* Each as wide as its word asks for: seven of equal width would break the longest on a small phone. */
+[data-size='small']:not([data-sideways]) .tb-bar__btn {
+  flex: 1 1 auto;
+  padding-inline: 0;
+  white-space: nowrap;
 }
 
 [data-size='small']:not([data-sideways]) .tb-bar {
@@ -2831,8 +2859,71 @@ html:not([data-size='wide']) .tb-editor__main {
   box-shadow: inset 0 2px 6px rgb(0 0 0 / 0.08);
 }
 
+.tb-editor__body {
+  position: relative;
+}
+
+/* Over the pages' corner, as nothing is to be moved aside for it. */
+.tb-zoom {
+  position: absolute;
+  right: max(8px, env(safe-area-inset-right));
+  bottom: 8px;
+  z-index: 3;
+  display: flex;
+  border: 1px solid var(--tb-border);
+  border-radius: 22px;
+  background: color-mix(in srgb, var(--tb-surface) 88%, transparent);
+  box-shadow: var(--tb-shadow-sm);
+}
+
+.tb-zoom .tb-iconbtn {
+  width: 44px;
+  min-height: 44px;
+  border-radius: 22px;
+}
+
+/* In the middle of the stage's foot: between the two panels. */
+.tb-touchbar {
+  position: absolute;
+  left: 232px;
+  right: 256px;
+  bottom: 12px;
+  z-index: 3;
+  display: flex;
+  align-items: center;
+  width: max-content;
+  margin-inline: auto;
+  padding: 2px;
+  border: 1px solid var(--tb-border);
+  border-radius: 14px;
+  background: var(--tb-surface);
+  box-shadow: var(--tb-shadow-md);
+}
+
+.tb-touchbar .tb-zoom {
+  position: static;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+
+/* Fingers here are watched by useStageGestures; the browser neither scrolls nor opens its menu for a picture. */
+.tb-editor__stage,
+.tb-editor__stage :not(textarea) {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
 :is([data-size='medium'], [data-size='small']) .tb-editor__stage {
   align-items: safe center; /* a page taller than the stage can be scrolled to its top */
+  justify-content: safe center;
+}
+
+.tb-editor__stage[data-zoomed] {
+  align-items: safe center;
+  justify-content: safe center;
 }
 
 [data-size='small'] .tb-editor__stage {
@@ -4047,4 +4138,99 @@ html:not([data-size='wide']) .tb-editor__main {
 
 .tb-looks__rename {
   flex: 1 1 auto;
+}
+
+/* Why something cannot be used, where the same words cannot be had by pointing at it. */
+.tb-why {
+  display: none;
+}
+
+/* ---------- Where a finger is the main way to point: everything pressed is at least 44 px ----------
+   By the device, not by the last press: nothing may grow under a finger at its first touch. */
+@media (pointer: coarse) {
+  .tb-btn,
+  .tb-step,
+  .tb-input,
+  .tb-select,
+  .tb-editor__toggle,
+  .tb-menu__item,
+  .tb-paper__option,
+  .tb-layout__option,
+  .tb-editor__sticker,
+  .tb-crew__facebtn,
+  .tb-export__choice,
+  .tb-crew__check,
+  .tb-pick__home .tb-pick__field,
+  .tb-pick__perday,
+  .tb-editor__zoom,
+  .tb-facecrop__zoom,
+  .tb-failures summary,
+  .tb-relink__details summary,
+  .tb-pick__panel > summary {
+    min-height: 44px;
+    box-sizing: border-box;
+  }
+
+  .tb-btn {
+    min-width: 44px;
+  }
+
+  label:has(> input:is([type='checkbox'], [type='radio'])) {
+    min-height: 44px;
+  }
+
+  .tb-editor__panel--tray .tb-editor__stickers {
+    grid-template-columns: repeat(auto-fill, minmax(44px, 1fr));
+  }
+
+  /* 44 px buttons in a header that is still one row of 56. */
+  .tb-header--compact {
+    padding-block: 4px;
+    padding-top: max(4px, env(safe-area-inset-top));
+  }
+
+  .tb-header--compact .tb-stepper {
+    padding-block: 0;
+  }
+
+  [data-size='small'] .tb-header--compact,
+  [data-size='small'] .tb-header--compact .tb-header__actions {
+    gap: 0;
+  }
+
+  .tb-why {
+    display: inline-block;
+    color: var(--tb-muted);
+    font-size: var(--tb-fs-xs);
+    font-weight: 400;
+  }
+
+  .tb-iconbtn,
+  .tb-iconbtn.tb-btn--sm {
+    width: 44px;
+  }
+
+  .tb-menu__item {
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+  }
+
+  .tb-editor__colour {
+    min-width: 60px;
+  }
+
+  .tb-range {
+    height: 44px;
+  }
+
+  .tb-dates__mark {
+    width: 44px;
+    height: 44px;
+  }
+
+  .tb-bar__btn,
+  [data-size='small'][data-sideways] .tb-bar__btn {
+    min-height: 44px;
+  }
 }

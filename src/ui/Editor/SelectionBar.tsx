@@ -1,7 +1,9 @@
 // The bar about the selected element on phones and tablets, in place of the editor's bar while something is selected.
-import { Check, Crop, PencilLine, Replace, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { Check, Crop, PencilLine, Proportions, Replace, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import type { Element } from '../../core/model'
+import { isPanoramaHalf } from '../../core/layout/panorama'
+import { useTouch } from '../touch'
 import { BarButton, type DrawerId } from './CompactBar'
 
 export type SelectionAction = 'text' | 'replace' | 'look' | 'crop' | 'delete'
@@ -22,11 +24,18 @@ export function selectionActions(el: Element): SelectionAction[] {
   return [...(textLabel(el) ? ['text' as const] : []), ...(photo ? ['replace' as const] : []), 'look', ...(photo ? ['crop' as const] : []), 'delete']
 }
 
+/** Whether it can be stretched: text is made wider to change its lines, and pieces, doodles and codes always keep their shape. */
+export const canKeepShape = (el: Element): boolean =>
+  (el.type === 'photo' && !isPanoramaHalf(el)) || el.type === 'sticker' || el.type === 'tape' || el.type === 'stamp'
+
 interface Props {
   el: Element
   open: DrawerId | null
   onOpen(d: DrawerId, button: HTMLButtonElement): void
   onReplace(opener: HTMLElement): void
+  /** By finger, whether resizing keeps the shape. */
+  keepShape: boolean
+  onKeepShape(on: boolean): void
   onDelete(): void
   onDone(): void
   /** Told that the focus was here when this bar went, so that the one after it takes it. */
@@ -34,7 +43,8 @@ interface Props {
   children?: ReactNode
 }
 
-export function SelectionBar({ el, open, onOpen, onReplace, onDelete, onDone, takeFocus, children }: Props) {
+export function SelectionBar({ el, open, onOpen, onReplace, keepShape, onKeepShape, onDelete, onDone, takeFocus, children }: Props) {
+  const touch = useTouch()
   const box = useRef<HTMLDivElement>(null)
   useLayoutEffect(() => {
     const bar = box.current
@@ -50,6 +60,7 @@ export function SelectionBar({ el, open, onOpen, onReplace, onDelete, onDone, ta
       {can.has('replace') && <BarButton icon={<Replace />} label="Replace" onClick={onReplace} />}
       <BarButton icon={<SlidersHorizontal />} label="Look" expanded={open === 'look'} onClick={(b) => onOpen('look', b)} />
       {can.has('crop') && <BarButton icon={<Crop />} label="Crop" expanded={open === 'crop'} onClick={(b) => onOpen('crop', b)} />}
+      {touch && canKeepShape(el) && <BarButton icon={<Proportions />} label="Shape" name="Keep shape" pressed={keepShape} onClick={() => onKeepShape(!keepShape)} />}
       <BarButton icon={<Trash2 />} label="Delete" danger onClick={onDelete} />
       <BarButton icon={<Check />} label="Done" onClick={onDone} />
     </div>

@@ -36,7 +36,8 @@ account to make, and your photos are never uploaded.
 - **Keeps your work.** The book is saved next to your photos as `travelbook.json`, with an
   autosave in the browser, so you can come back and keep editing later.
 - **Fits phones and tablets.** The book gets the screen, and what stands beside it on a laptop comes in drawers.
-  The photos still have to be in a folder on the device, and moving and resizing by finger is basic for now.
+  Tap to select, drag to move, swipe to turn the page, and zoom in with two fingers. The photos still have to be in
+  a folder on the device.
 
 Works in Chrome and Edge (best), Firefox and Safari; see [Browser support](#browser-support).
 

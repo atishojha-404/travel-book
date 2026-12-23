@@ -4,6 +4,7 @@
 import { clear, createStore, del, delMany, entries, get, keys, set, type UseStore } from 'idb-keyval'
 import type { Backup } from '../core/backup'
 import type { Book } from '../core/model'
+import { withRoom } from '../offline/room'
 import { isDeviceKey } from './folder'
 import { isFull, putSafely } from './idbWrite'
 import type { Thumb } from './thumbnail'
@@ -48,14 +49,36 @@ export async function dropLegacyThumbs(folderName: string): Promise<void> {
 const ofFolder = (k: string, folderName: string, folderKey: string): boolean =>
   k.startsWith(`${folderName}|`) && !isDeviceKey(k) && !isDeviceKey(folderKey)
 
+/** Trips deleted from this device while this window is open: a write that waited for room must not bring any of it back. */
+const deleted = new Set<string>()
+export const isDeleted = (folderKey: string): boolean => deleted.has(folderKey)
+export const markDeleted = (folderKey: string): void => { deleted.add(folderKey); overtake(folderKey) }
+
+/** What becomes of the newest draft of each trip. One that is overtaken while it waits for room is not written any more, and ends as that one does. */
+const newestDraft = new Map<string, { done: Promise<void> }>()
+function overtake(folderKey: string) {
+  const done = Promise.reject(new Error('This draft was discarded.'))
+  done.catch(() => {})
+  newestDraft.set(folderKey, { done })
+}
+
 export function autosave(folderKey: string, book: Book, backup?: Backup): Promise<void> {
   const draft: Autosave = { savedAt: new Date().toISOString(), book, ...(backup ? { backup } : {}) }
-  return putSafely(saveStore(), folderKey, draft).catch(async (e) => {
+  const me = { done: Promise.resolve() }
+  const put = () => {
+    const newest = newestDraft.get(folderKey)
+    return newest && newest !== me ? newest.done : putSafely(saveStore(), folderKey, draft)
+  }
+  if (isDeleted(folderKey)) return Promise.reject(new Error('This trip was deleted.'))
+  newestDraft.set(folderKey, me)
+  me.done = put().catch(async (e) => {
     if (!isFull(e)) throw e
     // Thumbnails can be made again, the book cannot.
     await clear(thumbStore())
-    await putSafely(saveStore(), folderKey, draft)
+    // Nor does anyone want the app kept for later at the price of their book.
+    await withRoom(put, true)
   })
+  return me.done
 }
 
 export async function loadAutosave(folderKey: string): Promise<Autosave | null> {
@@ -87,6 +110,7 @@ export async function findAutosave(folderName: string, folderKey: string, belong
 }
 
 export function clearAutosave(folderKey: string): Promise<void> {
+  overtake(folderKey)
   return del(folderKey, saveStore())
 }
 
@@ -101,6 +125,7 @@ export function folderAutosaveKeys(
 export async function clearFolderAutosaves(folderName: string, folderKey: string, belongs?: (b: Book) => boolean): Promise<void> {
   const doomed = folderAutosaveKeys(folderName, folderKey, await entries<IDBValidKey, Autosave>(saveStore()), belongs)
   if (!doomed.includes(folderKey)) doomed.push(folderKey)
+  for (const k of doomed) overtake(k)
   await delMany(doomed, saveStore())
 }
 
@@ -108,7 +133,10 @@ export async function clearFolderAutosaves(folderName: string, folderKey: string
 
 /** User-uploaded sticker image (also the only copy when the trip folder is read-only). */
 export function putUserSticker(folderKey: string, id: string, blob: Blob): Promise<void> {
-  return set(`${folderKey}/${id}`, blob, stickerStore())
+  return withRoom(async () => {
+    if (isDeleted(folderKey)) throw new Error('This trip was deleted.')
+    await putSafely(stickerStore(), `${folderKey}/${id}`, blob)
+  })
 }
 
 /** Sticker ids are random UUIDs: one stored under an older key of the folder is still this sticker. */

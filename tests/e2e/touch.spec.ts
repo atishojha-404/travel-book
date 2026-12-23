@@ -495,6 +495,7 @@ test('words typed on the page are kept when a swipe turns it', async ({ browser 
   const [x, y] = await middle(selected(page)), id = await selected(page).getAttribute('data-id')
   await f.tap(x, y)
   await page.getByRole('toolbar', { name: 'Touch' }).getByRole('button', { name: 'Edit text' }).tap()
+  await expect(page.getByTestId('editor').getByRole('textbox', { name: 'Text', exact: true }).and(page.locator('textarea:focus'))).toBeVisible() // else the first keys go nowhere
   await page.keyboard.press('Control+a'); await page.keyboard.type('My long memory')
   await f.drag(s.x + 500, foot, s.x + 200, foot)
   await expect(label(page)).toHaveText(/2\/5$/)

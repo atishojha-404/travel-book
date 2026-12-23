@@ -42,6 +42,8 @@ export interface BookApi {
   saveState: SaveState
   /** Keeps the draft now rather than in a moment; whether the browser has it. */
   keepDraft(): Promise<boolean>
+  /** Resolves once the browser has the book as it then is, and all earlier versions; false when it can't keep the book. */
+  settle(): Promise<boolean>
   /** Whether the book on screen is what travelbook.json holds (written to the folder or downloaded). */
   projectState: ProjectState
   projectError: string | null
@@ -168,7 +170,9 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
   const [backup, setBackup] = useState<Backup>(givenBackup ?? {})
   const backupRef = useRef(backup)
   const underWay = useRef<Promise<boolean>>(Promise.resolve(true))
+  const writes = useRef(0)
   const write = useCallback(() => {
+    const turn = ++writes.current, last = () => writes.current === turn // only the last one tells how the book stands
     const { book: b, folderKey: k, save: s } = latest.current
     const prev = saved.current
     saved.current = b
@@ -176,20 +180,27 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
     const known = backupRef.current
     underWay.current = (known.copy || known.closedKey ? s(k, b, known) : s(k, b)).then(
       () => {
-        setSaveState(latest.current.book === b ? 'saved' : 'pending')
-        void enqueue(b, 'auto')
+        if (last()) { setSaveState(latest.current.book === b ? 'saved' : 'pending'); void enqueue(b, 'auto') }
         return true
       },
       () => {
         // Forget the failed write so the next flush (debounce, pagehide, unmount) retries it.
         if (saved.current === b) saved.current = prev === b ? null : prev
-        setSaveState('error')
+        if (last()) setSaveState('error')
         return false
       },
     )
   }, [enqueue])
   const flush = useCallback(() => { if (latest.current.book !== saved.current) write() }, [write])
   const keepDraft = useCallback(() => { flush(); return underWay.current }, [flush])
+  const settle = useCallback(async () => {
+    for (;;) {
+      const b = latest.current.book
+      if (!await keepDraft()) return false
+      await queue.current
+      if (latest.current.book === b) return true // not edited meanwhile
+    }
+  }, [keepDraft])
   /** Notes something about the book's copies, at once: the book itself may never change again. */
   const remember = useCallback((next: Backup) => { backupRef.current = next; setBackup(next); write() }, [write])
   const closeReminder = useCallback(() => remember({ ...backupRef.current, closedKey: digest(latest.current.book) }), [remember])
@@ -259,10 +270,10 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
 
   const api = useMemo<BookApi>(
     () => ({
-      book, apply, rewriteQuiet, undo, redo, canUndo: h.canUndo, canRedo: h.canRedo, saveState, keepDraft,
+      book, apply, rewriteQuiet, undo, redo, canUndo: h.canUndo, canRedo: h.canRedo, saveState, keepDraft, settle,
       projectState, projectError, projectWarning, projectTarget, backup, closeReminder, canSaveProject: !!persist, saveProject, keepVersion, versionsFull,
     }),
-    [book, apply, rewriteQuiet, undo, redo, h.canUndo, h.canRedo, saveState, keepDraft, projectState, projectError, projectWarning, projectTarget, backup, closeReminder, persist, saveProject, keepVersion, versionsFull],
+    [book, apply, rewriteQuiet, undo, redo, h.canUndo, h.canRedo, saveState, keepDraft, settle, projectState, projectError, projectWarning, projectTarget, backup, closeReminder, persist, saveProject, keepVersion, versionsFull],
   )
   return createElement(BookContext.Provider, { value: api }, children)
 }

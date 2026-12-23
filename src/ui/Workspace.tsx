@@ -15,6 +15,7 @@ import { namePhotos, needsPlaces } from '../core/places'
 import type { PrintIssue } from '../core/printCheck'
 import { pickPhotos, type Features } from '../core/score'
 import type { TripFolder } from '../platform/folder'
+import { useOffline } from '../offline/page'
 import { askToKeepStorage } from '../platform/keepStorage'
 import { loadPlaces } from '../platform/places'
 import { useArrangement } from './arrangement'
@@ -35,6 +36,7 @@ import { PlaceNote } from './PlaceNote'
 import { RelinkSummary, type RelinkInfo } from './RelinkSummary'
 import { SaveControls, useSaveWords } from './SaveControls'
 import { UndoRedo } from './UndoRedo'
+import { UpdateLine } from './UpdateLine'
 import { VersionsDialog } from './VersionsDialog'
 import { useBook } from './useBook'
 
@@ -53,6 +55,8 @@ interface Props {
   /** Pick for the user once the thumbnails are done (a new book, not a continued one). */
   autoPick: boolean
   onChangeFolder(): void
+  /** Back to the start screen from a folder, in a window where nothing else leads there. */
+  onStart?(): void
   status: ReactNode
   /** Where exports are written (when writable) and user stickers are read from. */
   folder?: TripFolder | null
@@ -76,18 +80,16 @@ function savedPerDay(items: MediaItem[], picks: string[], offsets: Record<string
   return most ? Math.min(MAX_PER_DAY, Math.max(MIN_PER_DAY, most)) : PICKS_PER_DAY
 }
 
-export function Workspace({ assets, items: scanned, videos, features, phase, autoPick, onChangeFolder, status, folder = null, folderKey = '', continued = false, relink = null, notice = null, onNoticeClose, onAddPhotos }: Props) {
-  const { book, apply, rewriteQuiet, keepVersion, backup, closeReminder, canSaveProject, projectError, keepDraft } = useBook()
+export function Workspace({ assets, items: scanned, videos, features, phase, autoPick, onChangeFolder, onStart, status, folder = null, folderKey = '', continued = false, relink = null, notice = null, onNoticeClose, onAddPhotos }: Props) {
+  const { book, apply, rewriteQuiet, keepVersion, backup, closeReminder, canSaveProject, projectError, projectState, keepDraft } = useBook()
   const { size } = useArrangement()
   const compact = size !== 'wide'
   // A trip kept in the browser has no folder to change: its way out is to the list of them.
   const leaving = folder?.device ? 'Your trips' : 'Change folder'
   // Its draft is all there is of its book, so it is not left before that is kept, or the person says so.
-  const [askLeave, setAskLeave] = useState(false)
-  function leave() {
-    if (!folder?.device) { onChangeFolder(); return }
-    void keepDraft().then((kept) => { if (kept) onChangeFolder(); else setAskLeave(true) })
-  }
+  const [askLeave, setAskLeave] = useState<(() => void) | null>(null)
+  const leaveBy = (way: () => void) => void keepDraft().then((kept) => { if (kept) way(); else setAskLeave(() => way) })
+  const leave = () => (folder?.device ? leaveBy(onChangeFolder) : onChangeFolder())
   const saveWords = useSaveWords(!!folder?.canWrite)
   // Every screen and every build gets the photos on the days they count for (see photoDates), not only as scanned.
   const items = useMemo(() => datedItems(scanned, book), [scanned, book.photos, book.picks, book.cameraOffsetsMin]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -175,6 +177,20 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
   lineDone.current = downloadedAt !== null
   useLayoutEffect(() => { if (lineDone.current) setLineSince(null) }, [tab])
 
+  // The line that a new version is ready. It comes as a trip or a screen opens, or while the app is out of sight; never
+  // beside the one above, which goes first; and once closed not again, as the next start uses the new version anyway.
+  const { update } = useOffline()
+  const [updateLine, setUpdateLine] = useState<'none' | 'shown' | 'closed'>('none')
+  const showUpdate = () => { if (update) setUpdateLine((l) => (l === 'closed' ? l : 'shown')) }
+  useLayoutEffect(showUpdate, [tab]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const onHide = () => { if (document.visibilityState === 'hidden') showUpdate() }
+    onHide()
+    document.addEventListener('visibilitychange', onHide)
+    return () => document.removeEventListener('visibilitychange', onHide)
+  }, [update]) // eslint-disable-line react-hooks/exhaustive-deps
+  const [exporting, setExporting] = useState(false)
+
   /** Lays out once the place names are in, waiting at most PLACES_WAIT_MS; at once when none are being looked up. */
   async function layOutAfterPlaces(layout: () => void) {
     void askToKeepStorage() // in the click that builds
@@ -261,12 +277,13 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
             <UndoRedo />
             <SaveControls canWrite={!!folder?.canWrite} compact={compact} />
             {compact
-              ? <MoreMenu buttonRef={moreButton} folderName={folder?.name} status={canSaveProject ? saveWords.label : null} versions={!!folderKey} leaving={leaving}
-                  onChoose={(k) => (k === 'versions' ? setVersionsOpen(true) : k === 'folder' ? leave() : setCreditsOpen(true))} />
+              ? <MoreMenu buttonRef={moreButton} folderName={folder?.name} status={canSaveProject ? saveWords.label : null} versions={!!folderKey} leaving={leaving} start={!!onStart}
+                  onChoose={(k) => (k === 'versions' ? setVersionsOpen(true) : k === 'folder' ? leave() : k === 'start' ? leaveBy(onStart!) : setCreditsOpen(true))} />
               : (
                 <>
                   {folderKey && <Button variant="ghost" size="sm" ref={versionsButton} title="Versions" onClick={() => setVersionsOpen(true)}>Versions</Button>}
                   <Button variant="ghost" size="sm" title={leaving} onClick={leave}>{leaving}</Button>
+                  {onStart && <Button variant="ghost" size="sm" title="Start screen" onClick={() => leaveBy(onStart)}>Start screen</Button>}
                   <CreditsButton ref={creditsButton} onClick={() => setCreditsOpen(true)} />
                 </>
               )}
@@ -275,6 +292,7 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
         {/* In the header there is no room for it: how the photos are coming in, and what went wrong. */}
         {compact && <div className="tb-header__line">{status}{projectError && <span role="alert" className="tb-header__error">{projectError}</span>}</div>}
         {lineSince !== null && <BackupLine downloadedAt={downloadedAt} onClose={() => { lineClosed.current = true; setLineSince(null); if (!downloadedAt) closeReminder() }} />}
+        {updateLine === 'shown' && update && lineSince === null && <UpdateLine busy={exporting || findingPlaces || projectState === 'saving'} onClose={() => setUpdateLine('closed')} />}
         {notice && (
           <div data-testid="copy-notice" className="tb-notice">
             <p role="status">{notice}</p>
@@ -297,7 +315,7 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
           {/* Kept mounted once opened, so a running export survives a look at another tab. */}
           {exportOpened && hasPages && (
             <div style={{ display: tab === 'export' ? 'contents' : 'none' }}>
-              <ExportScreen items={items} folder={folder} folderKey={folderKey} onShow={showIssue} active={tab === 'export'} />
+              <ExportScreen items={items} folder={folder} folderKey={folderKey} onShow={showIssue} active={tab === 'export'} onRunning={setExporting} />
             </div>
           )}
         </div>
@@ -307,7 +325,7 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
         )}
         {creditsOpen && <CreditsDialog opener={creditsOpener} onClose={() => setCreditsOpen(false)} />}
         {askLeave && (
-          <ConfirmDialog title="Leave without keeping your changes?" confirmLabel="Leave and lose them" cancelLabel="Stay" onCancel={() => setAskLeave(false)} onConfirm={onChangeFolder}
+          <ConfirmDialog title="Leave without keeping your changes?" confirmLabel="Leave and lose them" cancelLabel="Stay" onCancel={() => setAskLeave(null)} onConfirm={() => { setAskLeave(null); askLeave() }}
             message="The last changes could not be kept in this browser, which may be full. Stay and press Save to download a copy of the book, or free some space on this device." />
         )}
         {confirmRebuild && (

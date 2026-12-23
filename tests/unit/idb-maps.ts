@@ -56,6 +56,7 @@ export const createStore = (name: string): Store => Object.assign(async (_mode: 
 }, { db: name })
 
 export const get = async (k: IDBValidKey, s?: S) => { readable(s); return db(s).get(k) }
+export const getMany = async (ks: IDBValidKey[], s?: S) => ks.map((k) => db(s).get(k))
 export const set = async (k: IDBValidKey, v: unknown, s?: S) => {
   const d = db(s), no = refusal(v)
   if (no) throw no

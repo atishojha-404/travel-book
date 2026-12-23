@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type Ref, type RefObject } from 'react'
+import { publicUrl } from '../platform/publicUrl'
 import { Button, Modal } from './kit'
 
-const dir = `${import.meta.env.BASE_URL}licenses/`
+const dir = publicUrl('licenses/')
 
 /** "Credits & licences" button: opens a dialog showing licenses/THIRD-PARTY.md as plain text (never as HTML). */
 export function CreditsLink() {

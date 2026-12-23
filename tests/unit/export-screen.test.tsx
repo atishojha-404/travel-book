@@ -43,6 +43,26 @@ const result: ExportResult = {
 describe('exporting a trip kept in the browser', () => {
   const device: TripFolder = { ...writable, canWrite: false, device: 'id' }
   const go = () => fireEvent.click(screen.getByRole('button', { name: 'Export PDFs' }))
+  it('that lacks a part of the app says to load the page anew, in every browser\'s words', async () => {
+    for (const why of ['Failed to fetch dynamically imported module: https://x/assets/export-1.js', 'error loading dynamically imported module: https://x/assets/export-1.js', 'Importing a module script failed.']) {
+      setup(vi.fn(async () => { throw new TypeError(why) }), book(), undefined, device); go()
+      const alert = await screen.findByRole('alert')
+      expect(alert.textContent).toBe('A newer version of the app is out. Your book is safe: reload the page, then export again.')
+      cleanup()
+    }
+  })
+  it('that lacks a part without internet never says to load the page anew', async () => {
+    const offline = 'This part of the app needs internet. Your book is safe: keep this window open, and try again when you are connected.'
+    Object.defineProperty(navigator, 'onLine', { value: false, configurable: true })
+    try {
+      for (const why of ['Failed to fetch dynamically imported module: https://x/a.js', 'Failed to fetch', 'NetworkError when attempting to fetch resource.', 'Load failed', 'Could not load the export worker']) {
+        setup(vi.fn(async () => { throw new TypeError(why) }), book(), undefined, device, vi.fn(async () => { throw new TypeError(why) })); go()
+        expect((await screen.findByRole('alert')).textContent, why).toBe(offline)
+        for (const b of ['Make flipbook', 'Make spread images']) { fireEvent.click(screen.getByRole('button', { name: b })); await waitFor(() => expect(screen.getByTestId('share-notice').textContent).toBe(offline)) }
+        cleanup()
+      }
+    } finally { Reflect.deleteProperty(navigator, 'onLine') }
+  })
   it('that fails says that the book is safe, and what may work', async () => {
     const fails = () => vi.fn(async () => { throw new Error('out of memory') })
     setup(fails(), book(), undefined, device); go()

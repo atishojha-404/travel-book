@@ -10,6 +10,7 @@ import { relink, sharesPhotos, startChoice, withPhotos, type Candidate } from '.
 import { copyPhotos, type CopyResult } from '../platform/copyPhotos'
 import type { TripFolder } from '../platform/folder'
 import { askToKeepStorage } from '../platform/keepStorage'
+import { missingPart } from '../platform/missingPart'
 import { readFolderProject, readProjectText, restoreStickers, saveProject, SaveCancelled, type FolderProject } from '../platform/project'
 import { errorText, scanFolder, type ScanFailure, type ScanResult } from '../platform/scan'
 import { cacheThumb, clearAutosave, clearFolderAutosaves, dropLegacyThumbs, findAutosave, getThumb, loadAutosave, thumbKey, type FoundAutosave } from '../platform/store'
@@ -222,7 +223,7 @@ export function useOpening() {
         }
         if (live()) thumbDone(t)
       } catch (err) {
-        if (live()) setFailures((fs) => [...fs, { id: item.id, kind: item.kind, error: errorText(err) }])
+        if (live()) setFailures((fs) => [...fs, { id: item.id, kind: item.kind, error: missingPart(errorText(err), 'open the trip again') ?? errorText(err) }])
       }
     })
     scan.items.forEach((item, i) => ready.current.set(item.id, jobs[i]))

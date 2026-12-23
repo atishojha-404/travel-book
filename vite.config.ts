@@ -1,6 +1,7 @@
 import react from '@vitejs/plugin-react'
 import type { Plugin } from 'vite'
 import { defineConfig } from 'vitest/config'
+import { offlineRelease } from './scripts/offline-release.ts'
 
 // The README's privacy promise, enforced by the browser: the app may load only its own files (plus data:
 // and blob: URLs it makes itself). 'wasm-unsafe-eval' lets libheif and HarfBuzz compile their WebAssembly.
@@ -27,7 +28,7 @@ const contentSecurityPolicy = (): Plugin => ({
 // override it (the Pages workflow sets /<repo>/) and the sub-path e2e uses it.
 export default defineConfig({
   base: process.env.VITE_BASE || './',
-  plugins: [react(), contentSecurityPolicy()],
+  plugins: [react(), contentSecurityPolicy(), offlineRelease()],
   // ES-module workers so the thumbnail worker can lazy-load the HEIC decoder (code splitting).
   worker: { format: 'es' },
   // harfbuzzjs initialises its WASM with a top-level await (ES2022) and finds harfbuzz.wasm next to

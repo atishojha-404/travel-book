@@ -13,7 +13,7 @@ export function StepMenu<Id extends string>({ steps, current, onSelect }: Steppe
   )
 }
 
-export type MoreChoice = 'versions' | 'folder' | 'credits'
+export type MoreChoice = 'versions' | 'folder' | 'start' | 'credits'
 
 interface MoreProps {
   folderName?: string
@@ -23,14 +23,17 @@ interface MoreProps {
   versions: boolean
   /** The way out of this trip: another folder, or the trips on this device. */
   leaving: string
+  /** Whether there is a way to the start screen beside it. */
+  start?: boolean
   onChoose(key: MoreChoice): void
   buttonRef: RefObject<HTMLButtonElement | null>
 }
 
-export function MoreMenu({ folderName, status, versions, leaving, onChoose, buttonRef }: MoreProps) {
+export function MoreMenu({ folderName, status, versions, leaving, start, onChoose, buttonRef }: MoreProps) {
   const items: MenuItem<MoreChoice>[] = [
     ...(versions ? [{ key: 'versions' as const, label: 'Versions' }] : []),
     { key: 'folder', label: leaving },
+    ...(start ? [{ key: 'start' as const, label: 'Start screen' }] : []),
     { key: 'credits', label: 'Credits & licences' },
   ]
   return (

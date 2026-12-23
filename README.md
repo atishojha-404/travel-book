@@ -39,6 +39,9 @@ account to make, and your photos are never uploaded.
   Tap to select, drag to move, swipe to turn the page, and zoom in with two fingers. Choose photos from
   the phone's gallery and give the trip a name: copies are kept in the browser, where you find the book again.
 
+- **Opens without internet.** After one visit the whole app is kept in your browser, so it opens on a plane or in the
+  hills, with everything working; see [Without internet](#without-internet).
+
 Works in Chrome and Edge (best), Firefox and Safari; see [Browser support](#browser-support).
 
 ## Privacy
@@ -48,11 +51,37 @@ ever fetches its own files (fonts, stickers, the HEIC and text-shaping WebAssemb
 from another site, and nothing is uploaded anywhere. As a second line of defence, the built site's page
 carries a Content-Security-Policy that has the browser block requests to other sites. It is set in the
 page itself (GitHub Pages cannot send it as a header), so it covers the page but not the background
-workers that decode photos and build PDFs; those only ever load the app's own files. The dev server
+workers that decode photos, build PDFs and keep the app's files; those only ever load the app's own files. The dev server
 (`npm run dev`) leaves it out. The book is
 saved as `travelbook.json` in your trip folder (and, as a backup, in your browser's own storage).
 Where the browser can't write into the folder, your browser's storage is the only place until you
 press Save.
+
+## Without internet
+
+Once the app has started, it downloads the rest of its own files (about 6 MB, 12 MB when unpacked) and keeps them in
+your browser. The start screen then says "Ready to use without internet". From then on it opens and works without a
+connection: photos including HEIC, place names, fonts, stickers, PDFs and the flipbook.
+
+- **What is stored:** only the app's own files, apart from your trips and books. Nothing about you is sent.
+- **With your browser's data saver on** nothing is downloaded until you press **Keep the app on this device**.
+- **New versions** are looked for when the app starts, and when you come back to it after an hour. They are used at the
+  next start; with a trip open you can press **Use it now**, which keeps your book first. An open book is never reloaded
+  by itself.
+- **To remove it,** clear this site's data in your browser's settings. That removes trips and books kept in the
+  browser too, so press **Save** in each first.
+- Safari may clear it all after about a week of use without a visit; the next visit with internet downloads it again.
+
+### Installing
+
+The app can be installed, and then opens in its own window:
+
+- **Chrome, Edge and Android:** press **Install app** at the bottom of the start screen, when the browser offers it.
+- **iPhone and iPad:** press Share, then **Add to Home Screen**. The installed app keeps its own storage: trips made in
+  Safari are not in it. Install before you make a book, or finish those trips in Safari.
+
+It is the same app with the same limits, and it updates itself in the same way. To remove it, uninstall it as any other
+app; the browser asks whether to delete its data as well.
 
 ## Browser support
 
@@ -142,12 +171,27 @@ Built with React, TypeScript and Vite. How the code is laid out:
   photos, saving, and the background workers that make thumbnails and PDFs.
 - `src/ui`: the React screens. Each page is drawn once on screen (`src/ui/render`) and once in
   the PDF (`src/core/pdf`) from the same description, so the two match.
-- `scripts/`: the generators for the watercolour and old-map paper textures.
+- `scripts/`: the generators for the watercolour and old-map paper textures and the app's icons, and the part of the
+  build that makes the app open without internet.
 - Design notes for each feature are in `docs/superpowers/specs/`.
 
 `tests/fixtures/make-trip.ts` regenerates the synthetic fixture trip. The e2e suite also builds
 the site with `VITE_BASE=/travel-book/` and runs the whole journey from that sub-path, as GitHub
 Pages serves it.
+
+### Opening without internet
+
+`scripts/offline-release.ts` writes `sw.js` at the end of a build: the service worker (`src/offline/worker.ts`, which
+starts with the rules it follows) with the list and the hashes of all files. `src/offline/page.ts` is the page's side.
+`npm run dev` has neither. Two things to keep in mind:
+
+- Never revert this feature, or publish a version of the site without `sw.js` at its address: withdraw it as below. The
+  workflow stops when the file is missing.
+- Files of `public/` get a folder name that changes with their contents: always use `publicUrl()` for them.
+
+To take the feature back, build with `WITHDRAW_OFFLINE=1`; `0` or nothing means no (on GitHub: set the repository variable of that name to `1` and
+run the workflow again). Everyone who then visits gets the app from the internet only, and what it kept of its own files
+is removed; trips and books stay.
 
 ## Deploying to GitHub Pages
 

@@ -1,6 +1,7 @@
 // Loads the bundled place list (public/places/places.bin.gz) from the app's own origin, once.
 import { gunzipSync } from 'fflate'
 import { parsePlaces, type PlaceIndex } from '../core/places'
+import { publicUrl } from './publicUrl'
 
 let cached: Promise<PlaceIndex | null> | null = null
 
@@ -13,7 +14,7 @@ export function loadPlaces(fetchFn: typeof fetch = fetch): Promise<PlaceIndex | 
 
 async function read(fetchFn: typeof fetch): Promise<PlaceIndex | null> {
   try {
-    const res = await fetchFn(`${import.meta.env.BASE_URL}places/places.bin.gz`)
+    const res = await fetchFn(publicUrl('places/places.bin.gz'))
     if (!res.ok) return null
     const bytes = new Uint8Array(await res.arrayBuffer())
     // A server may send it with Content-Encoding: gzip, and then the browser has already unpacked it.

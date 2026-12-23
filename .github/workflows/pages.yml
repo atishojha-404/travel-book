@@ -31,6 +31,13 @@ jobs:
         run: npm run build
         env:
           VITE_BASE: /${{ github.event.repository.name }}/
+          # To take opening without internet back, never revert it: browsers that have the worker would be left with it.
+          # Set the repository variable WITHDRAW_OFFLINE to 1 and run this again to take opening without internet back:
+          # everyone who visits then gets the app from the internet only (see scripts/offline-release.ts).
+          WITHDRAW_OFFLINE: ${{ vars.WITHDRAW_OFFLINE }}
+      # Without sw.js at its address, browsers that have one would stay on the version they got last.
+      - name: Check that the worker is there
+        run: test -s dist/sw.js
       - uses: actions/upload-pages-artifact@v3
         with:
           path: dist

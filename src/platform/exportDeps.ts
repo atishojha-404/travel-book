@@ -8,6 +8,8 @@ import type { ExportDeps, StickerSource } from '../core/pdf/draw'
 import { encodeWindow, type ExportImageJob, type ExportImageResult } from './exportImage'
 import type { TripFolder } from './folder'
 import { deviceLetters } from './letters'
+import { missingPart } from './missingPart'
+import { publicUrl } from './publicUrl'
 import { illustrationUrl, paperUrl } from '../ui/render/paperAssets'
 import { getUserSticker } from './store'
 
@@ -22,8 +24,6 @@ export const FONT_FILES: Record<FontId, string> = {
   nunito: 'Nunito-VariableFont_wght.ttf',
 }
 
-const base = (): string => import.meta.env.BASE_URL
-
 async function fetchBytes(url: string): Promise<ArrayBuffer> {
   const r = await fetch(url)
   if (!r.ok) throw new Error(`Could not load ${url} (${r.status})`)
@@ -36,7 +36,7 @@ const fontCache = new Map<FontId, Promise<ArrayBuffer>>()
 export function loadFont(id: FontId): Promise<ArrayBuffer> {
   let p = fontCache.get(id)
   if (!p) {
-    p = fetchBytes(`${base()}fonts/${FONT_FILES[id]}`)
+    p = fetchBytes(publicUrl(`fonts/${FONT_FILES[id]}`))
     p.catch(() => fontCache.delete(id)) // a failed fetch is tried again next time
     fontCache.set(id, p)
   }
@@ -56,6 +56,8 @@ export interface ExportDepsOptions {
   folderKey: string
   getSticker?: (folderKey: string, id: string) => Promise<Blob | null>
   fonts?: Record<FontId, ArrayBuffer>
+  /** Told when a part of the app could not be loaded, such as the HEIC decoder: not the fault of a photo. */
+  onLacking?(e: Error): void
 }
 
 const blobBytes = async (b: Blob) => new Uint8Array(await b.arrayBuffer())
@@ -65,6 +67,9 @@ export async function createExportDeps(o: ExportDepsOptions): Promise<ExportDeps
   const byId = new Map(o.items.map((i) => [i.id, i]))
   const fileAt = async (relPath: string): Promise<File | null> => (o.folder ? o.folder.getFile(relPath) : null)
   const letters = deviceLetters()
+  const lacking = (e: unknown) => { if (e instanceof Error && missingPart(e.message)) o.onLacking?.(e) }
+  /** A file of the app itself. */
+  const part = (url: string) => fetch(url).catch((e) => { lacking(e); throw e })
   const worker = typeof Worker === 'undefined' ? null : exportWorker()
 
   return {
@@ -81,7 +86,8 @@ export async function createExportDeps(o: ExportDepsOptions): Promise<ExportDeps
         // `filter` and `brighten` only when set, so a plain job is the same message as before.
         const job = { file, kind: item.kind, crop, target, quality, ...(filter ? { filter } : {}), ...(brighten ? { brighten: true } : {}) }
         return await (worker ? worker.run(job) : encodeWindow(file, item.kind, crop, target, quality, filter, brighten))
-      } catch {
+      } catch (e) {
+        lacking(e)
         return null // missing or undecodable (e.g. a DNG without a preview): drawn as "Photo missing"
       }
     },
@@ -89,7 +95,7 @@ export async function createExportDeps(o: ExportDepsOptions): Promise<ExportDeps
     async loadSticker(id: string): Promise<StickerSource | null> {
       const tw = /^tw:([0-9a-f]+(?:-[0-9a-f]+)*)$/.exec(id)
       if (tw) {
-        const r = await fetch(`${base()}stickers/${tw[1]}.svg`)
+        const r = await part(publicUrl(`stickers/${tw[1]}.svg`))
         return r.ok ? { kind: 'svg', text: await r.text() } : null
       }
       if (!id.startsWith('user:')) return null
@@ -105,11 +111,11 @@ export async function createExportDeps(o: ExportDepsOptions): Promise<ExportDeps
     },
     rasterizeSvg,
     async loadPaper(name) {
-      const r = await fetch(paperUrl(name))
+      const r = await part(paperUrl(name))
       return r.ok ? new Uint8Array(await r.arrayBuffer()) : null
     },
     async loadIllustration(id) {
-      const r = await fetch(illustrationUrl(id))
+      const r = await part(illustrationUrl(id))
       return r.ok ? r.text() : null
     },
     // Test hook: with `window.__tbTrace = []` set beforehand (the e2e does), every text and sticker
@@ -135,7 +141,7 @@ function exportWorker() {
           if (e.data.error !== undefined) p.reject(new Error(e.data.error))
           else p.resolve(e.data.bytes)
         }
-        w.onerror = (e) => { e.preventDefault?.(); failAll(new Error(`export worker failed: ${e.message}`)); w?.terminate(); w = null }
+        w.onerror = (e) => { e.preventDefault?.(); failAll(new Error(e.message ? `export worker failed: ${e.message}` : 'Could not load the export worker')); w?.terminate(); w = null }
       }
       const jobId = next++
       return new Promise((resolve, reject) => {

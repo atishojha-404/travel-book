@@ -12,7 +12,9 @@ import { pagesForCopy, plannedFiles, type ExportProgress, type ExportResult } fr
 import type { PrintIssue } from '../core/printCheck'
 import { PAGE_PRESETS, PRINT_SHOP_LIMITS } from '../core/units'
 import type { TripFolder } from '../platform/folder'
+import type { ExportDeps } from '../core/pdf/draw'
 import { keepAwake } from '../platform/keepAwake'
+import { missingPart } from '../platform/missingPart'
 import type { ShareKind, ShareResult } from '../platform/share'
 import { BookOpen, CircleCheck, FileDown, FileText, Images } from 'lucide-react'
 import { PrintCheck } from './PrintCheck'
@@ -36,18 +38,31 @@ interface Props {
   onShow?(issue: PrintIssue): void
   /** Export is the open tab (it stays mounted when hidden): the print check runs only then. */
   active?: boolean
+  /** Told when an export starts and ends. */
+  onRunning?(running: boolean): void
+}
+
+/** Runs with what an export needs; a part of the app found lacking half-way ends it, rather than leaving holes in the book. */
+async function withDeps<T>(o: { book: Book; items: MediaItem[]; folder: TripFolder | null; folderKey: string }, signal: AbortSignal, run: (deps: ExportDeps, signal: AbortSignal) => Promise<T>): Promise<T> {
+  const { createExportDeps } = await import('../platform/exportDeps')
+  const stop = new AbortController(), cancel = () => stop.abort()
+  let lacking: Error | null = null
+  if (signal.aborted) cancel()
+  signal.addEventListener('abort', cancel)
+  try {
+    const deps = await createExportDeps({ ...o, onLacking: (e) => { lacking ??= e; stop.abort() } })
+    return await run(deps, stop.signal)
+  } catch (e) { throw lacking ?? e } finally { signal.removeEventListener('abort', cancel) }
 }
 
 const browserRun = (items: MediaItem[], folder: TripFolder | null, folderKey: string): RunExport => async (book, s, onProgress, signal) => {
-  const [{ exportAll }, { createExportDeps }] = await Promise.all([import('../core/pdf/export'), import('../platform/exportDeps')])
-  const deps = await createExportDeps({ book, items, folder, folderKey })
-  return exportAll(book, s, deps, folder, onProgress, { signal })
+  const { exportAll } = await import('../core/pdf/export')
+  return withDeps({ book, items, folder, folderKey }, signal, (deps, stop) => exportAll(book, s, deps, folder, onProgress, { signal: stop }))
 }
 
 const browserShare = (items: MediaItem[], folder: TripFolder | null, folderKey: string): RunShare => async (kind, book, onProgress, signal) => {
-  const [{ makeShare }, { createExportDeps }] = await Promise.all([import('../platform/share'), import('../platform/exportDeps')])
-  const deps = await createExportDeps({ book, items, folder, folderKey })
-  return makeShare(kind, book, deps, folder, onProgress, { signal })
+  const { makeShare } = await import('../platform/share')
+  return withDeps({ book, items, folder, folderKey }, signal, (deps, stop) => makeShare(kind, book, deps, folder, onProgress, { signal: stop }))
 }
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
@@ -63,18 +78,25 @@ export function sizeLabel(book: Book): string {
 /** What an export was asked to make, for the result line: separate inside and cover files, volumes, how many copies. */
 interface Made { separate: boolean; volumes: boolean; copies: number }
 
+/** `part`: what to say instead when a part of the app could not be loaded. */
+interface Failure { message: string; part: string | null }
+const failure = (e: unknown): Failure => {
+  const message = e instanceof Error ? e.message : String(e)
+  return { message, part: missingPart(message) }
+}
+
 type Status =
   | { state: 'idle' }
   | { state: 'running'; progress: ExportProgress | null }
   | { state: 'sharing'; kind: ShareKind; progress: { done: number; total: number } | null }
   | { state: 'shared'; kind: ShareKind; result: ShareResult }
   | { state: 'share-cancelled' }
-  | { state: 'share-error'; kind: ShareKind; message: string }
+  | ({ state: 'share-error'; kind: ShareKind } & Failure)
   | { state: 'done'; result: ExportResult; made: Made }
   | { state: 'cancelled' }
-  | { state: 'error'; message: string }
+  | ({ state: 'error' } & Failure)
 
-export function ExportScreen({ items, folder, folderKey, run, share, onShow, active = true }: Props) {
+export function ExportScreen({ items, folder, folderKey, run, share, onShow, active = true, onRunning }: Props) {
   const { book, apply, saveProject, canSaveProject } = useBook()
   const [quality, setQuality] = useState<ExportSettings['quality']>('print')
   const [perPerson, setPerPerson] = useState(true)
@@ -121,7 +143,7 @@ export function ExportScreen({ items, folder, folderKey, run, share, onShow, act
       if (result.target === 'folder' && canSaveProject) void saveProject()
     } catch (e) {
       if (ac.signal.aborted || (e instanceof DOMException && e.name === 'AbortError')) setStatus({ state: 'cancelled' })
-      else setStatus({ state: 'error', message: e instanceof Error ? e.message : String(e) })
+      else setStatus({ state: 'error', ...failure(e) })
     } finally {
       if (abort.current === ac) abort.current = null
     }
@@ -129,6 +151,7 @@ export function ExportScreen({ items, folder, folderKey, run, share, onShow, act
 
   // A phone that goes to sleep stops what it is doing.
   useEffect(() => (running ? keepAwake() : undefined), [running])
+  useEffect(() => onRunning?.(running), [running]) // eslint-disable-line react-hooks/exhaustive-deps
 
   async function startShare(kind: ShareKind) {
     const ac = new AbortController()
@@ -139,7 +162,7 @@ export function ExportScreen({ items, folder, folderKey, run, share, onShow, act
       setStatus({ state: 'shared', kind, result })
     } catch (e) {
       if (ac.signal.aborted || (e instanceof DOMException && e.name === 'AbortError')) setStatus({ state: 'share-cancelled' })
-      else setStatus({ state: 'share-error', kind, message: e instanceof Error ? e.message : String(e) })
+      else setStatus({ state: 'share-error', kind, ...failure(e) })
     } finally {
       if (abort.current === ac) abort.current = null
     }
@@ -290,8 +313,8 @@ export function ExportScreen({ items, folder, folderKey, run, share, onShow, act
         </div>
       )}
       {status.state === 'cancelled' && <div className="tb-export__notice"><Callout tone="info"><p data-testid="export-status" className="tb-export__flat">Export cancelled.</p></Callout></div>}
-      {status.state === 'error' && <div className="tb-export__notice"><Callout tone="error"><p data-testid="export-status" className="tb-export__flat">Export failed: {status.message}</p>
-        {folder?.device && <p className="tb-export__flat">Your book is safe. The Screen quality takes less of this device&apos;s memory, and may work.</p>}</Callout></div>}
+      {status.state === 'error' && <div className="tb-export__notice"><Callout tone="error"><p data-testid="export-status" className="tb-export__flat">{status.part ?? `Export failed: ${status.message}`}</p>
+        {folder?.device && !status.part && <p className="tb-export__flat">Your book is safe. The Screen quality takes less of this device&apos;s memory, and may work.</p>}</Callout></div>}
       {status.state === 'done' && <ResultSummary result={status.result} made={status.made} folder={folder} />}
 
       <Card title="Share without printing">
@@ -313,7 +336,7 @@ export function ExportScreen({ items, folder, folderKey, run, share, onShow, act
           </div>
         )}
         {status.state === 'share-cancelled' && <div className="tb-export__notice"><Callout tone="info"><p data-testid="share-notice" className="tb-export__flat">Cancelled. Nothing was made.</p></Callout></div>}
-        {status.state === 'share-error' && <div className="tb-export__notice"><Callout tone="error"><p data-testid="share-notice" className="tb-export__flat">Making the {status.kind === 'flipbook' ? 'flipbook' : 'spread images'} failed: {status.message}</p></Callout></div>}
+        {status.state === 'share-error' && <div className="tb-export__notice"><Callout tone="error"><p data-testid="share-notice" className="tb-export__flat">{status.part ?? `Making the ${status.kind === 'flipbook' ? 'flipbook' : 'spread images'} failed: ${status.message}`}</p></Callout></div>}
         {status.state === 'shared' && (
           <div data-testid="share-result" className="tb-export__result">
             <p className="tb-export__result-head"><CircleCheck className="tb-export__ok" aria-hidden="true" /><span>

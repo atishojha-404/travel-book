@@ -1,0 +1,138 @@
+// Trips whose photos were chosen rather than opened as a folder: copies kept in the browser (IndexedDB), as a page
+// cannot come back to photos picked from a gallery. The record of a trip says which photos it has; a photo is stored
+// before it is recorded, so one that got in half-way is never listed. The draft, stickers, thumbnails and versions are
+// where a folder's are (store.ts, versions.ts), under the trip's key.
+import { createStore, del, delMany, get, keys, values, type UseStore } from 'idb-keyval'
+import { deviceKeyOf } from './folder'
+import { changeSafely, isFull, putSafely } from './idbWrite'
+import { clearTripData, loadAutosave } from './store'
+import { deleteAllVersions } from './versions'
+
+export { isDeviceKey } from './folder'
+
+export interface TripPhoto { relPath: string; size: number; type: string; lastModified: number }
+export interface DeviceTrip {
+  id: string
+  name: string
+  createdAt: string
+  photos: TripPhoto[]
+  /** Copying was cut short, or not all had room: how many the trip was to have. */
+  incomplete?: { chosen: number }
+  /** The note that the photos came without their places was closed. */
+  placeNoteSeen?: true
+}
+
+let trips: UseStore | null = null, photos: UseStore | null = null
+const tripStore = () => (trips ??= createStore('travel-book-trips', 'trips'))
+const photoStore = () => (photos ??= createStore('travel-book-trip-photos', 'photos'))
+const photoKey = (id: string, relPath: string) => `${id}/${relPath}`
+
+export const DEFAULT_TRIP_NAME = 'My trip'
+const NAME_MAX = 60
+/** The name as it can be kept, with a number when it is taken. (`|` divides the parts of a trip's key.) */
+export function freeName(name: string, taken: readonly string[]): string {
+  // eslint-disable-next-line no-control-regex
+  const clean = Array.from(name.replace(/[|\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim()).slice(0, NAME_MAX).join('') || DEFAULT_TRIP_NAME
+  for (let n = 1; ; n++) {
+    const s = n === 1 ? clean : `${clean} ${n}`
+    if (!taken.includes(s)) return s
+  }
+}
+
+/** The one line said of what a browser may do with trips kept in it. */
+export const MAY_BE_CLEARED = "Your browser may clear trips you haven't opened for a while. Keep your own photos, and press Save in the book now and then: the copy it downloads opens on a computer, together with the photos."
+
+export const deviceKey = (t: Pick<DeviceTrip, 'id' | 'name'>): string => deviceKeyOf(t.name, t.id)
+
+export async function listTrips(): Promise<DeviceTrip[]> {
+  return (await values<DeviceTrip>(tripStore())).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+}
+
+export async function getTrip(id: string): Promise<DeviceTrip | null> {
+  return (await get<DeviceTrip>(id, tripStore())) ?? null
+}
+
+/** Makes a trip with no photos yet, under `name` or, when that is taken, one near it. */
+export async function createTrip(name: string): Promise<DeviceTrip> {
+  const trip: DeviceTrip = { id: crypto.randomUUID(), name: freeName(name, (await listTrips()).map((t) => t.name)), createdAt: new Date().toISOString(), photos: [] }
+  await putSafely(tripStore(), trip.id, trip)
+  return trip
+}
+
+/** When a trip's book was last changed: its draft's time, or when it was made. */
+export async function lastChanged(t: DeviceTrip): Promise<string> {
+  return (await loadAutosave(deviceKey(t)).catch(() => null))?.savedAt ?? t.createdAt
+}
+
+/** Changes a trip's record as it is now; false when the trip is gone. */
+export function updateTrip(id: string, change: Partial<DeviceTrip> | ((t: DeviceTrip) => DeviceTrip)): Promise<boolean> {
+  return changeSafely<DeviceTrip>(tripStore(), id, (t) => (typeof change === 'function' ? change(t) : { ...t, ...change }))
+}
+
+/** The trip was deleted, in another tab, while it was being copied into. */
+export class TripGone extends Error {
+  constructor() { super('This trip was deleted in another tab.'); this.name = 'TripGone' }
+}
+
+const turns = new Map<string, Promise<unknown>>()
+/** One at a time per trip, in all tabs where the browser can say so. */
+export function withTrip<T>(id: string, run: () => Promise<T>): Promise<T> {
+  const locks = (navigator as { locks?: { request<R>(name: string, f: () => Promise<R>): Promise<R> } }).locks
+  if (locks) return locks.request(`travel-book-trip-${id}`, run)
+  const p = (turns.get(id) ?? Promise.resolve()).then(run, run)
+  turns.set(id, p)
+  return p
+}
+
+/** Stores a copy of a photo and records it. */
+export async function putPhoto(id: string, file: Blob, meta: TripPhoto): Promise<void> {
+  const k = photoKey(id, meta.relPath)
+  try {
+    await putSafely(photoStore(), k, file)
+  } catch (e) {
+    if (isFull(e)) throw e
+    // Safari has had versions that refuse to keep a file ("Error preparing Blob/File data"); its bytes they do keep.
+    await putSafely(photoStore(), k, { bytes: await file.arrayBuffer() })
+  }
+  try {
+    if (!(await updateTrip(id, (t) => ({ ...t, photos: [...t.photos.filter((p) => p.relPath !== meta.relPath), meta] })))) throw new TripGone()
+  } catch (e) {
+    await del(k, photoStore()) // not recorded, it would only take up room
+    throw e
+  }
+}
+
+/** Takes photos out of a trip again. */
+export async function removePhotos(id: string, relPaths: readonly string[]): Promise<void> {
+  // The copies first: with the store full, that is what makes room to write the record.
+  await delMany(relPaths.map((p) => photoKey(id, p)), photoStore())
+  await updateTrip(id, (t) => ({ ...t, photos: t.photos.filter((p) => !relPaths.includes(p.relPath)) }))
+}
+
+export async function getPhoto(id: string, relPath: string): Promise<File | null> {
+  const [kept, trip] = await Promise.all([get<Blob | { bytes: ArrayBuffer }>(photoKey(id, relPath), photoStore()), getTrip(id)])
+  if (!kept) return null
+  const meta = trip?.photos.find((p) => p.relPath === relPath)
+  return new File([kept instanceof Blob ? kept : kept.bytes], relPath.slice(relPath.lastIndexOf('/') + 1), { type: meta?.type, lastModified: meta?.lastModified })
+}
+
+/**
+ * The trip with all that is kept for it. Its photos go after its record: from then on no other tab can add one, and
+ * what is left of them should this be cut short is cleared away by sweepPhotos.
+ */
+export async function deleteTrip(id: string): Promise<void> {
+  const trip = await getTrip(id)
+  if (!trip) return
+  const key = deviceKey(trip)
+  await deleteAllVersions(trip.name, (_b, v) => v.folderKey === key)
+  await clearTripData(key)
+  await del(id, tripStore())
+  await delMany((await keys(photoStore())).filter((k) => typeof k === 'string' && k.startsWith(`${id}/`)), photoStore())
+}
+
+/** Clears away photos of trips that are no more. A trip has its record before its first photo, so none being made is touched. */
+export async function sweepPhotos(): Promise<void> {
+  const all = await keys(photoStore()) // before the trips: a photo stored since is of a trip that is there
+  const known = new Set(await keys(tripStore()))
+  await delMany(all.filter((k) => typeof k === 'string' && !known.has(k.slice(0, k.indexOf('/')))), photoStore())
+}

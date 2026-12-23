@@ -21,14 +21,16 @@ interface MoreProps {
   status: string | null
   /** Whether there are earlier versions to go to. */
   versions: boolean
+  /** The way out of this trip: another folder, or the trips on this device. */
+  leaving: string
   onChoose(key: MoreChoice): void
   buttonRef: RefObject<HTMLButtonElement | null>
 }
 
-export function MoreMenu({ folderName, status, versions, onChoose, buttonRef }: MoreProps) {
+export function MoreMenu({ folderName, status, versions, leaving, onChoose, buttonRef }: MoreProps) {
   const items: MenuItem<MoreChoice>[] = [
     ...(versions ? [{ key: 'versions' as const, label: 'Versions' }] : []),
-    { key: 'folder', label: 'Change folder' },
+    { key: 'folder', label: leaving },
     { key: 'credits', label: 'Credits & licences' },
   ]
   return (

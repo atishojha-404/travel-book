@@ -5,6 +5,8 @@
 // them. The index can always be made again from the versions; the versions are what matters.
 import { createStore, del, delMany, entries, get, keys, set, type UseStore } from 'idb-keyval'
 import type { Book } from '../core/model'
+import { isDeviceKey } from './folder'
+import { isFull, putSafely } from './idbWrite'
 import { photosAllIn, sameBook, sharesPhotos } from '../core/serialize'
 
 export type VersionReason =
@@ -53,10 +55,10 @@ const tripOf = (v: Pick<StoredVersion, 'folderKey' | 'book'>): Trip => ({ folder
  * Whether a stored version, of the same folder name, is of the open book's trip: the same folder key, or its photos
  * are shared with the open book (sharesPhotos). A book that lost most of its photos since still matches when all of
  * those left, or enough of them, are in the version; half would let a book of two photos claim another trip that
- * has one of them. A book without photos matches by its folder key only.
+ * has one of them. A book without photos matches by its folder key only, and so does a trip kept in the browser.
  */
 export const sameTrip = (stored: Trip, open: Trip): boolean =>
-  stored.folderKey === open.folderKey || sharesPhotos(stored, open.photos) || photosAllIn(open, stored.photos)
+  stored.folderKey === open.folderKey || (!isDeviceKey(stored.folderKey) && !isDeviceKey(open.folderKey) && (sharesPhotos(stored, open.photos) || photosAllIn(open, stored.photos)))
 
 /**
  * What adding a version does: the record to store (or none), the ids to drop, the trip's `own` unnamed ones
@@ -167,7 +169,6 @@ async function readForLimits(folderName: string, trip: Trip): Promise<StoredVers
   return all
 }
 
-const isQuota = (e: unknown): boolean => e instanceof DOMException && e.name === 'QuotaExceededError'
 
 const entryOf = (v: Version): IndexEntry => ({ savedAt: v.orderAt ?? v.savedAt, folderKey: v.folderKey, named: v.reason === 'named' })
 const isEntry = (e: unknown): e is IndexEntry => {
@@ -175,23 +176,7 @@ const isEntry = (e: unknown): e is IndexEntry => {
   return typeof x?.savedAt === 'string' && typeof x.folderKey === 'string' && typeof x.named === 'boolean'
 }
 
-/**
- * Writes a version. Not idb-keyval's `set`: when the storage is full, Firefox gives the reason only once the
- * transaction has aborted, after `set` has already failed without one.
- */
-const putOnce = (key: string, v: Version): Promise<void> =>
-  versionStore()('readwrite', (s) => new Promise<void>((resolve, reject) => {
-    const t = s.transaction
-    t.oncomplete = () => resolve()
-    t.onabort = () => reject(t.error)
-    s.put(v, key) // a throw here (a book that cannot be copied) rejects too
-  }))
-/** After a write that did not fit, Firefox refuses the next one whatever it is, unless a delete came between: ask twice. */
-const putVersion = (key: string, v: Version): Promise<void> =>
-  putOnce(key, v).catch((e) => {
-    if (e instanceof DOMException && e.name === 'InvalidStateError') return putOnce(key, v)
-    throw e
-  })
+const putVersion = (key: string, v: Version): Promise<void> => putSafely(versionStore(), key, v)
 
 /**
  * Index entries go after their versions. One left behind is removed at the next add, so only the tidying waits for
@@ -261,7 +246,7 @@ async function makeRoomAndPut(key: string, add: Version, spare: string[], full: 
       await putVersion(key, add)
       return gone
     } catch (e) {
-      if (!isQuota(e)) throw e
+      if (!isFull(e)) throw e
       error = e
     }
   }
@@ -292,7 +277,7 @@ async function storeOne(v: NewVersion): Promise<{ result: AddResult; tidy?: () =
     try {
       await putVersion(key, add)
     } catch (e) {
-      if (!isQuota(e)) throw e
+      if (!isFull(e)) throw e
       gone = await makeRoomAndPut(key, add, (plan.own ?? []).slice(0, -VERSION_LIMITS.floor).map(keyOf), e)
     }
     const tidy = async () => {
@@ -302,7 +287,7 @@ async function storeOne(v: NewVersion): Promise<{ result: AddResult; tidy?: () =
     }
     return { result: { stored: true }, tidy }
   } catch (e) {
-    return { result: { stored: false, ...(isQuota(e) ? { full: true } : {}) } }
+    return { result: { stored: false, ...(isFull(e) ? { full: true } : {}) } }
   }
 }
 

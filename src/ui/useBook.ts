@@ -40,6 +40,8 @@ export interface BookApi {
   canUndo: boolean
   canRedo: boolean
   saveState: SaveState
+  /** Keeps the draft now rather than in a moment; whether the browser has it. */
+  keepDraft(): Promise<boolean>
   /** Whether the book on screen is what travelbook.json holds (written to the folder or downloaded). */
   projectState: ProjectState
   projectError: string | null
@@ -165,25 +167,29 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
   latest.current = { book, folderKey, save }
   const [backup, setBackup] = useState<Backup>(givenBackup ?? {})
   const backupRef = useRef(backup)
+  const underWay = useRef<Promise<boolean>>(Promise.resolve(true))
   const write = useCallback(() => {
     const { book: b, folderKey: k, save: s } = latest.current
     const prev = saved.current
     saved.current = b
     setSaveState('saving')
     const known = backupRef.current
-    ;(known.copy || known.closedKey ? s(k, b, known) : s(k, b)).then(
+    underWay.current = (known.copy || known.closedKey ? s(k, b, known) : s(k, b)).then(
       () => {
         setSaveState(latest.current.book === b ? 'saved' : 'pending')
         void enqueue(b, 'auto')
+        return true
       },
       () => {
         // Forget the failed write so the next flush (debounce, pagehide, unmount) retries it.
         if (saved.current === b) saved.current = prev === b ? null : prev
         setSaveState('error')
+        return false
       },
     )
   }, [enqueue])
   const flush = useCallback(() => { if (latest.current.book !== saved.current) write() }, [write])
+  const keepDraft = useCallback(() => { flush(); return underWay.current }, [flush])
   /** Notes something about the book's copies, at once: the book itself may never change again. */
   const remember = useCallback((next: Backup) => { backupRef.current = next; setBackup(next); write() }, [write])
   const closeReminder = useCallback(() => remember({ ...backupRef.current, closedKey: digest(latest.current.book) }), [remember])
@@ -253,10 +259,10 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
 
   const api = useMemo<BookApi>(
     () => ({
-      book, apply, rewriteQuiet, undo, redo, canUndo: h.canUndo, canRedo: h.canRedo, saveState,
+      book, apply, rewriteQuiet, undo, redo, canUndo: h.canUndo, canRedo: h.canRedo, saveState, keepDraft,
       projectState, projectError, projectWarning, projectTarget, backup, closeReminder, canSaveProject: !!persist, saveProject, keepVersion, versionsFull,
     }),
-    [book, apply, rewriteQuiet, undo, redo, h.canUndo, h.canRedo, saveState, projectState, projectError, projectWarning, projectTarget, backup, closeReminder, persist, saveProject, keepVersion, versionsFull],
+    [book, apply, rewriteQuiet, undo, redo, h.canUndo, h.canRedo, saveState, keepDraft, projectState, projectError, projectWarning, projectTarget, backup, closeReminder, persist, saveProject, keepVersion, versionsFull],
   )
   return createElement(BookContext.Provider, { value: api }, children)
 }

@@ -111,6 +111,7 @@ describe('ThumbnailQueue', () => {
     expect([thumbConcurrency(12), thumbConcurrency(8), thumbConcurrency(2), thumbConcurrency(32)]).toEqual([6, 4, 2, 6])
     expect(thumbConcurrency(undefined)).toBe(2)
     expect([thumbConcurrency(12, 4), thumbConcurrency(12, 8), thumbConcurrency(4, 2)]).toEqual([3, 6, 2])
+    expect([thumbConcurrency(8, 8, true), thumbConcurrency(undefined, undefined, true)]).toEqual([1, 1]) // phones and tablets
   })
 
   test('a failing item rejects its own promise and frees its slot', async () => {

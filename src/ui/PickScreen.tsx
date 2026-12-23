@@ -2,7 +2,7 @@
 // them, to be put on a day (see PhotoDates), then the videos, dimmed (they are not used in the book). Also the per-day
 // pick target, camera clock corrections and the Build / Rebuild button.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BookOpen, Check, ChevronDown } from 'lucide-react'
+import { BookOpen, Check, ChevronDown, ImagePlus } from 'lucide-react'
 import { shortDate } from '../core/dates'
 import { applyLook } from '../core/bookLook'
 import { formatOffset, groupByDay, parseOffset, type MediaItem } from '../core/media'
@@ -39,9 +39,11 @@ interface Props {
   hasPages: boolean
   /** Thumbnails/features still arriving: re-picking and building wait for them. */
   busy: boolean
+  /** Chooses more photos, for a trip whose photos were chosen. */
+  onAddPhotos?(): void
 }
 
-export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, hasPages, busy }: Props) {
+export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, hasPages, busy, onAddPhotos }: Props) {
   const { book, apply } = useBook()
   const picked = useMemo(() => new Set(book.picks), [book.picks])
   const days = useMemo(() => groupByDay(items, book.cameraOffsetsMin), [items, book.cameraOffsetsMin])
@@ -160,6 +162,7 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
           </details>
         )}
       </div>
+      {onAddPhotos && <div className="tb-pick__more"><Button size="sm" icon={<ImagePlus />} onClick={onAddPhotos}>Add photos</Button></div>}
       <DatesStrip dates={dates} />
       <PhotoGrid label="Trip photos" sections={sections} itemKey={(c) => c.id} renderItem={renderCell} pinned={dates.active} colsRef={dates.cols}
         {...(phone ? { columns: sideways ? 6 : 3, scrollWith: screen } : {})} />

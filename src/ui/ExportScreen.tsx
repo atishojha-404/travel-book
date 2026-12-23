@@ -12,11 +12,13 @@ import { pagesForCopy, plannedFiles, type ExportProgress, type ExportResult } fr
 import type { PrintIssue } from '../core/printCheck'
 import { PAGE_PRESETS, PRINT_SHOP_LIMITS } from '../core/units'
 import type { TripFolder } from '../platform/folder'
+import { keepAwake } from '../platform/keepAwake'
 import type { ShareKind, ShareResult } from '../platform/share'
 import { BookOpen, CircleCheck, FileDown, FileText, Images } from 'lucide-react'
 import { PrintCheck } from './PrintCheck'
 import { useBook } from './useBook'
 import { Button, Callout, Card, ProgressBar } from './kit'
+import { mainlyTouch } from './touch'
 
 export type RunExport = (book: Book, s: ExportSettings, onProgress: (p: ExportProgress) => void, signal: AbortSignal) => Promise<ExportResult>
 
@@ -124,6 +126,9 @@ export function ExportScreen({ items, folder, folderKey, run, share, onShow, act
       if (abort.current === ac) abort.current = null
     }
   }
+
+  // A phone that goes to sleep stops what it is doing.
+  useEffect(() => (running ? keepAwake() : undefined), [running])
 
   async function startShare(kind: ShareKind) {
     const ac = new AbortController()
@@ -278,13 +283,15 @@ export function ExportScreen({ items, folder, folderKey, run, share, onShow, act
             value={progress ? (progress.done / Math.max(1, progress.total)) * 100 : null}
             valueText={progress ? `${progress.done} of ${progress.total} pages` : 'Loading'}
           />
+          {mainlyTouch() && <p className="tb-hint">Keep this page open until it&apos;s done.</p>}
           <p data-testid="export-status" className="tb-hint">
             {progress ? `Making ${progress.fileName} (${progress.copy + 1} of ${progress.copies}): page ${Math.min(progress.total, progress.done + 1)} of ${progress.total}` : 'Loading fonts and the PDF writer…'}
           </p>
         </div>
       )}
       {status.state === 'cancelled' && <div className="tb-export__notice"><Callout tone="info"><p data-testid="export-status" className="tb-export__flat">Export cancelled.</p></Callout></div>}
-      {status.state === 'error' && <div className="tb-export__notice"><Callout tone="error"><p data-testid="export-status" className="tb-export__flat">Export failed: {status.message}</p></Callout></div>}
+      {status.state === 'error' && <div className="tb-export__notice"><Callout tone="error"><p data-testid="export-status" className="tb-export__flat">Export failed: {status.message}</p>
+        {folder?.device && <p className="tb-export__flat">Your book is safe. The Screen quality takes less of this device&apos;s memory, and may work.</p>}</Callout></div>}
       {status.state === 'done' && <ResultSummary result={status.result} made={status.made} folder={folder} />}
 
       <Card title="Share without printing">

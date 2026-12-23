@@ -9,6 +9,7 @@ import { dayOf, groupByDay, type MediaItem } from '../core/media'
 import { spreadOf } from '../core/layout/spreads'
 import type { Book } from '../core/model'
 import { setPicks, setTrim } from '../core/ops'
+import { withPhotos } from '../core/serialize'
 import { datedItems } from '../core/photoDates'
 import { namePhotos, needsPlaces } from '../core/places'
 import type { PrintIssue } from '../core/printCheck'
@@ -27,7 +28,10 @@ import { Editor } from './Editor/Editor'
 import { ExportScreen } from './ExportScreen'
 import { MoreMenu, StepMenu } from './HeaderMenus'
 import { MAX_PER_DAY, MIN_PER_DAY, PICKS_PER_DAY, PickScreen } from './PickScreen'
-import { Button, Stepper } from './kit'
+import { X } from 'lucide-react'
+import { Button, IconButton, Stepper } from './kit'
+import { PartNote } from './PartNote'
+import { PlaceNote } from './PlaceNote'
 import { RelinkSummary, type RelinkInfo } from './RelinkSummary'
 import { SaveControls, useSaveWords } from './SaveControls'
 import { UndoRedo } from './UndoRedo'
@@ -57,6 +61,11 @@ interface Props {
   continued?: boolean
   /** Photos found again, or still missing, after opening a saved book. */
   relink?: RelinkInfo | null
+  /** What came of copying the photos in. */
+  notice?: string | null
+  onNoticeClose?(): void
+  /** Chooses more photos for this trip. */
+  onAddPhotos?(): void
 }
 
 /** Slider start: the most photos picked on any one day, so a continued book shows what it was built with. */
@@ -67,13 +76,23 @@ function savedPerDay(items: MediaItem[], picks: string[], offsets: Record<string
   return most ? Math.min(MAX_PER_DAY, Math.max(MIN_PER_DAY, most)) : PICKS_PER_DAY
 }
 
-export function Workspace({ assets, items: scanned, videos, features, phase, autoPick, onChangeFolder, status, folder = null, folderKey = '', continued = false, relink = null }: Props) {
-  const { book, apply, rewriteQuiet, keepVersion, backup, closeReminder, canSaveProject, projectError } = useBook()
+export function Workspace({ assets, items: scanned, videos, features, phase, autoPick, onChangeFolder, status, folder = null, folderKey = '', continued = false, relink = null, notice = null, onNoticeClose, onAddPhotos }: Props) {
+  const { book, apply, rewriteQuiet, keepVersion, backup, closeReminder, canSaveProject, projectError, keepDraft } = useBook()
   const { size } = useArrangement()
   const compact = size !== 'wide'
+  // A trip kept in the browser has no folder to change: its way out is to the list of them.
+  const leaving = folder?.device ? 'Your trips' : 'Change folder'
+  // Its draft is all there is of its book, so it is not left before that is kept, or the person says so.
+  const [askLeave, setAskLeave] = useState(false)
+  function leave() {
+    if (!folder?.device) { onChangeFolder(); return }
+    void keepDraft().then((kept) => { if (kept) onChangeFolder(); else setAskLeave(true) })
+  }
   const saveWords = useSaveWords(!!folder?.canWrite)
   // Every screen and every build gets the photos on the days they count for (see photoDates), not only as scanned.
   const items = useMemo(() => datedItems(scanned, book), [scanned, book.photos, book.picks, book.cameraOffsetsMin]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Photos added while the trip is open are known to the book, and to every step back, without being a change to it.
+  useLayoutEffect(() => { if (folder?.device) rewriteQuiet((b) => withPhotos(b, scanned)) }, [scanned]) // eslint-disable-line react-hooks/exhaustive-deps
   const itemsFor = (b: Book) => datedItems(scanned, b)
   const friendsNotesWarning = (hasFriendNotes(book) ? FRIENDS_NOTES_WARNING : '') + (hasWriting(book) ? WRITING_WARNING : '')
   const picks = new Set(book.picks)
@@ -132,11 +151,11 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
   // edit: the names go in without an undo step and leave a saved book saved.
   const live = useRef(true)
   useEffect(() => { live.current = true; return () => { live.current = false } }, [])
-  const placesStarted = useRef(false)
+  const placesFor = useRef(-1) // looked up for so many photos; more may be added
   const placesPending = useRef<Promise<void> | null>(null)
   useEffect(() => {
-    if (placesStarted.current || !needsPlaces(book, items)) return
-    placesStarted.current = true
+    if (placesFor.current === items.length || !needsPlaces(book, items)) return
+    placesFor.current = items.length
     const pending = loadPlaces().then((index) => {
       if (index && live.current) rewriteQuiet((b) => namePhotos(b, items, index))
     }).finally(() => { if (placesPending.current === pending) placesPending.current = null })
@@ -242,12 +261,12 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
             <UndoRedo />
             <SaveControls canWrite={!!folder?.canWrite} compact={compact} />
             {compact
-              ? <MoreMenu buttonRef={moreButton} folderName={folder?.name} status={canSaveProject ? saveWords.label : null} versions={!!folderKey}
-                  onChoose={(k) => (k === 'versions' ? setVersionsOpen(true) : k === 'folder' ? onChangeFolder() : setCreditsOpen(true))} />
+              ? <MoreMenu buttonRef={moreButton} folderName={folder?.name} status={canSaveProject ? saveWords.label : null} versions={!!folderKey} leaving={leaving}
+                  onChoose={(k) => (k === 'versions' ? setVersionsOpen(true) : k === 'folder' ? leave() : setCreditsOpen(true))} />
               : (
                 <>
                   {folderKey && <Button variant="ghost" size="sm" ref={versionsButton} title="Versions" onClick={() => setVersionsOpen(true)}>Versions</Button>}
-                  <Button variant="ghost" size="sm" title="Change folder" onClick={onChangeFolder}>Change folder</Button>
+                  <Button variant="ghost" size="sm" title={leaving} onClick={leave}>{leaving}</Button>
                   <CreditsButton ref={creditsButton} onClick={() => setCreditsOpen(true)} />
                 </>
               )}
@@ -256,13 +275,21 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
         {/* In the header there is no room for it: how the photos are coming in, and what went wrong. */}
         {compact && <div className="tb-header__line">{status}{projectError && <span role="alert" className="tb-header__error">{projectError}</span>}</div>}
         {lineSince !== null && <BackupLine downloadedAt={downloadedAt} onClose={() => { lineClosed.current = true; setLineSince(null); if (!downloadedAt) closeReminder() }} />}
+        {notice && (
+          <div data-testid="copy-notice" className="tb-notice">
+            <p role="status">{notice}</p>
+            <IconButton size="sm" label="Close this note" icon={<X />} onClick={onNoticeClose} />
+          </div>
+        )}
         {relinkShown && <RelinkSummary key={restored?.n ?? 0} info={relinkShown} />}
         {findingPlaces && <p role="status" className="tb-hint" style={{ margin: '8px 16px' }}>Finding place names…</p>}
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
+          {tab === 'pick' && folder?.device && <PartNote tripId={folder.device} photos={scanned.length} />}
+          {tab === 'pick' && folder?.device && <PlaceNote tripId={folder.device} items={items} done={!busy} />}
           {tab === 'pick' && (
             <PickScreen items={items} videos={videos} perDay={perDay} busy={busy || findingPlaces} hasPages={hasPages}
               onPerDay={(n) => { setPerDay(n); rePick(n, 'repick-slider') }}
-              onBuild={() => (hasPages ? setConfirmRebuild(true) : build())} onTrim={changeTrim} />
+              onBuild={() => (hasPages ? setConfirmRebuild(true) : build())} onTrim={changeTrim} onAddPhotos={onAddPhotos} />
           )}
           {tab === 'crew' && <CrewScreen items={items} />}
           {tab === 'edit' && hasPages && <Editor assets={assets} items={items} initialSpread={spread} onSpreadChange={setSpread}
@@ -279,6 +306,10 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
             onRestored={(info) => setRestored((r) => ({ info, n: (r?.n ?? 0) + 1 }))} />
         )}
         {creditsOpen && <CreditsDialog opener={creditsOpener} onClose={() => setCreditsOpen(false)} />}
+        {askLeave && (
+          <ConfirmDialog title="Leave without keeping your changes?" confirmLabel="Leave and lose them" cancelLabel="Stay" onCancel={() => setAskLeave(false)} onConfirm={onChangeFolder}
+            message="The last changes could not be kept in this browser, which may be full. Stay and press Save to download a copy of the book, or free some space on this device." />
+        )}
         {confirmRebuild && (
           <ConfirmDialog title="Rebuild the layout?" confirmLabel="Replace my layout" onCancel={() => setConfirmRebuild(false)} onConfirm={build}
             message={`This replaces your page layout: the pages are laid out again from the picked photos and your edits on them are lost. The crew, title and picks stay. You can undo it from the editor.${noDateWarning}${friendsNotesWarning}`} />

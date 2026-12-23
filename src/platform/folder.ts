@@ -9,6 +9,10 @@ export interface TripFile {
 
 export interface TripFolder {
   name: string
+  /** What the trip's draft is kept under, where that is not worked out from the photos (see folderKey). */
+  key?: string
+  /** The id of a trip whose photos are kept in the browser (see trips.ts). */
+  device?: string
   canWrite: boolean
   list(): AsyncIterable<TripFile>
   readText(rel: string): Promise<string | null>
@@ -179,6 +183,36 @@ export function pickFolderReadOnly(): Promise<TripFolder> {
   })
 }
 
+/** Whether this browser can open a folder at all; phones have come to it late. */
+export const canPickFolder = (): boolean => hasFolderWriteAccess() || 'webkitdirectory' in document.createElement('input')
+
+/** What to choose from: pictures, which brings a phone's gallery. */
+export const PHOTO_ACCEPT = 'image/*'
+/** Reported to open Android's file chooser, which hands over photos with their places, rather than the gallery, which takes them out. */
+export const PHOTO_FILES_ACCEPT = 'image/*,application/octet-stream'
+
+/** The device's own chooser for photos, many at once. Must be called from a press. Rejects with an AbortError on cancel. */
+export function pickPhotos(accept = PHOTO_ACCEPT): Promise<File[]> {
+  return new Promise((resolve, reject) => {
+    const input = document.createElement('input')
+    input.type = 'file'
+    input.accept = accept
+    input.multiple = true
+    input.style.display = 'none'
+    input.dataset.testid = 'photos-input'
+    const none = () => { input.remove(); reject(new DOMException('No photos chosen', 'AbortError')) }
+    input.addEventListener('change', () => {
+      const files = Array.from(input.files ?? [])
+      if (!files.length) { none(); return }
+      input.remove()
+      resolve(files)
+    })
+    input.addEventListener('cancel', none)
+    document.body.append(input)
+    input.click()
+  })
+}
+
 type PickerWindow = Window & {
   showDirectoryPicker?: (opts: { id?: string; mode: 'read' | 'readwrite' }) => Promise<FileSystemDirectoryHandle>
 }
@@ -202,3 +236,7 @@ export async function pickFolder(): Promise<TripFolder> {
 export function folderKey(name: string, files: { size: number }[]): string {
   return `${name}|${files.length}|${files.reduce((s, f) => s + f.size, 0)}`
 }
+
+/** The key of a trip kept in the browser: its name, for what is found by a folder's name, and its id. It stays the same when photos are added. */
+export const deviceKeyOf = (name: string, id: string): string => `${name}|device|${id}`
+export const isDeviceKey = (key: string): boolean => /\|device\|[^|]+$/.test(key)

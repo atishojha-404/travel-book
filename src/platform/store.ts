@@ -1,9 +1,11 @@
 // IndexedDB persistence (idb-keyval): thumbnail cache, book autosave and uploaded stickers.
 // The autosave is keyed by folderKey(); thumbnails per photo (folder name, path, size), so adding one photo to
 // the folder does not throw away a thousand cached thumbnails.
-import { createStore, del, delMany, entries, get, keys, set, type UseStore } from 'idb-keyval'
+import { clear, createStore, del, delMany, entries, get, keys, set, type UseStore } from 'idb-keyval'
 import type { Backup } from '../core/backup'
 import type { Book } from '../core/model'
+import { isDeviceKey } from './folder'
+import { isFull, putSafely } from './idbWrite'
 import type { Thumb } from './thumbnail'
 
 // One database per store: idb-keyval creates a single object store per database.
@@ -42,8 +44,18 @@ export async function dropLegacyThumbs(folderName: string): Promise<void> {
 
 // ---- autosave --------------------------------------------------------------------------------------
 
+/** Whether a draft under `k` may be of this folder, by the folder's name. A trip kept in the browser is only ever found by its own key. */
+const ofFolder = (k: string, folderName: string, folderKey: string): boolean =>
+  k.startsWith(`${folderName}|`) && !isDeviceKey(k) && !isDeviceKey(folderKey)
+
 export function autosave(folderKey: string, book: Book, backup?: Backup): Promise<void> {
-  return set(folderKey, { savedAt: new Date().toISOString(), book, ...(backup ? { backup } : {}) } satisfies Autosave, saveStore())
+  const draft: Autosave = { savedAt: new Date().toISOString(), book, ...(backup ? { backup } : {}) }
+  return putSafely(saveStore(), folderKey, draft).catch(async (e) => {
+    if (!isFull(e)) throw e
+    // Thumbnails can be made again, the book cannot.
+    await clear(thumbStore())
+    await putSafely(saveStore(), folderKey, draft)
+  })
 }
 
 export async function loadAutosave(folderKey: string): Promise<Autosave | null> {
@@ -64,7 +76,7 @@ export function chooseAutosave(
   for (const [k, a] of all) {
     if (typeof k !== 'string' || !a?.book) continue
     const exact = k === folderKey
-    if (!exact && (!k.startsWith(`${folderName}|`) || !belongs(a.book))) continue
+    if (!exact && (!ofFolder(k, folderName, folderKey) || !belongs(a.book))) continue
     if (!best || time(a) > time(best) || (exact && time(a) === time(best))) best = { key: k, ...a }
   }
   return best
@@ -82,7 +94,7 @@ export function clearAutosave(folderKey: string): Promise<void> {
 export function folderAutosaveKeys(
   folderName: string, folderKey: string, all: [IDBValidKey, Autosave][], belongs: (b: Book) => boolean = () => true,
 ): string[] {
-  return all.flatMap(([k, a]) => typeof k === 'string' && (k === folderKey || (k.startsWith(`${folderName}|`) && !!a?.book && belongs(a.book))) ? [k] : [])
+  return all.flatMap(([k, a]) => typeof k === 'string' && (k === folderKey || (ofFolder(k, folderName, folderKey) && !!a?.book && belongs(a.book))) ? [k] : [])
 }
 
 /** "Start fresh": every draft of this folder goes, so no older one comes back on the next open. */
@@ -111,4 +123,11 @@ export async function getUserSticker(folderKey: string, id: string): Promise<Blo
   if (exact) return exact
   const k = stickerKeyFor(await keys(stickerStore()), folderKey, id)
   return k ? ((await get<Blob>(k, stickerStore())) ?? null) : null
+}
+
+/** All that is kept here for one trip on the device: its draft, uploaded stickers and thumbnails. */
+export async function clearTripData(key: string): Promise<void> {
+  await clearAutosave(key)
+  await delMany((await keys(stickerStore())).filter((k) => typeof k === 'string' && k.startsWith(`${key}/`)), stickerStore())
+  await delMany((await keys(thumbStore())).filter((k) => typeof k === 'string' && k.startsWith(`${key}|`)), thumbStore())
 }

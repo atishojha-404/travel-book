@@ -19,7 +19,7 @@ const assets = (url: string | null = 'data:image/png;base64,AAAA'): AssetSource 
   photoUrl: async () => url, userStickerUrl: async () => null, saveUserSticker: async () => ({ id: 'x', relPath: 'x' }),
 })
 
-function setup(items: MediaItem[], opts: { videos?: string[]; picks?: string[]; url?: string | null; pages?: boolean; busy?: boolean; at?: Arrangement } = {}) {
+function setup(items: MediaItem[], opts: { videos?: string[]; picks?: string[]; url?: string | null; pages?: boolean; busy?: boolean; at?: Arrangement; onAddPhotos?(): void } = {}) {
   const book: Book = { ...newBook('T', 'A'), picks: opts.picks ?? [], pages: opts.pages ? [{ id: 'pg', kind: 'cover', background: 'kraft', elements: [] }] : [] }
   let api!: ReturnType<typeof useBook>
   function Probe() { api = useBook(); return null }
@@ -29,13 +29,25 @@ function setup(items: MediaItem[], opts: { videos?: string[]; picks?: string[]; 
     <AssetContext.Provider value={assets(opts.url)}>
       <BookProvider initial={book} folderKey="k" save={async () => {}}>
         <Probe />
-        <PickScreen items={items} videos={opts.videos ?? []} perDay={8} onPerDay={onPerDay} onBuild={onBuild} onTrim={() => {}} hasPages={!!opts.pages} busy={!!opts.busy} />
+        <PickScreen items={items} videos={opts.videos ?? []} perDay={8} onPerDay={onPerDay} onBuild={onBuild} onTrim={() => {}} hasPages={!!opts.pages} busy={!!opts.busy} onAddPhotos={opts.onAddPhotos} />
       </BookProvider>
     </AssetContext.Provider>
     </ArrangementContext.Provider>,
   )
   return { r, api: () => api, onPerDay, onBuild }
 }
+
+describe('Add photos', () => {
+  it('is there only for a trip whose photos were chosen', () => {
+    const { r } = setup([item(0)])
+    expect(within(r.container).queryByRole('button', { name: 'Add photos' })).toBeNull()
+    r.unmount()
+    const onAddPhotos = vi.fn()
+    const with_ = setup([item(0)], { onAddPhotos })
+    fireEvent.click(within(with_.r.container).getByRole('button', { name: 'Add photos' }))
+    expect(onAddPhotos).toHaveBeenCalled()
+  })
+})
 
 describe('PickScreen on a phone', () => {
   const PHONE: Arrangement = { size: 'small', sideways: false }

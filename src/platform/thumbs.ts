@@ -16,16 +16,19 @@ export type ThumbRunner = (item: MediaItem, file: File) => Promise<Thumb>
 /**
  * How many photos to decode at once: half the CPU cores (the other half keeps the page responsive), 2 to 6.
  * Each decode holds a full-size image (an iPhone HEIC is ~50 MB as pixels, plus libheif's own memory), so the
- * cap is 3 on machines that report 4 GB of memory or less (navigator.deviceMemory, Chromium only).
+ * cap is 3 on machines that report 4 GB of memory or less (navigator.deviceMemory, Chromium only). Phones and tablets
+ * do one at a time: iPhones do not report their memory, and end a page that takes too much of it.
  */
-export function thumbConcurrency(cores?: number, memoryGb?: number): number {
+export function thumbConcurrency(cores?: number, memoryGb?: number, handheld = false): number {
+  if (handheld) return 1
   const n = Math.min(6, Math.max(2, Math.floor((cores || 4) / 2)))
   return memoryGb && memoryGb <= 4 ? Math.min(3, n) : n
 }
 
 const defaultConcurrency = (): number => {
   const nav = (typeof navigator === 'undefined' ? {} : navigator) as { hardwareConcurrency?: number; deviceMemory?: number }
-  return thumbConcurrency(nav.hardwareConcurrency, nav.deviceMemory)
+  const handheld = typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches
+  return thumbConcurrency(nav.hardwareConcurrency, nav.deviceMemory, handheld)
 }
 
 export class ThumbnailQueue {

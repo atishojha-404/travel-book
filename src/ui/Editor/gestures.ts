@@ -6,6 +6,10 @@ export const TAP_SLOP = 10
 /** A drag that starts this near the side of the window is the browser's own way back. */
 export const EDGE = 24
 export const ZOOM_MAX = 4
+/** Two fingers that leave less than this have only rested there: the page stays fitted. */
+export const ZOOM_LEAST = 1.1
+/** A tap's click comes within this (ms). */
+export const CLICK_MS = 500
 /** A handle as a finger feels it, and as it looks. */
 export const HANDLE_HIT = 44
 export const HANDLE_LOOK = 16

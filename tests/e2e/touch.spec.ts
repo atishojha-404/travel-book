@@ -478,3 +478,103 @@ for (const dim of [PHONE, [820, 1180]] as Dim[]) {
     await page.context().close()
   })
 }
+
+test('a tap selects and does nothing else, though a bar comes up under the finger', async ({ browser }) => {
+  const page = await openAt(browser, [1366, 1024]), f = await fingers(page)
+  await page.getByRole('button', { name: 'Snow-capped mountain' }).tap()
+  const s = (await stage(page).boundingBox())!, sticker = selected(page), id = await sticker.getAttribute('data-id')
+  await f.tap(...await middle(sticker))
+  await page.getByRole('button', { name: 'Zoom in' }).tap(); await page.getByRole('button', { name: 'Zoom in' }).tap()
+  const n = await page.getByTestId('spread').getByTestId('el').count()
+  // Where each of the bar's buttons will be: the sticker is pulled there, let go of, and tapped.
+  for (const name of ['Delete', 'Done']) {
+    const el = page.locator(`[data-testid=el][data-id="${id}"]`), [bx, by] = await middle(page.getByRole('toolbar', { name: 'Touch' }).getByRole('button', { name }))
+    const [x, y] = await middle(el)
+    await f.drag(x, y, bx, by - 40); await f.drag(bx, by - 40, bx, by - 40 + 12)
+    await page.getByRole('toolbar', { name: 'Touch' }).getByRole('button', { name: 'Done' }).tap()
+    await expect(selected(page)).toHaveCount(0)
+    await page.waitForTimeout(400) // no double tap
+    const b = (await el.boundingBox())!
+    expect(b.y + b.height, 'the sticker lies where the bar comes').toBeGreaterThan(by - 14)
+    await f.tap(bx, Math.min(by, b.y + b.height - 4))
+    await page.waitForTimeout(400)
+    await expect(sticker, name).toHaveAttribute('data-id', id!)
+    await expect(page.getByTestId('spread').getByTestId('el'), name).toHaveCount(n)
+  }
+  expect(s.width).toBeGreaterThan(0)
+  await page.context().close()
+})
+
+test('words typed on the page are kept when a swipe turns it', async ({ browser }) => {
+  const page = await openAt(browser, [1366, 1024]), f = await fingers(page)
+  const s = (await stage(page).boundingBox())!, foot = s.y + s.height - 100
+  await page.getByRole('button', { name: 'Add text' }).tap()
+  await page.getByRole('toolbar', { name: 'Editor' }).waitFor()
+  const [x, y] = await middle(selected(page)), id = await selected(page).getAttribute('data-id')
+  await f.tap(x, y)
+  await page.getByRole('toolbar', { name: 'Touch' }).getByRole('button', { name: 'Edit text' }).tap()
+  await page.keyboard.press('Control+a'); await page.keyboard.type('My long memory')
+  await f.drag(s.x + 500, foot, s.x + 200, foot)
+  await expect(label(page)).toHaveText(/2\/5$/)
+  await f.drag(s.x + 200, foot, s.x + 500, foot)
+  await expect(page.locator(`[data-id="${id}"]`)).toContainText('My long memory')
+  await page.context().close()
+})
+
+test('a page is swiped though something on it reaches over the edge, or two fingers rested on it', async ({ browser }) => {
+  const page = await openAt(browser, PHONE), f = await fingers(page)
+  await toDay(page, f)
+  const photo = photos(page).first(), [x, y] = await middle(photo), p = await sheetBox(page)
+  await f.tap(x, y); await f.drag(x, y, p.x + p.width - 5, y)
+  await f.drag(200, 720, 60, 720) // still selected, its handles over the edge
+  await expect(label(page)).toHaveText(/^Page 5 of 8/)
+  await f.drag(100, 720, 260, 720)
+  await expect(label(page)).toHaveText(/^Page 4 of 8/)
+  await f.drag(200, 720, 60, 720)
+  await expect(label(page)).toHaveText(/^Page 5 of 8/)
+  await pinch(f, 200, 700, 200, 207)
+  await expect(page.getByRole('button', { name: 'Fit' })).toHaveCount(0)
+  await f.drag(100, 720, 260, 720)
+  await expect(label(page)).toHaveText(/^Page 4 of 8/)
+  await page.context().close()
+})
+
+test('an interrupted pinch, and one during a turn of the device, leave the page fitted', async ({ browser }) => {
+  const page = await openAt(browser, PHONE), f = await fingers(page)
+  const cdp = await page.context().newCDPSession(page)
+  const one = { id: 1, x: 150, y: 400 }, two = { id: 2, x: 250, y: 400 }
+  const send = (type: string, touchPoints: object[]) => cdp.send('Input.dispatchTouchEvent', { type: type as 'touchStart', touchPoints: touchPoints as never })
+  const b = await sheetBox(page)
+  await send('touchStart', [one]); await send('touchStart', [one, two]); await send('touchMove', [{ ...one, x: 80 }, { ...two, x: 320 }])
+  await send('touchCancel', [])
+  await expect.poll(() => sheetBox(page)).toEqual(b)
+  await expect(page.getByRole('button', { name: 'Fit' })).toHaveCount(0)
+  await f.down(1, 150, 300); await f.down(2, 250, 300); await f.move({ 1: [80, 300], 2: [320, 300] })
+  await page.setViewportSize({ width: 844, height: 390 })
+  await expect(page.locator('html')).toHaveAttribute('data-sideways', '')
+  await f.up(1); await f.up(2)
+  await expect(page.getByRole('button', { name: 'Fit' })).toHaveCount(0)
+  await page.context().close()
+})
+
+test('zoomed in where scrollbars take room, the page stands still', async ({ playwright, baseURL }) => {
+  const browser = await playwright.chromium.launch({ ignoreDefaultArgs: ['--hide-scrollbars'] })
+  const page = await (await browser.newContext({ viewport: { width: 1366, height: 900 }, hasTouch: true, baseURL })).newPage()
+  await page.addInitScript(() => { delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker })
+  await page.goto('/')
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'Open trip folder' }).click(); await (await chooser).setFiles(TRIP)
+  await page.getByRole('button', { name: 'Build book' }).click(); await page.getByRole('button', { name: 'Close this message' }).click()
+  const f = await fingers(page), s = (await stage(page).boundingBox())!, x = s.x + s.width / 2, y = s.y + s.height / 2
+  for (const by of [150, 158, 160, 162, 164, 166, 170, 180]) {
+    await pinch(f, x, y, 100, by)
+    const widths = await page.evaluate(async () => {
+      const out = new Set<number>()
+      for (let i = 0; i < 15; i++) { await new Promise(requestAnimationFrame); if (i > 4) out.add(document.querySelector('[data-testid=page]')!.getBoundingClientRect().width) }
+      return Array.from(out)
+    })
+    expect(widths, `${by}%`).toHaveLength(1)
+    await page.getByRole('button', { name: 'Fit' }).tap()
+  }
+  await browser.close()
+})

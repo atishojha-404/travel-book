@@ -55,6 +55,13 @@ describe('the bar for a finger on a laptop', () => {
     fireEvent.change(field, { target: { value: 'Namaste' } }); act(() => field.blur())
     expect((t.api().book.pages[1].elements[0] as { text: string }).text).toBe('Namaste')
   })
+  it('a long press in the words being typed has its menu, to paste from', () => {
+    const t = setup()
+    t.press(t.el('t'), 'touch'); press('Edit text')
+    const field = within(screen.getByTestId('spread')).getByRole('textbox')
+    fireEvent.pointerDown(field, { pointerId: 1, isPrimary: true, button: 0, pointerType: 'touch' })
+    expect(fireEvent.contextMenu(field)).toBe(true)
+  })
   it('zooms, replaces and deletes', () => {
     const t = setup()
     t.press(t.el('p'), 'touch')

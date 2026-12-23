@@ -39,6 +39,7 @@ import { BookStylePanel } from './BookStylePanel'
 import { DrawBar, penHex, type PenWidthId } from './DrawBar'
 import { CompactBar, PageTurner, isAboutElement, type DrawerId } from './CompactBar'
 import { AddDrawer, MoreDrawer, PageDrawer } from './CompactDrawers'
+import { CANCEL } from './gestures'
 import { EditorToolbar, SaveState } from './EditorToolbar'
 import { Inspector, PagePanel } from './Inspector'
 import { stepPage, type Show } from './paging'
@@ -162,7 +163,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   // How far the pages are zoomed in on, over fitting them. Kept neither in the book nor from page to page.
   const [zoom, setZoom] = useState(1)
   const fitted = fixedScale ?? fitScale
-  const scale = fitted * zoom
+  const scale = fitted * zoom, zoomed = zoom > 1
   const count = spreadCount(book.pages.length)
   // Where one page is shown and it is deleted or undone away, the page that has its place now is shown.
   const lastShown = useRef<number | null>(null)
@@ -179,7 +180,8 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
     const el = stage.current, whole = main.current // `inset`: nor does the keyboard
     const fit = () => {
       const pad = 2 * (size === 'small' ? STAGE_PAD.small : STAGE_PAD.other)
-      const w = (el.clientWidth - pad) / ((show === 'one' ? 1 : 2) * book.trim.w + 2 * book.bleed)
+      // Zoomed in, a scrollbar must not count: the page would shrink for it, which takes it away, and grow again.
+      const w = ((zoomed ? el.offsetWidth : el.clientWidth) - pad) / ((show === 'one' ? 1 : 2) * book.trim.w + 2 * book.bleed)
       const h = (whole.clientHeight + inset - pad) / (book.trim.h + 2 * book.bleed)
       setFitScale(Math.max(0.5, Math.min(w, h)))
     }
@@ -187,10 +189,10 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
     const ro = new ResizeObserver(fit)
     ro.observe(el); ro.observe(whole)
     return () => ro.disconnect()
-  }, [fixedScale, book.trim.w, book.trim.h, book.bleed, show, size, inset])
+  }, [fixedScale, book.trim.w, book.trim.h, book.bleed, show, size, inset, zoomed])
 
   // A page in another arrangement is looked at anew.
-  useEffect(() => { setZoom(1) }, [size, sideways, show])
+  useEffect(() => { window.dispatchEvent(new Event(CANCEL)); setZoom(1) }, [size, sideways, show])
   // A laptop's own bar for a finger comes once one has touched the book, and goes, with its zoom, when the mouse is used.
   const touch = useTouch()
   const [fingerOnBook, setFingerOnBook] = useState(false)
@@ -297,7 +299,11 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
     addSticker(`user:${s.id}`, addUserSticker(s))
   }
 
+  /** Ends typing on the page as leaving the field does. A finger's swipe or tap, and some browsers' buttons, do not take the focus from it. */
+  const endTyping = () => { if (isTyping(document.activeElement) && stage.current?.contains(document.activeElement)) document.activeElement.blur() }
+
   function go(to: number, pages = book.pages.length) {
+    endTyping()
     const n = Math.max(0, Math.min(spreadCount(pages) - 1, to))
     setSpread(n); setSelection(null); setDrawing(false); setZoom(1); onSpreadChange?.(n)
   }
@@ -458,6 +464,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   }
   /** A finger's tap on the pages: on a thing, on paper, or beside them. */
   function tapped(target: globalThis.Element) {
+    if (!target.contains(document.activeElement)) endTyping()
     const el = target.closest<HTMLElement>('[data-testid="el"]'), page = target.closest<HTMLElement>('[data-testid="page"]')?.dataset.pageId
     if (el?.dataset.id && page) { select({ pageId: page, elId: el.dataset.id }); el.focus({ preventScroll: true }) }
     else if (page) { select(null); setActivePage(page) }
@@ -506,7 +513,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
         <div ref={main} className="tb-editor__main">
           <div className="tb-editor__body">
             {!compact && <StickerTray stickers={stickers} userStickers={book.userStickers} onAdd={(id) => addSticker(id)} onUpload={upload} />}
-            <div key="stage" ref={stage} className="tb-editor__stage" data-zoomed={zoom > 1 || undefined}
+            <div key="stage" ref={stage} className="tb-editor__stage" data-zoomed={zoomed || undefined}
               onPointerDownCapture={(e) => { if (isFinger(e)) setFingerOnBook(true) }}
               onPointerDown={(e) => { if (e.target === e.currentTarget && !isFinger(e)) setDrawer(null) }}>
               <SpreadView sheet={sheet} keepShape={keepShape} book={book} spread={cur} scale={scale} only={show === 'one' ? target?.id : null} showGuides={showGuides} selection={selected} active={target?.id ?? null} printPreview={printPreview} autoEdit={autoEdit} onAutoEdit={() => setAutoEdit(null)} onFinishAnswer={finishWriting}

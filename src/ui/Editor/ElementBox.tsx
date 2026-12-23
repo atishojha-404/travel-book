@@ -29,7 +29,7 @@ const HIT = { display: 'grid', placeItems: 'center' } as const
 const LOOK = { width: HANDLE_LOOK, height: HANDLE_LOOK, background: '#fff', border: '1.5px solid #2f6fd6', boxSizing: 'border-box' } as const
 
 
-type Gesture = { px: number; py: number; active: boolean } & (
+type Gesture = { /** The pointer it is of: another, such as a palm, has no part in it. */ id: number; px: number; py: number; active: boolean } & (
   | { kind: 'move'; x0: number; y0: number }
   | { kind: 'rotate'; cx: number; cy: number; from: number }
   | { kind: 'resize'; corner: Corner; x0: number; y0: number })
@@ -112,7 +112,7 @@ export function ElementBox({ el, pageId, scale, selected, keepShape = false, dra
     root.current?.focus({ preventScroll: true })
     if (locked) return // selects, but a panorama half cannot be dragged
     capture(e)
-    gesture.current = { kind: 'move', x0: e.clientX, y0: e.clientY, px: e.clientX, py: e.clientY, active: false }
+    gesture.current = { id: e.pointerId, kind: 'move', x0: e.clientX, y0: e.clientY, px: e.clientX, py: e.clientY, active: false }
   }
 
   type Start = { kind: 'rotate'; cx: number; cy: number; from: number } | { kind: 'resize'; corner: Corner; x0: number; y0: number }
@@ -121,12 +121,12 @@ export function ElementBox({ el, pageId, scale, selected, keepShape = false, dra
     e.stopPropagation()
     e.preventDefault()
     capture(e)
-    gesture.current = { ...g, px: e.clientX, py: e.clientY, active: false }
+    gesture.current = { ...g, id: e.pointerId, px: e.clientX, py: e.clientY, active: false }
   }
 
   function next(e: PointerEvent<HTMLElement>): { box: Box; rotation: number } | null {
     const g = gesture.current
-    if (!g) return null
+    if (!g || e.pointerId !== g.id) return null
     if (!g.active && Math.hypot(e.clientX - g.px, e.clientY - g.py) < (isFinger(e) && g.kind === 'move' ? TAP_SLOP : DRAG_THRESHOLD_PX)) return null // a handle is held on purpose
     g.active = true
     if (g.kind === 'move') {
@@ -156,6 +156,7 @@ export function ElementBox({ el, pageId, scale, selected, keepShape = false, dra
 
   function onPointerUp(e: PointerEvent<HTMLElement>) {
     const g = gesture.current
+    if (e.pointerId !== g?.id) return
     const p = next(e)
     gesture.current = null
     setPreview(null)
@@ -199,7 +200,7 @@ export function ElementBox({ el, pageId, scale, selected, keepShape = false, dra
     <div ref={root} tabIndex={0} role="button" aria-label={`${el.type === 'piece' ? PIECE_LABEL[el.kind] : el.type === 'doodle' ? 'Doodle' : el.type === 'qr' ? 'QR code' : el.type} element`} aria-pressed={selected}
       data-testid="el" data-id={el.id} data-type={el.type} data-selected={selected || undefined} data-locked={locked || undefined}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
-      onPointerCancel={() => { gesture.current = null; setPreview(null) }}
+      onPointerCancel={(e) => { if (e.pointerId === gesture.current?.id) { gesture.current = null; setPreview(null) } }}
       onDoubleClick={(e) => { if (onEditText) { e.stopPropagation(); onEditText() } else if (canEditInline) { e.stopPropagation(); setEditing(true) } }}
       style={{
         ...boxStyle(box, rotation, scale), cursor: editing ? 'text' : locked ? 'pointer' : 'move', touchAction: 'none', outline: 'none',

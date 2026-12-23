@@ -114,6 +114,15 @@ describe('one finger', () => {
 })
 
 describe('mouse and pen', () => {
+  it('a palm neither moves nor ends what a pen drags', () => {
+    const t = setup()
+    const at = (id: number, x: number) => ({ clientX: x, clientY: 100, pointerId: id, isPrimary: true, button: 0, pointerType: id === 1 ? 'pen' : 'touch' })
+    fireEvent.pointerDown(t.el('a'), at(1, 100)); fireEvent.pointerMove(t.el('a'), at(1, 120))
+    fireEvent.pointerDown(t.el('a'), at(2, 300)); fireEvent.pointerMove(t.el('a'), at(2, 310)); fireEvent.pointerUp(t.el('a'), at(2, 310)); fireEvent.pointerCancel(t.el('a'), at(2, 310))
+    expect(t.x('a')).toBe(20)
+    fireEvent.pointerMove(t.el('a'), at(1, 150)); fireEvent.pointerUp(t.el('a'), at(1, 150))
+    expect(t.x('a')).toBe(45)
+  })
   it.each(['mouse', 'pen'])('%s: press and drag in one go', (type) => {
     const t = setup()
     drag(t.el('a'), 50, 0, { type })

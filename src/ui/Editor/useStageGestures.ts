@@ -3,7 +3,7 @@
 // pen are left alone altogether, and while a pen is down fingers count for nothing.
 import { useEffect, useLayoutEffect, useRef, type RefObject } from 'react'
 import { isFinger } from '../touch'
-import { CANCEL, EDGE, TAP_SLOP, clampZoom, swipeOf } from './gestures'
+import { CANCEL, CLICK_MS, EDGE, TAP_SLOP, ZOOM_LEAST, clampZoom, swipeOf } from './gestures'
 
 interface Options {
   /** What scrolls. */
@@ -50,6 +50,8 @@ export function useStageGestures(options: Options): void {
     const stage = latest.current.stage.current
     if (!stage) return
     let one: One | null = null, two: Two | null = null
+    /** When a finger last tapped the pages, until its click has come. */
+    let tapped: { t: number; x: number; y: number } | null = null
     /** The pen that is down. */
     let pen: number | null = null
     /** The fingers that are down, and where. */
@@ -68,7 +70,7 @@ export function useStageGestures(options: Options): void {
       if (e.pointerType === 'pen') {
         // The hand that holds it may rest on the screen, and often gets there first.
         pen = e.pointerId
-        if (glass.size) { one = two = null; settleSheet(); window.dispatchEvent(new Event(CANCEL)) }
+        if (glass.size) window.dispatchEvent(new Event(CANCEL))
         return
       }
       if (byFinger && pen !== null) { e.stopPropagation(); return }
@@ -79,11 +81,10 @@ export function useStageGestures(options: Options): void {
         // What the first was doing is over, and what the others are on is not told of them.
         e.stopPropagation()
         if (glass.size > 2 || !one) return
+        const first = one.id
         window.dispatchEvent(new Event(CANCEL))
-        settleSheet()
-        two = { a: one.id, b: e.pointerId, at: glass, apart: 1, from: { x: 0, y: 0 } }
+        two = { a: first, b: e.pointerId, at: glass, apart: 1, from: { x: 0, y: 0 } }
         two.apart = apart(two); two.from = between(two)
-        one = null
         return
       }
       const theirs = latest.current.drawing || !!e.target.closest('[data-selected]:not([data-locked])')
@@ -112,7 +113,8 @@ export function useStageGestures(options: Options): void {
       const dx = e.clientX - one.x0, dy = e.clientY - one.y0
       if (one.doing === 'wait') {
         if (Math.hypot(dx, dy) < TAP_SLOP) return
-        const wider = stage.scrollWidth > stage.clientWidth + 1, taller = stage.scrollHeight > stage.clientHeight + 1
+        // By the pages, not by what scrolls: at Fit a sticker or a handle over the edge is no reason not to turn them.
+        const wider = zoom > 1 ? stage.scrollWidth > stage.clientWidth + 1 : (sheet.current?.offsetWidth ?? 0) > stage.clientWidth, taller = stage.scrollHeight > stage.clientHeight + 1
         const along = Math.abs(dx) > Math.abs(dy)
         const atEdge = one.x0 < EDGE || one.x0 > window.innerWidth - EDGE
         one.doing = zoom === 1 && along && !wider ? (atEdge ? 'dead' : 'swipe') : wider || taller ? 'pan' : 'dead'
@@ -132,7 +134,8 @@ export function useStageGestures(options: Options): void {
         const t = two, { zoom, onZoom } = latest.current
         two = null // the finger left over does nothing until it is lifted too
         settleSheet()
-        onZoom(clampZoom((zoom * apart(t)) / t.apart), t.from, between(t))
+        const z = clampZoom((zoom * apart(t)) / t.apart)
+        if (e.type !== 'pointercancel') onZoom(z < ZOOM_LEAST ? 1 : z, t.from, between(t))
       }
       glass.delete(e.pointerId)
       if (!one || e.pointerId !== one.id) return
@@ -140,7 +143,7 @@ export function useStageGestures(options: Options): void {
       one = null
       settleSheet()
       if (e.type === 'pointercancel') return
-      if (was.doing === 'wait') latest.current.onTap(was.target)
+      if (was.doing === 'wait') { tapped = { t: e.timeStamp, x: e.clientX, y: e.clientY }; latest.current.onTap(was.target) }
       else if (was.doing === 'swipe') {
         const dir = swipeOf(e.clientX - was.x0, e.clientY - was.y0, e.timeStamp - was.t0)
         if (dir && latest.current.canTurn(dir)) latest.current.onSwipe(dir)
@@ -148,12 +151,26 @@ export function useStageGestures(options: Options): void {
     }
     // Without this a browser may still take a quick drag for a fling, and swallow the tap after it, on Undo for one.
     const ours = (e: TouchEvent) => { if (e.cancelable && !(e.target instanceof HTMLTextAreaElement)) e.preventDefault() }
-    const menu = (e: Event) => { if (byFinger) e.preventDefault() }
+    const menu = (e: Event) => { if (byFinger && !(e.target instanceof HTMLTextAreaElement)) e.preventDefault() }
+    /** Drops whatever fingers are doing, for a second one, a pen, or a turn of the device. */
+    const drop = () => { one = two = null; settleSheet() }
+    // A tap's click comes after what the tap has done, and goes to whatever is under the finger by then: a button of a
+    // bar that has just come up, such as Delete. It is not for that.
+    const click = (e: MouseEvent) => {
+      // `detail` is 0 for a click that no finger made: a key's, or a screen reader's.
+      const ofTap = tapped !== null && e.detail > 0 && e.timeStamp - tapped.t < CLICK_MS && Math.hypot(e.clientX - tapped.x, e.clientY - tapped.y) < 2 * TAP_SLOP
+      tapped = null
+      if (ofTap && e.target instanceof Node && !stage.contains(e.target)) { e.preventDefault(); e.stopPropagation() }
+    }
+    const newPress = () => { tapped = null }
 
     stage.addEventListener('pointerdown', down, true)
     stage.addEventListener('contextmenu', menu)
     stage.addEventListener('touchmove', ours, { passive: false })
     // On the window: what a finger went down on may be gone before it is lifted.
+    window.addEventListener('pointerdown', newPress, true)
+    window.addEventListener('click', click, true)
+    window.addEventListener(CANCEL, drop)
     window.addEventListener('pointermove', move, true)
     window.addEventListener('pointerup', end, true)
     window.addEventListener('pointercancel', end, true)
@@ -161,6 +178,9 @@ export function useStageGestures(options: Options): void {
       stage.removeEventListener('pointerdown', down, true)
       stage.removeEventListener('contextmenu', menu)
       stage.removeEventListener('touchmove', ours)
+      window.removeEventListener('pointerdown', newPress, true)
+      window.removeEventListener('click', click, true)
+      window.removeEventListener(CANCEL, drop)
       window.removeEventListener('pointermove', move, true)
       window.removeEventListener('pointerup', end, true)
       window.removeEventListener('pointercancel', end, true)

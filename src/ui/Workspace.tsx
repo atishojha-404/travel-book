@@ -55,6 +55,8 @@ interface Props {
   /** Pick for the user once the thumbnails are done (a new book, not a continued one). */
   autoPick: boolean
   onChangeFolder(): void
+  /** Back to the start screen from a folder, in a window where nothing else leads there. */
+  onStart?(): void
   status: ReactNode
   /** Where exports are written (when writable) and user stickers are read from. */
   folder?: TripFolder | null
@@ -78,18 +80,16 @@ function savedPerDay(items: MediaItem[], picks: string[], offsets: Record<string
   return most ? Math.min(MAX_PER_DAY, Math.max(MIN_PER_DAY, most)) : PICKS_PER_DAY
 }
 
-export function Workspace({ assets, items: scanned, videos, features, phase, autoPick, onChangeFolder, status, folder = null, folderKey = '', continued = false, relink = null, notice = null, onNoticeClose, onAddPhotos }: Props) {
+export function Workspace({ assets, items: scanned, videos, features, phase, autoPick, onChangeFolder, onStart, status, folder = null, folderKey = '', continued = false, relink = null, notice = null, onNoticeClose, onAddPhotos }: Props) {
   const { book, apply, rewriteQuiet, keepVersion, backup, closeReminder, canSaveProject, projectError, projectState, keepDraft } = useBook()
   const { size } = useArrangement()
   const compact = size !== 'wide'
   // A trip kept in the browser has no folder to change: its way out is to the list of them.
   const leaving = folder?.device ? 'Your trips' : 'Change folder'
   // Its draft is all there is of its book, so it is not left before that is kept, or the person says so.
-  const [askLeave, setAskLeave] = useState(false)
-  function leave() {
-    if (!folder?.device) { onChangeFolder(); return }
-    void keepDraft().then((kept) => { if (kept) onChangeFolder(); else setAskLeave(true) })
-  }
+  const [askLeave, setAskLeave] = useState<(() => void) | null>(null)
+  const leaveBy = (way: () => void) => void keepDraft().then((kept) => { if (kept) way(); else setAskLeave(() => way) })
+  const leave = () => (folder?.device ? leaveBy(onChangeFolder) : onChangeFolder())
   const saveWords = useSaveWords(!!folder?.canWrite)
   // Every screen and every build gets the photos on the days they count for (see photoDates), not only as scanned.
   const items = useMemo(() => datedItems(scanned, book), [scanned, book.photos, book.picks, book.cameraOffsetsMin]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -277,12 +277,13 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
             <UndoRedo />
             <SaveControls canWrite={!!folder?.canWrite} compact={compact} />
             {compact
-              ? <MoreMenu buttonRef={moreButton} folderName={folder?.name} status={canSaveProject ? saveWords.label : null} versions={!!folderKey} leaving={leaving}
-                  onChoose={(k) => (k === 'versions' ? setVersionsOpen(true) : k === 'folder' ? leave() : setCreditsOpen(true))} />
+              ? <MoreMenu buttonRef={moreButton} folderName={folder?.name} status={canSaveProject ? saveWords.label : null} versions={!!folderKey} leaving={leaving} start={!!onStart}
+                  onChoose={(k) => (k === 'versions' ? setVersionsOpen(true) : k === 'folder' ? leave() : k === 'start' ? leaveBy(onStart!) : setCreditsOpen(true))} />
               : (
                 <>
                   {folderKey && <Button variant="ghost" size="sm" ref={versionsButton} title="Versions" onClick={() => setVersionsOpen(true)}>Versions</Button>}
                   <Button variant="ghost" size="sm" title={leaving} onClick={leave}>{leaving}</Button>
+                  {onStart && <Button variant="ghost" size="sm" title="Start screen" onClick={() => leaveBy(onStart)}>Start screen</Button>}
                   <CreditsButton ref={creditsButton} onClick={() => setCreditsOpen(true)} />
                 </>
               )}
@@ -324,7 +325,7 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
         )}
         {creditsOpen && <CreditsDialog opener={creditsOpener} onClose={() => setCreditsOpen(false)} />}
         {askLeave && (
-          <ConfirmDialog title="Leave without keeping your changes?" confirmLabel="Leave and lose them" cancelLabel="Stay" onCancel={() => setAskLeave(false)} onConfirm={onChangeFolder}
+          <ConfirmDialog title="Leave without keeping your changes?" confirmLabel="Leave and lose them" cancelLabel="Stay" onCancel={() => setAskLeave(null)} onConfirm={() => { setAskLeave(null); askLeave() }}
             message="The last changes could not be kept in this browser, which may be full. Stay and press Save to download a copy of the book, or free some space on this device." />
         )}
         {confirmRebuild && (

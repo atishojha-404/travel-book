@@ -1,7 +1,7 @@
 // Opening without internet, on real builds that follow one another at the same address: at the root of a site and under
 // /travel-book/, as GitHub Pages serves it. The only spec that runs with the service worker.
-import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { devices, expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test'
+import { copyFileSync, readFileSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { PDFDocument } from 'pdf-lib'
 import piexif from 'piexifjs'
@@ -84,13 +84,18 @@ for (const [where, A, B] of [['at the root', 'rootA', 'rootB'], ['under /travel-
     // In the very window of the first visit, which was loaded without the worker: HEIC, place names, PDF and flipbook.
     const fromElsewhere: string[] = []
     page.on('response', (r) => { if (r.url().startsWith('http') && !r.fromServiceWorker()) fromElsewhere.push(r.url()) })
-    await makeTrip(page, 'Goa', [inKathmandu(info.outputPath('IMG_0100.JPG')), ...FIVE, ...SIX, HEIC])
+    const heic = info.outputPath('IMG-20241103-WA0001.heic'); copyFileSync(HEIC, heic) // its name gives it a day of the trip
+    await makeTrip(page, 'Goa', [inKathmandu(info.outputPath('IMG_0100.JPG')), ...FIVE, ...SIX, heic])
     await expect(page.getByTestId('thumb-error')).toHaveCount(0); await expect(page.getByTestId('thumb')).toHaveCount(13)
+    const picture = page.getByRole('button', { name: /^IMG-20241103-WA0001\.heic/ })
+    if (await picture.getAttribute('aria-pressed') !== 'true') await picture.click()
+    await expect(picture).toHaveAttribute('aria-pressed', 'true')
     await buildBook(page)
     expect(await page.evaluate(async () => (await document.fonts.load('20px Kalam')).length)).toBe(1)
     await expect(page.getByRole('button', { name: /^Snow-capped mountain/ })).toBeVisible()
     await expect.poll(() => page.evaluate(() => Array.from(document.images).filter((i) => i.complete && !i.naturalWidth).length)).toBe(0)
     expect((await exportPdf(page)).getPageCount() % 4).toBe(0)
+    await expect(page.getByTestId('export-missing')).toHaveCount(0) // the HEIC photo is in it too
     const flip = page.waitForEvent('download'); await page.getByRole('button', { name: 'Make flipbook' }).click()
     expect((await flip).suggestedFilename()).toMatch(/\.html$/); await expect(page.getByTestId('share-result')).toBeVisible()
     await page.waitForTimeout(1500)
@@ -272,4 +277,40 @@ test('nothing on the start screen moves as the line changes', async ({ browser }
     const d = await person(browser, { viewport: { width, height }, hasTouch: touch, isMobile: touch }), p = await kept(d, 'A'); expect(await p.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
     await d.close(); await site.stop()
   }
+})
+
+test('it can be installed: the browser finds nothing missing, and the button is there when it says so', async ({ browser }) => {
+  for (const release of ['A', 'rootA'] as const) {
+    const c = await person(browser), page = await kept(c, release), cdp = await c.newCDPSession(page)
+    const found = await cdp.send('Page.getAppManifest')
+    expect(found.errors).toEqual([]); expect(found.url).toBe(`${site.url}manifest.webmanifest`)
+    // A window of a test is a private one; that is the only thing in the way.
+    expect((await cdp.send('Page.getInstallabilityErrors')).installabilityErrors.map((e) => e.errorId).filter((e) => e !== 'in-incognito')).toEqual([])
+    for (const n of ['icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png']) expect((await page.request.get(site.url + n)).ok(), n).toBe(true)
+    const top = () => page.getByRole('heading', { name: 'Travel Book' }).boundingBox(), was = await top()
+    await page.evaluate(() => { dispatchEvent(Object.assign(new Event('beforeinstallprompt', { cancelable: true }), { prompt: async () => { document.title = 'asked' }, userChoice: Promise.resolve() })) })
+    await expect(page.getByRole('button', { name: 'Install app' })).toBeVisible(); expect(await top()).toEqual(was)
+    await page.getByRole('button', { name: 'Install app' }).click(); await expect(page).toHaveTitle('asked'); await expect(page.getByRole('button', { name: 'Install app' })).toHaveCount(0)
+    await c.close(); await site.stop()
+  }
+})
+
+test('on an iPhone it says how, and that trips do not come along; installed, there is a way back from a folder', async ({ browser }) => {
+  await serve('A')
+  const phone = await person(browser, { ...devices['iPhone 13'], defaultBrowserType: undefined } as never)
+  await phone.addInitScript(() => { delete (window as { onbeforeinstallprompt?: unknown }).onbeforeinstallprompt })
+  const page = await visit(phone); await expect(page.getByText('To install: Share, then Add to Home Screen.')).toBeVisible(); await expect(page.getByText('keeps its own trips')).toHaveCount(0)
+  await makeTrip(page, 'Goa', SIX.slice(0, 2)); await page.getByRole('button', { name: 'More options' }).click(); await page.getByRole('menuitem', { name: 'Your trips' }).click()
+  await expect(page.getByText('keeps its own trips')).toBeVisible()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0)
+
+  const c = await person(browser)
+  await c.addInitScript(() => { const real = matchMedia.bind(window); window.matchMedia = (q) => (q.includes('display-mode') ? { ...real('all'), matches: true, addEventListener() {}, removeEventListener() {} } as MediaQueryList : real(q)) })
+  const own = await visit(c); await expect(own.getByRole('button', { name: 'Install app' })).toHaveCount(0)
+  const chooser = own.waitForEvent('filechooser'); await own.getByRole('button', { name: 'Open trip folder' }).click(); await (await chooser).setFiles(GPS)
+  await expect(own.getByTestId('status')).toHaveAttribute('data-phase', 'done', { timeout: 30_000 }); await buildBook(own)
+  await own.getByRole('button', { name: 'Start screen' }).click(); await shows(own, 'A')
+  const again = own.waitForEvent('filechooser'); await own.getByRole('button', { name: 'Open trip folder' }).click(); await (await again).setFiles(GPS)
+  await expect(own.getByRole('button', { name: 'Continue where you left off' })).toBeVisible() // kept, though left at once
+  await own.getByRole('button', { name: 'Back to the start screen' }).click(); await shows(own, 'A')
 })

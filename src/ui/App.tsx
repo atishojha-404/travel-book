@@ -7,6 +7,7 @@ import { doneSummary } from '../core/progress'
 import { copyPhotos, copySummary, spaceFor } from '../platform/copyPhotos'
 import { deviceFolder } from '../platform/deviceFolder'
 import { PHOTO_ACCEPT, PHOTO_FILES_ACCEPT, canPickFolder, hasFolderWriteAccess, pickFolder, pickFolderReadOnly, pickPhotos, type TripFolder } from '../platform/folder'
+import { inOwnWindow } from '../offline/install'
 import { offline } from '../offline/page'
 import { keepAwake } from '../platform/keepAwake'
 import { askToKeepStorage } from '../platform/keepStorage'
@@ -120,7 +121,7 @@ export function App() {
     await trip.openTrip(f, { pickedFile })
   }
 
-  /** From a trip on this device back to the list of them. */
+  /** From an open trip back to the start screen, with the list of those on this device. */
   function leave() { setNotice(null); trip.close() }
 
   /** Change folder asks how to open the new one where there is a choice; the open book stays until a folder is picked. */
@@ -177,7 +178,7 @@ export function App() {
         onContinue={choice ? () => trip.begin(choice.primary, resume) : undefined}
         alternate={choice?.alternate ? { source: choice.alternate.source, savedAt: choice.alternate.savedAt, onChoose: () => trip.begin(choice.alternate!, resume) } : null}
         error={resumeError}
-        onStartFresh={() => void trip.startFresh(resume)} />
+        onStartFresh={() => void trip.startFresh(resume)} onBack={inOwnWindow() ? leave : undefined} />
     )
   }
 
@@ -198,7 +199,7 @@ export function App() {
       <>
       <BookProvider key={key} initial={initial.book} folderKey={key} persist={trip.persist} savedProject={initial.savedProject} backup={initial.backup}>
         <Workspace assets={assets} items={items} videos={videos} features={trip.features} phase={phase === 'idle' ? 'scanning' : phase}
-          autoPick={initial.auto} onChangeFolder={folder?.device ? leave : changeFolder} notice={notice} onNoticeClose={() => setNotice(null)} onAddPhotos={folder?.device ? () => void addPhotos() : undefined} status={status} folder={folder} folderKey={key} continued={initial.continued} relink={relinkInfo} />
+          autoPick={initial.auto} onChangeFolder={folder?.device ? leave : changeFolder} onStart={!folder?.device && inOwnWindow() ? leave : undefined} notice={notice} onNoticeClose={() => setNotice(null)} onAddPhotos={folder?.device ? () => void addPhotos() : undefined} status={status} folder={folder} folderKey={key} continued={initial.continued} relink={relinkInfo} />
       </BookProvider>
       {changing && (
         <ChangeFolderDialog error={error} onOpen={(readOnly) => open(readOnly)} returnFocusTo={changeFrom} chooser={chooser}

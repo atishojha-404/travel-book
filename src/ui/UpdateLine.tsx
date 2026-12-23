@@ -31,7 +31,7 @@ export function UpdateLine({ busy, onClose }: { /** Something runs that would be
   return (
     <div data-testid="update-line" className="tb-notice tb-update">
       <RefreshCw className="tb-icon" aria-hidden="true" />
-      <p role="status">{problem ?? (busy ? 'A new version is ready. You can use it when this is done.' : 'A new version is ready. Your book is kept; you then open the trip again.')}</p>
+      <p role="status">{problem ?? (busy ? 'A new version is ready. You can use it when this is done.' : 'A new version is ready. Your book is kept first.')}</p>
       <Button size="sm" disabled={busy || going} onClick={() => void use()}>Use it now</Button>
       <IconButton size="sm" label="Close this message" icon={<X />} onClick={onClose} />
     </div>

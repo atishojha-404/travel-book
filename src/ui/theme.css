@@ -1100,6 +1100,13 @@ input[type='radio'] {
   justify-content: center;
 }
 
+.tb-install {
+  max-width: 420px;
+  min-height: 44px;
+  margin: 0;
+  text-align: center;
+}
+
 @media (max-width: 480px) {
   .tb-start__card {
     padding: var(--tb-space-5) var(--tb-space-4);

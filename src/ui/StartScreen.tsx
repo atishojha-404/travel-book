@@ -1,10 +1,11 @@
 // The start card: choosing photos or opening a folder, and under it the trips the browser keeps.
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { FolderOpen, Images, Printer, ShieldCheck, Users } from 'lucide-react'
 import { canPickFolder, hasFolderWriteAccess } from '../platform/folder'
 import type { DeviceTrip } from '../platform/trips'
 import { OPEN_FOLDER, OPEN_READ_ONLY } from './ChangeFolderDialog'
 import { CreditsLink } from './CreditsLink'
+import { InstallOffer } from './InstallOffer'
 import { Button, Callout, Card } from './kit'
 import { OfflineLine } from './OfflineLine'
 import { mainlyTouch } from './touch'
@@ -23,12 +24,13 @@ interface Props {
 
 export function StartScreen({ error, onOpen, onChoosePhotos, onContinue, chooser, status }: Props) {
   const folders = canPickFolder(), touch = mainlyTouch() || !folders
+  const [trips, setTrips] = useState(0)
   const photos = <Button key="photos" variant={touch ? 'primary' : 'secondary'} size="lg" icon={<Images />} onClick={onChoosePhotos} className="tb-start__open">Choose photos</Button>
   const folder = folders && <Button key="folder" variant={touch ? 'secondary' : 'primary'} size="lg" icon={<FolderOpen />} onClick={() => onOpen(false)} className="tb-start__open">{OPEN_FOLDER}</Button>
   return (
     <main className="tb-start">
       {/* First: who has a trip here has most often come back for it. */}
-      <TripsList onContinue={onContinue} />
+      <TripsList onContinue={onContinue} onCount={setTrips} />
       <Card className="tb-start__card">
         <h1 className="tb-wordmark tb-start__wordmark">Travel Book</h1>
         <p className="tb-start__tagline">Turn your trip photos into a printable diary book</p>
@@ -56,6 +58,7 @@ export function StartScreen({ error, onOpen, onChoosePhotos, onContinue, chooser
         {status}
       </Card>
       <footer className="tb-start__footer"><CreditsLink /></footer>
+      <InstallOffer trips={trips} />
     </main>
   )
 }

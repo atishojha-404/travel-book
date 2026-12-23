@@ -9,7 +9,7 @@ import { photosText, sizeText } from './sizeText'
 
 type Row = DeviceTrip & { changed: string }
 
-export function TripsList({ onContinue }: { onContinue(t: DeviceTrip): void }) {
+export function TripsList({ onContinue, onCount }: { onContinue(t: DeviceTrip): void; /** Told how many there are. */ onCount?(n: number): void }) {
   const [rows, setRows] = useState<Row[]>([])
   const [asking, setAsking] = useState<Row | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -19,12 +19,12 @@ export function TripsList({ onContinue }: { onContinue(t: DeviceTrip): void }) {
     try {
       const all = await listTrips()
       const next = await Promise.all(all.map(async (t) => ({ ...t, changed: await lastChanged(t) })))
-      if (live.current) { setRows(next); setUnread(false) }
+      if (live.current) { setRows(next); onCount?.(next.length); setUnread(false) }
     } catch (e) {
       // A browser that keeps nothing (a private window) has none to list; any other failure must not look like that.
       if (live.current) setUnread(typeof indexedDB !== 'undefined' || !(e instanceof ReferenceError) ? !(e instanceof DOMException && e.name === 'SecurityError') : false)
     }
-  }, [])
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { live.current = true; void load().then(sweepPhotos).catch(() => {}); return () => { live.current = false } }, [load])
 
   async function remove(t: Row) {

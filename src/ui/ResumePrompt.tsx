@@ -13,6 +13,8 @@ interface Props {
   /** Absent when there is nothing to continue (the project file was unreadable and no autosave exists). */
   onContinue?(): void
   onStartFresh(): void
+  /** Back to the start screen, where the window has no button for it. */
+  onBack?(): void
   /** The other saved copy, when both travelbook.json and an autosave exist and differ. */
   alternate?: Alternate | null
   /** Why travelbook.json could not be opened (damaged, or from a newer version). */
@@ -29,7 +31,7 @@ const when = (iso: string | null | undefined): string => {
 }
 
 /** Shown when a folder with a saved book is opened: continue (default) or start over. */
-export function ResumePrompt({ tripName, source = 'autosave', savedAt = null, onContinue, onStartFresh, alternate = null, problem = null, error, status }: Props) {
+export function ResumePrompt({ tripName, source = 'autosave', savedAt = null, onContinue, onStartFresh, onBack, alternate = null, problem = null, error, status }: Props) {
   const [confirming, setConfirming] = useState(false)
   const at = when(savedAt)
   const altAt = when(alternate?.savedAt)
@@ -61,6 +63,7 @@ export function ResumePrompt({ tripName, source = 'autosave', savedAt = null, on
           {onContinue
             ? <Button variant="ghost" icon={<RotateCcw />} onClick={() => setConfirming(true)}>Start fresh</Button>
             : <Button variant="primary" size="lg" icon={<FilePlus2 />} autoFocus onClick={onStartFresh}>Start a new book</Button>}
+          {onBack && <Button variant="ghost" onClick={onBack}>Back to the start screen</Button>}
         </div>
         {status}
       </Card>

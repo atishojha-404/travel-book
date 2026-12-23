@@ -72,6 +72,17 @@ connection: photos including HEIC, place names, fonts, stickers, PDFs and the fl
   browser too, so press **Save** in each first.
 - Safari may clear it all after about a week of use without a visit; the next visit with internet downloads it again.
 
+### Installing
+
+The app can be installed, and then opens in its own window:
+
+- **Chrome, Edge and Android:** press **Install app** at the bottom of the start screen, when the browser offers it.
+- **iPhone and iPad:** press Share, then **Add to Home Screen**. The installed app keeps its own storage: trips made in
+  Safari are not in it. Install before you make a book, or finish those trips in Safari.
+
+It is the same app with the same limits, and it updates itself in the same way. To remove it, uninstall it as any other
+app; the browser asks whether to delete its data as well.
+
 ## Browser support
 
 - **Chrome, Edge and other Chromium browsers:** everything works. The app can write into your
@@ -160,7 +171,8 @@ Built with React, TypeScript and Vite. How the code is laid out:
   photos, saving, and the background workers that make thumbnails and PDFs.
 - `src/ui`: the React screens. Each page is drawn once on screen (`src/ui/render`) and once in
   the PDF (`src/core/pdf`) from the same description, so the two match.
-- `scripts/`: the generators for the watercolour and old-map paper textures.
+- `scripts/`: the generators for the watercolour and old-map paper textures and the app's icons, and the part of the
+  build that makes the app open without internet.
 - Design notes for each feature are in `docs/superpowers/specs/`.
 
 `tests/fixtures/make-trip.ts` regenerates the synthetic fixture trip. The e2e suite also builds

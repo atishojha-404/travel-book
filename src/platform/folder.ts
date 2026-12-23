@@ -9,6 +9,10 @@ export interface TripFile {
 
 export interface TripFolder {
   name: string
+  /** What the trip's draft is kept under, where that is not worked out from the photos (see folderKey). */
+  key?: string
+  /** The id of a trip whose photos are kept in the browser (see trips.ts). */
+  device?: string
   canWrite: boolean
   list(): AsyncIterable<TripFile>
   readText(rel: string): Promise<string | null>
@@ -202,3 +206,7 @@ export async function pickFolder(): Promise<TripFolder> {
 export function folderKey(name: string, files: { size: number }[]): string {
   return `${name}|${files.length}|${files.reduce((s, f) => s + f.size, 0)}`
 }
+
+/** The key of a trip kept in the browser: its name, for what is found by a folder's name, and its id. It stays the same when photos are added. */
+export const deviceKeyOf = (name: string, id: string): string => `${name}|device|${id}`
+export const isDeviceKey = (key: string): boolean => /\|device\|[^|]+$/.test(key)

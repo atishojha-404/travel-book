@@ -61,5 +61,5 @@ export async function scanFolder(folder: TripFolder, exif: (b: Blob) => Promise<
   const ok = new Set(items.map((it) => it.id))
   const files = new Map(media.filter((e) => ok.has(e.relPath)).map((e) => [e.relPath, e]))
   const videos = all.filter((e) => isVideoPath(e.relPath)).map((e) => e.relPath).sort()
-  return { key: folderKey(folder.name, media), items, files, failures, videos }
+  return { key: folder.key ?? folderKey(folder.name, media), items, files, failures, videos }
 }

@@ -5,6 +5,7 @@
 // them. The index can always be made again from the versions; the versions are what matters.
 import { createStore, del, delMany, entries, get, keys, set, type UseStore } from 'idb-keyval'
 import type { Book } from '../core/model'
+import { isDeviceKey } from './folder'
 import { photosAllIn, sameBook, sharesPhotos } from '../core/serialize'
 
 export type VersionReason =
@@ -53,10 +54,10 @@ const tripOf = (v: Pick<StoredVersion, 'folderKey' | 'book'>): Trip => ({ folder
  * Whether a stored version, of the same folder name, is of the open book's trip: the same folder key, or its photos
  * are shared with the open book (sharesPhotos). A book that lost most of its photos since still matches when all of
  * those left, or enough of them, are in the version; half would let a book of two photos claim another trip that
- * has one of them. A book without photos matches by its folder key only.
+ * has one of them. A book without photos matches by its folder key only, and so does a trip kept in the browser.
  */
 export const sameTrip = (stored: Trip, open: Trip): boolean =>
-  stored.folderKey === open.folderKey || sharesPhotos(stored, open.photos) || photosAllIn(open, stored.photos)
+  stored.folderKey === open.folderKey || (!isDeviceKey(stored.folderKey) && !isDeviceKey(open.folderKey) && (sharesPhotos(stored, open.photos) || photosAllIn(open, stored.photos)))
 
 /**
  * What adding a version does: the record to store (or none), the ids to drop, the trip's `own` unnamed ones

@@ -1,7 +1,7 @@
 // Export screen: print settings (bleed and safe margins), quality, per-person and plain copies, then
 // a progress bar with Cancel and a summary of what was made. The PDF code (pdf-lib, HarfBuzz WASM)
 // is loaded only when an export starts.
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { MediaItem } from '../core/media'
 import type { Book, ExportSettings } from '../core/model'
 import { setCopyNameOnCover } from '../core/crew'
@@ -10,6 +10,9 @@ import { printShopOf, spineText, spineWidthMm } from '../core/pdf/printShop'
 import { maxVolumes, volumeLabel, volumePages } from '../core/pdf/volumes'
 import { pagesForCopy, plannedFiles, type ExportProgress, type ExportResult } from '../core/pdf/plan'
 import type { PrintIssue } from '../core/printCheck'
+import { printerFindings, tooBig } from '../core/printerCheck'
+import { printerOf, type ChosenPrinter } from '../core/printerChoice'
+import { maxPrinterVolumes, plannedPrinterFiles, printerCounts, printerPages, suggestedVolumes } from '../core/pdf/printerFiles'
 import { PAGE_PRESETS, PRINT_SHOP_LIMITS } from '../core/units'
 import type { TripFolder } from '../platform/folder'
 import { keepAwake } from '../platform/keepAwake'
@@ -18,6 +21,7 @@ import { BookOpen, CircleCheck, FileDown, Images } from 'lucide-react'
 import { BookletCard, type RunBooklet } from './BookletCard'
 import { LimitedNumber, LostLetters, ResultSummary, failure, mb, plural, withDeps, type Failure } from './exportParts'
 import { PrintCheck } from './PrintCheck'
+import { PrinterCard } from './PrinterCard'
 import { useBook } from './useBook'
 import { Button, Callout, Card, ProgressBar } from './kit'
 import { mainlyTouch } from './touch'
@@ -37,6 +41,8 @@ interface Props {
   booklet?: RunBooklet
   /** The print check's "Show me": opens Edit at the issue. */
   onShow?(issue: PrintIssue): void
+  /** Changes the page size, asking first when pages exist: they are laid out again. */
+  onTrim?(trim: Book['trim']): void
   /** Export is the open tab (it stays mounted when hidden): the print check runs only then. */
   active?: boolean
   /** Told when an export starts and ends. */
@@ -44,8 +50,8 @@ interface Props {
 }
 
 const browserRun = (items: MediaItem[], folder: TripFolder | null, folderKey: string): RunExport => async (book, s, onProgress, signal) => {
-  const { exportAll } = await import('../core/pdf/export')
-  return withDeps({ book, items, folder, folderKey }, signal, (deps, stop) => exportAll(book, s, deps, folder, onProgress, { signal: stop }))
+  const make = printerOf(book) ? (await import('../core/pdf/printerPdf')).exportForPrinter : (await import('../core/pdf/export')).exportAll
+  return withDeps({ book, items, folder, folderKey }, signal, (deps, stop) => make(book, s, deps, folder, onProgress, { signal: stop }))
 }
 
 const browserShare = (items: MediaItem[], folder: TripFolder | null, folderKey: string): RunShare => async (kind, book, onProgress, signal) => {
@@ -61,8 +67,10 @@ export function sizeLabel(book: Book): string {
   return fits ? preset.label : `${+book.trim.w.toFixed(1)} × ${+book.trim.h.toFixed(1)} mm`
 }
 
+const bleedWords = ({ printer: p }: ChosenPrinter) => (p.bleed === 0 ? ', no bleed' : ` + ${mm(p.bleed)} bleed${p.foldBleed ? '' : ', none at the fold'}`)
+
 /** What an export was asked to make, for the result line: separate inside and cover files, volumes, how many copies. */
-interface Made { separate: boolean; volumes: boolean; copies: number }
+interface Made { separate: boolean; volumes: boolean; copies: number; printer: ChosenPrinter | null }
 
 type Status =
   | { state: 'idle' }
@@ -75,7 +83,7 @@ type Status =
   | { state: 'cancelled' }
   | ({ state: 'error' } & Failure)
 
-export function ExportScreen({ items, folder, folderKey, run, share, booklet, onShow, active = true, onRunning }: Props) {
+export function ExportScreen({ items, folder, folderKey, run, share, booklet, onShow, onTrim, active = true, onRunning }: Props) {
   const { book, apply, saveProject, canSaveProject } = useBook()
   const [quality, setQuality] = useState<ExportSettings['quality']>('print')
   const [perPerson, setPerPerson] = useState(true)
@@ -86,22 +94,33 @@ export function ExportScreen({ items, folder, folderKey, run, share, booklet, on
   const [status, setStatus] = useState<Status>({ state: 'idle' })
   const [folding, setFolding] = useState(false)
   const abort = useRef<AbortController | null>(null)
+  const bookletAt = useRef<HTMLDivElement>(null)
   useEffect(() => () => abort.current?.abort(), [])
 
   const hasCrew = book.crew.length > 0
   const shop = printShopOf(book)
-  const copyPages = pagesForCopy(book, null)
-  const pages = copyPages.length
-  const overLimit = pages > shop.maxPages
-  const volumeMax = maxVolumes(copyPages)
-  const volumeCount = Math.min(volumeMax, Math.max(2, volumesTyped ?? Math.ceil(pages / shop.maxPages)))
+  const printer = useMemo(() => printerOf(book), [book])
+  const copyPages = printer ? printerPages(book, null) : pagesForCopy(book, null)
+  const pages = printer ? printerCounts(book, printer)[0].pages : copyPages.length
+  const maxPages = printer ? printer.kind.most : shop.maxPages
+  const overLimit = pages > maxPages
+  const volumeMax = printer ? maxPrinterVolumes(book) : maxVolumes(copyPages)
+  const suggested = useMemo(() => (printer && overLimit ? suggestedVolumes(book, printer) : 0), [book, printer, overLimit])
+  const volumeCount = Math.min(volumeMax, Math.max(2, volumesTyped ?? (printer ? suggested : Math.ceil(pages / shop.maxPages))))
   const splitting = overLimit && split && volumeMax > 1
   const volumes = splitting ? volumePages(book, copyPages, volumeCount) : null
+  const separate = printer ? printer.printer.covers === 'separate' : coverMode === 'separate'
   const settings: ExportSettings = {
-    quality, coverMode, perPerson: perPerson && hasCrew, includePlainCopy: plain,
+    quality, coverMode: separate ? 'separate' : 'same-pdf', perPerson: perPerson && hasCrew, includePlainCopy: plain,
     ...(splitting ? { volumes: volumeCount } : {}),
   }
-  const files = plannedFiles(book, settings)
+  const files = printer ? plannedPrinterFiles(book, settings, printer) : plannedFiles(book, settings)
+  // What the printer counts in each volume (or the whole book).
+  const counted = printer ? printerCounts(book, printer, splitting ? volumeCount : 1).map((c) => c.pages) : []
+  const copies = perPerson && hasCrew
+  const findings = useMemo(() => (printer && active ? printerFindings(book, { quality, perPerson: copies, ...(splitting ? { volumes: volumeCount } : {}) }, printer) : []),
+    [book, printer, active, quality, copies, splitting, volumeCount])
+  const against = findings.filter((f) => f.severity === 'against').length
   const spinePages = volumes ? volumes[0].length : pages
   const spine = spineWidthMm(spinePages, book.printShop)
   const spineNote = spineText(book.title, volumes ? 1 : null, spine.mm, book.trim.h, spinePages)
@@ -111,7 +130,7 @@ export function ExportScreen({ items, folder, folderKey, run, share, booklet, on
   const toFolder = !!folder?.canWrite
 
   async function start() {
-    const made: Made = { separate: coverMode === 'separate', volumes: !!volumes, copies: new Set(files.map((f) => f.member?.id ?? null)).size }
+    const made: Made = { separate, printer, volumes: !!volumes, copies: new Set(files.map((f) => f.member?.id ?? null)).size }
     const ac = new AbortController()
     abort.current = ac
     setStatus({ state: 'running', progress: null })
@@ -160,11 +179,41 @@ export function ExportScreen({ items, folder, folderKey, run, share, booklet, on
     <LimitedNumber label={label} value={value} min={PRINT_SHOP_LIMITS[key][0]} max={PRINT_SHOP_LIMITS[key][1]} step={step} disabled={running} onValue={onValue} />
   )
 
+  const big = status.state === 'done' && status.made.printer ? tooBig(status.result.files, status.made.printer) : []
+  const taker = printer ? printer.printer.name : 'your shop'
+  const volumeSplit = overLimit && (
+    <div className="tb-export__shop">
+      <p className="tb-export__note">This book has {pages} pages; {taker} takes up to {maxPages}</p>
+      {volumeMax > 1 && (
+        <div className="tb-export__choice">
+          <input id="split-volumes" type="checkbox" checked={split} onChange={(e) => setSplit(e.target.checked)} />
+          <label htmlFor="split-volumes">Split into</label>
+          <LimitedNumber ariaLabel="Number of volumes" bare value={volumeCount} min={2} max={volumeMax} disabled={!split || running} onValue={setVolumesTyped} />
+          <span>volumes</span>
+        </div>
+      )}
+      {volumes && (
+        <ul className="tb-export__files">
+          {volumes.map((v, i) => (
+            <li key={i}>
+              {volumeLabel(i + 1, v)} — {plural(counted[i] ?? v.length, 'page')}
+              {!printer && coverMode === 'separate' && !spine.typed && `, spine ${spineWidthMm(v.length, book.printShop).mm.toFixed(1)} mm`}
+              {(counted[i] ?? v.length) > maxPages && <span className="tb-export__note"> Volume {i + 1} has {counted[i] ?? v.length} pages; {taker} takes up to {maxPages}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+
   const progress = status.state === 'running' ? status.progress : null
   const shareProgress = status.state === 'sharing' ? status.progress : null
   return (
     <div data-testid="export-screen" className="tb-page tb-export">
       <h2 className="tb-export__title">Export PDFs</h2>
+
+      <PrinterCard disabled={running} findings={findings} counts={[...new Set(counted)]} onTrim={onTrim} onShow={onShow} onPrintQuality={() => setQuality('print')}
+        onBooklet={() => { bookletAt.current?.scrollIntoView?.({ block: 'start' }); bookletAt.current?.focus({ preventScroll: true }) }} />
 
       <PrintCheck active={active} items={items} copies={perPerson && hasCrew} onShow={onShow} />
 
@@ -177,6 +226,7 @@ export function ExportScreen({ items, folder, folderKey, run, share, booklet, on
             {margin('safe', 'Safe margin (mm)')}
             {margin('gutterSafe', 'Gutter safe margin (mm)')}
           </div>
+          {printer && <p className="tb-hint tb-export__note">The files for {printer.printer.name} get the bleed it asks for, whatever is set here.</p>}
         </fieldset>
       </Card>
 
@@ -205,7 +255,7 @@ export function ExportScreen({ items, folder, folderKey, run, share, booklet, on
         </fieldset>
       </Card>
 
-      <Card title="Print shop">
+      {printer ? volumeSplit && <Card title="Volumes"><fieldset disabled={running} className="tb-export__fieldset"><legend className="tb-export__legend">Volumes</legend>{volumeSplit}</fieldset></Card> : <Card title="Print shop">
         <fieldset disabled={running} className="tb-export__fieldset">
           <legend className="tb-export__legend">Print shop</legend>
           <div role="radiogroup" aria-label="Cover" className="tb-export__choices tb-export__choices--row">
@@ -237,41 +287,19 @@ export function ExportScreen({ items, folder, folderKey, run, share, booklet, on
           <div className="tb-export__margins">
             {shopNumber('maxPages', 'Most pages your shop takes', shop.maxPages, (n) => apply(setPrintShop({ maxPages: Math.round(n) }), { mergeKey: 'printShop:maxPages' }))}
           </div>
-          {overLimit && (
-            <div className="tb-export__shop">
-              <p className="tb-export__note">This book has {pages} pages; your shop takes up to {shop.maxPages}</p>
-              {volumeMax > 1 && (
-                <div className="tb-export__choice">
-                  <input id="split-volumes" type="checkbox" checked={split} onChange={(e) => setSplit(e.target.checked)} />
-                  <label htmlFor="split-volumes">Split into</label>
-                  <LimitedNumber ariaLabel="Number of volumes" bare value={volumeCount} min={2} max={volumeMax} disabled={!split || running} onValue={setVolumesTyped} />
-                  <span>volumes</span>
-                </div>
-              )}
-              {volumes && (
-                <ul className="tb-export__files">
-                  {volumes.map((v, i) => (
-                    <li key={i}>
-                      {volumeLabel(i + 1, v)} — {plural(v.length, 'page')}
-                      {coverMode === 'separate' && !spine.typed && `, spine ${spineWidthMm(v.length, book.printShop).mm.toFixed(1)} mm`}
-                      {v.length > shop.maxPages && <span className="tb-export__note"> Volume {i + 1} has {v.length} pages; your shop takes up to {shop.maxPages}</span>}
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          )}
+          {volumeSplit}
         </fieldset>
-      </Card>
+      </Card>}
 
       <div className="tb-export__plan">
         <p data-testid="export-plan" className="tb-export__plan-main">
-          {plural(files.length, coverMode === 'separate' ? 'file' : 'PDF')}{volumes ? '' : `, ${pages} pages each`}, {sizeLabel(book)} + {mm(book.bleed)} bleed
+          {plural(files.length, separate ? 'file' : 'PDF')}{volumes ? '' : printer && separate ? `, ${pages} pages and a cover` : `, ${pages} pages each`}, {sizeLabel(book)}{printer ? bleedWords(printer) : ` + ${mm(book.bleed)} bleed`}
         </p>
         <p className="tb-hint tb-export__plan-sub">
           {toFolder ? `Saved into ${folder!.name}/exports/.` : files.length > 1 ? 'Downloaded as one zip file.' : 'Downloaded.'}
           {' '}Photos stay on this device.
         </p>
+        {printer && against > 0 && <p data-testid="export-against" className="tb-printer__against">{plural(against, 'thing')} {against === 1 ? 'goes' : 'go'} against {printer.printer.name}’s rules: see the top of this page.</p>}
       </div>
 
       <div className="tb-row">
@@ -296,9 +324,12 @@ export function ExportScreen({ items, folder, folderKey, run, share, booklet, on
       {status.state === 'error' && <div className="tb-export__notice"><Callout tone="error"><p data-testid="export-status" className="tb-export__flat">{status.part ?? `Export failed: ${status.message}`}</p>
         {folder?.device && !status.part && <p className="tb-export__flat">Your book is safe. The Screen quality takes less of this device&apos;s memory, and may work.</p>}</Callout></div>}
       {status.state === 'done' && <ResultSummary result={status.result} what={madeLine(status.result.files.length, status.made)} folder={folder} />}
+      {big.length > 0 && <Callout tone="warning"><p data-testid="export-too-big" className="tb-export__flat">Bigger than {status.state === 'done' && status.made.printer!.printer.name} says it takes: {big.join(', ')}. Fewer photos, or volumes, make smaller files.</p></Callout>}
 
-      <BookletCard items={items} folder={folder} folderKey={folderKey} run={booklet} copies={{ quality, perPerson: perPerson && hasCrew, includePlainCopy: plain }}
-        blocked={exporting || sharing} onRunning={setFolding} />
+      <div ref={bookletAt} tabIndex={-1} className="tb-printer__booklet">
+        <BookletCard items={items} folder={folder} folderKey={folderKey} run={booklet} copies={{ quality, perPerson: perPerson && hasCrew, includePlainCopy: plain }}
+          blocked={exporting || sharing} onRunning={setFolding} />
+      </div>
 
       <Card title="Share without printing">
         <p className="tb-export__note">For friends who won't print: a book to flip through in any browser, or pictures of each spread to send in a chat.</p>

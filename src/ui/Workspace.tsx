@@ -322,7 +322,7 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
           {/* Kept mounted once opened, so a running export survives a look at another tab. */}
           {exportOpened && hasPages && (
             <div style={{ display: tab === 'export' ? 'contents' : 'none' }}>
-              <ExportScreen items={items} folder={folder} folderKey={folderKey} onShow={showIssue} active={tab === 'export'} onRunning={setExporting} />
+              <ExportScreen items={items} folder={folder} folderKey={folderKey} onShow={showIssue} onTrim={changeTrim} active={tab === 'export'} onRunning={setExporting} />
             </div>
           )}
         </div>

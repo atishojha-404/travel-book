@@ -40,7 +40,7 @@ export function printerFindings(book: Book, s: Pick<ExportSettings, 'quality' | 
 
   const size = sizeAt(book, chosen)
   // Where the exact measurements are only shown while ordering, one typed from there is close to a listed size.
-  const close = printer.sizesRounded && kind.sizes.some((x) => Math.abs(x.w - book.trim.w) <= 5 && Math.abs(x.h - book.trim.h) <= 5)
+  const close = printer.sizesRounded && book.trim.preset === 'custom' && kind.sizes.some((x) => Math.abs(x.w - book.trim.w) <= 5 && Math.abs(x.h - book.trim.h) <= 5)
   if (!size && !close) out.push({ id: 'size', severity: 'against', text: `The book’s pages are ${mm(book.trim.w)} × ${mm(book.trim.h)} mm, which isn’t a size ${name} lists for this kind of book.` })
   else if (size?.unsure) out.push({ id: 'size-unsure', severity: 'note', text: `${name}’s pages don’t clearly say that this kind of book comes in ${size.label}. Ask, or look when you order.` })
   if (printer.sizesRounded && (size || close)) out.push({ id: 'size-rounded', severity: 'note', text: `${name} lists its sizes rounded and shows the exact ones only when you order. This file’s pages are ${mm(book.trim.w)} × ${mm(book.trim.h)} mm, plus bleed. If its page says otherwise, set that as a custom page size in Pick.` })

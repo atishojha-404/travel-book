@@ -36,6 +36,8 @@ account to make, and your photos are never uploaded.
 - **Exports print-ready PDFs.** Proper bleed and trim boxes, photos at 300 dpi, page count padded
   to a multiple of four, text drawn as vector outlines. A smaller "screen" version is there for
   sharing on a phone.
+- **Asks where you will print it.** Choose Prodigi or WhiteWall on Export and the app makes the files that printer's public
+  pages ask for (covers inside or apart, bleed, page count), and lists what in your book goes against its rules first.
 - **Makes a booklet to print at home.** Two pages on each side of a sheet, in the right order to fold and staple, with a
   test sheet that shows whether your printer turns the backs the right way.
 - **Keeps your work.** The book is saved next to your photos as `travelbook.json`, with an
@@ -145,6 +147,9 @@ app; the browser asks whether to delete its data as well.
 - **At home:** "Booklet to print at home" on Export makes A4, Letter, A3 or Tabloid sheets with two pages on each side.
   Print the **test sheet** first: it says whether the setting fits your printer, and what to choose if not. Print at actual
   size (100%); pages keep a white edge, as home printers can't print to the edge of the paper. Above 15 sheets, split the book.
+- **A printer by name:** the rules for Prodigi and WhiteWall were read on their public pages; the day and the links are on
+  screen. They may have changed: check the printer's page before you pay, look at its preview, and order one copy first. Travel Book has nothing to do
+  with either. The rules are in `src/core/printers.ts`, with how to change them.
 - Send the print shop the PDF as is. Text is drawn as vector outlines, so no fonts need to be
   embedded and Devanagari and other scripts print correctly.
 

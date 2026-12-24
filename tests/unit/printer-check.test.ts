@@ -26,6 +26,8 @@ describe('printerFindings', () => {
     expect(ids(book(24, { w: 210, h: 210 }, 'prodigi', 'hardcover'))).toEqual([])
     // Typed from WhiteWall's own order page: near a listed size.
     expect(ids(setMeasure(28, { spineMm: 11 })(book(28, { w: 207, h: 272 }, 'whitewall')))).toEqual(['size-rounded:note'])
+    // The app's own 8 in is as near to one, but nobody typed it from there.
+    expect(ids(setMeasure(28, { spineMm: 11 })({ ...book(28, WW, 'whitewall'), trim: { w: 203.2, h: 203.2, preset: '8in' } }))).toEqual(['size:against'])
   })
   test('page counts: short ones are filled up, long ones go against the rule, volume by volume', () => {
     expect(find(book(8, A4, 'prodigi'))[0]).toMatchObject({ id: 'short', severity: 'note', text: expect.stringContaining('10 blank pages are added at the end of the file, to make 20') })

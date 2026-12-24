@@ -4,7 +4,7 @@ import { withPageNoted } from './layout/backCover'
 import { refitWords } from './layout/coverWords'
 import { fillForPanoramas, isPanoramaHalf, panoramaPartner, startsPair, repairPanoramas } from './layout/panorama'
 import { pageSide, repad } from './layout/spreads'
-import type { Book, Box, Element, FilterId, FrameId, Page, PageKind, PrintShop } from './model'
+import type { Book, Box, Element, FilterId, FrameId, HomePrint, Page, PageKind, PrintShop } from './model'
 import { PIECE_FIELDS } from './pieces'
 import { uid, markUsed } from './model'
 import { samePaper, stylePaper } from './styles'
@@ -483,6 +483,17 @@ export const setAllPhotoFrames = (frame: FrameId): Op => b =>
 /** "Use on all photos": one filter (or none) for every photo except crew faces. One undo step. */
 export const setAllPhotoFilters = (filter: FilterId | null): Op => b =>
   mapAllPhotos(b, e => withFilter(e, filter))
+
+/** Merges into the settings of the booklet to print at home; an explicitly undefined key removes that value. */
+export const setHomePrint = (patch: HomePrint): Op => b => {
+  const old = b.homePrint ?? {}
+  if ((Object.keys(patch) as (keyof HomePrint)[]).every(k => patch[k] === old[k])) return b
+  const merged: HomePrint = { ...old, ...patch }
+  for (const k of Object.keys(merged) as (keyof HomePrint)[]) if (merged[k] === undefined) delete merged[k]
+  const { homePrint: _drop, ...rest } = b
+  void _drop
+  return Object.keys(merged).length ? { ...rest, homePrint: merged } : rest
+}
 
 /** Merges into the print-shop settings; null clears them, and an explicitly undefined key removes that value. */
 export const setPrintShop = (patch: Partial<PrintShop> | null): Op => b => {

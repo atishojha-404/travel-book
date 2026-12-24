@@ -18,7 +18,7 @@ A card on Export, **Booklet to print at home**, after the print-shop export:
   - Both sides, flip on short edge (the usual one)
   - Both sides, flip on long edge (the backs are turned round for you)
   - One side at a time (you turn the stack over yourself), with "Print the backs in the opposite order"
-- **What comes out**: "5 sheets of A4: 20 pages, 2 of them blank. Each page is 139 × 197 mm."
+- **What comes out**: "5 sheets of A4: 20 pages, 2 of them blank. Each page is 140 × 197 mm."
 - Above 15 sheets in one fold, a warning, and **Split into N booklets**, each with a cover of its own.
 - **Three or four steps** in plain words, for the choice made: print, fold, staple.
 - **Make test sheet** and **Make booklet**, with progress, Cancel and the result, as the other exports have. Quality and
@@ -73,7 +73,7 @@ language would say Letter for everyone who never changed "English (US)".
 ## Edge cases
 
 - A one- or two-page book becomes one sheet. A book without pages: the buttons are off, as elsewhere.
-- Landscape pages come out small (A4 landscape on A4: 142 × 100 mm); the size on screen says so. They still fold on their left side.
+- Landscape pages come out small (A4 landscape on A4: 142 × 101 mm); the size on screen says so. They still fold on their left side.
 - No bleed in the book (0 mm): the 0.3 mm under the fold is left out.
 - One thing runs at a time: while a booklet is made, the other exports are off, and the other way round.
 

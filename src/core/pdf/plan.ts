@@ -13,10 +13,13 @@ import { volumePages } from './volumes'
 
 export { copyNameText } from '../layout/addedLines'
 
-/** The book's pages for one copy: the cover and the dedication placeholder become `member`'s (plain copy: as is). */
-export function pagesForCopy(book: Book, member: CrewMember | null): Page[] {
+/** The book's pages for one copy, padded to a multiple of 4 before the last page. */
+export const pagesForCopy = (book: Book, member: CrewMember | null): Page[] => padToMultipleOf4(copyPages(book, member), stylePaper(book.theme, 'notes'))
+
+/** The book's own pages for one copy: the cover and the dedication placeholder become `member`'s (plain copy: as is). */
+export function copyPages(book: Book, member: CrewMember | null): Page[] {
   const cover = member ? book.pages.find((p) => p.kind === 'cover') : undefined
-  const pages = book.pages.map((p) => {
+  return book.pages.map((p) => {
     if (!member) return p
     if (p === cover) return coverForCopy(book, member) ?? p
     if (p.kind !== 'dedication') return p
@@ -25,7 +28,6 @@ export function pagesForCopy(book: Book, member: CrewMember | null): Page[] {
     const added = p.elements.filter((e) => !(e.type === 'text' && e.role?.startsWith('dedication-')))
     return { ...p, elements: [...personal.elements, ...added] }
   })
-  return padToMultipleOf4(pages, stylePaper(book.theme, 'notes'))
 }
 
 // ---- A friend's cover ----------------------------------------------------------------------------
@@ -89,7 +91,7 @@ export const pdfTitle = (book: Book, member: CrewMember | null): string => (memb
 export interface PlannedCopy { member: CrewMember | null; fileName: string }
 
 /** Who gets a copy: each friend when asked for, then the plain copy (also when nothing else is). */
-function copyMembers(book: Book, s: ExportSettings): (CrewMember | null)[] {
+export function copyMembers(book: Book, s: Pick<ExportSettings, 'perPerson' | 'includePlainCopy'>): (CrewMember | null)[] {
   const members: (CrewMember | null)[] = s.perPerson ? [...book.crew] : []
   if (s.includePlainCopy || members.length === 0) members.push(null)
   return members
@@ -99,7 +101,7 @@ function copyMembers(book: Book, s: ExportSettings): (CrewMember | null)[] {
  * Per member, the first duplicate suffix ('' or " (k)") under which every name `namesOf` gives is still free.
  * At most members.length suffixes are taken, so k never passes members.length + 1.
  */
-function withSuffixes<T>(members: (CrewMember | null)[], namesOf: (m: CrewMember | null, dup: string) => T[], nameOf: (t: T) => string): T[][] {
+export function withSuffixes<T>(members: (CrewMember | null)[], namesOf: (m: CrewMember | null, dup: string) => T[], nameOf: (t: T) => string): T[][] {
   const used = new Set<string>()
   const free = (ts: T[]) => ts.every((t) => !used.has(nameOf(t).toLowerCase()))
   return members.map((m) => {

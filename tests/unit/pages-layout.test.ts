@@ -20,9 +20,15 @@ describe('the grid of small pages', () => {
       expect(g.w).toBeGreaterThanOrEqual(44)
       expect(placeOf(g, 2 * c - 2).x + g.w).toBeLessThanOrEqual(width)
     }
-    expect(usualCols(304)).toBe(2)
-    expect(usualCols(374)).toBe(2)
-    expect(usualCols(1400)).toBeGreaterThan(4)
+  })
+  it('begins with the largest pages that show the whole book, or with usual ones when it is long', () => {
+    expect(usualCols(200, square, { width: 304, height: 380 }, 44)).toBe(2)
+    expect(usualCols(200, square, phone, 44)).toBe(2)
+    expect(usualCols(200, square, { width: 1400, height: 700 }, 30)).toBeGreaterThan(4)
+    const wide = { width: 1400, height: 700 }, cols = usualCols(12, square, wide, 30), g = gridFor(12, square, wide, cols, 30)
+    expect(cols).toBeLessThan(6)
+    expect(g.height).toBeLessThanOrEqual(700)
+    expect(g.w).toBeGreaterThan(110)
   })
   it('a spread is never higher than the room', () => {
     const g = gridFor(8, { w: 210, h: 297 }, { width: 1400, height: 400 }, 1, 30)

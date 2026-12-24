@@ -23,6 +23,8 @@ export interface EditorActions {
   addSpecial(kind: SpecialKind): void
   askDeletePage(): void
   bookStyle(opener: HTMLElement): void
+  /** Opens the view of all pages. */
+  allPages(opener: HTMLElement): void
   setGuides(on: boolean): void
   setPrintPreview(on: boolean): void
   setShow(show: Show): void

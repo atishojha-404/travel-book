@@ -1,5 +1,5 @@
 // The laptop's editor toolbar: turning pages, adding things, pages, Book style, guides and the print preview.
-import { Bandage, Check, ChevronLeft, ChevronRight, FileMinus2, FilePlus2, ImagePlus, NotebookPen, Palette, PenLine, Printer, QrCode, Ruler, Sparkles, Stamp, Ticket, TriangleAlert, Type } from 'lucide-react'
+import { Bandage, Check, ChevronLeft, ChevronRight, FileMinus2, FilePlus2, ImagePlus, LayoutGrid, NotebookPen, Palette, PenLine, Printer, QrCode, Ruler, Sparkles, Stamp, Ticket, TriangleAlert, Type } from 'lucide-react'
 import { useRef, type RefObject } from 'react'
 import { Button, IconButton } from '../kit'
 import { deleteHint, type EditorActions, type EditorView } from './actions'
@@ -39,6 +39,7 @@ export function EditorToolbar({ actions, view, drawButton }: Props) {
         {day === undefined && <span className="tb-why">Write: Go to a day&apos;s pages to write about it</span>}
       </div>
       <div role="group" aria-label="Pages" className="tb-editor__group">
+        <Button size="sm" variant="ghost" icon={<LayoutGrid />} onClick={(e) => actions.allPages(e.currentTarget)} title="See the whole book, and move or copy pages">All pages</Button>
         <Button size="sm" variant="ghost" icon={<FilePlus2 />} onClick={actions.addPage} title="Add a blank page after these pages">Add page</Button>
         <MenuButton label="Special page" icon={<Sparkles />} title="Add a ready-made page after these pages" onOpen={actions.stopDrawing}
           items={view.specialItems} onChoose={actions.addSpecial} />

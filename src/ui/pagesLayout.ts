@@ -23,12 +23,21 @@ const USUAL_W = { narrow: 80, wide: 104 }
 const pageWidth = (width: number, cols: number) => Math.floor((width - SPREAD_GAP * cols) / cols / 2)
 /** The most spreads side by side in this width. */
 export const mostCols = (width: number): number => { let n = 1; while (pageWidth(width, n + 1) >= LEAST_W) n++; return n }
-export function usualCols(width: number): number {
-  const w = width < 600 ? USUAL_W.narrow : USUAL_W.wide
-  return Math.max(1, Math.min(mostCols(width), Math.round(width / (2 * w + SPREAD_GAP))))
+/** How many to begin with: as large as lets the whole book be seen, else of about the usual size. */
+export function usualCols(count: number, trim: { w: number; h: number }, room: { width: number; height: number }, under: number): number {
+  const w = room.width < 600 ? USUAL_W.narrow : USUAL_W.wide, most = mostCols(room.width)
+  const usual = Math.max(1, Math.min(most, Math.round(room.width / (2 * w + SPREAD_GAP))))
+  for (let cols = 1; cols < usual; cols++) {
+    const g = gridFor(count, trim, room, cols, under)
+    if (g.w <= LARGEST_W && g.height <= room.height) return cols
+  }
+  return usual
 }
 
-/** `tall`: the room, whose height one spread never outgrows. `under`: the height of what is under each page. */
+/** The view's pages are never larger than this to begin with. */
+const LARGEST_W = 220
+
+/** One spread never outgrows the height of the room. `under`: the height of what is under each page. */
 export function gridFor(count: number, trim: { w: number; h: number }, room: { width: number; height: number }, wanted: number, under: number): PagesGrid {
   const cols = Math.max(1, Math.min(mostCols(room.width), wanted))
   const most = Math.max(LEAST_W, ((room.height - under - 2 * ROW_GAP) * trim.w) / trim.h)

@@ -49,10 +49,15 @@ sent again by a friend replace those on both. Copies go right after the last of 
 padding can't be copied.
 
 **Sides.** A page that changes side has its contents shifted by the difference of the margins, as today (`keepSides`).
-New: something that covers the page from edge to edge stays put, for on insert and delete it slid off and left a white
-strip. Copies are shifted from the side of their original.
+New: something as wide as the page, as it is turned and by the print check's tolerance, stays put: one that covers the
+page slid off and left a white strip. Its width decides, not where it is: a shift can bring a wide photo to cover the
+page, and by its place it would then not be shifted back. Copies are shifted from the side of their original.
 
 **Padding.** The count goes back to a multiple of four as for Add and Delete, with the blank notes pages before the back.
+A blank notes page moved to the end becomes one of these; the view says so and unticks it.
+
+**A blank page before a panorama.** The app's own can't be deleted. One the person made can, with the panorama or alone;
+alone, one of the app's takes its place where it is needed, and the view says so.
 
 Nothing new is saved: `version: 1`, and older copies of the app open the book.
 
@@ -64,11 +69,15 @@ Nothing new is saved: `version: 1`, and older copies of the app open the book.
   small pages and of where a drag lands.
 - Pages are placed by numbers, not by the browser, so only those in sight (and a little more) exist. They are drawn by
   `PageView`, the editor's renderer, a few per frame, on their paper first; a page that didn't change isn't drawn again.
+  `drawQueue.ts` keeps a page until it is on the screen and tries again whatever is thrown.
+- `pressGuard.ts`: what is left of the press that opens or closes the view (a double click's second half, a held key)
+  does not reach what comes under it.
 
 ## Edge cases
 
 - Undo or Redo takes a ticked page away: it is no longer ticked. The page that has the focus stays drawn.
-- A drag ends without a move on Escape, a second finger, or when the window loses it.
+- A drag ends without a move on Escape, a second finger, or when the window loses it; letting go then does nothing.
+- A drag that never left its place, or ends beside the page it was taken up by, changes nothing, ticks included.
 - A move that changes nothing says so, and leaves no undo step.
 - An older book whose cover photo's origin isn't recorded: a rebuild guesses it from the first trip photo, now of the
   first *day* rather than of the first page.

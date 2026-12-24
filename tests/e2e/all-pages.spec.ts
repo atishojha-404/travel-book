@@ -15,19 +15,20 @@ const photo = (id: string, photoId: string, half?: 'left' | 'right'): Element =>
 })
 const page_ = (id: string, kind: BookPage['kind'], elements: Element[] = [], day?: number): BookPage => ({ id, kind, background: 'lined', elements, ...(day ? { day } : {}) })
 
-/** A trip of three days in a folder with its saved book: pages a, b (day 1), a panorama l and r (day 2), c and d (day 3). */
-async function openBook(browser: Browser, dir: string, [width, height]: readonly [number, number], dark = false): Promise<Page> {
+/** A trip of three days in a folder with its saved book: pages a, b (day 1), a panorama l and r (day 2), c and d (day 3), and more of day 3 up to `count` pages. */
+async function openBook(browser: Browser, dir: string, [width, height]: readonly [number, number], count = 12): Promise<Page> {
   await writeChatTrip(dir, 0)
   const shot = (n: number) => `DSC_000${n}.JPG`
   const book: Book = {
     ...newBook('Three days', 'A'), photos: [1, 2, 3, 4, 5].map((n) => ({ id: shot(n), relPath: shot(n), size: readFileSync(join(dir, shot(n))).length, takenAt: null })), picks: [1, 2, 3, 4, 5].map(shot),
     pages: [page_('cover', 'cover'), page_('crew', 'crew'), page_('ded', 'dedication'), page_('a', 'content', [photo('ea', shot(1))], 1), page_('b', 'content', [photo('eb', shot(2))], 1),
       page_('l', 'content', [photo('el', shot(3), 'left')], 2), page_('r', 'content', [photo('er', shot(3), 'right')], 2), page_('c', 'content', [photo('ec', shot(4))], 3), page_('d', 'content', [photo('ed', shot(5))], 3),
+      ...Array.from({ length: count - 12 }, (_, i) => page_(`x${i}`, 'content', [1, 2, 3].map((n) => photo(`x${i}-${n}`, shot(((i + n) % 5) + 1))), 3)),
       page_('n1', 'notes'), page_('n2', 'notes'), page_('back', 'back')],
   }
   writeFileSync(join(dir, 'travelbook.json'), toJson(book))
   const touch = width < 1200
-  const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, colorScheme: dark ? 'dark' : 'light' })
+  const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch })
   const page = await ctx.newPage()
   await page.addInitScript(() => { delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker })
   await page.goto('/')
@@ -61,9 +62,12 @@ test('the mouse: drag a page, never into a panorama; undo; the PDF has the pages
   const view = await openAll(page)
   expect(await order(view)).toBe(START)
   // To the fold of the panorama: the mark goes beside the spread instead.
-  await page.mouse.move(...(await at(go(view, 'c'), 0.5))); await page.mouse.down()
+  await page.mouse.move(...(await at(go(view, 'd'), 0.5))); await page.mouse.down()
   await page.mouse.move(...(await at(go(view, 'r'), 0.05)), { steps: 8 })
   await expect(view.getByTestId('drop-mark')).toHaveAttribute('data-before', '7')
+  await page.keyboard.press('Escape'); await page.waitForTimeout(100); await page.mouse.up()
+  await expect(view).toBeVisible()
+  await page.mouse.move(...(await at(go(view, 'c'), 0.5))); await page.mouse.down()
   await page.mouse.move(...(await at(go(view, 'a'), 0.1)), { steps: 8 })
   await expect(view.getByTestId('drop-mark')).toHaveAttribute('data-before', '3')
   await expect(said(page)).toHaveText('Lands after page 3')
@@ -162,3 +166,89 @@ for (const dim of [[320, 568], [390, 844], [844, 390], [820, 1180], [1440, 900]]
     await expect(view).toBeVisible()
   })
 }
+
+test('a second click or tap belongs to the first: what comes under it is not pressed', async ({ browser }, info) => {
+  test.setTimeout(150_000)
+  for (const dim of [[1440, 900], [1366, 768], [390, 844], [820, 1180]] as const) {
+    const page = await openBook(browser, info.outputPath(`trip${dim[0]}`), dim), finger = dim[0] < 1200
+    const undo = page.getByRole('button', { name: 'Undo' })
+    const twice = async (l: Locator) => {
+      const [x, y] = await at(l, 0.5)
+      if (finger) { await page.touchscreen.tap(x, y); await page.waitForTimeout(80); await page.touchscreen.tap(x, y) } else await page.mouse.dblclick(x, y, { delay: 20 })
+      await page.waitForTimeout(700)
+    }
+    const view = page.getByTestId('pages-view')
+    for (const id of ['cover', 'crew', 'a', 'c', 'd', 'n2', 'back', null]) {
+      const drawer = page.getByRole('toolbar', { name: 'Editor' }).getByRole('button', { name: 'Page', exact: true })
+      if (await drawer.count()) await drawer.click()
+      await twice(page.getByRole('button', { name: 'All pages' }))
+      await expect(view).toBeVisible()
+      await expect(view.locator('[aria-checked=true]')).toHaveCount(0)
+      await twice(id ? go(view, id) : view.getByRole('button', { name: 'Close' }))
+      await expect(view).toHaveCount(0)
+      await expect(undo).toBeDisabled()
+      await expect(page.locator('[data-testid=el][data-selected]')).toHaveCount(0)
+      await expect(page.locator('[role=dialog], [role=alertdialog]')).toHaveCount(0)
+    }
+    await page.context().close()
+  }
+})
+
+test('held, slipped or let go after Escape: nothing moves, and nothing opens', async ({ browser }, info) => {
+  const page = await openBook(browser, info.outputPath('trip'), [1440, 900]), view = await openAll(page), ticks = view.locator('[aria-checked=true]')
+  for (const n of [4, 9]) await view.getByRole('checkbox', { name: `Select page ${n}`, exact: true }).click()
+  const [x, y] = await at(go(view, 'd'), 0.5)
+  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 7, y); await page.waitForTimeout(300); await page.mouse.up()
+  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x - 300, y, { steps: 5 }); await page.keyboard.press('Escape'); await page.waitForTimeout(600); await page.mouse.move(x, y); await page.mouse.up()
+  await page.waitForTimeout(300)
+  await expect(view).toBeVisible()
+  expect(await order(view)).toBe(START)
+  await expect(ticks).toHaveCount(2)
+  await page.context().close()
+
+  const phone = await openBook(browser, info.outputPath('trip2'), [390, 844]), small = await openAll(phone)
+  for (const n of [4, 5]) await small.getByRole('checkbox', { name: `Select page ${n}`, exact: true }).tap()
+  const cdp = await phone.context().newCDPSession(phone), p = await at(go(small, 'a'), 0.5)
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: p[0], y: p[1] }] })
+  await expect(small.locator('.tb-pages__ghost > div')).toBeVisible()
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] })
+  await phone.waitForTimeout(300)
+  await expect(small).toBeVisible()
+  expect(await order(small)).toBe(START)
+  await expect(small.locator('[aria-checked=true]')).toHaveCount(2)
+})
+
+test('Enter held down opens the view once, and a page once', async ({ browser }, info) => {
+  const page = await openBook(browser, info.outputPath('trip'), [1440, 900]), view = page.getByTestId('pages-view')
+  const hold = async () => { for (let i = 0; i < 6; i++) { await page.keyboard.down('Enter'); await page.waitForTimeout(60) } }
+  await page.getByRole('button', { name: 'All pages' }).focus()
+  await hold(); await expect(view).toBeVisible()
+  await page.keyboard.up('Enter')
+  await hold(); await expect(view).toHaveCount(0)
+  await page.keyboard.up('Enter')
+  await page.keyboard.press('Enter'); await expect(view).toBeVisible()
+})
+
+test('every page in sight of a long book is drawn, on every size of screen, each time', async ({ browser }, info) => {
+  test.setTimeout(240_000)
+  for (const count of [80, 256]) {
+    const page = await openBook(browser, info.outputPath(`trip${count}`), [1440, 900], count), errors: string[] = []
+    page.on('pageerror', (e) => errors.push(e.message)); page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+    for (const [width, height] of [[820, 1180], [1366, 768], [1440, 900], [1920, 1080]]) {
+      await page.setViewportSize({ width, height })
+      for (let k = 0; k < 4; k++) {
+        const drawer = page.getByRole('toolbar', { name: 'Editor' }).getByRole('button', { name: 'Page', exact: true })
+        await expect(drawer).toHaveCount(width < 1200 ? 1 : 0)
+        if (width < 1200) await drawer.click()
+        await page.getByRole('button', { name: 'All pages' }).click()
+        const view = page.getByTestId('pages-view'), tiles = view.locator('.tb-pages__tile')
+        await expect(tiles.nth(20)).toBeAttached()
+        await expect(tiles.filter({ hasNot: page.getByTestId('small-page') }), `${count} pages at ${width}x${height}`).toHaveCount(0, { timeout: 4000 })
+        await view.getByRole('button', { name: 'Close' }).click()
+        await page.waitForTimeout(550)
+      }
+    }
+    expect(errors).toEqual([])
+    await page.context().close()
+  }
+})

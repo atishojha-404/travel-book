@@ -2,6 +2,7 @@
 // a page, and move, copy, add or delete pages. The order itself is core/pageOrder's, the arithmetic pagesLayout's.
 // Pages stand where numbers put them, so only those in sight exist, and what is on them is drawn a little at a time.
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
+import { flushSync } from 'react-dom'
 import { ArrowLeft, ArrowLeftRight, ArrowRight, Check, Copy, FilePlus2, Redo2, Trash2, Undo2, X, ZoomIn, ZoomOut } from 'lucide-react'
 import type { Book, Page } from '../core/model'
 import { insertPageAfter, type Op } from '../core/ops'
@@ -57,7 +58,7 @@ class DrawQueue {
     const until = performance.now() + DRAW_MS
     for (const [key, job] of jobs) {
       this.waiting.delete(key)
-      job.draw()
+      flushSync(() => job.draw()) // now, not all together after the last: else the time would measure nothing
       if (performance.now() >= until) break
     }
     if (this.waiting.size) this.frame = requestAnimationFrame(this.run)
@@ -77,6 +78,7 @@ interface TileActions {
   tick(e: MouseEvent, index: number): void
   down(e: PointerEvent, index: number): void
   focused(index: number): void
+  menu(e: MouseEvent): void
 }
 interface TileProps {
   page: Page; book: Book; index: number; count: number
@@ -105,7 +107,7 @@ const Tile = memo(function Tile({ page, book, index, count, x, y, w, h, under, o
       style={{ width: w, transform: `translate(${x}px, ${y}px)` }}>
       <button type="button" className="tb-pages__go" style={{ height: h }} tabIndex={stop ? 0 : -1} aria-current={current ? 'page' : undefined} aria-describedby="tb-pages-keys"
         aria-label={`Page ${index + 1}, ${contentsText(page)}${on ? ', selected' : ''}`} onFocus={() => act.focused(index)}
-        onClick={(e) => act.press(e, index)} onPointerDown={(e) => act.down(e, index)} onContextMenu={(e) => { if (mainlyTouch()) e.preventDefault() }}>
+        onClick={(e) => act.press(e, index)} onPointerDown={(e) => act.down(e, index)} onContextMenu={act.menu}>
         <span className="tb-pages__sheet" aria-hidden="true">{drawn && <Small page={page} book={book} scale={w / book.trim.w} />}</span>
         {dayTag !== null && <span className="tb-pages__day" aria-hidden="true">Day {dayTag}</span>}
       </button>
@@ -351,6 +353,7 @@ export function PagesView({ current, onGo, onClose, returnFocusTo }: PagesViewPr
     if (p?.timer) clearTimeout(p.timer)
     press.current = null
     if (!d) return
+    setTimeout(() => { wasDrag.current = false }) // its click, if any, has come by then
     setDragging(null)
     if (drop && d.gap) { focusActive.current = true; move(pages.filter((x) => d.ids.has(x.id)).map((x) => x.id), pages[d.gap.index]?.id ?? null) }
     else setSaid('Nothing was moved.')
@@ -424,13 +427,15 @@ export function PagesView({ current, onGo, onClose, returnFocusTo }: PagesViewPr
       if (p.finger) p.timer = setTimeout(() => { if (press.current === p) { latest.current.begin(p); latest.current.follow() } }, HOLD_MS)
       press.current = p
     },
+    // Holding a page takes it up; no menu then.
+    menu(e) { if (press.current?.finger || mainlyTouch()) e.preventDefault() },
     focused(index) { if (pages[index].id !== activeId) setActiveId(pages[index].id) },
   }
   const nowActs = useRef(act)
   useLayoutEffect(() => { nowActs.current = act })
   // The same functions throughout, so that a tile is drawn again only for what changed about it.
   acts.current ??= {
-    press: (e, i) => nowActs.current.press(e, i), tick: (e, i) => nowActs.current.tick(e, i), down: (e, i) => nowActs.current.down(e, i), focused: (i) => nowActs.current.focused(i),
+    press: (e, i) => nowActs.current.press(e, i), tick: (e, i) => nowActs.current.tick(e, i), down: (e, i) => nowActs.current.down(e, i), focused: (i) => nowActs.current.focused(i), menu: (e) => nowActs.current.menu(e),
   }
 
   function onListKey(e: KeyboardEvent) {
@@ -456,7 +461,7 @@ export function PagesView({ current, onGo, onClose, returnFocusTo }: PagesViewPr
   const onKey = useRef<(e: globalThis.KeyboardEvent) => void>(() => {})
   useLayoutEffect(() => {
     onKey.current = (e) => {
-      if (asking || !(e.ctrlKey || e.metaKey) || e.altKey || isTyping(e.target) || !dialogOpen()) return
+      if (asking || press.current?.dragging || !(e.ctrlKey || e.metaKey) || e.altKey || isTyping(e.target) || !dialogOpen()) return
       const k = e.key.toLowerCase()
       if (k === 'z') { e.preventDefault(); (e.shiftKey ? again : takeBack)() } else if (k === 'y') { e.preventDefault(); again() }
     }
@@ -486,7 +491,7 @@ export function PagesView({ current, onGo, onClose, returnFocusTo }: PagesViewPr
   const spreads = [...new Set(inSight.map((i) => Math.floor((i + 1) / 2)))]
 
   const landing = drag?.gap ? (movePages([...drag.ids], pages[drag.gap.index]?.id ?? null)(book) === book ? 'Stays where it is' : `Lands after page ${drag.gap.index}`) : drag ? 'Let go here to leave it where it was' : null
-  const hint = touch ? 'Press a page to go to it. To move pages, tick them, or hold one and drag it.' : 'Press a page to go to it. To move, copy or delete pages, tick them, or drag a page to its new place.'
+  const hint = touch || mainlyTouch() ? 'Press a page to go to it. To move pages, tick them, or hold one and drag it.' : 'Press a page to go to it. To move, copy or delete pages, tick them, or drag a page to its new place.'
   const selection = chosen.length ? `${numbersText(chosenAt).replace(/^p/, 'P')} selected` : null
   const button = (label: string, icon: ReactNode, onClick: () => void, name = label, danger = false) => (
     <button type="button" className={cx('tb-bar__btn', danger && 'tb-bar__btn--danger')} aria-label={name === label ? undefined : name} title={name} aria-disabled={!chosen.length || undefined} onClick={onClick}>{icon}<span>{label}</span></button>

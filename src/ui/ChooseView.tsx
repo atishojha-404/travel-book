@@ -217,6 +217,7 @@ export function ChooseView({ days, features, hasPages, onBuild, onClose, onDates
     : view === 'poor' ? 'The last ones'
     : view === 'end' ? (reached ? `You have your ${goal} photos` : 'You have seen all your photos')
     : `Day ${step!.day} · ${dayName(step!.date)}`
+  const guessed = alike && step.ids.some((id) => items.get(id)?.dated?.from === 'name')
   const dayKept = step ? stands.keptOn.get(step.date) ?? 0 : 0
   const undoButton = <Button size="sm" variant="ghost" icon={<Undo2 />} className="tb-choose__undo" aria-disabled={!done.length} onClick={takeBack}>Undo last</Button>
 
@@ -245,7 +246,7 @@ export function ChooseView({ days, features, hasPages, onBuild, onClose, onDates
               <ProgressBar size="sm" value={(100 * stands.kept) / goal!} label="Photos kept" valueText={far} />
               <p className="tb-hint tb-choose__pace">Day {step.day}: {dayKept} kept, {aDay(goal!, stands.days).replace(' a day', '')} fits your goal</p>
             </div>
-            {alike && !large && <p className="tb-choose__ask">These {step.ids.length} look alike. Keep the best?</p>}
+            {alike && !large && <p className="tb-choose__ask">These {step.ids.length} look alike. Keep the best?{guessed && <span className="tb-hint tb-choose__guess">{DATE_WORDS.name}</span>}</p>}
             <Stage key={large ? `large ${large}` : turn} onSize={setStage} swipe={!alike} onSwipe={(keep) => (keep ? keepThese() : decide([]))}>
               {(size) => (large ? <Shot id={large} picture={picture(large)} box={size} label={baseName(large)} />
                 : !alike ? (

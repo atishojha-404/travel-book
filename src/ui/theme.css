@@ -4266,6 +4266,11 @@ html:not([data-size='wide']) .tb-editor__main {
   flex: none;
 }
 
+/* Every line there is one less of photos. */
+[data-size='small'] .tb-pick__choose > .tb-hint {
+  display: none;
+}
+
 .tb-choose-backdrop,
 [data-size='small'] .tb-choose-backdrop:has(> [role='dialog']) {
   place-items: stretch;
@@ -4383,6 +4388,11 @@ html:not([data-size='wide']) .tb-editor__main {
 .tb-choose__ask {
   grid-area: ask;
   font-weight: 600;
+}
+
+.tb-choose__guess {
+  margin-inline-start: var(--tb-space-2);
+  font-weight: 400;
 }
 
 /* A drag to the side is ours, two fingers zoom. */

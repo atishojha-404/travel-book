@@ -222,6 +222,13 @@ describe('alike photos', () => {
     expect(decided(s.api().book)).toEqual({ 'a.jpg': true })
     expect(chosen()).toEqual(['y1.jpg'])
   })
+  it('says so when the date of some is from their file names', async () => {
+    const sent = [1, 2].map((n) => item(`IMG-20241105-WA000${n}.jpg`, 5, 0, { takenAt: null, dated: { day: '2024-11-05', from: 'name' }, nameDay: '2024-11-05', nameCounts: true }))
+    setup({ items: [...sent, small[5]], feats: new Map([[sent[0].id, feat(20)], [sent[1].id, feat(20)], ['c.jpg', feat(3)]]) })
+    await begin(10)
+    expect(shown()).toHaveLength(2)
+    expect(dialog().textContent).toContain('Date from the file name')
+  })
   it('with none chosen there is nothing to keep', async () => {
     const s = setup()
     await begin(10); await press('Keep'); await look()

@@ -15,6 +15,7 @@ import { QR_CAPTION_MM, QR_MIN_W, cleanQrCaption, cleanQrLink, qrBoxHeight } fro
 import { MOOD, PIECE_FIELDS, WEATHER } from './pieces'
 import { MAX_TRIM_MM, MIN_TRIM_MM, PRINT_MARGIN_LIMITS, PRINT_SHOP_LIMITS, SIZE_PT_LIMITS } from './units'
 import { repairPanoramas } from './layout/panorama'
+import { cleanPrinter, lookPrinter } from './printerChoice'
 
 export class InvalidProject extends Error {
   constructor(message: string) {
@@ -33,7 +34,7 @@ export interface ToJsonOptions { savedAt?: string; userStickerData?: Record<stri
 // ---- writing ---------------------------------------------------------------------------------------
 
 const TOP_ORDER = [
-  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'cover', 'backCover', 'trim', 'bleed', 'safe', 'gutterSafe', 'copyNameOnCover', 'printShop', 'homePrint', 'pageLook', 'lang', 'langReady', 'keepHome', 'choosing',
+  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'cover', 'backCover', 'trim', 'bleed', 'safe', 'gutterSafe', 'copyNameOnCover', 'printShop', 'homePrint', 'printer', 'pageLook', 'lang', 'langReady', 'keepHome', 'choosing',
   'photos', 'picks', 'crew', 'pages', 'cameraOffsetsMin', 'userStickers', 'userStickerData',
 ]
 const FIRST = ['id', 'type', 'kind']
@@ -497,7 +498,7 @@ export function cleanLook(v: unknown): Look | null {
   const papers: Look['papers'] = {}
   for (const k of LOOK_KINDS) { const p = cleanLookPaper(v.papers[k]); if (p) papers[k] = p }
   const printShop = v.printShop === undefined ? undefined : cleanPrintShop(v.printShop)
-  const homePrint = cleanHomePrint(v.homePrint)
+  const homePrint = cleanHomePrint(v.homePrint), printer = lookPrinter(cleanPrinter(v.printer))
   // A look never carries the spine width: it is measured for one book's page count.
   if (printShop) delete printShop.spineMm
   // An unknown illustration is dropped alone; an illustrated cover without one shows the first.
@@ -518,6 +519,7 @@ export function cleanLook(v: unknown): Look | null {
     ...(v.filter !== undefined ? { filter: v.filter as Look['filter'] } : {}),
     ...(printShop ? { printShop } : {}),
     ...(homePrint ? { homePrint } : {}),
+    ...(printer ? { printer } : {}),
     ...(v.copyNameOnCover !== undefined ? { copyNameOnCover: v.copyNameOnCover as boolean } : {}),
     // A look keeps its language, English included; an unknown one is dropped, so applying keeps the book's.
     ...(inList(LANGS, v.lang) ? { lang: v.lang as LangId } : {}),
@@ -567,6 +569,9 @@ export function parseProject(text: string): Project {
   const homePrint = cleanHomePrint(raw.homePrint)
   if (homePrint) book.homePrint = homePrint
   else delete book.homePrint
+  const printer = cleanPrinter(raw.printer)
+  if (printer) book.printer = printer
+  else delete book.printer
   const pageLook = cleanPageLook(raw.pageLook)
   if (pageLook) book.pageLook = pageLook
   else delete book.pageLook

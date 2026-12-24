@@ -11,9 +11,10 @@ import { restyleBook, setBackDesign, setCoverAs, type CoverOpts } from './look'
 import type { MediaItem } from './media'
 import {
   FILTER_IDS, FRAMES, LOOK_KINDS,
-  type BackChoice, type Book, type CoverChoice, type PageKind, type CoverDesign, type Element, type FilterId, type FrameId, type HomePrint, type LookKind, type Mm, type Page, type PageLook, type PhotoRole, type PrintShop, type StyleId,
+  type BackChoice, type Book, type BookPrinter, type CoverChoice, type PageKind, type CoverDesign, type Element, type FilterId, type FrameId, type HomePrint, type LookKind, type Mm, type Page, type PageLook, type PhotoRole, type PrintShop, type StyleId,
 } from './model'
 import { setAllPhotoFilters, setAllPhotoFrames, setPagePaper, setPaperForKind, paperOf, withPaper, type Op, type PaperPatch } from './ops'
+import { lookPrinter, withLookPrinter } from './printerChoice'
 import { coverChoice, coverPaper, currentCover, effectiveBack, samePaper, stylePaper } from './styles'
 
 type PhotoEl = Extract<Element, { type: 'photo' }>
@@ -37,6 +38,8 @@ export interface Look {
   printShop?: PrintShop
   /** The printer at home is the same one for the next trip. */
   homePrint?: HomePrint
+  /** Who prints it, without what was measured for one book. */
+  printer?: BookPrinter
   copyNameOnCover?: boolean
   /** The book language, English included; a look saved before languages has none and keeps the book's. */
   lang?: LangId
@@ -145,6 +148,7 @@ export function lookOf(book: Book, items: readonly MediaItem[] = []): Look {
     ...(filter !== undefined ? { filter } : {}),
     ...(book.printShop ? { printShop } : {}),
     ...(book.homePrint ? { homePrint: { ...book.homePrint } } : {}),
+    ...(book.printer ? { printer: lookPrinter(book.printer) } : {}),
     ...(book.copyNameOnCover !== undefined ? { copyNameOnCover: book.copyNameOnCover } : {}),
     lang: book.lang ?? 'en',
   }
@@ -295,6 +299,7 @@ export const applyLook = (look: Look, opts: { pageSize: boolean; items?: readonl
     ...rest,
     ...(printShop ? { printShop } : {}),
     ...withHomePrint(b.homePrint, look.homePrint),
+    ...withLookPrinter(b.printer, look.printer),
     ...(look.copyNameOnCover !== undefined ? { copyNameOnCover: look.copyNameOnCover } : {}),
   }
 

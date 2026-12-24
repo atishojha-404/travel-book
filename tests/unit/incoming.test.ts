@@ -42,6 +42,13 @@ describe('looking into zips', () => {
       expect(facts['lake-edited.jpg']).toBe(Date.parse('2024-11-07T04:15:00Z'))
     }
   })
+  it('knows the album from its year also when the part with metadata.json is not there', async () => {
+    expect((await readZips([parts()[1]])).folders.map((f) => [f.name, f.photos, f.year])).toEqual([['Nepal 2024', 4, false], ['Photos from 2024', 5, true]])
+  })
+  it('an album whose name reads like a year is told by its metadata.json', async () => {
+    const z = await readZips([zipFile('t.zip', [{ name: 'Takeout/G/Summer in Goa 2024/metadata.json', data: '{}' }, { name: 'Takeout/G/Summer in Goa 2024/a.jpg', data: 'a' }, { name: 'Takeout/G/Photos from 2024/a.jpg', data: 'a' }])])
+    expect(z.folders.map((f) => [f.name, f.year])).toEqual([['Summer in Goa 2024', false], ['Photos from 2024', true]])
+  })
   it('an album downloaded from the site has no folders and no JSON', async () => {
     const z = await readZips([zipFile('Goa trip-20250110T101500Z-001.zip', [{ name: 'a.jpg', data: makeJpeg({}) }, { name: 'b.HEIC', data: 'x' }, { name: 'b.MOV', data: 'x' }, { name: 'IMG_1.jpg', data: '1' }, { name: 'IMG_1-edited.jpg', data: '22' }])])
     expect([z.name, z.folders.length]).toEqual(['Goa trip', 1])

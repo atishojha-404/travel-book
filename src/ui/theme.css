@@ -1042,6 +1042,18 @@ input[type='radio'] {
   width: min(620px, 100%);
 }
 
+/* The buttons stay in sight while the text is read; a small screen's dialogs do that already. */
+:root:not([data-size='small']) .tb-dialog.tb-google {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+:root:not([data-size='small']) .tb-google__text {
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .tb-google__text :is(p, ol, ul) {
   margin: 0 0 var(--tb-space-2);
 }
@@ -1052,6 +1064,13 @@ input[type='radio'] {
 
 .tb-google__text li {
   margin-bottom: var(--tb-space-1);
+}
+
+/* Tall enough for a finger, without pushing the lines apart. */
+.tb-google__text a {
+  display: inline-block;
+  padding-block: 11px;
+  margin-block: -11px;
 }
 
 .tb-google__text h3 {

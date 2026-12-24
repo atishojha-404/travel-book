@@ -13,6 +13,8 @@ account to make, and your photos are never uploaded.
 - **Picks your best photos.** Open the trip folder and the app suggests the strongest shots:
   sharp, well exposed, with near-duplicates left out. You can change any choice,
   and fix a camera whose clock was wrong.
+- **Takes albums from Google Photos.** The start screen tells how to download them. Choose or drop the zips as they
+  are, several parts at once; photos without a date or place get what Google wrote beside them.
 - **Helps you choose, a few minutes at a time.** Go through the photos one by one, large on the screen: keep or skip
   each, by button, key or swipe. Alike shots come together, dark ones and screenshots last. Say how many you want, stop
   whenever you like, and carry on where you left off.
@@ -101,6 +103,9 @@ app; the browser asks whether to delete its data as well.
   clear them when the app was not opened for a while; Safari does so after about a week of use without a visit. Keep
   your own photos. **Save** downloads the book, without them. Private windows keep nothing. A phone may leave out the
   places photos were taken at; the app says so, as the route map and place names need them.
+- **Photos from Google Photos**: a `.zip` is read a piece at a time and only its photos are copied into the browser,
+  never the zip itself. For very large downloads unpack it on a computer and use **Open trip folder**, which copies
+  nothing; keep the `.json` files beside the photos. `.tgz` files and zips with a password can't be read.
 
 ## How to use
 
@@ -116,6 +121,10 @@ app; the browser asks whether to delete its data as well.
      your taps from the app's picks, and says so.)
    - Photos without a date in their data, such as those sent by WhatsApp, get the day in their file
      name when it falls within the trip. They carry a small mark, and you can change the day.
+   - The date in a Google Photos `.json` file is used the same way, marked **Date from Google Photos**. It is in world
+     time; the app tells the local day by the photo's place, else by the photos around it, else by this device's clock.
+   - Of a photo edited in Google Photos the edited copy is used. In a folder the original is still offered, under
+     **Other versions**.
    - The rest are under **No date**: select one or many (Shift for a range, Ctrl+A for all) and
      put them on a day of the trip or on another date. That also picks them.
 3. **Crew**: add everyone on the trip, with an optional nickname, face photo and a personal
@@ -231,6 +240,7 @@ Travel Book is licensed under the [MIT License](LICENSE). It builds on:
 | [Caveat](https://fonts.google.com/specimen/Caveat) and [Kalam](https://fonts.google.com/specimen/Kalam) | SIL OFL 1.1 | Handwriting fonts. |
 | [Patrick Hand](https://fonts.google.com/specimen/Patrick+Hand), [Shadows Into Light](https://fonts.google.com/specimen/Shadows+Into+Light), [Amatic SC](https://fonts.google.com/specimen/Amatic+SC), [Playfair Display](https://fonts.google.com/specimen/Playfair+Display), [Nunito](https://fonts.google.com/specimen/Nunito) | SIL OFL 1.1 | Fonts for the book styles. |
 | [Special Elite](https://fonts.google.com/specimen/Special+Elite) | Apache-2.0 | Stamp font. |
+| [tz database](https://www.iana.org/time-zones) | Public domain | Places of the time zones, for the local day of photos from Google Photos. |
 | [pillow-heif](https://github.com/bigcat88/pillow_heif) test image | BSD-3-Clause | One HEIC test fixture. |
 
 Sticker attribution: emoji graphics © 2019-present Twitter, Inc. and other contributors, and

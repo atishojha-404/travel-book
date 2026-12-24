@@ -24,8 +24,8 @@ export function GoogleGuide({ onClose, onChooseZip, onOpenFolder, returnFocusTo 
   return (
     <Modal labelledBy="google-title" className="tb-google" data-testid="google-guide" onClose={onClose} returnFocusTo={returnFocusTo}>
       <h2 id="google-title">{GOOGLE_PHOTOS}</h2>
-      <div className="tb-google__text">
-        <p>Google doesn&apos;t let other apps read your photos there, so you download them first and then choose them here. Google changes its pages now and then: the words may differ a little from these.</p>
+      <div className="tb-google__text" tabIndex={0} role="region" aria-label="How to bring them in">
+        <p>This app works without an account and can&apos;t reach your photos there. So you download them first, and then choose them here. Google changes its pages now and then: the words may differ a little from these.</p>
         <h3>One album, or some photos</h3>
         <ol>
           <li>Open <Site to="photos.google.com" /> in a browser, best on a computer.</li>

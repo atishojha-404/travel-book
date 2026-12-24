@@ -146,7 +146,8 @@ export function sortGoogle(photos: readonly { path: string; size: number }[], js
 
   for (const folder of new Set(photos.map((p) => folderOf(p.path)))) {
     const name = baseOf(folder)
-    if (!albums.has(folder) && (/^\p{L}[\p{L}\p{M}’' ]* (?:19|20)\d\d$/u.test(name) || /^(?:19|20)\d\d ?[年년]/.test(name))) out.years.add(folder)
+    // "Photos from 2024" in any language; "Nepal 2024" is an album whose metadata.json is in another part.
+    if (!albums.has(folder) && (/^\p{L}[\p{L}\p{M}’']*(?: [\p{L}\p{M}’']+)+ (?:19|20)\d\d$/u.test(name) || /^(?:19|20)\d\d ?[年년]/.test(name))) out.years.add(folder)
   }
   const first = new Map<string, string>()
   const lastYears = [...photos].sort((a, b) => Number(out.years.has(folderOf(a.path))) - Number(out.years.has(folderOf(b.path))))

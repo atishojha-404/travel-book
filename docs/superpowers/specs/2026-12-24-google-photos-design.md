@@ -54,7 +54,7 @@ then often is the upload: it counts as other names' dates do, inside the trip or
 **The local day.** `photoTakenTime` is world time. The clock at the place is told by the first of these that is there:
 1. the time in the file's name, when it differs from Google's by a whole number of quarter hours (not for Pixel's `PXL_`
    names, which are in world time);
-2. the photo's place (Google's or its own): the zone of the nearest of some 1,600 known places (tz database plus hand-made
+2. the photo's place (Google's or its own): the zone of the nearest of some 1,550 known places (tz database plus hand-made
    points), and the browser's own zone rules, summer time included;
 3. the trip's photo nearest in time whose own data says both clock and world time, or whose place is known;
 4. this device's time zone.

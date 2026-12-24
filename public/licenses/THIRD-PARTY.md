@@ -18,6 +18,7 @@ your computer; none of these components send anything anywhere.
 | Caveat, Kalam, Patrick Hand, Shadows Into Light and Amatic SC | SIL OFL 1.1 | Handwriting fonts. |
 | Playfair Display and Nunito | SIL OFL 1.1 | Serif and sans-serif fonts. |
 | Special Elite | Apache-2.0 | Stamp font. |
+| tz database (zone.tab) | Public domain | Places of the time zones. |
 | pillow-heif test image | BSD-3-Clause | One HEIC test fixture (development only, not shipped). |
 
 The full copyright and permission notices of every npm package in the app (the ones above and the code

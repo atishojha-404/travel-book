@@ -32,7 +32,7 @@ On **Pick**, such a trip has "Add from a zip" beside "Add photos", for a part th
 be put on another day in the same way.
 
 **Edited photos.** Of a photo that was edited in Google Photos both versions arrive. The edited one is used, and the
-app says so: in the note after copying, or in a folder on Pick in a dimmed group, "Used in another version".
+app says so: in the note after copying, or in a folder on Pick in a group of its own, "Other versions", from which the original can be picked too.
 
 ## Decisions
 

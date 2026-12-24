@@ -1,10 +1,12 @@
 // Copies chosen photos into a trip kept in the browser, one at a time and as they are. Phones hand photos over under
 // names that say little (image.jpg for each, or another number each time), so a name never decides: the same photo is
 // known by what is in it, and another of the same name is kept under a new one.
-import { isMediaPath, isVideoPath } from '../core/media'
+import type { GoogleFacts } from '../core/google/sidecar'
+import { isMediaPath, isVideoPath, readExif } from '../core/media'
 import { keptBytes } from '../offline/room'
 import { isFull } from './idbWrite'
 import { fromFile, type Incoming, type LeftOut } from './incoming'
+import { sameBytes } from './sameBytes'
 import { TripGone, addFacts, getPhoto, getTrip, putPhoto, removePhotos, updateTrip, withTrip, type DeviceTrip } from './trips'
 
 export interface CopyResult {
@@ -34,22 +36,19 @@ function nameOf(f: Pick<Incoming, 'name' | 'type'>): string {
 }
 
 /** `IMG_1.JPG`, `IMG_1 (2).JPG`, … Upper and lower case are one, as they are on many computers. */
-function freePath(name: string, taken: Set<string>): string {
-  const dot = name.lastIndexOf('.')
-  for (let n = 1; ; n++) {
+function freePath(name: string, taken: Set<string>, next: Map<string, number>): string {
+  const dot = name.lastIndexOf('.'), low = name.toLowerCase()
+  for (let n = next.get(low) ?? 1; ; n++) {
     const s = n === 1 ? name : `${name.slice(0, dot)} (${n})${name.slice(dot)}`
-    if (!taken.has(s.toLowerCase())) return s
+    if (!taken.has(s.toLowerCase())) { next.set(low, n + 1); return s }
   }
 }
 
-const PIECE = 1 << 20, FIRST = 1 << 12 // two photos of one size mostly differ at once
-/** Whether two files of one size hold the same, read a piece at a time. */
-async function sameBytes(a: Blob, b: Blob): Promise<boolean> {
-  for (let at = 0, n = FIRST; at < a.size; at += n, n = PIECE) {
-    const [x, y] = await Promise.all([a, b].map(async (f) => new Uint8Array(await f.slice(at, at + n).arrayBuffer())))
-    if (x.some((v, i) => v !== y[i])) return false
-  }
-  return true
+/** A number for how a file begins, so that many of one size need not each be read again to be told apart. */
+async function startOf(f: Blob): Promise<number> {
+  let h = 0x811c9dc5
+  for (const b of new Uint8Array(await f.slice(0, 1 << 12).arrayBuffer())) h = Math.imul(h ^ b, 0x01000193)
+  return h
 }
 
 /** What is kept besides the photos: a thumbnail of each, and the book with its earlier versions. In bytes, and rather too much. */
@@ -84,24 +83,57 @@ export const copyPhotos = (trip: DeviceTrip, files: readonly (File | Incoming)[]
   withTrip(trip.id, () => copyInto(trip.id, files.map((f) => ('open' in f ? f : fromFile(f))), opts))
 
 async function copyInto(id: string, files: readonly Incoming[], { signal, onProgress, room = ROOM, left }: CopyOptions): Promise<CopyResult> {
-  const r: CopyResult = { added: [], same: 0, videos: 0, notPhotos: 0, failed: [], full: [], cancelled: false, ...(left ? { left } : {}) }
+  const r: CopyResult = { added: [], same: 0, videos: 0, notPhotos: 0, failed: [], full: [], cancelled: false, ...(left ? { left: { ...left } } : {}) }
   const trip = await getTrip(id)
   if (!trip) throw new TripGone()
   const has = trip.photos.map((p) => ({ relPath: p.relPath, size: p.size }))
-  const taken = new Set(has.map((p) => p.relPath.toLowerCase()))
-  const photos = files.filter((f) => isMediaPath(nameOf(f))).length, before = trip.incomplete
+  const taken = new Set(has.map((p) => p.relPath.toLowerCase())), next = new Map<string, number>()
+  const photos = files.filter((f) => isMediaPath(nameOf(f))).length, before = trip.incomplete, zip = left ? { zip: true as const } : {}
   // Should this be cut short, the trip says so.
-  if (photos) await updateTrip(id, { incomplete: before ?? { chosen: has.length + photos } })
+  if (photos) await updateTrip(id, { incomplete: before ?? { chosen: has.length + photos, ...zip } })
   onProgress?.(0, files.length)
 
   /** Under what name the trip has this very photo. */
   const isHere = async (f: File): Promise<string | null> => {
-    for (const p of has) {
-      if (p.size !== f.size) continue
+    const some = bySize.get(f.size)
+    if (!some?.length) return null
+    const start = await startOf(f)
+    for (const p of some) {
+      if (p.start !== undefined && p.start !== start) continue
       const kept = await getPhoto(id, p.relPath)
-      if (kept && await sameBytes(kept, f)) return p.relPath
+      if (!kept) continue
+      p.start ??= await startOf(kept)
+      if (p.start === start && await sameBytes(kept, f)) return p.relPath
     }
     return null
+  }
+  const bySize = new Map<number, { relPath: string; start?: number }[]>()
+  const note = (relPath: string, size: number) => { const l = bySize.get(size), p = { relPath }; if (l) l.push(p); else bySize.set(size, [p]) }
+  for (const p of has) note(p.relPath, p.size)
+
+  /** Keeps a facts' news with a photo that is there already, and says so if the photo itself had not known it. */
+  const tell = async (relPath: string, google: GoogleFacts) => {
+    const news = await addFacts(id, relPath, google)
+    if (!news.utc && !news.gps) return
+    const kept = await getPhoto(id, relPath), own = kept && await readExif(kept).catch(() => null)
+    if ((news.utc && !own?.takenAt) || (news.gps && !own?.gps)) (r.told ??= []).push(relPath)
+  }
+  const keep = async (f: Incoming): Promise<void> => {
+    if (!f.size) throw new Error('it is empty')
+    const name = nameOf(f), file = await f.open()
+    await file.slice(0, 16).arrayBuffer() // that it can be read at all, before anything is kept
+    const here = await isHere(file), google = await f.google?.().catch(() => null)
+    if (here !== null) {
+      r.same++
+      if (google) await tell(here, google)
+      return
+    }
+    const relPath = freePath(name, taken, next)
+    await putPhoto(id, file, { relPath, size: f.size, type: f.type, lastModified: f.lastModified, ...(google && Object.keys(google).length ? { google } : {}) })
+    taken.add(relPath.toLowerCase())
+    has.push({ relPath, size: f.size })
+    note(relPath, f.size)
+    r.added.push(relPath)
   }
 
   for (const [i, f] of files.entries()) {
@@ -109,33 +141,27 @@ async function copyInto(id: string, files: readonly Incoming[], { signal, onProg
     const name = nameOf(f)
     if (isVideoPath(name) || f.type.startsWith('video/')) r.videos++
     else if (!isMediaPath(name)) r.notPhotos++
-    else if (!f.size) r.failed.push({ name: f.name, why: 'it is empty' })
     else {
-      try {
-        const file = await f.open()
-        await file.slice(0, 16).arrayBuffer() // that it can be read at all, before anything is kept
-        const here = await isHere(file), google = await f.google?.().catch(() => null)
-        if (here !== null) {
-          r.same++
-          if (google && await addFacts(id, here, google)) (r.told ??= []).push(here)
-        } else {
-          const relPath = freePath(name, taken)
-          await putPhoto(id, file, { relPath, size: f.size, type: f.type, lastModified: f.lastModified, ...(google && Object.keys(google).length ? { google } : {}) })
-          taken.add(relPath.toLowerCase())
-          has.push({ relPath, size: f.size })
-          r.added.push(relPath)
+      // A damaged one gives way to a photo it was to stand in for, the first that is whole.
+      for (const { photo, as } of [{ photo: f, as: null }, ...(f.or ?? [])]) {
+        try {
+          await keep(photo)
+          if (as && r.left) r.left[as]--
+          break
+        } catch (e) {
+          if (e instanceof TripGone) throw e
+          if (isFull(e)) { r.full = files.slice(i).map(nameOf).filter(isMediaPath); break }
+          r.failed.push({ name: photo.name, why: reason(e) })
+          if (as && r.left) r.left[as]--
         }
-      } catch (e) {
-        if (e instanceof TripGone) throw e
-        if (isFull(e)) { r.full = files.slice(i).map(nameOf).filter(isMediaPath); break }
-        r.failed.push({ name: f.name, why: reason(e) })
       }
+      if (r.full.length) break
     }
     onProgress?.(i + 1, files.length)
   }
   if (r.full.length) await makeRoom(id, r, has, room)
   /** How many it was to have, where it has not got them; a trip cut short before stays so until its photos are here, or as many were gone through. */
-  const short = r.full.length ? { chosen: trip.photos.length + r.added.length + r.full.length }
+  const short = r.full.length ? { chosen: trip.photos.length + r.added.length + r.full.length, ...zip }
     : r.cancelled || (before && photos < before.chosen && has.length < before.chosen) ? before : undefined
   // With nothing of this time's to take out again, a full store may not even take the mark.
   const marked = await updateTrip(id, ({ incomplete: _, ...t }) => (short ? { ...t, incomplete: short } : t)).catch((e) => { if (isFull(e)) return true; throw e })
@@ -164,7 +190,7 @@ export function copySummary(r: CopyResult): string {
     `${n ? count(n, 'photo') : 'No photos'} added${r.cancelled ? ' before you stopped' : ''}.`,
     r.same && `${count(r.same, 'was', 'were')} there already.`,
     r.told?.length && `${count(r.told.length, 'of them now has its date or place', 'of them now have their dates or places')} from Google Photos.`,
-    left?.twice && (left.twice === 1 ? '1 photo came in two folders, and is used once.' : `${left.twice} photos came in two folders, and are used once.`),
+    left?.twice && (left.twice === 1 ? '1 photo came more than once, and is used once.' : `${left.twice} photos came more than once, and are used once.`),
     left?.edited && `Of ${count(left.edited, 'photo')} edited in Google Photos the edited ${left.edited === 1 ? 'copy is' : 'copies are'} used.`,
     videos && `${count(videos, 'video')} left out.`,
     left?.live && `The moving ${left.live === 1 ? 'part of a live photo was' : `parts of ${left.live} live photos were`} left out.`,

@@ -18,8 +18,8 @@ export interface DeviceTrip {
   name: string
   createdAt: string
   photos: TripPhoto[]
-  /** Copying was cut short, or not all had room: how many the trip was to have. */
-  incomplete?: { chosen: number }
+  /** Copying was cut short, or not all had room: how many the trip was to have, and whether they came in a zip. */
+  incomplete?: { chosen: number; zip?: true }
   /** The note that the photos came without their places was closed. */
   placeNoteSeen?: true
 }
@@ -105,14 +105,16 @@ export async function putPhoto(id: string, file: Blob, meta: TripPhoto): Promise
   }
 }
 
-/** Notes what Google Photos says of a photo that is there already; whether that was news. */
-export async function addFacts(id: string, relPath: string, google: GoogleFacts): Promise<boolean> {
-  let news = false
+/** Notes what Google Photos says of a photo that is there already, and tells which of it was news. */
+export async function addFacts(id: string, relPath: string, google: GoogleFacts): Promise<{ utc: boolean; gps: boolean }> {
+  let news = { utc: false, gps: false }
   await updateTrip(id, (t) => ({ ...t, photos: t.photos.map((p) => {
     if (p.relPath !== relPath) return p
-    const all = { ...google, ...p.google }
-    news = Object.keys(all).length > Object.keys(p.google ?? {}).length
-    return news ? { ...p, google: all } : p
+    const has = p.google
+    news = { utc: has?.utc === undefined && google.utc !== undefined, gps: !has?.gps && !!google.gps }
+    // A time goes with what is said of it, and a place with its height.
+    const { utc, uploaded, gps, alt } = google
+    return news.utc || news.gps ? { ...p, google: { ...has, ...(news.utc ? { utc, ...(uploaded ? { uploaded } : {}) } : {}), ...(news.gps ? { gps, ...(alt !== undefined ? { alt } : {}) } : {}) } } : p
   }) }))
   return news
 }
@@ -124,10 +126,11 @@ export async function removePhotos(id: string, relPaths: readonly string[]): Pro
   await updateTrip(id, (t) => ({ ...t, photos: t.photos.filter((p) => !relPaths.includes(p.relPath)) }))
 }
 
-export async function getPhoto(id: string, relPath: string): Promise<File | null> {
-  const [kept, trip] = await Promise.all([get<Blob | { bytes: ArrayBuffer }>(photoKey(id, relPath), photoStore()), getTrip(id)])
+/** `known`: its record, where that is at hand; reading the trip's for each of many photos takes long. */
+export async function getPhoto(id: string, relPath: string, known?: TripPhoto): Promise<File | null> {
+  const [kept, trip] = await Promise.all([get<Blob | { bytes: ArrayBuffer }>(photoKey(id, relPath), photoStore()), known ? null : getTrip(id)])
   if (!kept) return null
-  const meta = trip?.photos.find((p) => p.relPath === relPath)
+  const meta = known ?? trip?.photos.find((p) => p.relPath === relPath)
   return new File([kept instanceof Blob ? kept : kept.bytes], relPath.slice(relPath.lastIndexOf('/') + 1), { type: meta?.type, lastModified: meta?.lastModified })
 }
 

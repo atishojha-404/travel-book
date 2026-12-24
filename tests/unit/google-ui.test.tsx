@@ -6,12 +6,14 @@ vi.mock('idb-keyval', () => import('./idb-maps'))
 import type { MediaItem } from '../../src/core/media'
 import { newBook, type Book } from '../../src/core/model'
 import { datedItems } from '../../src/core/photoDates'
-import { listTrips } from '../../src/platform/trips'
+import { createTrip, listTrips, updateTrip } from '../../src/platform/trips'
 import { App } from '../../src/ui/App'
+import { PartNote } from '../../src/ui/PartNote'
 import { PickScreen } from '../../src/ui/PickScreen'
 import { BookProvider, useBook } from '../../src/ui/useBook'
+import { Workspace } from '../../src/ui/Workspace'
 import { reset } from './idb-maps'
-import { takeout } from '../fixtures/takeout'
+import { sidecar, takeout } from '../fixtures/takeout'
 import { zipFile } from '../fixtures/zip'
 
 beforeEach(() => { reset(); (window as { showDirectoryPicker?: unknown }).showDirectoryPicker = () => new Promise(() => {}); vi.stubGlobal('fetch', async () => new Response('[]')) })
@@ -116,11 +118,48 @@ describe('on Pick', () => {
     expect(book.picks).toEqual(['a.jpg'])
     expect(screen.getByTestId('dates-text').textContent).toBe('1 photo put on the day Google Photos has and picked. Every photo has a day.')
   })
+  it('the app itself picks the edited copy, never its original as well', async () => {
+    const items = [item('a-edited.jpg', { takenAt: '2024-11-05T09:00:00' }), item('a.jpg', { takenAt: '2024-11-05T16:00:00', standIn: 'a-edited.jpg' }), item('b.jpg', { takenAt: '2024-11-05T12:00:00' })]
+    const b = { ...newBook('T', ''), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 9, takenAt: i.takenAt })) }
+    const assets = { photoUrl: async () => 'data:image/png;base64,AAAA', userStickerUrl: async () => null, saveUserSticker: async () => ({ id: 'x', relPath: 'x' }) }
+    const features = new Map(items.map((i, n) => [i.id, { sharpness: 500, meanLuma: 120, clipped: 0, dhash: ['0000000000000000', 'ffffffffffffffff', '0f0f0f0f0f0f0f0f'][n], isScreenshot: false }]))
+    render(<BookProvider initial={b} folderKey="k" save={async () => {}} keep={async () => ({ stored: true })} newestVersionAt={async () => null}>
+      <Workspace assets={assets} items={items} videos={[]} features={features} phase="done" autoPick onChangeFolder={() => {}} status={null} /><Probe />
+    </BookProvider>)
+    await waitFor(() => expect(book.picks).toEqual(['a-edited.jpg', 'b.jpg']))
+    fireEvent.change(screen.getByRole('slider'), { target: { value: '12' } })
+    expect(book.picks).toEqual(['a-edited.jpg', 'b.jpg'])
+  })
   it('an original is offered apart, and pressing it uses it too', () => {
     pick([item('a-edited.jpg', { google, gps })], [item('a.jpg', { google, gps, standIn: 'a-edited.jpg' })])
     expect(screen.getByRole('heading', { name: /Other versions/ })).toBeTruthy()
     expect(screen.getByTestId('pick-count').textContent).toContain('of 1 photos')
     fireEvent.click(button('a.jpg, not picked'))
     expect(book.picks).toEqual(['a.jpg'])
+  })
+})
+
+describe('what else is said', () => {
+  it('a trip cut short names the button its photos came by', async () => {
+    const t = await createTrip('Goa')
+    await updateTrip(t.id, { incomplete: { chosen: 5, zip: true } })
+    render(<PartNote tripId={t.id} photos={2} />)
+    expect((await screen.findByText(/Not all photos/)).textContent).toContain('Press Add from a zip and choose it again: those')
+    cleanup()
+    await updateTrip(t.id, { incomplete: { chosen: 5 } })
+    render(<PartNote tripId={t.id} photos={2} />)
+    expect((await screen.findByText(/Not all photos/)).textContent).toContain('Press Add photos and choose them again: those')
+  })
+  it('photos too large to compare are said to be offered twice, until that is closed', async () => {
+    const file = (name: string, body: string, size?: number) => { const f = new File([body], name); if (size) Object.defineProperty(f, 'size', { value: size }); return { kind: 'file', name, getFile: async () => f } }
+    const dir = (name: string, all: { name: string }[]): object => ({ kind: 'directory', name, async *values() { yield* all }, async *entries() { for (const e of all) yield [e.name, e] },
+      getFileHandle: async () => { throw new DOMException('none', 'NotFoundError') }, getDirectoryHandle: async () => { throw new DOMException('none', 'NotFoundError') }, queryPermission: async () => 'granted', requestPermission: async () => 'granted' })
+    const album = (name: string) => dir(name, [file('a.jpg', 'a', 60e6), file('a.jpg.json', sidecar('a.jpg', '2024-11-05T04:15:00'))]) as { name: string }
+    ;(window as { showDirectoryPicker?: unknown }).showDirectoryPicker = async () => dir('Trip', [album('Goa'), album('Photos from 2024')])
+    render(<App />)
+    fireEvent.click(button('Open trip folder'))
+    const note = await screen.findByText('1 photo may be here twice: it is too large to compare, so both are offered.')
+    fireEvent.click(within(note.closest('.tb-notice') as HTMLElement).getByRole('button'))
+    expect(screen.queryByText(/too large to compare/)).toBeNull()
   })
 })

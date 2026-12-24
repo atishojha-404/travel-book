@@ -76,7 +76,7 @@ export function NewTripDialog({ files, adding, onMake, onCancel, onChooseFiles }
                 <span>{f.name || 'Not in a folder'} <span className="tb-hint">{photosText(f.photos)}, {sizeText(f.bytes)}</span></span>
               </label>
             ))}
-            {zips.folders.some((f) => f.year) && <p className="tb-hint">Folders of a whole year hold the photos of your albums again.</p>}
+            {zips.folders.some((f) => f.year) && <p className="tb-hint">{zips.folders.some((f) => f.year && f.again) ? 'A folder of a whole year holds photos of your albums again. Photos that are the same are used once.' : 'A folder of a whole year holds all photos of that year, not only of your trip.'}</p>}
           </fieldset>
         )}
         <p className="tb-hint">{photos.length ? `${photosText(photos.length)}, ${sizeText(bytes)}. They are copied ${zips ? 'out of the zip ' : ''}into this browser, at full size for printing, and go nowhere else.` : 'Choose at least one folder.'}</p>

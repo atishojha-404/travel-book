@@ -71,7 +71,16 @@ describe('looking into zips', () => {
   it('names a part that is missing', async () => {
     const zip = (n: string) => zipFile(n, [{ name: 'a.jpg', data: 'a' }])
     expect((await readZips([zip('Goa-001.zip'), zip('Goa-003.zip'), zip('Rome-001.zip')])).problems).toEqual(['Of "Goa" part 2 seems to be missing.'])
-    expect((await readZips([zip('Goa-004.zip')])).problems).toEqual(['Of "Goa" parts 1, 2, 3 seem to be missing.'])
+    expect((await readZips([zip('Goa-20250110T101500Z-004.zip')])).problems).toEqual(['Of "Goa-20250110T101500Z" parts 1, 2, 3 seem to be missing.'])
+    // A number that need not be a part's.
+    expect((await readZips([zip('Trip-105.zip')])).problems).toEqual([])
+    expect((await readZips([zip('Trip-105.zip'), zip('Trip-107.zip')])).problems).toEqual([])
+  })
+  it('takes an album that starts with a dot, and says how many hidden photos it left out', async () => {
+    const z = await readZips([zipFile('a.zip', [{ name: '...and then Goa/a.jpg', data: 'a' }, { name: 'Goa/.trashed-17-b.jpg', data: 'b' }, { name: '.thumbnails/c.jpg', data: 'c' }, { name: '.DS_Store', data: 'd' }])])
+    expect(z.folders.map((f) => [f.name, f.photos])).toEqual([['...and then Goa', 1]])
+    expect(z.problems).toEqual(['2 photos in hidden folders, such as a trash folder, were left out.'])
+    expect(z.take([z.folders[0].key]).left.others).toBe(0)
   })
   it('leaves out what a Mac adds, hidden files and folders', async () => {
     const z = await readZips([zipFile('a.zip', [{ name: 'x/a.jpg', data: 'a' }, { name: '__MACOSX/x/._a.jpg', data: 'b' }, { name: '.trash/c.jpg', data: 'c' }, { name: 'x/' }])])
@@ -94,7 +103,7 @@ describe('copying them into a trip', () => {
     expect(items.every((i) => i.google && i.gps && !i.standIn)).toBe(true)
   })
   it('says that a photo of two folders is used once', async () => {
-    expect(copySummary(await copy(parts()))).toContain('5 photos added. 5 photos came in two folders, and are used once. Of 1 photo')
+    expect(copySummary(await copy(parts()))).toContain('5 photos added. 5 photos came more than once, and are used once. Of 1 photo')
   })
   it('a part chosen later gives the photos there their dates', async () => {
     const [one, two] = parts()
@@ -105,6 +114,20 @@ describe('copying them into a trip', () => {
     expect(copySummary(r)).toContain('4 of them now have their dates or places from Google Photos.')
     expect((await getTrip(trip.id))!.photos.every((p) => p.google)).toBe(true)
     expect((await copy([one, two], [ALBUM])).told).toBeUndefined()
+  })
+  it('says nothing came of a JSON file where the photo itself had its date and place', async () => {
+    const own = makeJpeg({ dateTimeOriginal: '2024:11:05 10:00:00', gps: [27.7, 85.3] })
+    const file = zipFile('t.zip', [{ name: 'a.jpg', data: own }, { name: 'a.jpg.json', data: sidecar('a.jpg', '2024-11-05T04:15:00', [1, 2]) }])
+    await copy([zipFile('t.zip', [{ name: 'a.jpg', data: own }])])
+    const r = await copy([file])
+    expect([r.same, r.told]).toEqual([1, undefined])
+  })
+  it('a trip cut short remembers that it came in a zip', async () => {
+    const stop = new AbortController(), z = await readZips(parts()), { photos, left } = z.take([ALBUM])
+    await copyPhotos((await getTrip(trip.id))!, photos, { left, signal: stop.signal, onProgress: (n) => { if (n === 2) stop.abort() } })
+    expect((await getTrip(trip.id))!.incomplete).toBeUndefined() // stopped by hand
+    await copyPhotos((await getTrip(trip.id))!, photos, { left, onProgress: (n) => { if (n === 3) throw new Error('gone') } }).catch(() => {})
+    expect((await getTrip(trip.id))!.incomplete).toEqual({ chosen: expect.any(Number), zip: true })
   })
   it('a photo the zip lies about is named, and the others are kept', async () => {
     const bad: Entry = { name: 'bad.jpg', data: new Uint8Array(200_000), deflate: true, says: { size: 10 } }

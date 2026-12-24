@@ -89,6 +89,14 @@ describe('which date a photo gets', () => {
     expect(out.slice(1).map((i) => [dayOf(i, {}), i.dated?.from ?? null])).toEqual([['2024-11-05', null], ['2024-11-08', 'hand'], ['2024-11-07', 'name'], ['2024-11-06', 'google']])
     expect(out[2].utc).toBeUndefined()
   })
+  test('a clock in the name further off than any zone is not of that photo', () => {
+    const at = '2024-11-05T04:15:00', i = g('x.jpg', at) as MediaItem & { google: { utc: number } }
+    const told = (time: string, day = '2024-11-05') => { const l = localTimes([i], {}, () => ({ day, time }), 'UTC')(i); return `${l.day} ${l.time}` }
+    expect(told('18:15:00')).toBe('2024-11-05 18:15:00') // 14 hours ahead
+    expect(told('18:30:00')).toBe('2024-11-05 04:15:00')
+    expect(told('16:15:00', '2024-11-04')).toBe('2024-11-04 16:15:00') // 12 behind
+    expect(told('16:00:00', '2024-11-04')).toBe('2024-11-05 04:15:00')
+  })
   test("a camera clock's correction does not move it", () => {
     const i = dates([g('a.jpg', '2024-11-05T04:15:00', { camera: 'C', gps: KATHMANDU })], [], [], { C: 600 })[0]
     expect(correctedTime(i, { C: 600 })?.toISOString()).toBe('2024-11-05T10:00:00.000Z')

@@ -61,16 +61,28 @@ then often is the upload: it counts as other names' dates do, inside the trip or
 Near a border step 2 can be an hour off, which matters only around midnight. In step 4 a book opened in another part of
 the world may group such photos differently on Pick; pages already made don't change.
 
-**Matching a file to its photo.** Same folder; everything up to and with `Takeout/` is left out of the comparison, so parts
-unpacked side by side, or several zips, count as one. Tried from exact to loose: `name.jpg.supplemental-metadata.json` and
-every shorter cut of it, `name.jpg.json`, `name.json`; `(1)` before the photo's ending, or at the end of the JSON's name.
-A cut inside the photo's own name counts only from 40 characters on, and only when the title inside agrees. An edited copy
-uses its original's. Folder names don't matter, so other languages work.
+**Where a file came from.** Several downloads may come together, and two people's have the same names in them. So a file is
+known by its zip, or the folder its `Takeout/` lies in, and its path. Parts whose names have the same time of making
+(`takeout-20250110T101500Z-1-002`) are one download. A JSON file is looked for beside the photo first, then in its
+download, then anywhere, but further away only when there is one such file and one photo of that path, and never in a
+download of another time. When it could be of two photos, neither gets it: no date is better than a wrong one.
 
-**Edited copies** are told by their name: the original's, then `-` and a word, then the same number, with the original there.
-Known words in several languages count always; any other word only when the original has a JSON and the copy has none.
-In a folder, the original stays available if a saved book uses it, so no old book changes. The same photo in two folders of one
-Takeout is handled alike: once.
+**Matching a file to its photo.** Same folder after `Takeout/`. Tried from exact to loose:
+`name.jpg.supplemental-metadata.json` and every shorter cut of it, `name.jpg.json`, `name.json`; `(1)` before the photo's
+ending, or at the end of the JSON's name. A cut inside the photo's own name counts only from 40 characters on, and only
+when the title inside agrees; one that differs in upper and lower case only when the title is the very name. A photo without
+one has that of the same photo elsewhere, and an edited copy its original's. In an opened folder a JSON file is read before
+anything is concluded from its name.
+
+**Edited copies** are told by Google's own words for them (`-edited`, `-bearbeitet`, …), with the original in the same download.
+After any other word both are kept. If the edited copy turns out to be damaged, the original comes instead.
+In a folder the original stays available, so no old book changes.
+
+**The same photo twice** is one of the same name, size and contents: by the checksum in a zip's list, and in a folder by
+comparing the files. Over 50 MB they are not compared: both are kept, and that is said.
+
+**Whole years** are told by Google's name for them ("Photos from 2024", in the languages known), or by a year in the name and
+photos that are in another folder too. Any other folder is an album, and ticked.
 
 **Live photos.** The video that belongs to a photo (same name, no JSON of its own, while the photo has one) is not listed as
 a video of the trip.
@@ -80,8 +92,8 @@ Stored entries are a slice of the zip, not read into memory; deflated ones go th
 already in the app where a browser lacks it. Zip64 and UTF-8 names. Refused with a plain reason: locked with a password,
 damaged or not fully downloaded, a split zip, another kind of archive, another packing method, too many entries (300,000), entries that
 claim more bytes than the zip has. An entry that gives more or fewer bytes than it says is a failed photo; one that says it
-grows more than 200-fold beyond 50 MB is not unpacked. Paths are never used to write; only the last part is kept, cleaned.
-Checksums are not compared: reading every photo twice would take minutes, and a photo that is broken is named when drawn.
+grows more than 200-fold beyond 50 MB, or is over 500 MB, is not unpacked. Paths are never used to write; only the last part is kept, cleaned.
+Checksums tell the same photo twice, but photos are not checked against them: reading every photo twice would take minutes, and a photo that is broken is named when drawn.
 
 ## Left out
 

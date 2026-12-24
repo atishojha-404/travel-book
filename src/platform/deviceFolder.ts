@@ -1,10 +1,10 @@
 // A trip kept in the browser as the folder the rest of the app works on: read-only, as saving is a download.
 import { ReadOnlyFolder, type TripFolder } from './folder'
-import { deviceKey, getPhoto, getTrip, type DeviceTrip } from './trips'
+import { deviceKey, getPhoto, getTrip, type DeviceTrip, type TripPhoto } from './trips'
 
 export function deviceFolder(trip: Pick<DeviceTrip, 'id' | 'name'>): TripFolder {
-  const file = async (relPath: string): Promise<File> => {
-    const f = await getPhoto(trip.id, relPath)
+  const file = async (p: TripPhoto): Promise<File> => {
+    const f = await getPhoto(trip.id, p.relPath, p)
     if (!f) throw new DOMException('This photo is no longer kept in the browser.', 'NotFoundError')
     return f
   }
@@ -15,7 +15,7 @@ export function deviceFolder(trip: Pick<DeviceTrip, 'id' | 'name'>): TripFolder 
     canWrite: false,
     // As it is now: photos may have been added since it was opened.
     async *list() {
-      for (const p of (await getTrip(trip.id))?.photos ?? []) yield { relPath: p.relPath, size: p.size, file: () => file(p.relPath), ...(p.google ? { google: p.google } : {}) }
+      for (const p of (await getTrip(trip.id))?.photos ?? []) yield { relPath: p.relPath, size: p.size, file: () => file(p), ...(p.google ? { google: p.google } : {}) }
     },
     readText: async () => null,
     getFile: (rel) => getPhoto(trip.id, rel),

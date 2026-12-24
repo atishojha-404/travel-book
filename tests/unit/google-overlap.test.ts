@@ -1,0 +1,234 @@
+// @vitest-environment happy-dom
+// Downloads that overlap: two people's with the same names, or the same photo twice. Nothing may be lost, and no photo
+// may get the date or place of another.
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+vi.mock('idb-keyval', () => import('./idb-maps'))
+import { copyPhotos, copySummary } from '../../src/platform/copyPhotos'
+import { deviceFolder } from '../../src/platform/deviceFolder'
+import { folderFromFiles } from '../../src/platform/folder'
+import { readZips } from '../../src/platform/incoming'
+import { scanFolder } from '../../src/platform/scan'
+import { createTrip, getPhoto, getTrip, type DeviceTrip } from '../../src/platform/trips'
+import { reset } from './idb-maps'
+import { sidecar } from '../fixtures/takeout'
+import { zipFile, type Entry } from '../fixtures/zip'
+
+let trip: DeviceTrip
+beforeEach(async () => { reset(); trip = await createTrip('Goa') })
+const G = 'Takeout/Google Photos/'
+const NONE = { takenAt: null, camera: null, orientation: 1, width: 1, height: 1 }
+const HIS = '2024-11-05T04:15:00', HERS = '2024-11-09T04:15:00'
+const ms = (t: string) => Date.parse(`${t}Z`)
+const one = (path: string, data: string, when?: string, gps?: [number, number]): Entry[] =>
+  [{ name: path, data }, ...(when ? [{ name: `${path}.json`, data: sidecar(path.slice(path.lastIndexOf('/') + 1), when, gps) }] : [])]
+async function brought(files: File[], keys?: string[]) {
+  const z = await readZips(files), { photos, left } = z.take(keys ?? z.folders.map((f) => f.key))
+  const r = await copyPhotos((await getTrip(trip.id))!, photos, { left })
+  const all: Record<string, number | undefined> = {}
+  for (const p of (await getTrip(trip.id))!.photos) all[await (await getPhoto(trip.id, p.relPath))!.text()] = p.google?.utc
+  return { z, r, left, all }
+}
+function unpacked(files: Record<string, string>) {
+  return folderFromFiles(Object.entries(files).map(([path, body]) => {
+    const f = new File([body], path.split('/').pop()!)
+    Object.defineProperty(f, 'webkitRelativePath', { value: `Trip/${path}` })
+    return f
+  }))
+}
+const scanned = async (files: Record<string, string>, exif = async () => NONE as Awaited<ReturnType<typeof import('../../src/core/media').readExif>>) => scanFolder(unpacked(files), exif)
+
+describe('two downloads with the same names', () => {
+  const names: [string, string, string][] = [
+    ['two Takeouts', 'takeout-20250110T101500Z-001.zip', 'takeout-20250111T090000Z-001.zip'], ['zips called anything', 'his.zip', 'hers.zip'], ['numbered like parts, without a time', 'Photos-001.zip', 'Photos-002.zip'],
+  ]
+  it.each(names)('%s: each photo has its own day and place', async (_n, a, b) => {
+    const { all, r } = await brought([zipFile(a, one(`${G}Goa/IMG_1.jpg`, 'his', HIS, [15.5, 73.8])), zipFile(b, one(`${G}Goa/IMG_1.jpg`, 'hers', HERS, [27.7, 85.3]))])
+    expect(all).toStrictEqual({ his: ms(HIS), hers: ms(HERS) })
+    expect(r.added.length).toBe(2)
+    expect((await scanFolder(deviceFolder(trip), async () => NONE)).items.map((i) => i.gps).sort()).toEqual([[15.5, 73.8], [27.7, 85.3]])
+  })
+  it('an edited copy replaces only the original of its own download', async () => {
+    for (const p of [`${G}Goa/`, '']) {
+      reset(); trip = await createTrip('Goa')
+      const { all, left } = await brought([zipFile('his.zip', [...one(`${p}IMG_1.jpg`, 'his'), ...one(`${p}IMG_1-edited.jpg`, 'his, edited')]), zipFile('hers.zip', one(`${p}IMG_1.jpg`, 'hers!'))])
+      expect(Object.keys(all).sort()).toEqual(['hers!', 'his, edited'])
+      expect(left.edited).toBe(1)
+    }
+  })
+  it('of two originals of one path none gives way to an edited copy, nor gets the JSON', async () => {
+    const e = [...one('IMG_1.jpg', 'first', HIS), ...one('IMG_1.jpg', 'second'), ...one('IMG_1-edited.jpg', 'edited')]
+    expect((await brought([zipFile('t.zip', e)])).all).toStrictEqual({ first: undefined, second: undefined, edited: undefined })
+  })
+  it('without a JSON of its own a photo gets no other\'s, and none when two could be it', async () => {
+    expect((await brought([zipFile('his.zip', one(`${G}Goa/IMG_1.jpg`, 'his')), zipFile('hers.zip', one(`${G}Goa/IMG_1.jpg`, 'hers', HERS))])).all).toStrictEqual({ his: undefined, hers: ms(HERS) })
+    reset(); trip = await createTrip('Goa')
+    const json = (when: string) => one(`${G}Goa/IMG_1.jpg`, '', when)[1]
+    expect((await brought([zipFile('a.zip', one(`${G}Goa/IMG_1.jpg`, 'his')), zipFile('b.zip', [json(HIS)]), zipFile('c.zip', [json(HERS)])])).all).toStrictEqual({ his: undefined })
+  })
+  it('parts still find each other, also when two people\'s come together, and one of another time is no part', async () => {
+    const p = (when: string) => one(`${G}Goa/IMG_1.jpg`, when === HIS ? 'his' : 'hers', when)
+    const [a, aj] = p(HIS), [b, bj] = p(HERS)
+    const A = 'takeout-20250110T101500Z-1-', B = 'takeout-20250111T090000Z-1-'
+    expect((await brought([zipFile(`${A}001.zip`, [a]), zipFile(`${B}002.zip`, [bj]), zipFile(`${A}002 (1).zip`, [aj]), zipFile(`${B}001.zip`, [b])])).all).toStrictEqual({ his: ms(HIS), hers: ms(HERS) })
+    reset(); trip = await createTrip('Goa')
+    expect((await brought([zipFile(`${A}001.zip`, [a]), zipFile(`${B}001.zip`, [bj])])).all).toStrictEqual({ his: undefined })
+    reset(); trip = await createTrip('Goa')
+    expect((await brought([zipFile('one.zip', [a]), zipFile('two.zip', [aj])])).all).toStrictEqual({ his: ms(HIS) })
+  })
+  it('the same zip chosen twice is one', async () => {
+    const e = [...one(`${G}Goa/IMG_1.jpg`, 'his', HIS), ...one(`${G}Goa/IMG_2.jpg`, 'x', HERS)]
+    const { all, left } = await brought([zipFile('takeout-20250110T101500Z-001.zip', e), zipFile('takeout-20250110T101500Z-001 (1).zip', e)])
+    expect(all).toStrictEqual({ his: ms(HIS), x: ms(HERS) })
+    expect(left.twice).toBe(2)
+  })
+  it('unpacked side by side it is the same', async () => {
+    const j = (t: string) => sidecar('IMG_1.jpg', t), p = `${G}Goa/IMG_1`
+    const r = await scanned({ [`his/${p}.jpg`]: 'his', [`his/${p}.jpg.json`]: j(HIS), [`his/${p}-edited.jpg`]: 'his, edited', [`hers/${p}.jpg`]: 'hers', [`hers/${p}.jpg.json`]: j(HERS) })
+    expect(r.items.map((i) => [i.id, i.google?.utc, i.standIn])).toEqual([
+      [`hers/${p}.jpg`, ms(HERS), undefined], [`his/${p}-edited.jpg`, ms(HIS), undefined], [`his/${p}.jpg`, ms(HIS), `his/${p}-edited.jpg`],
+    ])
+    expect((await scanned({ [`his/${p}.jpg`]: 'his', [`hers/${p}.jpg`]: 'hers', [`x/${p}.jpg.json`]: j(HERS) })).items.map((i) => i.google)).toEqual([undefined, undefined])
+  })
+})
+
+describe('the same photo twice', () => {
+  it('only when it holds the same: a namesake of equal size is another', async () => {
+    const both = (a: string, b: string) => [zipFile('t.zip', [...one(`${G}Goa/a.jpg`, a, HIS), ...one(`${G}Nepal/a.jpg`, b, HERS)])]
+    expect((await brought(both('goa!!', 'nepal'))).all).toStrictEqual({ 'goa!!': ms(HIS), nepal: ms(HERS) })
+    reset(); trip = await createTrip('Goa')
+    const { all, r } = await brought(both('same', 'same'))
+    expect(Object.keys(all)).toEqual(['same'])
+    expect(copySummary(r)).toContain('1 photo came more than once, and is used once.')
+  })
+  it('in a folder contents are compared too; one too large for that is kept, and counted', async () => {
+    const f = (a: string, b: string) => ({ [`${G}Goa/a.jpg`]: a, [`${G}Goa/a.jpg.json`]: sidecar('a.jpg', HIS), [`${G}Photos from 2024/a.jpg`]: b, [`${G}Photos from 2024/a.jpg.json`]: sidecar('a.jpg', HIS) })
+    expect((await scanned(f('one', 'two'))).items.map((i) => i.standIn)).toEqual([undefined, undefined])
+    expect((await scanned(f('one', 'one and more'))).items.map((i) => i.standIn)).toEqual([undefined, undefined])
+    expect((await scanned(f('one and more', 'one'))).items.map((i) => i.standIn)).toEqual([undefined, undefined])
+    const same = await scanned(f('one', 'one'))
+    expect([same.items.map((i) => i.standIn), same.uncompared]).toEqual([[undefined, `${G}Goa/a.jpg`], 0])
+    const folder = unpacked(f('one', 'one')), list = folder.list.bind(folder)
+    folder.list = async function* () { for await (const e of list()) yield /jpg$/.test(e.relPath) ? { ...e, size: 60e6 } : e }
+    const large = await scanFolder(folder, async () => NONE)
+    expect([large.items.map((i) => i.standIn), large.uncompared]).toEqual([[undefined, undefined], 1])
+  })
+  it('has the date of the other where only that has a JSON', async () => {
+    expect((await brought([zipFile('t.zip', [...one(`${G}Goa/a.jpg`, 'a'), ...one(`${G}Photos from 2024/a.jpg`, 'a', HIS)])])).all).toStrictEqual({ a: ms(HIS) })
+    const r = await scanned({ [`${G}Goa/a.jpg`]: 'a', [`${G}Photos from 2024/a.jpg`]: 'a', [`${G}Photos from 2024/a.jpg.json`]: sidecar('a.jpg', HIS) })
+    expect(r.items.map((i) => i.google?.utc)).toEqual([ms(HIS), ms(HIS)])
+  })
+  it('names that differ only in case each have their own', async () => {
+    const e = [...one(`${G}Goa/IMG_1.JPG`, 'upper', HIS), ...one(`${G}Goa/IMG_1.jpg`, 'lower', HERS)]
+    expect((await brought([zipFile('t.zip', e)])).all).toStrictEqual({ upper: ms(HIS), lower: ms(HERS) })
+    reset(); trip = await createTrip('Goa')
+    expect((await brought([zipFile('t.zip', [e[0], e[2], e[3]])])).all).toStrictEqual({ upper: undefined, lower: ms(HERS) })
+    // Also when the photo a JSON is of lies in another part.
+    reset(); trip = await createTrip('Goa')
+    expect((await brought([zipFile('takeout-20250110T101500Z-001.zip', [e[0], e[3]]), zipFile('takeout-20250110T101500Z-002.zip', [e[2]])])).all).toStrictEqual({ upper: undefined, lower: ms(HERS) })
+    // The JSON files' own names say nothing here; the titles do.
+    const odd = (name: string, title: string, t: string): Entry => ({ name: `${G}Goa/${name}`, data: sidecar(title, t) })
+    reset(); trip = await createTrip('Goa')
+    expect((await brought([zipFile('t.zip', [e[0], e[2], odd('Img_1.jpg.json', 'IMG_1.JPG', HIS), odd('img_1.jpg.json', 'IMG_1.jpg', HERS)])])).all).toStrictEqual({ upper: ms(HIS), lower: ms(HERS) })
+  })
+  it('a damaged edited copy gives way to its original, and is named', async () => {
+    const { all, r } = await brought([zipFile('t.zip', [...one(`${G}Goa/a.jpg`, 'fine', HIS), { name: `${G}Goa/a-edited.jpg`, data: 'x'.repeat(99), deflate: true, says: { size: 5 } }])])
+    expect(all).toStrictEqual({ fine: ms(HIS) })
+    expect(copySummary(r)).toBe('1 photo added. 1 could not be read: a-edited.jpg (it is damaged, or was not downloaded completely).')
+  })
+})
+
+describe('what is no edit, and no Google download', () => {
+  it('"-beach" and other words that are not Google\'s leave both', async () => {
+    expect(Object.keys((await brought([zipFile('t.zip', [...one(`${G}Goa/goa.jpg`, 'a', HIS), ...one(`${G}Goa/goa-beach.jpg`, 'b')])])).all).sort()).toEqual(['a', 'b'])
+  })
+  it('JSON files of something else change nothing in a folder', async () => {
+    const files = { 'x/a.jpg': 'a', 'x/a.jpg.json': '{"rating":5}', 'x/a.mp4': 'v', 'x/a-edited.jpg': 'b', 'y/a.jpg': 'a', 'y/a.jpg.json': '{"rating":5}' }
+    const r = await scanned(files)
+    expect([r.videos, r.items.map((i) => i.standIn ?? i.google)]).toEqual([['x/a.mp4'], [undefined, undefined, undefined]])
+    const real = await scanned({ ...files, 'x/a.jpg.json': sidecar('a.jpg', HIS) })
+    expect([real.videos, real.items.find((i) => i.id === 'x/a.jpg')!.standIn]).toEqual([[], 'x/a-edited.jpg'])
+  })
+  it('a photo\'s own place and date are not replaced', async () => {
+    const own = { ...NONE, takenAt: '2024-01-01T10:00:00', gps: [1, 2] as [number, number] }
+    const files = { 'a.jpg': 'a', 'a.jpg.json': sidecar('a.jpg', HIS, [27.7, 85.3]) }
+    expect((await scanned(files, async () => own)).items[0]).toMatchObject({ gps: [1, 2], takenAt: own.takenAt })
+    expect((await scanned(files, async () => ({ ...own, takenAt: null }))).items[0]).toMatchObject({ gps: [1, 2], google: { utc: ms(HIS) } })
+  })
+})
+
+describe('whole years and albums', () => {
+  const folders = async (...files: [string, Entry[]][]) => (await readZips(files.map(([n, e]) => zipFile(n, e)))).folders.map((f) => [f.name, f.year, f.again])
+  it('an album named like a year is one, unless its photos are seen in another folder', async () => {
+    expect(await folders(['t.zip', [...one(`${G}Summer in Goa 2024/a.jpg`, 'a'), ...one(`${G}Nepal/b.jpg`, 'b')]])).toEqual([['Nepal', false, false], ['Summer in Goa 2024', false, false]])
+    expect(await folders(['t.zip', [...one(`${G}Kuvat vuodelta 2024/a.jpg`, 'a'), ...one(`${G}Nepal/a.jpg`, 'a')]])).toEqual([['Nepal', false, true], ['Kuvat vuodelta 2024', true, true]])
+    // Of two that are both named so the one with more is the year.
+    expect(await folders(['t.zip', [...one(`${G}Kuvat vuodelta 2024/a.jpg`, 'a'), ...one(`${G}Kuvat vuodelta 2024/b.jpg`, 'b'), ...one(`${G}Goa 2024/a.jpg`, 'a')]])).toEqual([['Goa 2024', false, true], ['Kuvat vuodelta 2024', true, true]])
+  })
+  it('Google\'s wording is a year whatever lies in it, but is not said to repeat what was not seen', async () => {
+    expect(await folders(['t.zip', [...one(`${G}Photos from 2024/b.jpg`, 'b'), { name: `${G}Photos from 2024/b.json`, data: '{}' }, ...one(`${G}Nepal/a.jpg`, 'a')]])).toEqual([['Nepal', false, false], ['Photos from 2024', true, false]])
+  })
+})
+
+/** The same numbers each time. */
+function random(seed: number) {
+  let s = seed
+  return (n: number) => { s = (s * 1103515245 + 12345) % 2147483648; return Math.floor((s / 2147483648) * n) }
+}
+describe('many made-up downloads', () => {
+  it('every photo arrives or is accounted for, and has only its own date', async () => {
+    let dated = 0, edits = 0, twins = 0
+    for (let seed = 1; seed <= 300; seed++) {
+      reset(); trip = await createTrip('Goa')
+      const rnd = random(seed * 7919), files: File[] = [], truth = new Map<string, number>(), tree: Record<string, string> = {}
+      const shown = new Set<string>(), originals = new Map<string, string>() // original's body → its edited copy's
+      for (let who = 0; who < 1 + rnd(3); who++) {
+        const parts: Entry[][] = Array.from({ length: 1 + rnd(3) }, () => []), stamped = rnd(2) === 0
+        const place = (e: Entry, i = rnd(parts.length)) => { parts[i].push(e); return i }
+        for (let n = 0; n < 1 + rnd(5); n++) {
+          const name = `IMG_${rnd(3)}`, ext = ['jpg', 'JPG'][rnd(2)], dir = `${G}${['Goa', 'Nepal 2024'][rnd(2)]}/`, path = `${dir}${name}.${ext}`
+          if (parts.some((p) => p.some((e) => e.name === path))) continue
+          const body = `${who}/${seed}/${n}/${path.length}`.padEnd(24, '.'), utc = ms(HIS) + (seed * 100 + who * 10 + n) * 60_000
+          truth.set(body, utc); shown.add(body)
+          place({ name: path, data: body })
+          const json: Entry = { name: `${path}.json`, data: sidecar(`${name}.${ext}`, new Date(utc).toISOString().slice(0, 19)) }
+          if (rnd(4)) place(json)
+          const year = `${G}Photos from 2024/${name}.${ext}` // one of a name in each download, as Google numbers others
+          if (rnd(3) === 0 && !parts.some((p) => p.some((e) => e.name === year))) { place({ name: year, data: body }); if (rnd(2)) place({ ...json, name: `${year}.json` }) }
+          if (rnd(4) === 0) { const e = `${body} edited`; truth.set(e, utc); shown.add(e); originals.set(body, e); place({ name: `${dir}${name}-edited.${ext}`, data: e }) }
+          if (rnd(6) === 0) { const e = `${body} beach`; truth.set(e, NaN); shown.add(e); place({ name: `${dir}${name}-beach.${ext}`, data: e }) }
+        }
+        parts.forEach((p, i) => {
+          const base = stamped ? `takeout-2025011${who}T101500Z-00${i + 1}` : `w${who}p${i}`
+          files.push(zipFile(`${base}.zip`, p))
+          for (const e of p) tree[`${base}/${e.name as string}`] = e.data as string
+        })
+      }
+      const { all, r } = await brought(files)
+      const check = (body: string, utc: number | undefined) => { if (utc !== undefined) { dated++; expect(utc, `seed ${seed}: ${body}`).toBe(truth.get(body)) } }
+      for (const [body, utc] of Object.entries(all)) check(body, utc)
+      const missing = [...shown].filter((b) => !(b in all))
+      for (const b of missing) { edits++; expect(originals.get(b)! in all, `seed ${seed}: ${b} is lost`).toBe(true) }
+      expect(r.failed).toEqual([])
+      expect(r.left!.edited, `seed ${seed}`).toBeGreaterThanOrEqual(missing.length)
+      twins += r.left!.twice
+      // The same, unpacked: everything is there, and one another stands in for has the same in it or is its edited copy.
+      const folder = await scanned(tree), of = new Map(folder.items.map((i) => [i.id, i]))
+      expect(folder.items.length).toBe(Object.keys(tree).filter((p) => /\.jpg$/i.test(p)).length)
+      for (const i of folder.items) {
+        check(tree[i.id], i.google?.utc)
+        if (i.standIn !== undefined) { expect(of.has(i.standIn)).toBe(true); expect([tree[i.id], originals.get(tree[i.id])], `seed ${seed}`).toContain(tree[i.standIn]) }
+      }
+    }
+    expect([dated > 1000, edits > 30, twins > 30]).toEqual([true, true, true]) // that it was no empty exercise
+  }, 120_000)
+  it('a great many of one name take no time that grows with their square', async () => {
+    const at = async (n: number) => {
+      const e = Array.from({ length: n }, (_, i): Entry[] => [{ name: `${G}Goa/a.jpg.json`, data: `${i}` }, { name: `${G}Goa/a.jpg`, data: `p${i}` }, { name: `${G}Goa/a-edited.jpg`, data: `e${i}` }]).flat()
+      const f = zipFile('t.zip', e), t = performance.now()
+      const z = await readZips([f]); z.take(z.folders.map((x) => x.key))
+      return performance.now() - t
+    }
+    await at(500)
+    expect(await at(40_000)).toBeLessThan(8000)
+  }, 60_000)
+})

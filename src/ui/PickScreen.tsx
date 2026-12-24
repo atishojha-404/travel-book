@@ -8,7 +8,8 @@ import { applyLook } from '../core/bookLook'
 import { formatOffset, groupByDay, parseOffset, type MediaItem } from '../core/media'
 import type { Book } from '../core/model'
 import { homeTrimmed } from '../core/layout/routeMap'
-import { setCameraOffset, setKeepHome, setPicks } from '../core/ops'
+import { decidePhotos } from '../core/choose'
+import { setCameraOffset, setKeepHome } from '../core/ops'
 import { useArrangement } from './arrangement'
 import { Badge, Button } from './kit'
 import { chosenLook, FROM_FILE, FROM_FILE_LABEL, useSavedLooks } from './LooksDialog'
@@ -39,11 +40,13 @@ interface Props {
   hasPages: boolean
   /** Thumbnails/features still arriving: re-picking and building wait for them. */
   busy: boolean
+  /** Some picks were changed by hand before the book noted that. */
+  oldPicks?: boolean
   /** Chooses more photos, for a trip whose photos were chosen. */
   onAddPhotos?(): void
 }
 
-export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, hasPages, busy, onAddPhotos }: Props) {
+export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, hasPages, busy, oldPicks, onAddPhotos }: Props) {
   const { book, apply } = useBook()
   const picked = useMemo(() => new Set(book.picks), [book.picks])
   const days = useMemo(() => groupByDay(items, book.cameraOffsetsMin), [items, book.cameraOffsetsMin])
@@ -91,7 +94,7 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
   function toggle(id: string) {
     const item = picked.has(id) && items.find((i) => i.id === id)
     if (item) dates.unpicked(item)
-    apply(setPicks(picked.has(id) ? book.picks.filter((p) => p !== id) : [...book.picks, id]))
+    apply(decidePhotos(new Map([[id, !picked.has(id)]])), { choice: true })
   }
 
   const renderCell = (c: Cell) => {
@@ -140,7 +143,8 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
           <input type="range" className="tb-range" min={MIN_PER_DAY} max={MAX_PER_DAY} value={perDay} disabled={busy} onChange={(e) => onPerDay(Number(e.target.value))} />
           <output>{perDay}</output>
         </label>
-        <span className="tb-hint tb-pick__note">Moving the slider re-picks the best photos of each day and replaces manual changes.</span>
+        <span className="tb-hint tb-pick__note">Moving the slider re-picks the best photos of each day. Photos you kept, skipped or tapped yourself stay as they are.
+          {oldPicks && " Picks changed by hand in an earlier version of the app can't be told from the app's own, and are replaced."}</span>
         <div className="tb-pick__end">
           {!hasPages && <StartFromLook />}
           {!phone && build}

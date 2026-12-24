@@ -1,0 +1,252 @@
+// Going through photos one by one: what is asked in which order, and what a decision is.
+import { describe, expect, it } from 'vitest'
+import { applyLook, lookOf } from '../../src/core/bookLook'
+import {
+  GROUP_MAX, alikeGroups, bestOf, decidePhotos, howItStands, leaveOut, passGoal, rePick, setGoal, stepsToGo, untracked,
+} from '../../src/core/choose'
+import { groupByDay, type MediaItem } from '../../src/core/media'
+import { newBook, type Book, type PhotoRef } from '../../src/core/model'
+import { CHOICE_LIMIT, History, setPicks } from '../../src/core/ops'
+import { datedItems, setPhotoDays } from '../../src/core/photoDates'
+import { hamming, pickPhotos, type Features } from '../../src/core/score'
+import { bookKey, parseProject, relink, toJson, withPhotos } from '../../src/core/serialize'
+
+const p2 = (n: number) => String(n).padStart(2, '0')
+/** `s` seconds into a day of November 2024. */
+const at = (day: number, s: number) => `2024-11-${p2(day)}T${p2(8 + Math.floor(s / 3600))}:${p2(Math.floor(s / 60) % 60)}:${p2(s % 60)}`
+const item = (id: string, takenAt: string | null, extra: Partial<MediaItem> = {}): MediaItem =>
+  ({ id, relPath: id, size: 1, kind: 'jpg', takenAt, camera: 'c', orientation: 1, width: 4000, height: 3000, ...extra })
+/** Hashes far from one another, but for the bits flipped. */
+const hash = (i: number, flip = 0) => (BigInt.asUintN(64, BigInt(i + 1) * 0x9e3779b97f4a7c15n) ^ ((1n << BigInt(flip)) - 1n)).toString(16).padStart(16, '0')
+const feat = (i: number, extra: Partial<Features> = {}, flip = 0): Features => ({ sharpness: 2000, meanLuma: 128, clipped: 0, isScreenshot: false, dhash: hash(i, flip), ...extra })
+const bookOf = (items: MediaItem[], extra: Partial<Book> = {}): Book =>
+  ({ ...newBook('T', 'A'), photos: items.map((i): PhotoRef => ({ id: i.id, relPath: i.relPath, size: i.size, takenAt: i.takenAt })), ...extra })
+
+// Day 1: a, then a burst b1 b2 b3 (b2 the best), then a dark one; day 2: c, a screenshot, d; one without a date.
+const items = [
+  item('a.jpg', at(5, 0)), item('b1.jpg', at(5, 600)), item('b2.jpg', at(5, 603)), item('b3.jpg', at(5, 606)), item('dark.jpg', at(5, 900)),
+  item('c.jpg', at(6, 0)), item('shot.jpg', at(6, 60)), item('d.jpg', at(6, 7200)), item('none.jpg', null),
+]
+const feats = new Map<string, Features>([
+  ['a.jpg', feat(0)], ['b1.jpg', feat(1, { sharpness: 900 })], ['b2.jpg', feat(1, {}, 5)], ['b3.jpg', feat(1, { sharpness: 1000 }, 3)], ['dark.jpg', feat(2, { meanLuma: 20 })],
+  ['c.jpg', feat(3)], ['shot.jpg', feat(4, { isScreenshot: true })], ['d.jpg', feat(5)], ['none.jpg', feat(6)],
+])
+const groupsOf = (b: Book, its = items, fs = feats) => alikeGroups(groupByDay(datedItems(its, b), b.cameraOffsetsMin), fs, b.cameraOffsetsMin)
+const toGo = (b: Book, its = items, fs = feats) => stepsToGo(groupsOf(b, its, fs), b)
+const ids = (steps: { ids: string[] }[]) => steps.map((s) => s.ids)
+const decide = (d: Record<string, boolean>) => decidePhotos(new Map(Object.entries(d)))
+
+describe('what is asked, in which order', () => {
+  it('days in order and photos by time, alike ones together, poor ones after all days, undated ones not at all', () => {
+    const { days, poor } = toGo(bookOf(items))
+    expect(ids(days)).toEqual([['a.jpg'], ['b1.jpg', 'b2.jpg', 'b3.jpg'], ['c.jpg'], ['d.jpg']])
+    expect(ids(poor)).toEqual([['dark.jpg'], ['shot.jpg']])
+    expect(days.map((s) => [s.day, s.date])).toEqual([[1, '2024-11-05'], [1, '2024-11-05'], [2, '2024-11-06'], [2, '2024-11-06']])
+  })
+  it('what is decided is asked no more, and the rest of its group stays together', () => {
+    const b = decide({ 'a.jpg': true, 'b2.jpg': true, 'shot.jpg': false })(bookOf(items))
+    const { days, poor } = toGo(b)
+    expect(ids(days)).toEqual([['b1.jpg', 'b3.jpg'], ['c.jpg'], ['d.jpg']])
+    expect(ids(poor)).toEqual([['dark.jpg']])
+  })
+  it('a poor photo that is in the book is asked with its day', () => {
+    const { days, poor } = toGo(bookOf(items, { picks: ['dark.jpg'] }))
+    expect(ids(days)[2]).toEqual(['dark.jpg'])
+    expect(ids(poor)).toEqual([['shot.jpg']])
+  })
+  it('a photo that could not be read is asked by itself, with its day', () => {
+    const some = new Map(feats); some.delete('c.jpg')
+    expect(ids(toGo(bookOf(items), items, some).days)).toEqual([['a.jpg'], ['b1.jpg', 'b2.jpg', 'b3.jpg'], ['c.jpg'], ['d.jpg']])
+  })
+  it('a long burst comes in even parts of at most nine, none of one photo', () => {
+    const many = Array.from({ length: 20 }, (_, i) => item(`m${p2(i)}.jpg`, at(5, i)))
+    const fs = new Map(many.map((i) => [i.id, feat(1)]))
+    const sizes = ids(toGo(bookOf(many), many, fs).days).map((g) => g.length)
+    expect(sizes).toEqual([7, 6, 7])
+    expect(Math.max(...sizes)).toBeLessThanOrEqual(GROUP_MAX)
+    const ten = many.slice(0, 10)
+    expect(ids(toGo(bookOf(ten), ten, fs).days).map((g) => g.length)).toEqual([5, 5])
+  })
+  it('does not chain from one picture to quite another', () => {
+    // Each is near the one before, the last far from the first.
+    const drift = Array.from({ length: 7 }, (_, i) => item(`x${i}.jpg`, at(5, i * 4)))
+    const fs = new Map(drift.map((i, k) => [i.id, feat(1, {}, k * 5)]))
+    const groups = ids(toGo(bookOf(drift), drift, fs).days)
+    expect(groups.length).toBeGreaterThan(1)
+    expect(groups.flat()).toEqual(drift.map((i) => i.id))
+    for (const g of groups) expect(hamming(fs.get(g[0])!.dhash, fs.get(g.at(-1)!)!.dhash)).toBeLessThanOrEqual(12)
+  })
+  it('alike photos of different days are not one step', () => {
+    const two = [item('x.jpg', at(5, 0)), item('y.jpg', at(6, 0))], fs = new Map(two.map((i) => [i.id, feat(1)]))
+    expect(ids(toGo(bookOf(two), two, fs).days)).toEqual([['x.jpg'], ['y.jpg']])
+  })
+  it('the best of a group is the app\'s, and what is picked already goes before it', () => {
+    const b = bookOf(items)
+    expect(bestOf(['b1.jpg', 'b2.jpg', 'b3.jpg'], feats, b)).toEqual(['b2.jpg'])
+    expect(bestOf(['b1.jpg', 'b2.jpg', 'b3.jpg'], feats, { ...b, picks: ['b1.jpg', 'b3.jpg'] })).toEqual(['b1.jpg', 'b3.jpg'])
+    expect(bestOf(['q', 'r'], feats, b)).toEqual(['q'])
+  })
+  it('the skipped ones can be gone through again', () => {
+    const b = decide({ 'a.jpg': true, 'b1.jpg': false, 'b2.jpg': false, 'b3.jpg': true, 'dark.jpg': false, 'c.jpg': false })(bookOf(items))
+    const { days, poor } = stepsToGo(groupsOf(b), b, 'skipped')
+    expect(ids([...days, ...poor])).toEqual([['b1.jpg', 'b2.jpg'], ['c.jpg'], ['dark.jpg']])
+  })
+})
+
+describe('a decision', () => {
+  it('sets the pick and is noted, and nothing else changes', () => {
+    const b = bookOf(items, { picks: ['c.jpg', 'gone.jpg'] })
+    const next = decide({ 'a.jpg': true, 'c.jpg': false })(b)
+    expect(next.picks).toEqual(['gone.jpg', 'a.jpg'])
+    expect(next.photos.filter((p) => p.decided).map((p) => p.id)).toEqual(['a.jpg', 'c.jpg'])
+    expect(next.photos[1]).toBe(b.photos[1])
+    expect(next.pages).toBe(b.pages)
+    expect(decide({ 'a.jpg': true, 'c.jpg': false })(next)).toBe(next)
+  })
+  it('counts what the person kept, not what the app picked', () => {
+    const b = decide({ 'a.jpg': true, 'c.jpg': false })(bookOf(items, { picks: ['d.jpg', 'b2.jpg'] }))
+    const s = howItStands(groupByDay(items, {}), b)
+    expect(s).toMatchObject({ kept: 1, left: 6, skipped: 1, days: 2, undated: 1 })
+    expect(s.keptOn.get('2024-11-05')).toBe(1)
+    expect(s.others).toEqual({ app: ['b2.jpg', 'd.jpg'], days: [1, 2], byHand: 0 })
+  })
+  it('leaving the app\'s other picks out is no decision on them', () => {
+    const b = decide({ 'a.jpg': true })(bookOf(items, { picks: ['d.jpg', 'b2.jpg'] }))
+    const next = leaveOut(['d.jpg', 'b2.jpg'])(b)
+    expect(next.picks).toEqual(['a.jpg'])
+    expect(next.photos).toBe(b.photos)
+  })
+  it('a photo given a day later is new to go through, but not one of the app\'s picks', () => {
+    const b = setPhotoDays(new Map([['none.jpg', '2024-11-06']]))(bookOf(items))
+    const { days } = stepsToGo(groupsOf(b), b)
+    expect(ids(days)).toContainEqual(['none.jpg'])
+    expect(howItStands(groupByDay(datedItems(items, b), {}), b).others).toEqual({ app: [], days: [], byHand: 1 })
+    // Skipped, then its date taken away and set again: asked again.
+    const skipped = decide({ 'none.jpg': false })(b)
+    const back = setPhotoDays(new Map([['none.jpg', '2024-11-05']]))(setPhotoDays(new Map([['none.jpg', null]]))(skipped))
+    expect(back.photos.find((p) => p.id === 'none.jpg')).not.toHaveProperty('decided')
+    // Kept, and only moved to another day: still kept.
+    const moved = setPhotoDays(new Map([['none.jpg', '2024-11-05']]))(decide({ 'none.jpg': true })(b))
+    expect(moved.photos.find((p) => p.id === 'none.jpg')?.decided).toBe(true)
+  })
+})
+
+describe('the goal', () => {
+  it('is a whole number from 10 to 500, and is gone on from once', () => {
+    const b = bookOf(items)
+    expect(setGoal(60)(b).choosing).toEqual({ goal: 60 })
+    expect(setGoal(3)(b).choosing).toEqual({ goal: 10 })
+    expect(setGoal(9000)(b).choosing).toEqual({ goal: 500 })
+    const passed = passGoal(setGoal(60)(b))
+    expect(passed.choosing).toEqual({ goal: 60, passed: 60 })
+    expect(passGoal(passed)).toBe(passed)
+    expect(setGoal(60)(passed)).toBe(passed)
+    expect(setGoal(70)(passed).choosing).toEqual({ goal: 70, passed: 60 })
+    expect(passGoal(b)).toBe(b)
+  })
+})
+
+describe('the slider', () => {
+  // Two days of 16 unlike photos: the app picks four of each.
+  const trip = Array.from({ length: 32 }, (_, i) => item(`p${p2(i)}.jpg`, at(5 + Math.floor(i / 16), (i % 16) * 1800)))
+  const fs = new Map(trip.map((i, k) => [i.id, feat(k, { sharpness: 1000 + ((k * 37) % 50) * 40 })]))
+  it('picks as ever while nothing is decided', () => {
+    for (const n of [2, 3, 8, 15]) expect(rePick(trip, fs, n)(bookOf(trip, { picks: ['p00.jpg'] })).picks).toEqual(pickPhotos(trip, fs, {}, n))
+  })
+  it('never undoes a decision, and fills the day around the kept ones', () => {
+    const auto = rePick(trip, fs, 8)(bookOf(trip)), first = auto.picks[0], other = trip.find((i) => !auto.picks.includes(i.id))!.id
+    const b = decide({ [first]: false, [other]: true })(auto)
+    for (const n of [2, 5, 15, 2, 8]) {
+      const next = rePick(trip, fs, n)(b)
+      expect(next.picks).toContain(other)
+      expect(next.picks).not.toContain(first)
+      expect(new Set(next.picks).size).toBe(next.picks.length)
+      expect(next.photos).toBe(b.photos)
+      // Day 1 is as full as it would be without decisions.
+      expect(next.picks.filter((id) => id < 'p16.jpg')).toHaveLength(pickPhotos(trip, fs, {}, n).filter((id) => id < 'p16.jpg').length)
+    }
+  })
+  it('leaves more kept on a day than it would pick, and adds none like them', () => {
+    const day = trip.slice(0, 16), b = decide(Object.fromEntries(day.slice(0, 7).map((i) => [i.id, true])))(bookOf(trip))
+    const next = rePick(trip, fs, 2)(b)
+    expect(next.picks.filter((id) => id < 'p16.jpg')).toEqual(day.slice(0, 7).map((i) => i.id))
+    const burst = decide({ 'b1.jpg': true })(bookOf(items))
+    expect(rePick(items, feats, 15)(burst).picks.filter((id) => id.startsWith('b'))).toEqual(['b1.jpg'])
+  })
+  it('a photo put on a day by hand, or kept and without one, stays', () => {
+    const b = decide({ 'shot.jpg': true })(setPhotoDays(new Map([['none.jpg', '2024-11-06']]))(bookOf(items)))
+    for (const n of [2, 15]) expect(rePick(datedItems(items, b), feats, n)(b).picks).toEqual(expect.arrayContaining(['none.jpg', 'shot.jpg']))
+    const lost = decide({ 'none.jpg': true })(bookOf(items))
+    expect(rePick(items, feats, 8)(lost).picks).toContain('none.jpg')
+  })
+  it('knows a book whose picks are neither the app\'s nor noted as the person\'s', () => {
+    const auto = rePick(trip, fs, 8)(bookOf(trip))
+    expect(untracked(trip, fs, 8, auto)).toBe(false)
+    expect(untracked(trip, fs, 8, setPicks([])(auto))).toBe(false)
+    expect(untracked(trip, fs, 8, setPicks([...auto.picks.slice(1), trip.find((i) => !auto.picks.includes(i.id))!.id])(auto))).toBe(true)
+    expect(untracked(trip, fs, 8, decide({ [auto.picks[0]]: false })(auto))).toBe(false)
+  })
+})
+
+describe('kept with the book', () => {
+  const b = passGoal(setGoal(60)(decide({ 'a.jpg': true, 'c.jpg': false })(bookOf(items))))
+  it('saved, opened, and the same after a renamed file', () => {
+    expect(parseProject(toJson(b)).book).toEqual(b)
+    const renamed = items.map((i) => (i.id === 'a.jpg' ? { ...i, id: 'new/a.jpg', relPath: 'new/a.jpg' } : i))
+    const r = relink(b, renamed).book
+    expect(r.photos[0]).toMatchObject({ id: 'new/a.jpg', decided: true })
+    expect(r.picks).toEqual(['new/a.jpg'])
+    expect(r.choosing).toEqual(b.choosing)
+    // A file that was replaced, and one added.
+    const grown = withPhotos(b, [{ ...items[0], size: 7 }, ...items.slice(1), item('z.jpg', at(7, 0))])
+    expect(grown.photos[0]).toMatchObject({ size: 7, decided: true })
+    expect(grown.photos.at(-1)).not.toHaveProperty('decided')
+  })
+  it('anything unusable is dropped, and the book opens', () => {
+    const raw = JSON.parse(toJson(b))
+    const read = (choosing: unknown, decided: unknown) => parseProject(JSON.stringify({ ...raw, choosing, photos: raw.photos.map((p: object) => ({ ...p, decided })) })).book
+    for (const bad of [null, 5, 'x', [], {}, { goal: 'x' }, { goal: 1.5 }, { goal: 9 }, { goal: 501 }]) expect(read(bad, 'yes')).not.toHaveProperty('choosing')
+    expect(read({ goal: 60, passed: 'x', more: 1 }, true).choosing).toEqual({ goal: 60 })
+    expect(read({ goal: 60 }, 'yes').photos.some((p) => 'decided' in p)).toBe(false)
+  })
+  it('a book without any of it is written as before', () => {
+    expect(bookKey(bookOf(items))).not.toMatch(/choosing|decided/)
+  })
+  it('a look brings none of it, and takes none away', () => {
+    const next = applyLook(lookOf(setGoal(99)(bookOf(items))), { pageSize: true })(b)
+    expect(next.choosing).toEqual(b.choosing)
+    expect(next.photos).toEqual(b.photos)
+  })
+})
+
+describe('history', () => {
+  const many = Array.from({ length: 700 }, (_, i) => item(`p${i}.jpg`, at(5, i)))
+  const title = (t: string) => (b: Book) => ({ ...b, title: t })
+  it('hundreds of decisions never push out what was done on the pages', () => {
+    const h = new History(bookOf(many))
+    for (let i = 0; i < 50; i++) h.apply(title(`t${i}`))
+    for (const i of many) h.apply(decidePhotos(new Map([[i.id, true]])), { choice: true })
+    let steps = 0
+    while (h.current.picks.length) { h.undo(); steps++ }
+    expect(steps).toBeLessThanOrEqual(CHOICE_LIMIT)
+    expect(h.current.title).toBe('t49')
+    for (let i = 48; i >= 0; i--) { h.undo(); expect(h.current.title).toBe(`t${i}`) }
+    h.undo()
+    expect(h.canUndo).toBe(false)
+    while (h.redo()) { /* all of it again */ }
+    expect(h.current.picks).toHaveLength(700)
+  })
+  it('the latest are undone one by one', () => {
+    const h = new History(bookOf(many))
+    for (const i of many) h.apply(decidePhotos(new Map([[i.id, true]])), { choice: true })
+    for (let n = 699; n > 700 - CHOICE_LIMIT; n--) { h.undo(); expect(h.current.picks).toHaveLength(n) }
+  })
+  it('edits among decisions keep their own 200 steps, and the whole stays bounded', () => {
+    const h = new History(bookOf(many))
+    for (let i = 0; i < 300; i++) { h.apply(title(`t${i}`)); h.apply(decidePhotos(new Map([[many[i].id, true]])), { choice: true }) }
+    let steps = 0
+    while (h.undo()) steps++
+    expect(h.current.title).toBe('t99')
+    expect(steps).toBeLessThanOrEqual(2 * CHOICE_LIMIT + 200)
+  })
+})

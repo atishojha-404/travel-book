@@ -99,6 +99,48 @@ describe('Workspace', () => {
     expect(w.api().book.picks.length).toBe(8) // capped by the 25% rule
   })
 
+  describe('decisions', () => {
+    const slide = (n: number) => fireEvent.change(screen.getByRole('slider', { name: /per day/i }), { target: { value: String(n) } })
+    const tile = (id: string) => screen.getByRole('button', { name: new RegExp(`^${id}, (not )?picked$`) })
+    const decided = (b: Book) => b.photos.filter((p) => p.decided).map((p) => p.id)
+    it('a tap in the grid decides a photo, and the slider leaves it alone', async () => {
+      const w = setup({ autoPick: true })
+      await waitFor(() => expect(w.api().book.picks.length).toBe(8))
+      const out = w.api().book.picks[0], into = items.find((i) => !w.api().book.picks.includes(i.id))!.id
+      fireEvent.click(tile(out)); fireEvent.click(tile(into))
+      expect(decided(w.api().book).sort()).toEqual([out, into].sort())
+      for (const n of [2, 15, 3]) {
+        slide(n)
+        expect(w.api().book.picks).toContain(into)
+        expect(w.api().book.picks).not.toContain(out)
+      }
+      expect(screen.getByText(/Moving the slider re-picks/).textContent).toBe('Moving the slider re-picks the best photos of each day. Photos you kept, skipped or tapped yourself stay as they are.')
+      // Each its own step back.
+      for (let i = 0; i < 2 + 3; i++) act(() => w.api().undo())
+      expect(decided(w.api().book)).toEqual([])
+    })
+    it('photos tapped while the thumbnails still arrive stay as they are when the app picks', async () => {
+      const w = setup({ phase: 'thumbnails', autoPick: true })
+      fireEvent.click(tile('p3.jpg')); fireEvent.click(tile('p5.jpg')); fireEvent.click(tile('p5.jpg'))
+      w.rerender('done')
+      await waitFor(() => expect(w.api().book.picks.length).toBe(8))
+      expect(w.api().book.picks).toContain('p3.jpg')
+      expect(w.api().book.picks).not.toContain('p5.jpg')
+    })
+    it('a book from before says that picks changed by hand in it are replaced, and opening it changes nothing', async () => {
+      const book: Book = { ...newBook('Goa', ''), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: ['p1.jpg', 'p2.jpg', 'p3.jpg'] }
+      const w = setup({ book })
+      await act(async () => {})
+      expect(w.api().book).toBe(book)
+      expect(w.api().canUndo).toBe(false)
+      expect(screen.getByText(/Moving the slider re-picks/).textContent).toContain("Picks changed by hand in an earlier version of the app can't be told from the app's own, and are replaced.")
+      slide(4)
+      expect(screen.getByText(/Moving the slider re-picks/).textContent).not.toContain('earlier version')
+      act(() => w.api().undo())
+      expect(w.api().book.picks).toEqual(book.picks)
+    })
+  })
+
   it('Build book lays out the pages and opens the editor; Crew changes reach the crew page without a rebuild', async () => {
     const w = setup({ autoPick: true })
     await waitFor(() => expect(w.api().book.picks.length).toBe(8))

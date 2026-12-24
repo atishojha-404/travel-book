@@ -121,13 +121,21 @@ export function datedItems(items: MediaItem[], book: Pick<Book, 'photos' | 'pick
 
 /**
  * Puts photos on a day and picks them, or with null takes their date away and the pick with it; undefined goes back to
- * the date in the file name. All in one edit. That a date was taken away is noted only where the name would give it back.
+ * the date in the file name. All in one edit. A photo that is picked or unpicked by this is new to go through. That a date was taken away is noted only where the name would give it back.
  */
 export const setPhotoDays = (days: ReadonlyMap<string, string | null | undefined>): Op => (b: Book) => {
   const add = new Set<string>(), drop = new Set<string>()
   let changed = false
-  const photos = b.photos.map((p) => {
-    if (!days.has(p.id)) return p
+  const picked = new Set(b.picks)
+  const photos = b.photos.map((given) => {
+    if (!days.has(given.id)) return given
+    let p = given
+    if (p.decided && picked.has(p.id) === (days.get(p.id) === null)) {
+      const { decided: _was, ...rest } = p
+      void _was
+      p = rest
+      changed = true
+    }
     let day = days.get(p.id)
     if (day === null) { drop.add(p.id); if (!dateFromName(p.relPath)) day = undefined } else add.add(p.id)
     if (p.setDay === day) return p

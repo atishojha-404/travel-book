@@ -35,6 +35,11 @@ export interface BookApi {
    * edits (photo place names). A book that was saved stays saved.
    */
   rewriteQuiet(fn: Op): void
+  /**
+   * The same for a setting that undo leaves alone (how many photos are wanted): no undo step either, but it is a change
+   * to the book, which is then autosaved and not yet saved.
+   */
+  applyThroughout(fn: Op): void
   undo(): void
   redo(): void
   canUndo: boolean
@@ -266,14 +271,19 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
     if (saved.current === before) saved.current = after
     setTick((t) => t + 1)
   }, [h])
+  const applyThroughout = useCallback((fn: Op) => {
+    const before = h.current
+    h.rewrite(fn)
+    if (h.current !== before) bump()
+  }, [h, bump])
   const projectState: ProjectState = projectBusy ? 'saving' : projectError ? 'error' : book === projectBook ? 'saved' : 'unsaved'
 
   const api = useMemo<BookApi>(
     () => ({
-      book, apply, rewriteQuiet, undo, redo, canUndo: h.canUndo, canRedo: h.canRedo, saveState, keepDraft, settle,
+      book, apply, rewriteQuiet, applyThroughout, undo, redo, canUndo: h.canUndo, canRedo: h.canRedo, saveState, keepDraft, settle,
       projectState, projectError, projectWarning, projectTarget, backup, closeReminder, canSaveProject: !!persist, saveProject, keepVersion, versionsFull,
     }),
-    [book, apply, rewriteQuiet, undo, redo, h.canUndo, h.canRedo, saveState, keepDraft, settle, projectState, projectError, projectWarning, projectTarget, backup, closeReminder, persist, saveProject, keepVersion, versionsFull],
+    [book, apply, rewriteQuiet, applyThroughout, undo, redo, h.canUndo, h.canRedo, saveState, keepDraft, settle, projectState, projectError, projectWarning, projectTarget, backup, closeReminder, persist, saveProject, keepVersion, versionsFull],
   )
   return createElement(BookContext.Provider, { value: api }, children)
 }

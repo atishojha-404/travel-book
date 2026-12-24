@@ -113,11 +113,15 @@ export function computeFeatures(grey: Uint8ClampedArray, w: number, h: number, i
   }
 }
 
+function ones(x: number): number {
+  let v = x - ((x >>> 1) & 0x55555555)
+  v = (v & 0x33333333) + ((v >>> 2) & 0x33333333)
+  return Math.imul((v + (v >>> 4)) & 0x0f0f0f0f, 0x01010101) >>> 24
+}
+/** How many of the 64 bits of two hashes differ. */
 export function hamming(a: string, b: string): number {
-  let x = BigInt('0x' + a) ^ BigInt('0x' + b)
-  let c = 0
-  while (x) { c += Number(x & 1n); x >>= 1n }
-  return c
+  const x = a.padStart(16, '0'), y = b.padStart(16, '0')
+  return ones(parseInt(x.slice(0, 8), 16) ^ parseInt(y.slice(0, 8), 16)) + ones(parseInt(x.slice(8), 16) ^ parseInt(y.slice(8), 16))
 }
 
 /**
@@ -149,45 +153,61 @@ export const isRejectedPhoto = (item: MediaItem, f: Features): boolean =>
 /** `t` is null when its time isn't known; `at` is its place in the day. */
 interface Cand { id: string; t: number | null; at: number; f: Features; q: number }
 
-function isNearDup(a: Cand, b: Cand): boolean {
+/** Whether two photos of a day show the same thing. */
+export function isNearDup(a: { t: number | null; f: Features }, b: { t: number | null; f: Features }): boolean {
   const d = hamming(a.f.dhash, b.f.dhash)
   if (d <= DUP_HAMMING_ANY_TIME) return true
   // Photos whose time isn't known are no burst.
   return d <= DUP_HAMMING_BURST && a.t !== null && b.t !== null && Math.abs(a.t - b.t) <= DUP_BURST_SECONDS * 1000
 }
 
-export function pickPhotos(items: MediaItem[], feats: Map<string, Features>, offsets: Record<string, number>, targetPerDay = 8): string[] {
+/** The best quality first, and nothing close to a photo before it or to one of `beside`. */
+function distinct(cands: Cand[], beside: Cand[] = []): Cand[] {
+  const good: Cand[] = []
+  for (const c of [...cands].sort((a, b) => b.q - a.q || a.at - b.at)) if (!beside.some((k) => isNearDup(c, k)) && !good.some((k) => isNearDup(c, k))) good.push(c)
+  return good
+}
+
+/** `n` of a day's photos, given with the best first. Those without a time get their share by quality; the others are spread over its hours. */
+function spreadOut(good: Cand[], n: number): Cand[] {
+  if (!good.length || n <= 0) return []
+  const timed = good.filter((c): c is Cand & { t: number } => c.t !== null)
+  const slots = timed.length ? Math.max(1, Math.round((n * timed.length) / good.length)) : 0
+  const t0 = Math.min(...timed.map((c) => c.t))
+  const range = Math.max(...timed.map((c) => c.t)) - t0
+  const chosen = new Set<Cand>()
+  for (let s = 0; s < slots; s++) {
+    // good is already sorted by quality, so the first match is the slot's best.
+    const best = timed.find((c) => Math.min(slots - 1, range ? Math.floor(((c.t - t0) / range) * slots) : 0) === s)
+    if (best) chosen.add(best)
+  }
+  for (const c of timed) { if (chosen.size >= slots) break; chosen.add(c) }
+  for (const c of good) { if (chosen.size >= n) break; if (c.t === null) chosen.add(c) }
+  return [...chosen]
+}
+
+/**
+ * The best photos of each day. `settled` are those the person has decided on, by id, and whether they are in the book:
+ * they stay as they are, and the others fill the day up around them to as many as it would have anyway.
+ */
+export function pickPhotos(items: MediaItem[], feats: Map<string, Features>, offsets: Record<string, number>, targetPerDay = 8, settled: ReadonlyMap<string, boolean> = new Map()): string[] {
   const picks: string[] = []
   for (const day of groupByDay(items, offsets)) {
     if (day.date === 'undated') continue
-    const cands: Cand[] = []
+    const cands: Cand[] = [], ids: { id: string; at: number }[] = []
     for (const [at, item] of day.items.entries()) {
       const f = feats.get(item.id)
-      const t = correctedTime(item, offsets)
-      if (!f || isRejectedPhoto(item, f)) continue
-      cands.push({ id: item.id, t: t?.getTime() ?? null, at, f, q: qualityScore(f) })
+      const c = f && { id: item.id, t: correctedTime(item, offsets)?.getTime() ?? null, at, f, q: qualityScore(f) }
+      if (settled.get(item.id)) ids.push({ id: item.id, at })
+      if (c && !isRejectedPhoto(item, c.f)) cands.push(c)
     }
-    // Near-duplicates: best quality first, drop anything close to an already kept photo.
-    cands.sort((a, b) => b.q - a.q || a.at - b.at)
-    const good: Cand[] = []
-    for (const c of cands) if (!good.some((k) => isNearDup(c, k))) good.push(c)
-    if (!good.length) continue
-
+    const good = distinct(cands)
     const n = Math.min(good.length, targetPerDay, Math.max(2, Math.round(good.length * 0.25)))
-    // Photos without a time get their share of the day by quality; the others are spread over its hours.
-    const timed = good.filter((c): c is Cand & { t: number } => c.t !== null)
-    const slots = timed.length ? Math.max(1, Math.round((n * timed.length) / good.length)) : 0
-    const t0 = Math.min(...timed.map((c) => c.t))
-    const range = Math.max(...timed.map((c) => c.t)) - t0
-    const chosen = new Set<Cand>()
-    for (let s = 0; s < slots; s++) {
-      // good is already sorted by quality, so the first match is the slot's best.
-      const best = timed.find((c) => Math.min(slots - 1, range ? Math.floor(((c.t - t0) / range) * slots) : 0) === s)
-      if (best) chosen.add(best)
-    }
-    for (const c of timed) { if (chosen.size >= slots) break; chosen.add(c) }
-    for (const c of good) { if (chosen.size >= n) break; if (c.t === null) chosen.add(c) }
-    picks.push(...[...chosen].sort((a, b) => a.at - b.at).map((c) => c.id))
+    // A poor photo that was kept, or a second one of the same thing, takes no place of a good one.
+    const kept = distinct(cands.filter((c) => settled.get(c.id)))
+    const free = settled.size ? distinct(cands.filter((c) => !settled.has(c.id)), kept) : good
+    ids.push(...spreadOut(free, n - kept.length))
+    picks.push(...ids.sort((a, b) => a.at - b.at).map((c) => c.id))
   }
   return picks
 }

@@ -2,6 +2,7 @@
 import { Bandage, FileMinus2, FilePlus2, ImagePlus, LayoutGrid, NotebookPen, PenLine, QrCode, Stamp, Ticket, Type } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
 import { Button } from '../kit'
+import { guardPress } from '../pressGuard'
 import { deleteHint, type EditorActions, type EditorView } from './actions'
 import { SaveState } from './EditorToolbar'
 import type { MenuItem } from './MenuButton'
@@ -69,7 +70,7 @@ export function PageDrawer({ actions, view, onDone, opener, children }: Props & 
   return (
     <>
       <div className="tb-row">
-        <Button size="sm" icon={<LayoutGrid />} onClick={() => { onDone(); if (opener) actions.allPages(opener) }}>All pages</Button>
+        <Button size="sm" icon={<LayoutGrid />} onClick={(e) => { guardPress(e); onDone(); if (opener) actions.allPages(opener) }}>All pages</Button>
         <Button size="sm" icon={<FilePlus2 />} onClick={() => { onDone(); actions.addPage() }}>Add page</Button>
         <Button size="sm" icon={<FileMinus2 />} disabled={view.fixed} aria-describedby={view.fixed ? why : undefined} onClick={actions.askDeletePage}>Delete page {view.targetNo}</Button>
       </div>

@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
 // The view of all pages: going to one, ticking, moving by button, key and drag, and what is said of it.
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { newBook, type Book, type Element, type Page, type PageKind } from '../../src/core/model'
 import { ArrangementContext, type Arrangement } from '../../src/ui/arrangement'
 import type { AssetSource } from '../../src/ui/assets'
 import { Editor } from '../../src/ui/Editor/Editor'
+import * as drawing from '../../src/ui/render/PageView'
 import { HOLD_MS } from '../../src/ui/PagesView'
 import { BookProvider, useBook } from '../../src/ui/useBook'
 
@@ -67,6 +68,19 @@ describe('the book at a glance', () => {
     expect(within(view()).getAllByRole('listitem').length).toBeLessThan(90)
     expect(document.activeElement!.getAttribute('aria-label')).toMatch(/^Page 101,/)
   })
+})
+
+describe('drawing', () => {
+  it('a page whose drawing throws is tried again, and the others come all the same', async () => {
+    vi.useRealTimers()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const real = drawing.PageView; let thrown = 0
+    vi.spyOn(drawing, 'PageView').mockImplementation((p) => { if (p.page.id === 'b' && 'data-testid' in p && thrown < 3) { thrown++; throw new Error('no') } return real(p) })
+    setup()
+    await waitFor(() => expect(within(view()).getAllByTestId('small-page')).toHaveLength(12), { timeout: 5000 })
+    expect(thrown).toBeGreaterThan(0)
+    vi.restoreAllMocks()
+  }, 10_000)
 })
 
 describe('ticking', () => {
@@ -139,7 +153,34 @@ describe('moving by button', () => {
   })
 })
 
+describe('a blank notes page', () => {
+  const list = () => [...pages().slice(0, 4), pg('m', 'notes'), pg('b', 'content', [photo('eb')]), pg('c', 'content', [photo('ec')]), pg('d', 'content', [photo('ed')]), pg('n1', 'notes'), pg('n2', 'notes'), pg('n3', 'notes'), pg('back', 'back')]
+  it('put at the end joins those there, says so, and is no longer ticked', () => {
+    const t = setup({ list: list() })
+    tick('Select page 5'); press('Move to…'); fireEvent.click(screen.getByRole('button', { name: 'To the end' }))
+    expect(said()).toBe('Page 5 is blank and joined the blank pages at the end. The book now has 8 pages.')
+    expect(t.api().book.pages).toHaveLength(8)
+    expect(within(view()).queryAllByRole('checkbox', { checked: true })).toHaveLength(0)
+  })
+  it('with others: each is told of with its true number', () => {
+    const t = setup({ list: list() })
+    tick('Select page 4'); tick('Select page 5'); press('Move to…'); fireEvent.click(screen.getByRole('button', { name: 'To the end' }))
+    expect(t.api().book.pages[6].id).toBe('a')
+    expect(said()).toMatch(/^Page 4 is now page 7\. Page 5 is blank and joined the blank pages at the end\./)
+  })
+})
+
 describe('copying, adding and deleting', () => {
+  it('a blank page made before a panorama can go, and what is there then is told', () => {
+    const list = pages(); list[4] = pg('b', 'content')
+    const t = setup({ list })
+    tick('Select page 5'); press('Delete'); fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Delete page' }))
+    expect(t.api().book.pages[4].filler).toBe(true)
+    expect(said()).toBe('Page deleted. A blank page of the app is there now: it keeps the photo across both pages on one spread.')
+    act(() => go(5).focus()); key('Delete')
+    expect(said()).toMatch(/keeps the photo across both pages on one spread/)
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+  })
   it('a copy comes after its page and is ticked', () => {
     const t = setup()
     tick('Select page 4'); press('Duplicate')
@@ -185,6 +226,37 @@ describe('by keys', () => {
     key('ArrowLeft'); key('ArrowRight', { shiftKey: true }); key('ArrowRight', { shiftKey: true })
     expect(said()).toBe('Pages 4 to 7 selected')
   })
+  it('a key held down acts once', () => {
+    setup()
+    const held = (el: globalThis.Element, k: string) => fireEvent.keyDown(el, { key: k, repeat: true })
+    expect(held(document.activeElement!, 'Enter')).toBe(false) // kept from pressing the page
+    key('Enter'); fireEvent.click(go(5))
+    expect(screen.queryByTestId('pages-view')).toBeNull()
+    const opener = screen.getByRole('button', { name: 'All pages' })
+    expect(held(opener, 'Enter')).toBe(false)
+    fireEvent.keyUp(opener, { key: 'Enter' })
+    expect(fireEvent.keyDown(opener, { key: 'Enter' })).toBe(true)
+  })
+  it('Escape held clears the ticks and stays', () => {
+    setup(); tick('Select page 4')
+    key('Escape'); key('Escape', { repeat: true })
+    expect(view()).toBeTruthy()
+  })
+  it('the focus stays in the view when undo or redo comes to its end', () => {
+    setup()
+    tick('Select page 4'); press('Move later')
+    const undo = within(view()).getByRole('button', { name: 'Undo' }), redo = within(view()).getByRole('button', { name: 'Redo' })
+    act(() => undo.focus()); fireEvent.click(undo)
+    expect(document.activeElement).toBe(redo)
+    fireEvent.click(redo)
+    expect(document.activeElement).toBe(undo)
+  })
+  it('and when an undo takes the page away that has it', () => {
+    setup()
+    tick('Select page 8'); press('Add page after')
+    act(() => go(9).focus()); key('z', { ctrlKey: true })
+    expect(document.activeElement!.closest('.tb-pages__go, li')).toBeTruthy()
+  })
   it('Delete asks about the page the keys are on', () => {
     setup()
     key('Delete')
@@ -211,7 +283,8 @@ describe('dragging', () => {
     setup()
     pointer(go(8), 'pointerdown', spot(8)); pointer(window, 'pointermove', spot(2))
     expect(screen.getByTestId('drop-mark').getAttribute('data-before')).toBe('3')
-    pointer(window, 'pointermove', spot(7))
+    key('Escape'); pointer(window, 'pointerup', spot(2))
+    pointer(go(4), 'pointerdown', spot(4)); pointer(window, 'pointermove', spot(7)) // the fold of the panorama
     expect(screen.getByTestId('drop-mark').getAttribute('data-before')).toBe('7')
   })
   it('Escape ends it without a move, and the view stays', () => {
@@ -229,6 +302,46 @@ describe('dragging', () => {
     pointer(go(4), 'pointerdown', spot(4), 'touch'); act(() => { vi.advanceTimersByTime(HOLD_MS) })
     pointer(window, 'pointermove', spot(8), 'touch'); pointer(window, 'pointerup', spot(8), 'touch')
     expect(t.api().book.pages.findIndex((p) => p.id === 'a')).toBeGreaterThan(t.api().book.pages.findIndex((p) => p.id === 'r'))
+  })
+  it('one that never left its place, or ends beside it, changes nothing, ticks included', () => {
+    const t = setup(), was = t.api().book
+    tick('Select page 4'); tick('Select page 8')
+    const ticks = () => within(view()).getAllByRole('checkbox', { checked: true }).map((x) => x.closest('li')!.dataset.page).join(' ')
+    const nudged = { clientX: spot(8).clientX + 8, clientY: spot(8).clientY }
+    pointer(go(8), 'pointerdown', spot(8), 'touch'); act(() => { vi.advanceTimersByTime(HOLD_MS) }); pointer(window, 'pointerup', spot(8), 'touch')
+    pointer(go(8), 'pointerdown', spot(8)); pointer(window, 'pointermove', nudged)
+    expect(said()).toBe('Stays where it is'); expect(screen.queryByTestId('drop-mark')).toBeNull()
+    pointer(window, 'pointerup', nudged)
+    pointer(go(5), 'pointerdown', spot(5)); pointer(window, 'pointermove', { ...spot(5), clientX: spot(5).clientX + 8 }); pointer(window, 'pointerup', spot(5))
+    expect(t.api().book).toBe(was)
+    expect(ticks()).toBe('a c')
+  })
+  it('letting go after Escape opens nothing, before a drag began or after', () => {
+    setup()
+    for (const to of [spot(4), spot(8)]) {
+      pointer(go(4), 'pointerdown', spot(4)); pointer(window, 'pointermove', to); key('Escape')
+      act(() => { vi.advanceTimersByTime(1000) })
+      pointer(window, 'pointerup', spot(4)); fireEvent.click(go(4), { detail: 1 })
+      expect(view()).toBeTruthy()
+    }
+    pointer(go(4), 'pointerdown', spot(4)); pointer(window, 'pointerup', spot(4)); fireEvent.click(go(4), { detail: 1 })
+    expect(screen.queryByTestId('pages-view')).toBeNull()
+  })
+  it('the focus goes with the page that was dropped', () => {
+    setup()
+    act(() => go(1).focus())
+    pointer(go(4), 'pointerdown', spot(4)); pointer(window, 'pointermove', spot(8)); pointer(window, 'pointerup', spot(8))
+    expect(document.activeElement!.closest('li')!.dataset.page).toBe('a')
+  })
+  it('near the bottom the book goes by, once the page has left its place', () => {
+    vi.useRealTimers(); vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'requestAnimationFrame', 'cancelAnimationFrame'] })
+    setup({ list: [...pages().slice(0, 3), ...Array.from({ length: 96 }, (_, i) => pg(`x${i}`, 'content', [photo(`e${i}`)])), pg('back', 'back')] })
+    const box = view().querySelector('.tb-pages__scroll')!, from = { clientX: 300, clientY: 580 }, was = box.scrollTop
+    pointer(go(4), 'pointerdown', from, 'touch'); act(() => { vi.advanceTimersByTime(HOLD_MS + 200) })
+    expect(box.scrollTop).toBe(was)
+    pointer(window, 'pointermove', { clientX: 330, clientY: 590 }, 'touch'); act(() => { vi.advanceTimersByTime(200) })
+    expect(box.scrollTop).toBeGreaterThan(was + 50)
+    pointer(window, 'pointerup', from, 'touch')
   })
   it('a second finger ends it', () => {
     const t = setup(), was = t.api().book

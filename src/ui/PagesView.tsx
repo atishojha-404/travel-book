@@ -1,17 +1,18 @@
 // The whole book as small pages, in the spreads they are printed in, over the whole screen: to see it at a glance, go to
 // a page, and move, copy, add or delete pages. The order itself is core/pageOrder's, the arithmetic pagesLayout's.
 // Pages stand where numbers put them, so only those in sight exist, and what is on them is drawn a little at a time.
-import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
-import { flushSync } from 'react-dom'
+import { Component, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
 import { ArrowLeft, ArrowLeftRight, ArrowRight, Check, Copy, FilePlus2, Redo2, Trash2, Undo2, X, ZoomIn, ZoomOut } from 'lucide-react'
 import type { Book, Page } from '../core/model'
-import { insertPageAfter, type Op } from '../core/ops'
-import { bodyOf, canCopy, dayOrder, deletable, deletePages, dropIndex, duplicatePages, earlierPlace, laterPlace, movePages, placeForNumber, whyStays, withPartners } from '../core/pageOrder'
+import { insertPageAfter, isEmptyContent, type Op } from '../core/ops'
+import { SERVES, bodyOf, canCopy, dayOrder, deletable, deletePages, dropIndex, duplicatePages, earlierPlace, laterPlace, movePages, placeForNumber, whyStays, withPartners } from '../core/pageOrder'
 import { ConfirmDialog } from './ConfirmDialog'
 import { TAP_SLOP } from './Editor/gestures'
+import { DrawQueue } from './drawQueue'
 import { dialogOpen, isTyping } from './keys'
 import { Button, IconButton, Modal, cx } from './kit'
 import { gapAt, gapBefore, gridFor, mostCols, pagesInRows, placeOf, rowOf, rowTop, stepIn, usualCols, type Gap } from './pagesLayout'
+import { guardPress } from './pressGuard'
 import { PageView } from './render/PageView'
 import { isFinger, mainlyTouch, useTouch } from './touch'
 import { useBook } from './useBook'
@@ -22,8 +23,6 @@ export const HOLD_MS = 400
 const MOUSE_SLOP = 5
 /** Within this of the top or bottom (px) a drag scrolls, at most so far per frame. */
 const NEAR_END = 64, SCROLL_STEP = 16
-/** How long (ms) of each frame may go to drawing what is on the pages. */
-const DRAW_MS = 6
 const UNDER = { finger: 44, mouse: 30 }
 
 const pagesText = (n: number) => (n === 1 ? '1 page' : `${n} pages`)
@@ -45,26 +44,6 @@ function contentsText(p: Page): string {
 
 // ---- Drawing the pages, nearest first, without holding up a scroll -----------------------------------
 
-class DrawQueue {
-  /** The page in the middle of what is seen. */
-  middle = 0
-  private readonly waiting = new Map<object, { index(): number; draw(): void }>()
-  private frame = 0
-  add(key: object, job: { index(): number; draw(): void }) { this.waiting.set(key, job); this.frame ||= requestAnimationFrame(this.run) }
-  drop(key: object) { this.waiting.delete(key) }
-  private run = () => {
-    this.frame = 0
-    const jobs = [...this.waiting].sort(([, a], [, b]) => Math.abs(a.index() - this.middle) - Math.abs(b.index() - this.middle))
-    const until = performance.now() + DRAW_MS
-    for (const [key, job] of jobs) {
-      this.waiting.delete(key)
-      flushSync(() => job.draw()) // now, not all together after the last: else the time would measure nothing
-      if (performance.now() >= until) break
-    }
-    if (this.waiting.size) this.frame = requestAnimationFrame(this.run)
-  }
-}
-
 /** What a page's drawing reads of the book besides the page. */
 const DRAWN_FROM = ['theme', 'cover', 'backCover', 'trim', 'bleed', 'safe', 'gutterSafe', 'photos', 'userStickers', 'lang'] as const satisfies readonly (keyof Book)[]
 
@@ -72,6 +51,16 @@ const DRAWN_FROM = ['theme', 'cover', 'backCover', 'trim', 'bleed', 'safe', 'gut
 const Small = memo(function Small({ page, book, scale }: { page: Page; book: Book; scale: number }) {
   return <PageView page={page} book={book} scale={scale} data-testid="small-page" data-index={undefined} data-side={undefined} />
 }, (a, b) => a.page === b.page && a.scale === b.scale && DRAWN_FROM.every((k) => a.book[k] === b.book[k]))
+
+/** Holds a page whose drawing threw: its paper stays, the other pages go on, and the queue tries it again. */
+class Tried extends Component<{ children: ReactNode; onFail(): void }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  componentDidCatch() { this.props.onFail() }
+  render() { return this.state.failed ? null : this.props.children }
+}
+/** Tells when what stands before it is on the screen. */
+function Drew({ onDrawn }: { onDrawn(): void }) { useEffect(onDrawn, [onDrawn]); return null }
 
 interface TileActions {
   press(e: MouseEvent, index: number): void
@@ -96,11 +85,12 @@ const Tile = memo(function Tile({ page, book, index, count, x, y, w, h, under, o
   const [drawn, setDrawn] = useState(false)
   const at = useRef(index)
   useLayoutEffect(() => { at.current = index })
+  const [job] = useState(() => ({}))
   useEffect(() => {
-    const key = {}
-    queue.add(key, { index: () => at.current, draw: () => setDrawn(true) })
-    return () => queue.drop(key)
-  }, [queue])
+    queue.add(job, { index: () => at.current, draw: () => setDrawn(true) })
+    return () => queue.done(job)
+  }, [queue, job])
+  const onDrawn = useCallback(() => queue.done(job), [queue, job])
   const name = KIND_NAME[page.kind]
   return (
     <li className={cx('tb-pages__tile', on && 'is-on', lifted && 'is-lifted', current && 'is-current')} aria-setsize={count} aria-posinset={index + 1} data-page={page.id} data-index={index}
@@ -108,7 +98,7 @@ const Tile = memo(function Tile({ page, book, index, count, x, y, w, h, under, o
       <button type="button" className="tb-pages__go" style={{ height: h }} tabIndex={stop ? 0 : -1} aria-current={current ? 'page' : undefined} aria-describedby="tb-pages-keys"
         aria-label={`Page ${index + 1}, ${contentsText(page)}${on ? ', selected' : ''}`} onFocus={() => act.focused(index)}
         onClick={(e) => act.press(e, index)} onPointerDown={(e) => act.down(e, index)} onContextMenu={act.menu}>
-        <span className="tb-pages__sheet" aria-hidden="true">{drawn && <Small page={page} book={book} scale={w / book.trim.w} />}</span>
+        <span className="tb-pages__sheet" aria-hidden="true">{drawn && <Tried onFail={() => setDrawn(false)}><Small page={page} book={book} scale={w / book.trim.w} /><Drew onDrawn={onDrawn} /></Tried>}</span>
         {dayTag !== null && <span className="tb-pages__day" aria-hidden="true">Day {dayTag}</span>}
       </button>
       {stays === null ? (
@@ -124,8 +114,12 @@ const Tile = memo(function Tile({ page, book, index, count, x, y, w, h, under, o
 // ---- The view ----------------------------------------------------------------------------------------
 
 /** A press that may become a drag, or is one. */
-interface Press { id: number; index: number; finger: boolean; x: number; y: number; timer?: ReturnType<typeof setTimeout>; dragging: boolean }
-interface Drag { ids: ReadonlySet<string>; first: number; gap: Gap | null }
+interface Press { id: number; index: number; finger: boolean; x: number; y: number; timer?: ReturnType<typeof setTimeout>; dragging: boolean
+  /** It has gone from where it began; until then nothing is moved. */
+  left: boolean }
+interface Drag { ids: ReadonlySet<string>; first: number
+  /** Where it may land; null where it would stay. */
+  gap: Gap | null; out: boolean }
 
 export interface PagesViewProps {
   /** The page one comes from. */
@@ -252,12 +246,15 @@ export function PagesView({ current, onGo, onClose, returnFocusTo }: PagesViewPr
   }
   const numberIn = (b: Book, id: string) => b.pages.findIndex((p) => p.id === id) + 1
   function move(ids: readonly string[], before: string | null) {
-    const was = numberIn(book, ids[0])
     const done = edit(movePages(ids, before), (next) => {
-      const n = numberIn(next, ids[0])
-      return { ids, say: ids.length === 1 ? `Page ${was} is now page ${n}.` : `${pagesText(ids.length)} moved. They now start at page ${n}.` }
+      // A blank notes page put at the end is one of those that pad the book, which come and go as it needs them.
+      const { end } = bodyOf(next.pages), stand = ids.filter((id) => { const n = numberIn(next, id); return n > 0 && n <= end })
+      const joined = ids.filter((id) => !stand.includes(id)).map((id) => numberIn(book, id) - 1)
+      const moved = !stand.length ? '' : stand.length === 1 ? `Page ${numberIn(book, stand[0])} is now page ${numberIn(next, stand[0])}.` : `${pagesText(stand.length)} moved. They now start at page ${numberIn(next, stand[0])}.`
+      const gone = !joined.length ? '' : `${numbersText(joined).replace(/^p/, 'P')} ${joined.length === 1 ? 'is' : 'are'} blank and joined the blank pages at the end.`
+      return { ids: stand, say: [moved, gone].filter(Boolean).join(' ') }
     })
-    if (!done) { setTicked(new Set(ids)); setSaid(ids.length === 1 ? 'The page stays where it is.' : 'The pages stay where they are.') }
+    if (!done) setSaid(ids.length === 1 ? 'The page stays where it is.' : 'The pages stay where they are.')
   }
   /** The ticked pages, or for the keys the one they are on. */
   const NONE = 'Select a page first: press the box under it.'
@@ -306,10 +303,24 @@ export function PagesView({ current, onGo, onClose, returnFocusTo }: PagesViewPr
   function remove() {
     setAsking(null)
     const near = pages.slice(spots?.last ?? 0).find((p) => !chosenSet.has(p.id))?.id ?? null
-    edit(deletePages(goes), () => ({ ids: [], say: `${goes.length === 1 ? 'Page' : pagesText(goes.length)} deleted.` }))
+    edit(deletePages(goes), (next) => {
+      // The app puts its own blank page before a panorama that needs one; it may look as if nothing went.
+      const instead = goesAt.some((i) => isEmptyContent(pages[i]) && pages[i + 1] && !goes.includes(pages[i + 1].id) && whyStays(next, next.pages[numberIn(next, pages[i + 1].id) - 2]?.id ?? '') === SERVES)
+      return { ids: [], say: `${goes.length === 1 ? 'Page' : pagesText(goes.length)} deleted.${instead ? ' A blank page of the app is there now: it keeps the photo across both pages on one spread.' : ''}` }
+    })
     setActiveId(near); toShow.current = near; focusActive.current = true
   }
   const back = (f: () => void, ok: boolean, words: string) => () => { if (ok) { f(); setSaid(words) } }
+  /** What had the focus last in the view. */
+  const hadFocus = useRef<HTMLElement | null>(null)
+  // A button that can no longer be pressed, or a page that an undo took away, doesn't take the focus with it.
+  useLayoutEffect(() => {
+    const had = hadFocus.current, now = document.activeElement
+    if (asking || !had || (now && now !== document.body && now !== had)) return
+    if (had.isConnected && !had.matches(':disabled')) return
+    const other = had.isConnected ? Array.from(had.parentElement!.querySelectorAll<HTMLElement>(`button[data-beside="${had.dataset.beside}"]:not(:disabled)`))[0] : undefined
+    ;(other ?? tileButton(active))?.focus({ preventScroll: true })
+  })
   const takeBack = back(undo, canUndo, 'Taken back.'), again = back(redo, canRedo, 'Done again.')
 
   // ---- Dragging ----
@@ -333,8 +344,11 @@ export function PagesView({ current, onGo, onClose, returnFocusTo }: PagesViewPr
     const out = x < r.left - 40 || x > r.right + 40 || y < r.top - 80 || y > r.bottom + 80
     const near = out ? null : gapAt(grid, count, x - r.left, y - r.top + box.scrollTop)
     const at = near && dropIndex(book, near.index)
-    const gap = near && at !== null ? (at === near.index ? near : gapBefore(grid, at)) : null
-    if (gap?.index !== d.gap?.index || gap?.x !== d.gap?.x || gap?.y !== d.gap?.y) setDragging({ ...d, gap })
+    // Beside the page it was taken up by is where it began.
+    const own = withPartners(book, [pages[d.first].id]).map((id) => indexOf.get(id)!)
+    const stays = !press.current?.left || at === dropIndex(book, own[0]) || at === dropIndex(book, own[own.length - 1] + 1)
+    const gap = near && at !== null && !stays ? (at === near.index ? near : gapBefore(grid, at)) : null
+    if (out !== d.out || gap?.index !== d.gap?.index || gap?.x !== d.gap?.x || gap?.y !== d.gap?.y) setDragging({ ...d, gap, out })
   }
   function begin(p: Press) {
     const id = pages[p.index]?.id
@@ -346,14 +360,13 @@ export function PagesView({ current, onGo, onClose, returnFocusTo }: PagesViewPr
     const ids = chosenSet.has(id) ? chosen : withPartners(book, [id])
     setSaid(null)
     setActiveId(id)
-    setDragging({ ids: new Set(ids), first: p.index, gap: null })
+    setDragging({ ids: new Set(ids), first: p.index, gap: null, out: false })
   }
   function letGo(drop: boolean) {
     const p = press.current, d = dragRef.current
     if (p?.timer) clearTimeout(p.timer)
     press.current = null
     if (!d) return
-    setTimeout(() => { wasDrag.current = false }) // its click, if any, has come by then
     setDragging(null)
     if (drop && d.gap) { focusActive.current = true; move(pages.filter((x) => d.ids.has(x.id)).map((x) => x.id), pages[d.gap.index]?.id ?? null) }
     else setSaid('Nothing was moved.')
@@ -365,8 +378,9 @@ export function PagesView({ current, onGo, onClose, returnFocusTo }: PagesViewPr
       const p = press.current
       if (!p || e.pointerId !== p.id) return
       pointer.current = { x: e.clientX, y: e.clientY }
+      const far = Math.hypot(e.clientX - p.x, e.clientY - p.y)
+      if (far > (p.finger ? TAP_SLOP : MOUSE_SLOP)) p.left = true
       if (!p.dragging) {
-        const far = Math.hypot(e.clientX - p.x, e.clientY - p.y)
         // A finger that moves first scrolls.
         if (p.finger) { if (far > TAP_SLOP) latest.current.letGo(false) } else if (far > MOUSE_SLOP) latest.current.begin(p)
       }
@@ -375,16 +389,18 @@ export function PagesView({ current, onGo, onClose, returnFocusTo }: PagesViewPr
     const up = (e: globalThis.PointerEvent) => { if (press.current?.id === e.pointerId) latest.current.letGo(e.type === 'pointerup') }
     const second = (e: globalThis.PointerEvent) => { if (press.current && !e.isPrimary) latest.current.letGo(false) }
     const lost = () => latest.current.letGo(false)
+    // A drag's own click is no press, however long after the drag ended it comes: until the next press begins.
+    const anew = () => { wasDrag.current = false }
     const box = scroller.current!
     // Once a page is taken up, the finger no longer scrolls.
     const hold = (e: TouchEvent) => { if (press.current?.dragging && e.cancelable) e.preventDefault() }
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up)
-    window.addEventListener('pointerdown', second, true); window.addEventListener('blur', lost)
+    window.addEventListener('pointerdown', second, true); window.addEventListener('pointerdown', anew, true); window.addEventListener('blur', lost)
     box.addEventListener('touchmove', hold, { passive: false })
     return () => {
       if (press.current?.timer) clearTimeout(press.current.timer)
       window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up)
-      window.removeEventListener('pointerdown', second, true); window.removeEventListener('blur', lost)
+      window.removeEventListener('pointerdown', second, true); window.removeEventListener('pointerdown', anew, true); window.removeEventListener('blur', lost)
       box.removeEventListener('touchmove', hold)
     }
   }, [])
@@ -395,7 +411,7 @@ export function PagesView({ current, onGo, onClose, returnFocusTo }: PagesViewPr
     placeGhost()
     let frame = requestAnimationFrame(function step() {
       const box = scroller.current
-      if (box) {
+      if (box && press.current?.left) {
         const r = box.getBoundingClientRect(), { y } = pointer.current
         const into = y < r.top + NEAR_END ? y - r.top - NEAR_END : y > r.bottom - NEAR_END ? y - r.bottom + NEAR_END : 0
         if (into) {
@@ -413,16 +429,16 @@ export function PagesView({ current, onGo, onClose, returnFocusTo }: PagesViewPr
   const acts = useRef<TileActions>(null)
   const act: TileActions = {
     press(e, index) {
-      if (wasDrag.current && e.detail) { wasDrag.current = false; return } // a drag's own click; a key's has no detail
+      if (wasDrag.current && e.detail) return // a drag's own click; a key's has no detail
       if (e.shiftKey) tickTo(index)
       else if (e.ctrlKey || e.metaKey) toggle(index)
-      else onGo(pages[index].id)
+      else { guardPress(e); onGo(pages[index].id) }
     },
     tick(e, index) { setActiveId(pages[index].id); if (e.shiftKey) tickTo(index); else toggle(index) },
     down(e, index) {
       wasDrag.current = false
       if (e.button !== 0 || !e.isPrimary || press.current) return
-      const p: Press = { id: e.pointerId, index, finger: isFinger(e), x: e.clientX, y: e.clientY, dragging: false }
+      const p: Press = { id: e.pointerId, index, finger: isFinger(e), x: e.clientX, y: e.clientY, dragging: false, left: false }
       pointer.current = { x: e.clientX, y: e.clientY }
       if (p.finger) p.timer = setTimeout(() => { if (press.current === p) { latest.current.begin(p); latest.current.follow() } }, HOLD_MS)
       press.current = p
@@ -471,7 +487,19 @@ export function PagesView({ current, onGo, onClose, returnFocusTo }: PagesViewPr
     window.addEventListener('keydown', listen)
     return () => window.removeEventListener('keydown', listen)
   }, [])
-  const escape = () => { if (asking) return; if (dragRef.current) letGo(false); else if (chosen.length) choose([]); else onClose() }
+  const escape = () => {
+    if (asking) return
+    // The button or finger may still be down: nothing comes of letting go.
+    if (press.current) { wasDrag.current = true; letGo(false) } else if (chosen.length) choose([]); else { guardPress(); onClose() }
+  }
+  // A key held down acts once, so that it doesn't press what the first press opened. Before the dialog's own Escape.
+  useLayoutEffect(() => {
+    const once = (e: globalThis.KeyboardEvent) => {
+      if (e.repeat && (/^(Enter| |Escape|Delete)$/.test(e.key) || (e.key.startsWith('Arrow') && (e.altKey || e.ctrlKey || e.metaKey))) && !(isTyping(e.target) && e.key === 'Delete')) { e.preventDefault(); e.stopImmediatePropagation() }
+    }
+    window.addEventListener('keydown', once, true)
+    return () => window.removeEventListener('keydown', once, true)
+  }, [])
 
   // ---- What is drawn ----
   const [from, to] = pagesInRows(grid, seen.first, seen.last, count)
@@ -490,7 +518,7 @@ export function PagesView({ current, onGo, onClose, returnFocusTo }: PagesViewPr
   }, [pages]) // eslint-disable-line react-hooks/exhaustive-deps
   const spreads = [...new Set(inSight.map((i) => Math.floor((i + 1) / 2)))]
 
-  const landing = drag?.gap ? (movePages([...drag.ids], pages[drag.gap.index]?.id ?? null)(book) === book ? 'Stays where it is' : `Lands after page ${drag.gap.index}`) : drag ? 'Let go here to leave it where it was' : null
+  const landing = drag?.gap ? (movePages([...drag.ids], pages[drag.gap.index]?.id ?? null)(book) === book ? 'Stays where it is' : `Lands after page ${drag.gap.index}`) : drag ? (drag.out ? 'Let go here to leave it where it was' : 'Stays where it is') : null
   const hint = touch || mainlyTouch() ? 'Press a page to go to it. To move pages, tick them, or hold one and drag it.' : 'Press a page to go to it. To move, copy or delete pages, tick them, or drag a page to its new place.'
   const selection = chosen.length ? `${numbersText(chosenAt).replace(/^p/, 'P')} selected` : null
   const button = (label: string, icon: ReactNode, onClick: () => void, name = label, danger = false) => (
@@ -501,14 +529,14 @@ export function PagesView({ current, onGo, onClose, returnFocusTo }: PagesViewPr
   return (
     <>
       <Modal labelledBy="tb-pages-title" className="tb-pages" backdropClassName="tb-pages-backdrop" data-testid="pages-view" onClose={escape} returnFocusTo={returnFocusTo}>
-        <div className="tb-pages__in" data-dragging={dragging || undefined}>
+        <div className="tb-pages__in" data-dragging={dragging || undefined} onFocus={(e) => { hadFocus.current = e.target }}>
           <header className="tb-pages__head">
-            <IconButton label="Close" icon={<X />} onClick={onClose} />
+            <IconButton label="Close" icon={<X />} onClick={(e) => { guardPress(e); onClose() }} />
             <h2 id="tb-pages-title">All pages <span className="tb-muted">{count}</span></h2>
-            <IconButton label="Smaller pages" icon={<ZoomOut />} disabled={cols >= mostCols(room.width)} onClick={() => setWanted(cols + 1)} />
-            <IconButton label="Larger pages" icon={<ZoomIn />} disabled={cols <= 1} onClick={() => setWanted(cols - 1)} />
-            <IconButton label="Undo" title="Undo (Ctrl/Cmd+Z)" icon={<Undo2 />} disabled={!canUndo} onClick={takeBack} />
-            <IconButton label="Redo" title="Redo (Ctrl/Cmd+Shift+Z)" icon={<Redo2 />} disabled={!canRedo} onClick={again} />
+            <IconButton data-beside="size" label="Smaller pages" icon={<ZoomOut />} disabled={cols >= mostCols(room.width)} onClick={() => setWanted(cols + 1)} />
+            <IconButton data-beside="size" label="Larger pages" icon={<ZoomIn />} disabled={cols <= 1} onClick={() => setWanted(cols - 1)} />
+            <IconButton data-beside="undo" label="Undo" title="Undo (Ctrl/Cmd+Z)" icon={<Undo2 />} disabled={!canUndo} onClick={takeBack} />
+            <IconButton data-beside="undo" label="Redo" title="Redo (Ctrl/Cmd+Shift+Z)" icon={<Redo2 />} disabled={!canRedo} onClick={again} />
           </header>
           {order && <p className="tb-pages__order">Not in the order of the days</p>}
           <div ref={scroller} className="tb-pages__scroll" onScroll={look}>
@@ -556,7 +584,7 @@ export function PagesView({ current, onGo, onClose, returnFocusTo }: PagesViewPr
           message={`${goes.length === 1 ? 'The page' : `The ${pagesText(goes.length)}`} and everything on ${goes.length === 1 ? 'it is' : 'them are'} removed. The book stays a multiple of 4 pages (blank notes pages are added or dropped at the end). You can undo it.`} />
       )}
       {asking === 'place' && spots && (
-        <PlaceForm many={chosen.length} from={start + 1} to={Math.max(start + 1, end - chosen.length + 1)} now={spots.first + 1} returnFocusTo={askedFrom} onCancel={() => setAsking(null)}
+        <PlaceForm many={chosen.length} from={start + 1} to={Math.max(start + 1, end - chosen.length + 1)} now={spots.first + 1} returnFocusTo={askedFrom} onCancel={() => setAsking(null)} onEnd={() => { setAsking(null); move(chosen, null) }}
           onPlace={(n) => { setAsking(null); const place = placeForNumber(book, chosen, n); if (place !== undefined) move(chosen, place) }} />
       )}
     </>
@@ -571,7 +599,7 @@ function withPartnersAt(b: Book, index: number): number | null {
 }
 
 /** Which page the first of the pages is to become. */
-function PlaceForm({ many, from, to, now, onPlace, onCancel, returnFocusTo }: { many: number; from: number; to: number; now: number; onPlace(n: number): void; onCancel(): void; returnFocusTo: RefObject<HTMLElement | null> }) {
+function PlaceForm({ many, from, to, now, onPlace, onEnd, onCancel, returnFocusTo }: { many: number; from: number; to: number; now: number; onPlace(n: number): void; onEnd(): void; onCancel(): void; returnFocusTo: RefObject<HTMLElement | null> }) {
   const [text, setText] = useState(String(now))
   const field = useRef<HTMLInputElement>(null)
   useEffect(() => { field.current?.focus(); field.current?.select() }, [])
@@ -587,7 +615,7 @@ function PlaceForm({ many, from, to, now, onPlace, onCancel, returnFocusTo }: { 
         {ok || !text.trim() ? <p id="tb-place-range" className="tb-hint">From {from}, the first after the dedication, to {to}.</p> : <p id="tb-place-range" role="alert" className="tb-pick__error">Choose a number from {from} to {to}.</p>}
         <div className="tb-row">
           <Button onClick={() => onPlace(from)}>To the start</Button>
-          <Button onClick={() => onPlace(to)}>To the end</Button>
+          <Button onClick={onEnd}>To the end</Button>
         </div>
         <div className="tb-dialog-actions">
           <Button onClick={onCancel}>Cancel</Button>

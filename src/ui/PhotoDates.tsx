@@ -13,7 +13,7 @@ import { useBook } from './useBook'
 type Day = ReturnType<typeof groupByDay>[number]
 type From = NonNullable<MediaItem['dated']>['from']
 
-export const DATE_WORDS: Record<From, string> = { name: 'Date from the file name', hand: 'Date set by you' }
+export const DATE_WORDS: Record<From, string> = { name: 'Date from the file name', google: 'Date from Google Photos', hand: 'Date set by you' }
 const MARK = { name: CalendarSearch, hand: CalendarCheck }
 const NONE: MediaItem[] = []
 const photos = (n: number) => `${n} ${n === 1 ? 'photo' : 'photos'}`

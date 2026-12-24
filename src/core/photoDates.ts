@@ -1,8 +1,9 @@
-// The day of a photo whose own data has none: set by hand (kept in the book, `PhotoRef.setDay`) or read from its file
-// name. This is the one place it is worked out; everything else reads `dated` through correctedTime, dayOf and
+// The day of a photo whose own data has none: set by hand (kept in the book, `PhotoRef.setDay`), read from its file
+// name, or told by Google Photos in a file beside it (./google). This is the one place it is worked out; everything else reads `dated` through correctedTime, dayOf and
 // groupByDay (./media). `takenAt` is left alone: books are matched to renamed files by it, so it only ever says what
 // the file itself says.
 import { isRealDay } from './dates'
+import { localTimes } from './google/localTime'
 import { dayOf, type MediaItem } from './media'
 import type { Book } from './model'
 import type { Op } from './ops'
@@ -53,7 +54,23 @@ function timeAfter(rest: string): { time?: string; length: number } | null {
  * longer number or word; a name with two different days says nothing.
  */
 export function dateFromName(relPath: string, last = tomorrow()): NameDate | null {
-  const name = relPath.slice(relPath.lastIndexOf('/') + 1).replace(/\.[^.]*$/, '').slice(0, 300)
+  const name = plainName(relPath), found = readName(name, last)
+  if (!found) return null
+  const { day, time } = found, camera = CAMERA.exec(name)
+  // The time of any other name is when it was sent or saved, or (Pixel's PXL_) the time in London.
+  const known = time !== undefined && (camera !== null || SCREENSHOT.test(name))
+  return { day, ...(known ? { time } : {}), sure: known && camera !== null && (!!camera[1] || !camera[4]) }
+}
+
+/** The day and clock time a name holds, whoever gave it, for telling a time zone by; not Pixel's, which are in world time. */
+function clockInName(relPath: string, last: string): { day: string; time: string } | null {
+  const name = plainName(relPath), found = /^PXL_/i.test(name) ? null : readName(name, last)
+  return found?.time === undefined ? null : { day: found.day, time: found.time }
+}
+
+const plainName = (relPath: string) => relPath.slice(relPath.lastIndexOf('/') + 1).replace(/\.[^.]*$/, '').slice(0, 300)
+
+function readName(name: string, last: string): { day: string; time?: string } | null {
   let day: string | null = null, time: string | undefined
   for (const m of name.matchAll(DATE)) {
     const before = name.slice(0, m.index), rest = name.slice(m.index + m[0].length)
@@ -68,24 +85,39 @@ export function dateFromName(relPath: string, last = tomorrow()): NameDate | nul
     day = iso
     time ??= at?.time
   }
-  if (day === null) return null
-  const camera = CAMERA.exec(name)
-  // The time of any other name is when it was sent or saved, or (Pixel's PXL_) the time in London.
-  const known = time !== undefined && (camera !== null || SCREENSHOT.test(name))
-  return { day, ...(known ? { time } : {}), sure: known && camera !== null && (!!camera[1] || !camera[4]) }
+  return day === null ? null : { day, ...(time !== undefined ? { time } : {}) }
+}
+
+type Guess = NameDate & { from: 'name' | 'google' }
+/**
+ * What stands in for the date of each photo without its own. A camera's own name goes first, being the clock where it was
+ * taken; then Google's date, unless that may only be the upload's and the name holds one.
+ */
+function guesses(items: MediaItem[], offsets: Record<string, number>, last: string): (Guess | null)[] {
+  let local: ReturnType<typeof localTimes> | null = null
+  return items.map((i) => {
+    if (i.takenAt) return null
+    const n = dateFromName(i.relPath, last), { google } = i
+    if (google && !n?.sure && !(google.uploaded && n)) {
+      local ??= localTimes(items, offsets, (p) => clockInName(p, last))
+      const at = local({ ...i, google })
+      if (at.day <= last) return { ...at, sure: !google.uploaded, from: 'google' }
+    }
+    return n && { ...n, from: 'name' }
+  })
 }
 
 /** An item as it was scanned, without the days of an earlier datedItems. */
 function bare(i: MediaItem): MediaItem {
   if (!i.dated && !i.nameDay) return i
-  const { dated: _d, nameDay: _n, nameCounts: _c, ...rest } = i
-  void _d; void _n; void _c
-  return rest
+  const { dated, nameDay: _n, nameCounts: _c, dayFrom: _f, utc, ...rest } = i
+  void _n; void _c; void _f
+  return utc === undefined || dated?.from === 'google' ? rest : { ...rest, utc }
 }
 
 /**
  * The scanned photos with the days that stand in where their own data has none. A day set by hand wins. A date in a
- * camera's own name counts by itself. One in any other name is a guess, which counts from the first to the last day the
+ * camera's own name counts by itself, and so does Google's, unless that may only be the upload's. Any other is a guess, which counts from the first to the last day the
  * photos' own data and camera names cover, when there are no such days, or for a photo that is picked (so that a camera
  * photo added to a book of chat photos doesn't take their days away). Otherwise it is only offered (`nameDay`). The same
  * list when there is nothing to add.
@@ -94,8 +126,8 @@ export function datedItems(items: MediaItem[], book: Pick<Book, 'photos' | 'pick
   if (items.every((i) => i.takenAt)) return items
   const byHand = new Map(book.photos.flatMap((p) => (p.setDay === undefined ? [] : [[p.id, p.setDay] as const])))
   const picked = new Set(book.picks), offsets = book.cameraOffsetsMin
-  const names = items.map((i) => (i.takenAt ? null : dateFromName(i.relPath, last)))
-  const named = (i: MediaItem, n: NameDate): MediaItem => ({ ...i, dated: { day: n.day, ...(n.time ? { time: n.time } : {}), from: 'name' } })
+  const names = guesses(items, offsets, last)
+  const named = (i: MediaItem, n: Guess): MediaItem => ({ ...i, dated: { day: n.day, ...(n.time ? { time: n.time } : {}), from: n.from }, ...(n.from === 'google' && i.google ? { utc: i.google.utc } : {}) })
   let first: string | null = null, end: string | null = null
   items.forEach((i, k) => {
     const n = names[k]
@@ -112,7 +144,7 @@ export function datedItems(items: MediaItem[], book: Pick<Book, 'photos' | 'pick
     if (!n && !hand) return i
     changed = true
     const counts = !!n && (n.sure || inTrip(n.day))
-    const offered: Partial<MediaItem> = n ? { nameDay: n.day, ...(counts ? { nameCounts: true } : {}) } : {}
+    const offered: Partial<MediaItem> = n ? { nameDay: n.day, ...(n.from === 'google' ? { dayFrom: 'google' as const } : {}), ...(counts ? { nameCounts: true } : {}) } : {}
     if (hand !== undefined) return { ...i, ...offered, ...(hand ? { dated: { day: hand, from: 'hand' as const } } : {}) }
     return { ...(n && (counts || picked.has(i.id)) ? named(i, n) : i), ...offered }
   })
@@ -121,9 +153,9 @@ export function datedItems(items: MediaItem[], book: Pick<Book, 'photos' | 'pick
 
 /**
  * Puts photos on a day and picks them, or with null takes their date away and the pick with it; undefined goes back to
- * the date in the file name. All in one edit. A photo that is picked or unpicked by this is new to go through. That a date was taken away is noted only where the name would give it back.
+ * the date in the file name or from Google Photos (`offered`: the photos that have one from there). All in one edit. A photo that is picked or unpicked by this is new to go through. That a date was taken away is noted only where it would come back.
  */
-export const setPhotoDays = (days: ReadonlyMap<string, string | null | undefined>): Op => (b: Book) => {
+export const setPhotoDays = (days: ReadonlyMap<string, string | null | undefined>, offered?: ReadonlySet<string>): Op => (b: Book) => {
   const add = new Set<string>(), drop = new Set<string>()
   let changed = false
   const picked = new Set(b.picks)
@@ -137,7 +169,7 @@ export const setPhotoDays = (days: ReadonlyMap<string, string | null | undefined
       changed = true
     }
     let day = days.get(p.id)
-    if (day === null) { drop.add(p.id); if (!dateFromName(p.relPath)) day = undefined } else add.add(p.id)
+    if (day === null) { drop.add(p.id); if (!dateFromName(p.relPath) && !offered?.has(p.id)) day = undefined } else add.add(p.id)
     if (p.setDay === day) return p
     changed = true
     const { setDay: _old, ...rest } = p

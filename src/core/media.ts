@@ -16,10 +16,16 @@ export interface MediaItem {
   alt?: number // metres above sea level, only with gps
   speedKmh?: number // GPS speed, only with gps
   utc?: number // ms since 1970 UTC, from the GPS stamp or the camera's UTC offset
-  /** Only without takenAt: the day it counts for, from its file name or set by hand, and its time if known (see ./photoDates). */
-  dated?: { day: string; time?: string; from: 'name' | 'hand' }
+  /** Only without takenAt: when Google Photos says it was taken, in ms of world time, and whether that may only be when it was uploaded (see ./google). */
+  google?: { utc: number; uploaded?: true }
+  /** The id of the photo that stands in for this one: its edited copy, or the same photo in another folder of a download. */
+  standIn?: string
+  /** Only without takenAt: the day it counts for, from its file name, Google Photos or set by hand, and its time if known (see ./photoDates). */
+  dated?: { day: string; time?: string; from: 'name' | 'google' | 'hand' }
   /** Only without takenAt: the day its file name holds, whether or not it counts. */
   nameDay?: string
+  /** `nameDay` is what Google Photos says, not the name. */
+  dayFrom?: 'google'
   /** That day counts by itself, picked or not, unless one was set by hand. */
   nameCounts?: true
 }
@@ -212,7 +218,7 @@ export async function readExif(blob: Blob): Promise<ExifInfo> {
 
 // Wall-clock arithmetic is done in UTC fields so results never depend on the viewer's
 // timezone or DST. The returned Date's UTC components ARE the corrected local wall-clock time.
-function parseWall(s: string): number {
+export function parseWall(s: string): number {
   const [d, t] = s.split('T')
   const [y, mo, da] = d.split('-').map(Number)
   const [h, mi, se] = t.split(':').map(Number)
@@ -223,7 +229,8 @@ function parseWall(s: string): number {
 export function correctedTime(item: MediaItem, offsets: Record<string, number>): Date | null {
   const wall = item.takenAt ?? (item.dated?.time ? `${item.dated.day}T${item.dated.time}` : null)
   if (!wall) return null
-  const off = (item.camera && offsets[item.camera]) || 0
+  // Google's time is not by the camera's clock.
+  const off = (item.dated?.from !== 'google' && item.camera && offsets[item.camera]) || 0
   return new Date(parseWall(wall) + off * 60_000)
 }
 

@@ -46,21 +46,22 @@ export const readingOrder = (sheets: Sheet[]): number[] => leaves(sheets).map((h
 export const upright = (sheets: Sheet[]): boolean => leaves(sheets).every((h) => h.upright)
 
 /** A printer for one side at a time: how the sheets lie when they come out, which side of the paper in its tray it prints on, and which way round. */
-export interface OneSided { comesOut: 'face-up' | 'face-down'; prints: 'top' | 'underside'; turnsRound: boolean }
+export interface OneSided { comesOut: 'face-up' | 'face-down'; prints: 'top' | 'underside'; turnsRound: boolean; /** Takes its paper from under the pile, as few do. */ fromBelow?: boolean }
 /** What the person does with the stack before it goes back in. */
-export interface Handling { turnedOver: boolean; halfRound: boolean }
+export interface Handling { turnedOver: boolean; halfRound: boolean; /** The backs' file printed last page first. */ backwards?: boolean }
 
-/** The fronts, then the backs, sheet by sheet from the top of the pile. Null when the backs land on top of the fronts. */
+/** The fronts, then the backs, sheet by sheet as the printer takes them off the pile. Null when the backs land on top of the fronts. */
 export function printByHand(files: Drawn[][], printer: OneSided, person: Handling): Sheet[] | null {
   if (files.length !== 2) throw new Error('expected fronts and backs')
   const [fronts, backs] = files
   // Each sheet comes out on top of the one before it.
   let pile = fronts.map((_, sheet) => ({ sheet, printedUp: printer.comesOut === 'face-up' })).reverse()
   if (person.turnedOver) pile = pile.reverse().map((s) => ({ ...s, printedUp: !s.printedUp }))
-  const out: Sheet[] = []
+  if (printer.fromBelow) pile = pile.reverse()
+  const out: Sheet[] = [], drawn = person.backwards ? [...backs].reverse() : backs
   for (const [i, s] of pile.entries()) {
     if (s.printedUp === (printer.prints === 'top')) return null
-    const back = look(backs[i])
+    const back = look(drawn[i])
     out[s.sheet] = { front: look(fronts[s.sheet]), back: person.halfRound !== printer.turnsRound ? turnRound(back) : back }
   }
   return out

@@ -29,7 +29,7 @@ export function bookletTest(book: Book, s: Pick<BookletSettings, 'paper' | 'turn
         say('Test sheets', 2, 10, 18),
         say(`${stackStep(s.stackAsItLies)} and print “2 backs”. Then fold both sheets together on the line, with this page outside, and leaf through. If the numbers go from 1 to 8, all the right way up, the setting is right.`, 15, 44, 12),
         say('If not, take the first of these that fits:', 137, 7, 11),
-        ...[overprinted, upsideDown, order].map((t, i) => say(t, [145, 167, 183][i], [21, 15, 16][i], 10.5, { align: 'left' })),
+        ...[overprinted, upsideDown, order].map((t, i) => say(t, [145, 163, 176][i], [17, 12, 23][i], 10.5, { align: 'left' })),
       ]
     }
     if (n === 1) return [say('Test sheet', 22, 12, 20), say('Fold the sheet on the line, with this page outside, and leaf through. If the numbers go from 1 to 4, all the right way up, the setting is right.', 136, 30, 13)]

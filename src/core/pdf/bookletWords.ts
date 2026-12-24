@@ -19,7 +19,7 @@ export function bookletSteps(s: { paper: HomePaper; turn: HomeTurn; stackAsItLie
   return [
     ...(s.turn === 'hand' ? [
       `${print} the file “1 fronts” on ${s.paper} at actual size (100%), on one side.`,
-      `${stackStep(s.stackAsItLies)} and print “2 backs”.`,
+      `${stackStep(s.stackAsItLies)} and print “2 backs”, just as you did for the test sheets that came out right.`,
     ] : [`${print} it on ${s.paper} at actual size (100%), on both sides, with “Flip on ${s.turn} edge”.`]),
     'Keep the sheets in order and fold them all together down the middle, the front cover outside.',
     'Staple twice on the fold. A long-arm stapler reaches it; needle and thread work too.',
@@ -37,6 +37,7 @@ export function handCures({ stackAsItLies }: Pick<BookletSettings, 'stackAsItLie
       ? `If you put the stack back as it lay, ${change}. If you turned it over, don't.`
       : `If you turned the stack over, ${change}. If you didn't, turn it over.`}`,
     upsideDown: 'Some numbers upside down? Turn the stack half round before you put it back in, and print the test again.',
-    order: `All the right way up, but out of order? ${change[0].toUpperCase()}${change.slice(1)}.`,
+    // Done as it says and still out of order: one of the few printers that take their paper from under the pile.
+    order: `All the right way up, but out of order? If you did as it says above, leave the tick as it is and print “2 backs” again in reverse order (a choice in the print window). If not, ${change}.`,
   }
 }

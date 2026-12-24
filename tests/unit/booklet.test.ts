@@ -120,6 +120,14 @@ describe('bookletPages', () => {
     expect(thickest(suggestedBooklets(b))).toBe(Math.min(...all))
   })
 
+  test('a long book that can not be cut so small is not tried at every count', () => {
+    const b = bookOf(600)
+    b.pages[200] = page('dedication')
+    const began = performance.now()
+    expect(suggestedBooklets(b)).toBeGreaterThan(1)
+    expect(performance.now() - began).toBeLessThan(2000)
+  })
+
   test('no pages, no booklet', () => expect(bookletPages(newBook('T', ''), null)).toEqual([]))
 })
 

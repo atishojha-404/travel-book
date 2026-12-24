@@ -66,11 +66,12 @@ export const maxBooklets = (book: Book): number => (book.pages.length ? maxVolum
  */
 export function suggestedBooklets(book: Book): number {
   const max = maxBooklets(book)
-  let best = 1, thinnest = Infinity
+  let best = 1, thinnest = Infinity, tried = 0
   for (let n = Math.min(max, Math.max(2, Math.ceil(book.pages.length / 4 / MOST_SHEETS))); n <= max; n++) {
     const thickest = Math.max(...bookletPages(book, null, n).map((p) => p.length / 4))
-    if (thickest < thinnest) { best = n; thinnest = thickest }
-    if (thickest <= MOST_SHEETS) break
+    if (thickest < thinnest) { best = n; thinnest = thickest; tried = 0 }
+    // One that more cuts no longer make thinner has something that is never cut.
+    if (thickest <= MOST_SHEETS || ++tried > 5) break
   }
   return best
 }

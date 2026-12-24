@@ -66,6 +66,8 @@ backs printed on top of the fronts, then upside down, then out of order. Upside-
 a cure for the order must not be met first. The words stand above and below a middle band that alone holds the numbers of the backs, so they can be read
 when the backs were printed over them, either way up. The card says the first cure too. The tests follow the words themselves on a paper model of every
 such printer, from every start (turned over or not, half round or not, ticked or not), and get to a right booklet in at most three cures.
+The few printers that take their paper from under the pile need the backs printed in reverse order; the cure for the order says so to those who did as told.
+The booklet's own step says to do just as with the test sheets that came out right, or the half turn would be forgotten.
 
 **Thickness.** Office staplers take 15 to 25 sheets. The warning comes above 15 (60 pages). The split first offered is the smallest that leaves
 no booklet above 15, as each adds a cover, a back and blanks; one that is above is marked. Splitting uses the existing volumes:

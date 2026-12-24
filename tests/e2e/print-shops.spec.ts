@@ -99,3 +99,18 @@ test('on a small phone the card fits, and works by keyboard', async ({ page }) =
   expect(wide).toBeLessThanOrEqual(0)
   expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0)
 })
+
+test('under a finger everything of a chosen printer is big enough', async ({ browser }) => {
+  test.setTimeout(90_000)
+  const ctx = await browser.newContext({ viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true }), page = await ctx.newPage()
+  await toExport(page)
+  const card = page.getByRole('region', { name: 'Where will you print this?' })
+  await card.getByText(/^Looking for/).tap()
+  for (const who of [/^Prodigi/, /^WhiteWall/]) {
+    await card.getByRole('radio', { name: who }).check()
+    const small = await card.locator('a, button, select, summary, input:not([type=radio]), label:has(input[type=radio])').evaluateAll((all) =>
+      all.flatMap((e) => { const { width: w, height: h } = e.getBoundingClientRect(); return w < 43.5 || h < 43.5 ? [`${e.textContent} ${w}x${h}`] : [] }))
+    expect(small).toEqual([])
+  }
+  await ctx.close()
+})

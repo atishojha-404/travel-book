@@ -4742,6 +4742,17 @@ html:not([data-size='wide']) .tb-editor__main {
 /* ---------- Where a finger is the main way to point: everything pressed is at least 44 px ----------
    By the device, not by the last press: nothing may grow under a finger at its first touch. */
 @media (pointer: coarse) {
+  .tb-printer summary {
+    padding-block: 11px;
+  }
+
+  .tb-printer a {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
   .tb-btn,
   .tb-step,
   .tb-input,

@@ -14,7 +14,7 @@ export interface Entry {
   mode?: number
   modified?: Date
 }
-export interface ZipOptions { /** Sizes and places in Zip64 fields. */ zip64?: boolean; comment?: string; before?: Uint8Array; after?: Uint8Array; disks?: number }
+export interface ZipOptions { /** Sizes and places in Zip64 fields; `both`: the end of the zip says them in the short fields as well. */ zip64?: boolean | 'both'; comment?: string; before?: Uint8Array; after?: Uint8Array; disks?: number }
 
 const enc = new TextEncoder()
 const bytes = (d: Uint8Array | string = ''): Uint8Array => (typeof d === 'string' ? enc.encode(d) : d)
@@ -57,7 +57,7 @@ export function makeZip(entries: Entry[], { zip64 = false, comment = '', before 
     const end = at - before.length
     add(pack([4, 0x06064b50], [8, 44], [2, 45], [2, 45], [4, 0], [4, 0], [8, n], [8, n], [8, list.length], [8, start]), pack([4, 0x07064b50], [4, 0], [8, end], [4, 1]))
   }
-  add(pack([4, 0x06054b50], [2, disks], [2, disks], [2, zip64 ? 0xffff : n], [2, zip64 ? 0xffff : n], [4, zip64 ? BIG : list.length], [4, zip64 ? BIG : start], [2, bytes(comment).length]), bytes(comment), after)
+  add(pack([4, 0x06054b50], [2, disks], [2, disks], ...(zip64 === true ? [[2, 0xffff], [2, 0xffff], [4, BIG], [4, BIG]] as [4, number][] : [[2, n], [2, n], [4, list.length], [4, start]] as [4, number][]), [2, bytes(comment).length]), bytes(comment), after)
   return join(parts)
 }
 

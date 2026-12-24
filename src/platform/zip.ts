@@ -12,7 +12,7 @@ const WORDS: Record<ZipWhy, string> = {
   'too-many': 'there are too many files in it',
   locked: 'it is locked with a password',
   method: 'it is packed in a way this app cannot read: unpack it and open the folder',
-  'too-large': 'it says it is far larger than a photo',
+  'too-large': 'it is far larger than a photo',
 }
 export class ZipError extends Error {
   readonly why: ZipWhy
@@ -27,6 +27,8 @@ export interface ZipEntry {
   packed: number
   method: number
   locked: boolean
+  /** The checksum of what is in it, as the zip says; none where it says 0. */
+  content?: number
   /** Where its own header starts. */
   at: number
   modified: number
@@ -53,7 +55,8 @@ async function findList(file: Blob): Promise<{ from: number; size: number; shift
   const disk = v.getUint16(at + 4, true)
   let size = v.getUint32(at + 12, true), from = v.getUint32(at + 16, true), end = start + at
   if (disk !== 0 && disk !== FULL16) throw new ZipError('split')
-  if ((v.getUint16(at + 10, true) === FULL16 || size === FULL32 || from === FULL32) && at >= 20 && v.getUint32(at - 20, true) === 0x07064b50) {
+  // Some fill in the short fields as well: the longer record is there all the same, between the list and its end.
+  if (at >= 20 && v.getUint32(at - 20, true) === 0x07064b50) {
     // The record of a large zip is right before the pointer to it, as a rule; where something was put before the zip, only there.
     for (const place of [big(v, at - 12), end - 20 - 56]) {
       const b = await read(file, Math.max(0, place), Math.max(0, place) + 56)
@@ -102,6 +105,7 @@ export async function readZip(file: Blob, each: (e: ZipEntry) => void, most = MA
     const nameLength = v.getUint16(p + 28, true), extraLength = v.getUint16(p + 30, true), whole = 46 + nameLength + extraLength + v.getUint16(p + 32, true)
     await need(whole)
     const flags = v.getUint16(p + 8, true), method = v.getUint16(p + 10, true), link = (v.getUint32(p + 38, true) >>> 28) === 0xa && v.getUint8(p + 5) === 3
+    const crc = v.getUint32(p + 16, true)
     let packed = v.getUint32(p + 20, true), full = v.getUint32(p + 24, true), at = v.getUint32(p + 42, true)
     // Fields too small for a large file are repeated here, only those that need it, in this order.
     for (let x = p + 46 + nameLength, stop = x + extraLength; x + 4 <= stop;) {
@@ -116,13 +120,15 @@ export async function readZip(file: Blob, each: (e: ZipEntry) => void, most = MA
     packedAll += packed
     if (at + shift + 30 + packed > from || packedAll > file.size) throw new ZipError('damaged')
     const path = plainPath(nameOf(piece.subarray(p + 46, p + 46 + nameLength)))
-    if (path && !link) each({ path, size: full, packed, method, locked: (flags & 0x2041) !== 0 || method === 99, at: at + shift, modified: dosTime(v.getUint16(p + 14, true), v.getUint16(p + 12, true)) })
+    if (path && !link) each({ path, size: full, packed, method, locked: (flags & 0x2041) !== 0 || method === 99, ...(crc ? { content: crc } : {}), at: at + shift, modified: dosTime(v.getUint16(p + 14, true), v.getUint16(p + 12, true)) })
     p += whole
   }
 }
 
 /** A photo hardly shrinks when packed: one that claims to have, by a lot, is made to fill the memory. */
 const LARGE = 50_000_000, GROWS = 200
+/** No photo is larger than this, and a phone could not hold more in memory. */
+const MOST = 500_000_000
 const STEP = 1 << 16
 
 async function unpack(body: Blob, size: number): Promise<Blob> {
@@ -157,7 +163,7 @@ async function unpack(body: Blob, size: number): Promise<Blob> {
 export async function openEntry(file: Blob, e: ZipEntry, type = ''): Promise<File> {
   if (e.locked) throw new ZipError('locked')
   if (e.method !== 0 && e.method !== 8) throw new ZipError('method')
-  if (e.size > LARGE && e.size > e.packed * GROWS) throw new ZipError('too-large')
+  if (e.size > MOST || (e.size > LARGE && e.size > e.packed * GROWS)) throw new ZipError('too-large')
   const head = await read(file, e.at, e.at + 30)
   if (head.length < 30 || view(head).getUint32(0, true) !== 0x04034b50) throw new ZipError('damaged')
   const from = e.at + 30 + view(head).getUint16(26, true) + view(head).getUint16(28, true)

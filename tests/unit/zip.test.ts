@@ -1,5 +1,6 @@
 // Reading a zip from a file, a piece at a time.
 import { afterEach, describe, expect, test, vi } from 'vitest'
+import { randomBytes } from 'node:crypto'
 import { zipSync } from 'fflate'
 import { ZipError, openEntry, readZip, type ZipEntry } from '../../src/platform/zip'
 import { makeZip, zipFile, type Entry } from '../fixtures/zip'
@@ -12,7 +13,7 @@ const TWO: Entry[] = [{ name: 'Goa/a.jpg', data: 'stored' }, { name: 'Goa/b.jpg'
 const noise = (n: number) => Uint8Array.from({ length: n }, (_, i) => (i * 7919 + (i >> 3)) % 251)
 
 describe('readZip', () => {
-  test.each([['plain', {}], ['Zip64', { zip64: true }], ['with a comment', { comment: 'PK\x05\x06 made by hand' }], ['with something before it', { before: noise(300) }], ['with a few bytes after it', { after: noise(20) }]])('%s', async (_n, o) => {
+  test.each([['plain', {}], ['Zip64', { zip64: true }], ['Zip64 with the short fields filled in too', { zip64: 'both' as const }], ['the same with something before it', { zip64: 'both' as const, before: noise(300) }], ['with a comment', { comment: 'PK\x05\x06 made by hand' }], ['with something before it', { before: noise(300) }], ['with a few bytes after it', { after: noise(20) }]])('%s', async (_n, o) => {
     const f = zipFile('z.zip', TWO, o), all = await list(f)
     expect(all.map((e) => [e.path, e.size])).toEqual([['Goa/a.jpg', 6], ['Goa/b.jpg', 5000]])
     expect([await text(f, all[0]), (await text(f, all[1])).length]).toEqual(['stored', 5000])
@@ -44,6 +45,7 @@ describe('readZip', () => {
     ['a photo', () => new Blob([noise(5000)]), 'not-zip'],
     ['the first half of one', () => { const z = makeZip([{ name: 'a.jpg', data: noise(9000) }]); return new Blob([z.slice(0, 5000)]) }, 'damaged'],
     ['one whose list is garbage', () => { const z = makeZip([{ name: 'a.jpg', data: 'x' }, { name: 'b.jpg', data: 'x' }]); z[z.length - 22 - 40] = 7; z.fill(9, z.length - 22 - 51, z.length - 22 - 45); return new Blob([z]) }, 'damaged'],
+    ['one whose list would start before the file does', () => { const z = makeZip(TWO); new DataView(z.buffer).setUint32(z.length - 6, z.length, true); return new Blob([z]) }, 'damaged'],
     ['a part of a split zip', () => new Blob([makeZip(TWO, { disks: 1 })]), 'split'],
     ['one that says a photo is larger than the zip', () => new Blob([makeZip([{ name: 'a.jpg', data: 'x', says: { packed: 5e8, size: 5e8 } }])]), 'damaged'],
     ['many photos made of the same bytes', () => new Blob([makeZip(Array.from({ length: 50 }, (_, i) => ({ name: `${i}.jpg`, data: i ? '' : noise(3000), says: { at: 0, packed: 3000, size: 3000 } })))]), 'damaged'],
@@ -81,6 +83,7 @@ describe('openEntry', () => {
         ['one that gives less', { name: 'b.jpg', data: 'abc', deflate: true, says: { size: 4 } }, 'damaged'],
         ['garbage', { name: 'b.jpg', data: Uint8Array.from([255, 255, 255, 255, 1, 2, 3]), says: { method: 8, size: 100 } }, 'damaged'],
         ['a bomb by its own word', { name: 'b.jpg', data: new Uint8Array(1000), deflate: true, says: { size: 900_000_000 } }, 'too-large'],
+        ['one larger than any photo, though it could be true', { name: 'b.jpg', data: randomBytes(3_000_000), deflate: true, says: { size: 500_000_001 } }, 'too-large'],
         ['a locked one', { name: 'b.jpg', data: 'abc', says: { flags: 1 } }, 'locked'],
         ['another way of packing', { name: 'b.jpg', data: 'abc', says: { method: 93 } }, 'method'],
         ['a stored one of two sizes', { name: 'b.jpg', data: 'abc', says: { size: 5 } }, 'damaged'],

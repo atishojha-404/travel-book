@@ -81,12 +81,16 @@ export function titleFits(title: string | null, path: string): boolean {
   return whole === own || (own.length >= CUT && whole.startsWith(own))
 }
 
+/** Whether what a JSON file says is of the photo it was found for. */
+export const fits = (m: Match<unknown>, title: string | null): boolean =>
+  (m.strict ? title?.normalize('NFC') === baseOf(m.of).normalize('NFC') : m.sure || titleFits(title, m.of))
+
 /** The facts of a photo from the first of its files that is readable and its own. */
 export async function factsOf<T>(matches: readonly Match<T>[], read: (json: T) => Promise<string | null>): Promise<GoogleFacts | null> {
   for (const m of matches) {
     const text = await read(m.json).catch(() => null)
     const got = text === null ? null : readSidecar(text)
-    if (got && (m.strict ? got.title?.normalize('NFC') === baseOf(m.of).normalize('NFC') : m.sure || titleFits(got.title, m.of))) return got.facts
+    if (got && fits(m, got.title)) return got.facts
   }
   return null
 }

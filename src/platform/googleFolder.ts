@@ -1,6 +1,6 @@
 // What belongs together in an opened folder that may hold downloads from Google Photos. A name alone proves nothing
 // there: a JSON file is read before anything is concluded from its name, and namesakes of one size are compared.
-import { readSidecar } from '../core/google/sidecar'
+import { fits, readSidecar } from '../core/google/sidecar'
 import { sortGoogle, type Found, type Sorted } from '../core/google/sort'
 import type { TripFile } from './folder'
 import { sameBytes } from './sameBytes'
@@ -21,13 +21,14 @@ async function each<T>(all: readonly T[], run: (it: T) => Promise<void>): Promis
 
 /** `uncompared`: how many were kept beside a namesake only because they are too large to compare. */
 export async function sortFolder(photos: readonly FolderFile[], jsons: readonly FolderFile[], videos: readonly FolderFile[]): Promise<Sorted<FolderFile> & { uncompared: number }> {
-  const real = new Map<FolderFile, boolean>()
-  const sort = () => sortGoogle(photos, jsons, videos, { isGoogle: (j) => real.get(j) ?? true })
+  /** What was read, by file; null for one that is not from Google. */
+  const read = new Map<FolderFile, { title: string | null } | null>()
+  const sort = () => sortGoogle(photos, jsons, videos, { isIts: (m) => { const got = read.get(m.json); return got === undefined || (got !== null && fits(m, got.title)) } })
   let sorted = sort()
   for (;;) {
-    const ask = [...sorted.relied].filter((j) => !real.has(j))
+    const ask = [...sorted.relied].filter((j) => !read.has(j))
     if (!ask.length) break
-    await each(ask, async (j) => { real.set(j, readSidecar(await jsonText(j).catch(() => '')) !== null) })
+    await each(ask, async (j) => { read.set(j, readSidecar(await jsonText(j).catch(() => ''))) })
     sorted = sort()
   }
   let uncompared = 0, next = 0

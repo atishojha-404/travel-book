@@ -40,7 +40,7 @@ export interface Sorted<T> {
   years: Set<string>
   /** Folders with photos that were seen in another folder too. */
   again: Set<string>
-  /** JSON files whose name something was concluded from. */
+  /** With `isIts`: the JSON files it was asked about. */
   relied: Set<T>
   /** Photos of one name and size that may be the same, of which `content` is not known. */
   unsettled: T[][]
@@ -59,9 +59,10 @@ interface Known<T> { it: T; folder: string; base: string; stem: string; ext: str
 
 /**
  * `google`: the files are known to come from Google Photos, so names alone say what an edited copy or a live photo's
- * video is; otherwise a JSON file has to bear it out, one that `isGoogle`.
+ * video is; otherwise a JSON file has to bear it out: one with the
+ * whole name or, where it can be read, one that `isIts` says is Google's and the photo's.
  */
-export function sortGoogle<T extends Found>(photos: readonly T[], jsons: readonly T[], videos: readonly T[], { google = false, isGoogle = () => true }: { google?: boolean; isGoogle?(json: T): boolean } = {}): Sorted<T> {
+export function sortGoogle<T extends Found>(photos: readonly T[], jsons: readonly T[], videos: readonly T[], { google = false, isIts }: { google?: boolean; isIts?(m: Match<T>): boolean } = {}): Sorted<T> {
   const out: Sorted<T> = { jsonOf: new Map(), insteadOf: new Map(), live: new Set(), years: new Set(), again: new Set(), relied: new Set(), unsettled: [] }
   if (!google && !jsons.length) return out
 
@@ -133,11 +134,11 @@ export function sortGoogle<T extends Found>(photos: readonly T[], jsons: readonl
   }
   const own = new Map<T, Match<T>[]>()
   for (const p of all) { const m = matchesOf(p); if (m.length) own.set(p.it, m) }
-  /** Whether a file has a JSON of Google's by its whole name. */
+  /** Whether a file has a JSON of Google's that is surely its own. */
   const bornOut = (matches: readonly Match<T>[] | undefined): boolean => {
-    const sure = matches?.filter((m) => m.sure) ?? []
-    for (const m of sure) out.relied.add(m.json)
-    return sure.some((m) => isGoogle(m.json))
+    if (!isIts) return !!matches?.some((m) => m.sure)
+    for (const m of matches ?? []) out.relied.add(m.json)
+    return !!matches?.some(isIts)
   }
 
   /** The photos of a name without its ending in the same download (or zip), by their endings. */

@@ -112,6 +112,12 @@ describe('the same photo twice', () => {
     const large = await scanFolder(folder, async () => NONE)
     expect([large.items.map((i) => i.standIn), large.uncompared]).toEqual([[undefined, undefined], 1])
   })
+  it('in a folder also when its name was cut short, if the title in the JSON bears it out', async () => {
+    const long = 'Holiday_in_the_mountains_with_everyone_from_home', p = `${long.slice(0, 47)}.jpg`, j = `${long.slice(0, 46)}.json`
+    const files = (title: string) => Object.fromEntries(['Goa', 'Photos from 2024'].flatMap((d) => [[`${G}${d}/${p}`, 'same'], [`${G}${d}/${j}`, sidecar(title, HIS)]]))
+    expect((await scanned(files(`${long}.jpg`))).items.map((i) => i.standIn)).toEqual([undefined, `${G}Goa/${p}`])
+    expect((await scanned(files('Another.jpg'))).items.map((i) => i.standIn ?? i.google)).toEqual([undefined, undefined])
+  })
   it('has the date of the other where only that has a JSON', async () => {
     expect((await brought([zipFile('t.zip', [...one(`${G}Goa/a.jpg`, 'a'), ...one(`${G}Photos from 2024/a.jpg`, 'a', HIS)])])).all).toStrictEqual({ a: ms(HIS) })
     const r = await scanned({ [`${G}Goa/a.jpg`]: 'a', [`${G}Photos from 2024/a.jpg`]: 'a', [`${G}Photos from 2024/a.jpg.json`]: sidecar('a.jpg', HIS) })

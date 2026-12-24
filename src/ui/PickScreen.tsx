@@ -12,7 +12,7 @@ import { decidePhotos, howItStands } from '../core/choose'
 import { setCameraOffset, setKeepHome } from '../core/ops'
 import type { Features } from '../core/score'
 import { useArrangement } from './arrangement'
-import { ChooseView } from './ChooseView'
+import { ChooseView, SEEN_MS } from './ChooseView'
 import { Badge, Button } from './kit'
 import { chosenLook, FROM_FILE, FROM_FILE_LABEL, useSavedLooks } from './LooksDialog'
 import { PageSizeSetting } from './PageSizeSetting'
@@ -97,10 +97,16 @@ export function PickScreen({ items, videos, features = NONE, perDay, onPerDay, o
   const pickedCount = book.picks.filter((id) => pickable.has(id)).length
   const [choosing, setChoosing] = useState(false)
   const chooseButton = useRef<HTMLButtonElement>(null)
+  /** When that view was closed: the second press of a quick double one is not for the photo that comes under it. */
+  const chosenAt = useRef(-Infinity)
   const stands = useMemo(() => howItStands(days, book), [days, book.photos, book.picks]) // eslint-disable-line react-hooks/exhaustive-deps
   const cameras = useMemo(() => [...new Set(items.map((i) => i.camera).filter((c): c is string => !!c))].sort(), [items])
 
+  // Rebuilding asks first, and "Replace my layout" comes where "Rebuild layout" was: not before a double press is over.
+  const buildFromThere = () => { if (hasPages) setTimeout(onBuild, SEEN_MS); else onBuild() }
+
   function toggle(id: string) {
+    if (performance.now() - chosenAt.current < SEEN_MS) return
     const item = picked.has(id) && items.find((i) => i.id === id)
     if (item) dates.unpicked(item)
     apply(decidePhotos(new Map([[id, !picked.has(id)]])), { choice: true })
@@ -188,7 +194,7 @@ export function PickScreen({ items, videos, features = NONE, perDay, onPerDay, o
       {/* In reach wherever the photos are scrolled to, unless a day is being chosen there. */}
       {phone && dates.selected.size === 0 && <div className="tb-pick__foot">{build}</div>}
       <DateBar dates={dates} days={days} />
-      {choosing && <ChooseView days={days} features={features} hasPages={hasPages} onBuild={onBuild} onClose={() => setChoosing(false)} onDates={dates.start} returnFocusTo={chooseButton} />}
+      {choosing && <ChooseView days={days} features={features} hasPages={hasPages} onBuild={buildFromThere} onClose={() => { chosenAt.current = performance.now(); setChoosing(false) }} onDates={dates.start} returnFocusTo={chooseButton} />}
     </div>
   )
 }

@@ -4629,6 +4629,16 @@ html:not([data-size='wide']) .tb-editor__main {
   margin-top: var(--tb-space-2);
 }
 
+.tb-choose__pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--tb-space-2);
+}
+
+.tb-choose__pair > .tb-btn {
+  padding-inline: var(--tb-space-2);
+}
+
 .tb-choose__stack .tb-btn {
   min-height: 48px;
   white-space: normal;
@@ -4653,6 +4663,13 @@ html:not([data-size='wide']) .tb-editor__main {
 
 .tb-choose__number .tb-input::-webkit-inner-spin-button {
   display: none;
+}
+
+/* On a small phone the buttons need its room. */
+@media (max-width: 400px) and (max-height: 640px) {
+  .tb-choose__done {
+    display: none;
+  }
 }
 
 /* A phone on its side: the photo beside everything else. */

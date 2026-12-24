@@ -99,7 +99,7 @@ for (const [where, A, B] of [['at the root', 'rootA', 'rootB'], ['under /travel-
     if (await picture.getAttribute('aria-pressed') !== 'true') await picture.click()
     await expect(picture).toHaveAttribute('aria-pressed', 'true')
     // One by one, with sharper pictures than the grid's. The first two are the same picture.
-    await page.getByRole('button', { name: 'Go through photos one by one' }).click(); await page.getByRole('button', { name: 'Start' }).click()
+    await page.getByRole('button', { name: 'Go through photos one by one' }).click(); await page.waitForTimeout(350); await page.getByRole('button', { name: 'Start' }).click()
     await page.getByRole('button', { name: /^Show .* large$/ }).first().click()
     await expect(page.getByTestId('choose').locator('[data-sharp]')).toBeVisible()
     await page.keyboard.press('Escape'); await page.keyboard.press('Escape')

@@ -41,7 +41,9 @@ async function openOnDevice(page: Page) {
   await d.getByLabel('Name').fill('Nepal'); await d.getByRole('button', { name: 'Make this trip' }).click(); await read(page)
 }
 const view = (page: Page) => page.getByTestId('choose')
-const press = (page: Page, name: string | RegExp) => view(page).getByRole('button', { name }).click()
+/** A press right after the buttons changed doesn't count. */
+const moment = (page: Page) => page.waitForTimeout(350)
+const press = async (page: Page, name: string | RegExp) => { const b = view(page).getByRole('button', { name }); await expect(b).toBeVisible(); await moment(page); await b.click() }
 const kept = (page: Page) => view(page).locator('.tb-choose__goal')
 const title = (page: Page) => view(page).getByRole('heading')
 const photo = (page: Page) => view(page).locator('.tb-choose__shot').first().getAttribute('data-photo')
@@ -95,14 +97,14 @@ test('with the mouse and the keys on a laptop, in two visits, to a book that is 
   const onward = async () => { while (await view(page).locator('.tb-choose__in[data-view=step]').count()) { await look(page); await page.keyboard.press('k'); await page.waitForTimeout(50) } }
   await onward()
   await expect(title(page)).toHaveText('You have your 10 photos')
-  await expect(view(page)).toContainText('photos have no date, so they were not shown')
+  await expect(view(page)).toContainText('photos have no date, so they are not in the book')
   await press(page, 'Keep going'); await onward()
   await expect(view(page)).toContainText('1 dark, small or screenshot photo. Look at it?')
   await press(page, 'Look at it'); await look(page)
   expect(await photo(page)).toBe('IMG-20241105-WA0099.heic')
   await expect(sharp).toBeVisible(); await expect(view(page)).toContainText('Date from the file name')
   await onward()
-  await expect(title(page)).toHaveText('You have seen all your photos')
+  await expect(title(page)).toHaveText('You have gone through all your photos')
   await press(page, 'Build book')
   await expect(page.getByTestId('editor')).toBeVisible({ timeout: 15_000 })
   await expect(page.getByTestId('photo-missing')).toHaveCount(0)
@@ -143,7 +145,7 @@ test('by finger on a phone: a swipe right keeps, one left skips, from the edge n
   const page = await start(browser, [390, 844])
   await openFolder(page)
   await page.getByRole('button', { name: 'Go through photos one by one' }).tap()
-  await view(page).getByRole('spinbutton').fill('10'); await view(page).getByRole('button', { name: 'Start' }).tap(); await look(page)
+  await view(page).getByRole('spinbutton').fill('10'); await moment(page); await view(page).getByRole('button', { name: 'Start' }).tap(); await look(page)
   const cdp = await page.context().newCDPSession(page)
   const drag = async (x: number, x1: number, y = 420, y1 = y, release = true) => {
     const send = (type: 'touchStart' | 'touchMove' | 'touchEnd', p?: [number, number]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [{ x: p[0], y: p[1], id: 1 }] : [] })
@@ -172,6 +174,105 @@ test('by finger on a phone: a swipe right keeps, one left skips, from the edge n
   await page.context().close()
 })
 
+test('by finger with the page zoomed in: one finger looks around, and a pinch never decides', async ({ browser }) => {
+  const page = await start(browser, [390, 844])
+  await openFolder(page)
+  await page.getByRole('button', { name: 'Go through photos one by one' }).tap()
+  // The keyboard is not brought up at first.
+  await expect(view(page).getByRole('spinbutton')).not.toBeFocused()
+  await view(page).getByRole('spinbutton').fill('10'); await moment(page); await view(page).getByRole('button', { name: 'Start' }).tap(); await look(page)
+  const cdp = await page.context().newCDPSession(page)
+  type P = [number, number, number]
+  const touch = async (type: 'touchStart' | 'touchMove' | 'touchEnd', ...points: P[]) => { await cdp.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(([x, y, id]) => ({ x, y, id })) }); await page.waitForTimeout(16) }
+  const seen = () => page.evaluate(() => { const v = visualViewport!; return { scale: v.scale, x: v.offsetLeft, y: v.offsetTop } })
+  const left = page.getByTestId('choose-left'), first = await left.textContent()
+
+  // A drag that becomes a pinch: the photo goes back, and the finger that stays doesn't move it.
+  await touch('touchStart', [150, 420, 1])
+  for (let i = 1; i <= 4; i++) await touch('touchMove', [150 + 15 * i, 420, 1])
+  await expect(view(page).locator('.tb-choose__way')).toHaveText('Keep')
+  await touch('touchStart', [210, 420, 1], [120, 420, 2])
+  await expect(view(page).locator('.tb-choose__way')).toHaveCount(0)
+  await touch('touchEnd', [120, 420, 2]) // the one lifted
+  for (let i = 1; i <= 6; i++) await touch('touchMove', [210 + 20 * i, 420, 1])
+  await touch('touchEnd')
+  await expect(left).toHaveText(first!)
+
+  // Zoomed in: dragged both ways, the view moves over the photo and nothing is decided.
+  await touch('touchStart', [155, 420, 1], [235, 420, 2])
+  let i = 0
+  while ((await seen()).scale < 1.8 && i++ < 25) await touch('touchMove', [155 - 4 * i, 420, 1], [235 + 4 * i, 420, 2])
+  await touch('touchEnd', [235 + 4 * i, 420, 2])
+  for (let k = 1; k <= 6; k++) await touch('touchMove', [155 - 4 * i + 25 * k, 420, 1])
+  await touch('touchEnd')
+  await expect.poll(async () => (await seen()).scale).toBeGreaterThan(1.5)
+  await expect(left).toHaveText(first!)
+  await page.waitForTimeout(400)
+  const drag = async (dx: number) => {
+    const x = dx > 0 ? 60 : 330
+    // It comes down on the photo.
+    expect(await page.evaluate((x) => { const v = visualViewport!; return !!document.elementFromPoint(v.offsetLeft + x, v.offsetTop + 420)?.closest('.tb-choose__stage') }, x)).toBe(true)
+    await touch('touchStart', [x, 420, 1])
+    for (let i = 1; i <= 5; i++) await touch('touchMove', [x + (dx * i) / 5, 420, 1])
+    await touch('touchEnd'); await page.waitForTimeout(500)
+  }
+  await drag(270)
+  const one = await seen()
+  await drag(-270)
+  const other = await seen()
+  expect(other.x - one.x).toBeGreaterThan(20)
+  await drag(270)
+  expect((await seen()).x).toBeLessThan(other.x - 20)
+  await expect(left).toHaveText(first!)
+  await page.context().close()
+})
+
+test('Enter in a group keeps what was chosen, though Skip was clicked before; the number\'s field keeps its keys', async ({ browser }) => {
+  const page = await start(browser, [1440, 900])
+  await openFolder(page); await begin(page, 10)
+  await press(page, 'Skip'); await look(page)
+  await expect(view(page)).toContainText('These 3 look alike')
+  const chosen = view(page).locator('[data-photo][aria-pressed=true]')
+  for (const k of ['1', '2', '3']) await page.keyboard.press(k)
+  const n = await chosen.count()
+  expect(n).toBeGreaterThan(0)
+  await page.keyboard.press('Enter'); await look(page)
+  await expect(kept(page)).toHaveText(`${n} of 10 kept`)
+  // To the number and back.
+  const left = await page.getByTestId('choose-left').textContent()
+  await kept(page).click()
+  const field = view(page).getByRole('spinbutton')
+  await expect(field).toBeFocused()
+  await page.keyboard.press('Backspace'); await expect(field).toHaveValue('')
+  await page.keyboard.type('12'); await moment(page); await page.keyboard.press('Enter'); await look(page)
+  await expect(kept(page)).toHaveText(`${n} of 12 kept`)
+  await expect(page.getByTestId('choose-left')).toHaveText(left!)
+  // Undone by a click, and not again by Enter.
+  await press(page, 'Undo last'); await look(page)
+  await expect(view(page).getByRole('button', { name: /^Keep/ })).toBeFocused()
+  await page.context().close()
+})
+
+test('a double click where the buttons change does what its first press says, and no more', async ({ browser }) => {
+  for (const dim of [[1440, 900], [390, 844]] as Dim[]) {
+    const page = await start(browser, dim), all = () => page.getByTestId('choose-left').textContent()
+    await openFolder(page); await begin(page, 10); await press(page, 'Skip'); await look(page)
+    const left = await all()
+    for (const part of [0.15, 0.45, 0.6]) {
+      await press(page, 'Show DSC_0102.JPG large')
+      const back = view(page).getByRole('button', { name: 'Back to all 3' }), box = (await back.boundingBox())!
+      await moment(page)
+      await back.dblclick({ position: { x: box.width / 2, y: box.height * part } })
+      await expect(back).toHaveCount(0)
+      expect(await all()).toBe(left)
+    }
+    await kept(page).click(); await moment(page)
+    await view(page).getByRole('button', { name: 'Use this number' }).dblclick()
+    expect(await all()).toBe(left)
+    await page.context().close()
+  }
+})
+
 test('every part fits phones and tablets, and can be pressed by a finger', async ({ browser }) => {
   test.setTimeout(120_000)
   await Promise.all(([[320, 568], [390, 844], [844, 390], [568, 320], [820, 1180]] as Dim[]).map(async (dim) => {
@@ -183,15 +284,16 @@ test('every part fits phones and tablets, and can be pressed by a finger', async
       expect(await view(page).locator('.tb-choose__in').evaluate((e) => [e.scrollWidth - e.clientWidth, e.scrollHeight - e.clientHeight]), what(s)).toEqual([0, 0])
     }
     await page.getByRole('button', { name: 'Go through photos one by one' }).tap(); await check('the goal')
-    await view(page).getByRole('spinbutton').fill('10'); await view(page).getByRole('button', { name: 'Start' }).tap(); await look(page)
+    await view(page).getByRole('spinbutton').fill('10'); await moment(page); await view(page).getByRole('button', { name: 'Start' }).tap(); await look(page)
     await check('one photo')
     const at = (await view(page).locator('.tb-choose__shot').boundingBox())!
     expect(Math.max(at.width / dim[0], at.height / dim[1]), what('the photo is large')).toBeGreaterThan(0.5)
     await view(page).getByRole('button', { name: 'Keep', exact: true }).tap(); await look(page); await check('alike ones')
-    await view(page).getByRole('button', { name: /large$/ }).first().tap(); await check('one of them large')
+    await view(page).getByRole('button', { name: /large$/ }).first().tap(); await check('one of them large'); await moment(page)
     await view(page).getByRole('button', { name: /^Back to/ }).tap(); await look(page)
     while (await view(page).locator('.tb-choose__in[data-view=step]').count()) { await look(page); await view(page).getByRole('button', { name: /^Keep/ }).tap(); await page.waitForTimeout(50) }
     await expect(title(page)).toHaveText('You have your 10 photos'); await check('the end')
+    await expect(view(page).getByRole('button', { name: 'Change the number' })).toBeInViewport({ ratio: 1 })
     await page.context().close()
   }))
 })

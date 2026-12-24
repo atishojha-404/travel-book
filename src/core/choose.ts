@@ -4,7 +4,7 @@
 import { correctedTime, groupByDay, type MediaItem } from './media'
 import { MAX_GOAL, MIN_GOAL, type Book } from './model'
 import type { Op } from './ops'
-import { hamming, isNearDup, isRejectedPhoto, pickPhotos, qualityScore, type Features } from './score'
+import { hamming, isNearDup, isRejectedPhoto, pickerOf, pickPhotos, qualityScore, type Features } from './score'
 
 type Day = ReturnType<typeof groupByDay>[number]
 
@@ -174,9 +174,10 @@ export function perDayOf(items: MediaItem[], feats: Map<string, Features>, book:
   const some = groupByDay(items, offsets).filter((d) => d.date !== 'undated' && d.items.some(own)).flatMap((d) => d.items), loose = some.filter(own).length
   if (!loose) return guess
   const off = (picks: string[]) => { const free = picks.filter((id) => !settled.has(id)), same = free.filter((id) => picked.has(id)).length; return free.length + loose - 2 * same }
+  const around = pickerOf(some, feats, offsets, settled), plain = pickerOf(some, feats, offsets)
   let best = guess, least = Infinity
   for (const n of Array.from({ length: hi - lo + 1 }, (_, i) => lo + i).sort((a, b) => Math.abs(a - guess) - Math.abs(b - guess))) {
-    const d = Math.min(off(pickPhotos(some, feats, offsets, n, settled)), off(pickPhotos(some, feats, offsets, n)) + 0.5)
+    const d = Math.min(off(around(n)), off(plain(n)) + 0.5)
     if (d < least) { best = n; least = d }
   }
   return best

@@ -191,23 +191,29 @@ function spreadOut(good: Cand[], n: number): Cand[] {
  * they stay as they are, and the others fill the day up around them to as many as it would have anyway.
  */
 export function pickPhotos(items: MediaItem[], feats: Map<string, Features>, offsets: Record<string, number>, targetPerDay = 8, settled: ReadonlyMap<string, boolean> = new Map()): string[] {
-  const picks: string[] = []
+  return pickerOf(items, feats, offsets, settled)(targetPerDay)
+}
+
+/** The same for any number a day: finding the unlike photos of each day takes nearly all the time, and is done once. */
+export function pickerOf(items: MediaItem[], feats: Map<string, Features>, offsets: Record<string, number>, settled: ReadonlyMap<string, boolean> = new Map()): (targetPerDay: number) => string[] {
+  const days: { always: { id: string; at: number }[]; good: number; kept: number; free: Cand[] }[] = []
   for (const day of groupByDay(items, offsets)) {
     if (day.date === 'undated') continue
-    const cands: Cand[] = [], ids: { id: string; at: number }[] = []
+    const cands: Cand[] = [], always: { id: string; at: number }[] = []
     for (const [at, item] of day.items.entries()) {
       const f = feats.get(item.id)
       const c = f && { id: item.id, t: correctedTime(item, offsets)?.getTime() ?? null, at, f, q: qualityScore(f) }
-      if (settled.get(item.id)) ids.push({ id: item.id, at })
+      if (settled.get(item.id)) always.push({ id: item.id, at })
       if (c && !isRejectedPhoto(item, c.f)) cands.push(c)
     }
     const good = distinct(cands)
-    const n = Math.min(good.length, targetPerDay, Math.max(2, Math.round(good.length * 0.25)))
     // A poor photo that was kept, or a second one of the same thing, takes no place of a good one.
     const kept = distinct(cands.filter((c) => settled.get(c.id)))
     const free = settled.size ? distinct(cands.filter((c) => !settled.has(c.id)), kept) : good
-    ids.push(...spreadOut(free, n - kept.length))
-    picks.push(...ids.sort((a, b) => a.at - b.at).map((c) => c.id))
+    days.push({ always, good: good.length, kept: kept.length, free })
   }
-  return picks
+  return (targetPerDay) => days.flatMap(({ always, good, kept, free }) => {
+    const n = Math.min(good, targetPerDay, Math.max(2, Math.round(good * 0.25)))
+    return [...always, ...spreadOut(free, n - kept)].sort((a, b) => a.at - b.at).map((c) => c.id)
+  })
 }

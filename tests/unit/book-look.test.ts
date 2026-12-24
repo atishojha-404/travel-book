@@ -571,3 +571,22 @@ describe('a look in another language', () => {
     }
   })
 })
+
+describe('the printer at home', () => {
+  const home = { paper: 'Letter' as const, turn: 'hand' as const, stackAsItLies: true as const }
+  const from = (homePrint?: Book['homePrint']) => lookOf(book([], homePrint ? { homePrint } : {}))
+  const onto = (look: Look, homePrint?: Book['homePrint']) => applyLook(look, { pageSize: false })(book([], homePrint ? { homePrint } : {})).homePrint
+  test('paper and turning go with the look, to a book that has none set', () => {
+    expect(from(home).homePrint).toEqual(home)
+    expect(from()).not.toHaveProperty('homePrint')
+    expect(cleanLook(JSON.parse(JSON.stringify(from(home))))!.homePrint).toEqual(home)
+    expect(cleanLook({ ...from(), homePrint: { paper: 'B5' } })).not.toHaveProperty('homePrint')
+    expect(onto(from(home))).toEqual(home)
+    expect(onto(from())).toBeUndefined()
+  })
+  test('what the book has set stays; the stack is not mixed into another turning', () => {
+    expect(onto(from(home), { paper: 'A3' })).toEqual({ ...home, paper: 'A3' })
+    expect(onto(from(home), { turn: 'hand' })).toEqual({ paper: 'Letter', turn: 'hand' })
+    expect(onto(from(), home)).toEqual(home)
+  })
+})

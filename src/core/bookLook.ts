@@ -11,7 +11,7 @@ import { restyleBook, setBackDesign, setCoverAs, type CoverOpts } from './look'
 import type { MediaItem } from './media'
 import {
   FILTER_IDS, FRAMES, LOOK_KINDS,
-  type BackChoice, type Book, type CoverChoice, type PageKind, type CoverDesign, type Element, type FilterId, type FrameId, type LookKind, type Mm, type Page, type PageLook, type PhotoRole, type PrintShop, type StyleId,
+  type BackChoice, type Book, type CoverChoice, type PageKind, type CoverDesign, type Element, type FilterId, type FrameId, type HomePrint, type LookKind, type Mm, type Page, type PageLook, type PhotoRole, type PrintShop, type StyleId,
 } from './model'
 import { setAllPhotoFilters, setAllPhotoFrames, setPagePaper, setPaperForKind, paperOf, withPaper, type Op, type PaperPatch } from './ops'
 import { coverChoice, coverPaper, currentCover, effectiveBack, samePaper, stylePaper } from './styles'
@@ -35,6 +35,8 @@ export interface Look {
   /** Most used filter of the day photos (null: none); missing when the book has none. */
   filter?: FilterId | null
   printShop?: PrintShop
+  /** The printer at home is the same one for the next trip. */
+  homePrint?: HomePrint
   copyNameOnCover?: boolean
   /** The book language, English included; a look saved before languages has none and keeps the book's. */
   lang?: LangId
@@ -142,6 +144,7 @@ export function lookOf(book: Book, items: readonly MediaItem[] = []): Look {
     ...(frame !== undefined ? { frame } : {}),
     ...(filter !== undefined ? { filter } : {}),
     ...(book.printShop ? { printShop } : {}),
+    ...(book.homePrint ? { homePrint: { ...book.homePrint } } : {}),
     ...(book.copyNameOnCover !== undefined ? { copyNameOnCover: book.copyNameOnCover } : {}),
     lang: book.lang ?? 'en',
   }
@@ -254,6 +257,13 @@ function withLookBack(b: Book, look: LookBack | undefined, items: readonly Media
   return setBackParts(out, look, [...items])
 }
 
+/** The look's paper and turning for a book that has none set. What to do with the stack goes with the turning it was tried for. */
+function withHomePrint(own: HomePrint | undefined, look: HomePrint | undefined): { homePrint?: HomePrint } {
+  const { paper, ...turning } = look ?? {}
+  const merged: HomePrint = { ...(paper ? { paper } : {}), ...(own?.turn || own?.stackAsItLies ? {} : turning), ...own }
+  return Object.keys(merged).length ? { homePrint: merged } : {}
+}
+
 /**
  * Apply a look in one step: the style, both covers (the back only when the look says something about it), the page size
  * and margins (only with `pageSize`), the print-shop settings and name-on-cover, then the papers, frame and filter, which
@@ -284,6 +294,7 @@ export const applyLook = (look: Look, opts: { pageSize: boolean; items?: readonl
   out = {
     ...rest,
     ...(printShop ? { printShop } : {}),
+    ...withHomePrint(b.homePrint, look.homePrint),
     ...(look.copyNameOnCover !== undefined ? { copyNameOnCover: look.copyNameOnCover } : {}),
   }
 

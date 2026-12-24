@@ -48,19 +48,43 @@ export async function buildPdf(book: Book, s: ExportSettings, deps: ExportDeps, 
   return doc.save()
 }
 
-/**
- * Builds every planned file one after another (each photo window encoded once and reused), writing
- * each to `exports/` as soon as it is done when the folder is writable; otherwise downloads them.
- */
+/** One file of an export run: `steps` are the pages drawn for it, `pages` the pages in it. */
+export interface ExportJob { fileName: string; steps: number; pages: number; /** No use without the next file, so the two are written together or not at all. */ withNext?: true; build(deps: ExportDeps, run: { cache: AssetCache; signal?: AbortSignal; onPage(): void }): Promise<Uint8Array> }
+export interface ExportOptions { signal?: AbortSignal; download?: (name: string, blob: Blob) => void }
+
+/** Builds every planned file of the book. */
 export async function exportAll(
   book: Book, s: ExportSettings, deps: ExportDeps, folder: TripFolder | null,
   onProgress: (p: ExportProgress) => void,
-  opts: { signal?: AbortSignal; download?: (name: string, blob: Blob) => void } = {},
+  opts: ExportOptions = {},
+): Promise<ExportResult> {
+  // plannedFiles puts each cover file right after its inside file, whose page count sets the spine.
+  let insideCount = 0
+  const jobs = plannedFiles(book, s).map((c): ExportJob => {
+    if (c.part === 'inside') insideCount = c.pages.length
+    const inside = insideCount
+    return {
+      // A cover file's two pages are its two panels.
+      fileName: c.fileName, steps: c.pages.length, pages: c.part === 'cover' ? 1 : c.pages.length,
+      build: (runDeps, run) => (c.part === 'cover'
+        ? buildCoverPdf(book, s, runDeps, c.pages[0], c.pages[1], inside, c.volume, c.member, run)
+        : buildPdf(book, s, runDeps, c.member, { ...run, pages: c.pages })),
+    }
+  })
+  return runJobs(book, jobs, fileNameFor(book.title, null, 'zip'), deps, folder, onProgress, opts)
+}
+
+/**
+ * Builds the files one after another (each photo window encoded once and reused), writing each to `exports/` as soon
+ * as it is done when the folder is writable; otherwise downloads them, several as one zip called `zipName`.
+ */
+export async function runJobs(
+  book: Book, jobs: ExportJob[], zipName: string, deps: ExportDeps, folder: TripFolder | null,
+  onProgress: (p: ExportProgress) => void,
+  opts: ExportOptions = {},
 ): Promise<ExportResult> {
   const t0 = performance.now()
-  const planned = plannedFiles(book, s)
-  // A cover file's two pages are its two panels.
-  const total = planned.reduce((n, f) => n + f.pages.length, 0)
+  const total = jobs.reduce((n, f) => n + f.steps, 0)
   const cache = newAssetCache()
   const missingIds = new Set<string>()
   const missingStickers = new Set<string>()
@@ -76,26 +100,23 @@ export async function exportAll(
   const files: ExportResult['files'] = []
   // Several downloaded PDFs become one zip, fed as each file finishes: only one PDF is held in memory at a time
   // besides the zip's own (Blob) parts.
-  const zip = !toFolder && planned.length > 1 ? zipWriter() : null
+  const zip = !toFolder && jobs.length > 1 ? zipWriter() : null
   let single: { name: string; blob: Blob } | null = null
+  // Files for the folder that wait for the one they belong with.
+  let waiting: { name: string; blob: Blob }[] = []
   let done = 0
 
   try {
-  // plannedFiles puts each cover file right after its inside file, whose page count sets the spine.
-  let insideCount = 0
-  for (const [i, c] of planned.entries()) {
-    onProgress({ done, total, copy: i, copies: planned.length, fileName: c.fileName })
-    const run = {
-      cache, signal: opts.signal,
-      onPage: () => { done++; onProgress({ done, total, copy: i, copies: planned.length, fileName: c.fileName }) },
-    }
-    if (c.part === 'inside') insideCount = c.pages.length
-    const bytes = c.part === 'cover'
-      ? await buildCoverPdf(book, s, runDeps, c.pages[0], c.pages[1], insideCount, c.volume, c.member, run)
-      : await buildPdf(book, s, runDeps, c.member, { ...run, pages: c.pages })
+  for (const [i, c] of jobs.entries()) {
+    const report = () => onProgress({ done, total, copy: i, copies: jobs.length, fileName: c.fileName })
+    report()
+    const bytes = await c.build(runDeps, { cache, signal: opts.signal, onPage: () => { done++; report() } })
     if (opts.signal?.aborted) throw abortError()
-    files.push({ name: c.fileName, size: bytes.byteLength, pages: c.part === 'cover' ? 1 : c.pages.length })
-    if (toFolder) await folder!.writeFile(`exports/${c.fileName}`, new Blob([bytes as BlobPart], { type: 'application/pdf' }))
+    files.push({ name: c.fileName, size: bytes.byteLength, pages: c.pages })
+    if (toFolder) {
+      waiting.push({ name: c.fileName, blob: new Blob([bytes as BlobPart], { type: 'application/pdf' }) })
+      if (!c.withNext) { await writeTogether(folder!, waiting); waiting = [] }
+    }
     else if (zip) zip.add(c.fileName, bytes)
     else single = { name: c.fileName, blob: new Blob([bytes as BlobPart], { type: 'application/pdf' }) }
   }
@@ -105,7 +126,7 @@ export async function exportAll(
 
   let downloadName: string | undefined
   if (zip) {
-    downloadName = fileNameFor(book.title, null, 'zip')
+    downloadName = zipName
     download(downloadName, zip.finish())
   } else if (single) {
     downloadName = single.name
@@ -118,6 +139,18 @@ export async function exportAll(
     missingStickers: [...missingStickers].map((id) => stickerPath.get(id) ?? id),
     missingLetters: [...missingLetters],
     target: toFolder ? 'folder' : 'download', downloadName, ms: performance.now() - t0 }
+}
+
+/** Writes files that belong together. A browser can't write two at once: when a later one fails, it is said which are already there. */
+async function writeTogether(folder: TripFolder, files: { name: string; blob: Blob }[]) {
+  const written: string[] = []
+  for (const { name, blob } of files) {
+    try { await folder.writeFile(`exports/${name}`, blob) } catch (e) {
+      if (!written.length) throw e
+      throw new Error(`“${written.join('”, “')}” is new, but “${name}” could not be written. Don't print them together: make them again. (${e instanceof Error ? e.message : String(e)})`)
+    }
+    written.push(name)
+  }
 }
 
 /** Stored (not deflated) zip: the PDFs are mostly JPEG data already. Files are added one at a time. */

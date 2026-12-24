@@ -65,7 +65,7 @@ export function splitPoints(pages: Page[], count: number): number[] {
 
 /** "Volume 2 · Days 7–12", "Volume 2 · Day 7" or "Volume 2" (in `lang`), from the days on the volume's pages. */
 export function volumeLabel(v: number, pages: Page[], lang: LangId = 'en'): string {
-  const days = pages.flatMap(p => (p.day === undefined ? [] : [p.day]))
+  const days = pages.flatMap(p => (p.day === undefined || p.kind === 'cover' || p.kind === 'back' ? [] : [p.day]))
   if (!days.length) return volumeLine(lang, v, null, null)
   return volumeLine(lang, v, Math.min(...days), Math.max(...days))
 }

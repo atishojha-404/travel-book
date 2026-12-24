@@ -4229,6 +4229,15 @@ html:not([data-size='wide']) .tb-editor__main {
   margin: 0;
 }
 
+/* Booklet to print at home (Export). */
+.tb-booklet > :is(.tb-export__progress, .tb-export__notice, .tb-export__result) { margin-top: var(--tb-space-3); }
+.tb-booklet__hint { margin: var(--tb-space-1) 0 var(--tb-space-3); }
+.tb-booklet__under { margin-inline-start: var(--tb-space-5); }
+.tb-booklet__plan { margin: var(--tb-space-4) 0 var(--tb-space-3); }
+.tb-booklet__split { flex-wrap: wrap; align-items: center; margin-top: var(--tb-space-2); cursor: default; }
+.tb-booklet__split input[type='checkbox'] { margin: 0; }
+.tb-booklet__steps { margin: var(--tb-space-3) 0; padding-inline-start: var(--tb-space-5); }
+
 /* The More prompts dialog: one button per prompt. */
 .tb-prompts { display: flex; flex-direction: column; gap: 2px; margin: 8px 0; max-height: 50vh; overflow-y: auto; }
 .tb-prompts .tb-btn { justify-content: flex-start; text-align: left; }

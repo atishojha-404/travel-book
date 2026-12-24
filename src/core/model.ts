@@ -137,11 +137,17 @@ export const LOOK_KINDS: readonly LookKind[] = ['content', 'notes', 'crew', 'ded
 export interface PageLook { papers?: Partial<Record<LookKind, PaperPatch>>; frame?: FrameId; filter?: FilterId | null }
 /** Print-shop cover settings; a missing spine/wrap/page limit means "work it out / use the default". */
 export interface PrintShop { binding: 'softcover' | 'hardcover'; spineMm?: Mm; wrapMm?: Mm; maxPages?: number }
+export const HOME_PAPERS = ['A4', 'Letter', 'A3', 'Tabloid'] as const
+/** How the backs get printed: both sides over the short or the long edge, or one side at a time, turning the stack by hand. */
+export const HOME_TURNS = ['short', 'long', 'hand'] as const
+/** The booklet to print at home; what is missing means "work it out / use the default". */
+export interface HomePrint { paper?: (typeof HOME_PAPERS)[number]; turn?: (typeof HOME_TURNS)[number]; /** By hand: the stack goes back in as it lies, not turned over, so the last sheet's back comes first. */ stackAsItLies?: true }
 export interface Book {
   version: 1; title: string; author: string; dateRange: [string, string] | null
   theme: StyleId; cover?: CoverChoice; backCover?: BackChoice; trim: { w: Mm; h: Mm; preset: string }; bleed: Mm; safe: Mm; gutterSafe: Mm
   copyNameOnCover?: boolean
   printShop?: PrintShop
+  homePrint?: HomePrint
   pageLook?: PageLook
   /** The book language; absent means English. */
   lang?: Exclude<LangId, 'en'>

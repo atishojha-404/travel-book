@@ -10,7 +10,7 @@ import type { Look } from './bookLook'
 import { LANGS, SAY_KEYS, type LangId, type Said, type SayArg, type SayKey } from './lang'
 import { DOODLE_MAX_NUMBERS, DOODLE_MAX_STROKES, DOODLE_PT_MARGIN } from './doodle'
 import { isBackPhoto } from './backRoles'
-import { BACK_LINES, BACK_PARTS, FILTER_IDS, FRAMES, LOOK_KINDS, MAX_GOAL, MAX_PHOTO_LOOKS, MIN_GOAL, PATTERN_IDS, PIECE_KINDS, PLACE_MAX_CHARS, TITLE_PLACES, type BackChoice, type BackPage, type BackPart, type Book, type Box, type Choosing, type CoverChoice, type CrewMember, type Element, type LaidPage, type PageLook, type PhotoLook, type PhotoRef, type PieceKind, type Stroke } from './model'
+import { BACK_LINES, BACK_PARTS, FILTER_IDS, FRAMES, HOME_PAPERS, HOME_TURNS, LOOK_KINDS, MAX_GOAL, MAX_PHOTO_LOOKS, MIN_GOAL, PATTERN_IDS, PIECE_KINDS, PLACE_MAX_CHARS, TITLE_PLACES, type BackChoice, type BackPage, type BackPart, type Book, type Box, type Choosing, type CoverChoice, type CrewMember, type Element, type LaidPage, type PageLook, type PhotoLook, type PhotoRef, type PieceKind, type Stroke } from './model'
 import { QR_CAPTION_MM, QR_MIN_W, cleanQrCaption, cleanQrLink, qrBoxHeight } from './qrCode'
 import { MOOD, PIECE_FIELDS, WEATHER } from './pieces'
 import { MAX_TRIM_MM, MIN_TRIM_MM, PRINT_MARGIN_LIMITS, PRINT_SHOP_LIMITS, SIZE_PT_LIMITS } from './units'
@@ -33,7 +33,7 @@ export interface ToJsonOptions { savedAt?: string; userStickerData?: Record<stri
 // ---- writing ---------------------------------------------------------------------------------------
 
 const TOP_ORDER = [
-  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'cover', 'backCover', 'trim', 'bleed', 'safe', 'gutterSafe', 'copyNameOnCover', 'printShop', 'pageLook', 'lang', 'langReady', 'keepHome', 'choosing',
+  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'cover', 'backCover', 'trim', 'bleed', 'safe', 'gutterSafe', 'copyNameOnCover', 'printShop', 'homePrint', 'pageLook', 'lang', 'langReady', 'keepHome', 'choosing',
   'photos', 'picks', 'crew', 'pages', 'cameraOffsetsMin', 'userStickers', 'userStickerData',
 ]
 const FIRST = ['id', 'type', 'kind']
@@ -338,6 +338,14 @@ function cleanPrintShop(v: unknown): Book['printShop'] {
   return out
 }
 
+/** Each part that is not one of the known values is dropped; nothing left, nothing kept. */
+function cleanHomePrint(v: unknown): Book['homePrint'] {
+  if (!isObj(v)) return undefined
+  const paper = HOME_PAPERS.find((p) => p === v.paper), turn = HOME_TURNS.find((t) => t === v.turn)
+  const out = { ...(paper ? { paper } : {}), ...(turn ? { turn } : {}), ...(v.stackAsItLies === true ? { stackAsItLies: true as const } : {}) }
+  return Object.keys(out).length ? out : undefined
+}
+
 /**
  * A paper a look carries: a known background, a #rrggbb colour and a 0..1 fade, or nothing when any is wrong (a
  * paper without its colour would be another paper). Never a background photo: that belongs to its trip.
@@ -489,6 +497,7 @@ export function cleanLook(v: unknown): Look | null {
   const papers: Look['papers'] = {}
   for (const k of LOOK_KINDS) { const p = cleanLookPaper(v.papers[k]); if (p) papers[k] = p }
   const printShop = v.printShop === undefined ? undefined : cleanPrintShop(v.printShop)
+  const homePrint = cleanHomePrint(v.homePrint)
   // A look never carries the spine width: it is measured for one book's page count.
   if (printShop) delete printShop.spineMm
   // An unknown illustration is dropped alone; an illustrated cover without one shows the first.
@@ -508,6 +517,7 @@ export function cleanLook(v: unknown): Look | null {
     ...(v.frame !== undefined ? { frame: v.frame as Look['frame'] } : {}),
     ...(v.filter !== undefined ? { filter: v.filter as Look['filter'] } : {}),
     ...(printShop ? { printShop } : {}),
+    ...(homePrint ? { homePrint } : {}),
     ...(v.copyNameOnCover !== undefined ? { copyNameOnCover: v.copyNameOnCover as boolean } : {}),
     // A look keeps its language, English included; an unknown one is dropped, so applying keeps the book's.
     ...(inList(LANGS, v.lang) ? { lang: v.lang as LangId } : {}),
@@ -554,6 +564,9 @@ export function parseProject(text: string): Project {
   const book = Object.fromEntries(TOP_ORDER.filter((k) => k !== 'savedAt' && k !== 'userStickerData' && k in raw).map((k) => [k, raw[k]])) as unknown as Book
   if (printShop) book.printShop = printShop
   else delete book.printShop
+  const homePrint = cleanHomePrint(raw.homePrint)
+  if (homePrint) book.homePrint = homePrint
+  else delete book.homePrint
   const pageLook = cleanPageLook(raw.pageLook)
   if (pageLook) book.pageLook = pageLook
   else delete book.pageLook

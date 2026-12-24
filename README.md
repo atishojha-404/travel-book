@@ -36,6 +36,8 @@ account to make, and your photos are never uploaded.
 - **Exports print-ready PDFs.** Proper bleed and trim boxes, photos at 300 dpi, page count padded
   to a multiple of four, text drawn as vector outlines. A smaller "screen" version is there for
   sharing on a phone.
+- **Makes a booklet to print at home.** Two pages on each side of a sheet, in the right order to fold and staple, with a
+  test sheet that shows whether your printer turns the backs the right way.
 - **Keeps your work.** The book is saved next to your photos as `travelbook.json`, with an
   autosave in the browser, so you can come back and keep editing later.
 - **Fits phones and tablets.** The book gets the screen, and what stands beside it on a laptop comes in drawers.
@@ -140,6 +142,9 @@ app; the browser asks whether to delete its data as well.
 - **Print** quality resamples photos to 300 dpi at the printed size (never upscaled past the
   original pixels) at high JPEG quality. **Screen** quality uses 150 dpi: much smaller files for
   sharing on a phone, not for printing. PDFs are sRGB.
+- **At home:** "Booklet to print at home" on Export makes A4, Letter, A3 or Tabloid sheets with two pages on each side.
+  Print the **test sheet** first: it says whether the setting fits your printer, and what to choose if not. Print at actual
+  size (100%); pages keep a white edge, as home printers can't print to the edge of the paper. Above 15 sheets, split the book.
 - Send the print shop the PDF as is. Text is drawn as vector outlines, so no fonts need to be
   embedded and Devanagari and other scripts print correctly.
 

@@ -17,7 +17,7 @@ A card on Export, **Booklet to print at home**, after the print-shop export:
 - **How your printer prints the backs**:
   - Both sides, flip on short edge (the usual one)
   - Both sides, flip on long edge (the backs are turned round for you)
-  - One side at a time (you turn the stack over yourself), with "Print the backs in the opposite order"
+  - One side at a time (you print the backs yourself), with "My printer needs the stack put back without turning it over"
 - **What comes out**: "5 sheets of A4: 20 pages, 2 of them blank. Each page is 140 × 197 mm."
 - Above 15 sheets in one fold, a warning, and **Split into N booklets**, each with a cover of its own.
 - **Three or four steps** in plain words, for the choice made: print, fold, staple.
@@ -48,16 +48,27 @@ a back cover gets them at its end instead: the other exports put them before the
 **Turning.**
 - *Short edge*: both sides upright in the file. This is how every booklet program does it.
 - *Long edge*: the whole back side is turned by 180°.
-- *One side at a time*: two files, "1 fronts" and "2 backs". Turning the stack over puts the first sheet back on top, so the
-  backs come in the same order as the fronts. Printers whose paper goes back in without being turned over take the last sheet
-  first: the tick box. Backs that are upside down need no other file: turn the stack half round before putting it back in.
+- *One side at a time*: two files, "1 fronts" and "2 backs", and one question: is the stack turned over before it goes back in, or does it go
+  back as it lies? Which one is right depends on how the sheets come out and on which side of the paper the printer prints, so half
+  of all printers need the one, half the other. Turned over, the first sheet is on top, and the backs come in the order of the fronts; as it lies the last
+  sheet is on top, and they come the other way round. So the one tick box drives the order, the steps and the hint: the order can't be chosen apart from what is done with the stack.
+  Backs that are upside down need no other file: the stack is turned half round before it goes in.
+- Fronts and backs are written to the folder together, once both are made. A browser can't write two files at once; when the second one can't be written, the message says
+  that the first is new already.
 - The PDF also carries the wish (both sides, which edge, actual size) for the programs that heed it. The steps say it too.
 
 **Test sheet.** One sheet made like a booklet of four pages, by the very same code, so it can't differ from the real one: big
 numbers 1 to 4, "Fold here" and a line on the fold. Page 1 says how to look at it, pages 2 and 3 say which other choice to take when
-they are upside down, page 4 shows a frame the size of the book's pages. For one side at a time it is two sheets, as one can't show whether the order is right.
+they are upside down, page 4 shows a frame the size of the book's pages.
 
-**Thickness.** Office staplers take 15 to 25 sheets. The warning comes above 15 (60 pages). Splitting uses the existing volumes:
+One side at a time it is two sheets, as one can't show whether the order is right. All the words are on the front page, one thing at a time, "the first that fits":
+backs printed on top of the fronts, then upside down, then out of order. Upside-down backs also leave the numbers out of order, so
+a cure for the order must not be met first. The words stand above and below a middle band that alone holds the numbers of the backs, so they can be read
+when the backs were printed over them, either way up. The card says the first cure too. The tests follow the words themselves on a paper model of every
+such printer, from every start (turned over or not, half round or not, ticked or not), and get to a right booklet in at most three cures.
+
+**Thickness.** Office staplers take 15 to 25 sheets. The warning comes above 15 (60 pages). The split first offered is the smallest that leaves
+no booklet above 15, as each adds a cover, a back and blanks; one that is above is marked. Splitting uses the existing volumes:
 each is a whole booklet with cover, volume line and back, cut between days and never inside a panorama. Sections sewn into
 one book are bookbinding, and are left out.
 
@@ -67,6 +78,7 @@ at two thirds takes less memory than in the full-size book.
 
 **Remembering.** Paper and turning are kept in the book, as the print-shop settings are: optional `homePrint`,
 `version` stays 1, an older app ignores it, a bad value is dropped. Each change is one undo step. Splitting isn't kept, as for volumes.
+Saved looks carry both to the next book, which is printed on the same printer; what that book already has set stays.
 
 **Paper to start with.** Letter where the device's time zone is in a country that uses it, else A4. The browser's
 language would say Letter for everyone who never changed "English (US)".

@@ -4,7 +4,7 @@ import { newBook, uid, type Book, type Element, type Page } from '../../src/core
 import { setHomePrint } from '../../src/core/ops'
 import { parseProject, toJson } from '../../src/core/serialize'
 import { pageSide } from '../../src/core/layout/spreads'
-import { MARGIN_MM, PAPERS, bookletPages, bookletSides, homePrintOf, isBlank, maxBooklets, placePage, plannedBooklets, usualPaper, type BookletSettings, type SheetSide } from '../../src/core/pdf/booklet'
+import { MARGIN_MM, PAPERS, bookletPages, bookletSides, homePrintOf, isBlank, maxBooklets, placePage, plannedBooklets, suggestedBooklets, usualPaper, MOST_SHEETS, type BookletSettings, type SheetSide } from '../../src/core/pdf/booklet'
 import { print, readingOrder, upright, type Printer } from './foldSheets'
 
 const page = (kind: Page['kind'], elements: Element[] = [], more: Partial<Page> = {}): Page => ({ id: uid(), kind, background: 'plain', elements, ...more })
@@ -17,7 +17,7 @@ function bookOf(n: number, back = true): Book {
   return b
 }
 const ids = (n: number) => Array.from({ length: n }, (_, i) => i)
-const settings: BookletSettings = { quality: 'print', perPerson: false, includePlainCopy: true, paper: 'A4', turn: 'short', backsReversed: false, booklets: 1 }
+const settings: BookletSettings = { quality: 'print', perPerson: false, includePlainCopy: true, paper: 'A4', turn: 'short', stackAsItLies: false, booklets: 1 }
 
 describe('folding the sheets again gives the book', () => {
   const ways: [string, 'short' | 'long' | 'hand', boolean, Printer][] = [
@@ -101,6 +101,25 @@ describe('bookletPages', () => {
     }
   })
 
+  test('the suggested split leaves no booklet over 15 sheets, and is the smallest that does', () => {
+    const thickest = (b: Book, n: number) => Math.max(...bookletPages(b, null, n).map((p) => p.length / 4))
+    for (const back of [true, false]) for (let n = 61; n <= 300; n += 7) {
+      const b = bookOf(n, back), k = suggestedBooklets(b)
+      expect(thickest(b, k), `${n}`).toBeLessThanOrEqual(MOST_SHEETS)
+      if (k > 2) expect(thickest(b, k - 1), `${n}`).toBeGreaterThan(MOST_SHEETS)
+    }
+    expect(suggestedBooklets(bookOf(120))).toBe(3) // 2 would be 15 and 16 sheets
+  })
+
+  test('a book that can not be cut so small gets the split whose thickest booklet is thinnest', () => {
+    const b = bookOf(100)
+    b.pages[70] = page('dedication') // only what comes after it is cut
+    const thickest = (n: number) => Math.max(...bookletPages(b, null, n).map((p) => p.length / 4))
+    const all = Array.from({ length: maxBooklets(b) - 1 }, (_, i) => thickest(i + 2))
+    expect(Math.min(...all)).toBeGreaterThan(MOST_SHEETS)
+    expect(thickest(suggestedBooklets(b))).toBe(Math.min(...all))
+  })
+
   test('no pages, no booklet', () => expect(bookletPages(newBook('T', ''), null)).toEqual([]))
 })
 
@@ -138,18 +157,18 @@ describe('what is remembered', () => {
     const b = setHomePrint({ turn: 'long' })(setHomePrint({ paper: 'A3' })(bookOf(4)))
     expect(b.homePrint).toEqual({ paper: 'A3', turn: 'long' })
     expect(setHomePrint({ turn: 'long' })(b)).toBe(b)
-    expect(setHomePrint({ backsReversed: undefined })({ ...b, homePrint: { backsReversed: true } })).not.toHaveProperty('homePrint')
+    expect(setHomePrint({ stackAsItLies: undefined })({ ...b, homePrint: { stackAsItLies: true } })).not.toHaveProperty('homePrint')
     expect(parseProject(toJson(b)).book.homePrint).toEqual({ paper: 'A3', turn: 'long' })
   })
   test('bad saved values are dropped, the rest is kept, and a book without any opens as it was', () => {
     const read = (homePrint: unknown) => parseProject(JSON.stringify({ ...JSON.parse(toJson(bookOf(4))), homePrint })).book
-    expect(read({ paper: 'B5', turn: 'long', backsReversed: 'yes' }).homePrint).toEqual({ turn: 'long' })
+    expect(read({ paper: 'B5', turn: 'long', stackAsItLies: 'yes' }).homePrint).toEqual({ turn: 'long' })
     for (const bad of [{ paper: 'constructor' }, {}, null, 'A4', [], 7]) expect(read(bad)).not.toHaveProperty('homePrint')
     expect(parseProject(toJson(bookOf(4))).book).not.toHaveProperty('homePrint')
   })
   test('to begin with: the paper of the country, both sides on the short edge', () => {
-    expect(homePrintOf(bookOf(4), 'Asia/Kathmandu')).toEqual({ paper: 'A4', turn: 'short', backsReversed: false })
-    expect(homePrintOf({ ...bookOf(4), homePrint: { paper: 'A3', turn: 'hand', backsReversed: true } }, 'America/New_York')).toEqual({ paper: 'A3', turn: 'hand', backsReversed: true })
+    expect(homePrintOf(bookOf(4), 'Asia/Kathmandu')).toEqual({ paper: 'A4', turn: 'short', stackAsItLies: false })
+    expect(homePrintOf({ ...bookOf(4), homePrint: { paper: 'A3', turn: 'hand', stackAsItLies: true } }, 'America/New_York')).toEqual({ paper: 'A3', turn: 'hand', stackAsItLies: true })
     for (const z of ['America/New_York', 'America/Toronto', 'America/Mexico_City', 'US/Pacific', 'Pacific/Honolulu', 'Asia/Manila']) expect(usualPaper(z), z).toBe('Letter')
     for (const z of ['Europe/London', 'America/Sao_Paulo', 'America/Argentina/Buenos_Aires', 'America/Lima', 'Asia/Kolkata', 'UTC', undefined]) expect(usualPaper(z), z).toBe('A4')
   })

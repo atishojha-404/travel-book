@@ -342,7 +342,7 @@ function cleanPrintShop(v: unknown): Book['printShop'] {
 function cleanHomePrint(v: unknown): Book['homePrint'] {
   if (!isObj(v)) return undefined
   const paper = HOME_PAPERS.find((p) => p === v.paper), turn = HOME_TURNS.find((t) => t === v.turn)
-  const out = { ...(paper ? { paper } : {}), ...(turn ? { turn } : {}), ...(v.backsReversed === true ? { backsReversed: true as const } : {}) }
+  const out = { ...(paper ? { paper } : {}), ...(turn ? { turn } : {}), ...(v.stackAsItLies === true ? { stackAsItLies: true as const } : {}) }
   return Object.keys(out).length ? out : undefined
 }
 
@@ -497,6 +497,7 @@ export function cleanLook(v: unknown): Look | null {
   const papers: Look['papers'] = {}
   for (const k of LOOK_KINDS) { const p = cleanLookPaper(v.papers[k]); if (p) papers[k] = p }
   const printShop = v.printShop === undefined ? undefined : cleanPrintShop(v.printShop)
+  const homePrint = cleanHomePrint(v.homePrint)
   // A look never carries the spine width: it is measured for one book's page count.
   if (printShop) delete printShop.spineMm
   // An unknown illustration is dropped alone; an illustrated cover without one shows the first.
@@ -516,6 +517,7 @@ export function cleanLook(v: unknown): Look | null {
     ...(v.frame !== undefined ? { frame: v.frame as Look['frame'] } : {}),
     ...(v.filter !== undefined ? { filter: v.filter as Look['filter'] } : {}),
     ...(printShop ? { printShop } : {}),
+    ...(homePrint ? { homePrint } : {}),
     ...(v.copyNameOnCover !== undefined ? { copyNameOnCover: v.copyNameOnCover as boolean } : {}),
     // A look keeps its language, English included; an unknown one is dropped, so applying keeps the book's.
     ...(inList(LANGS, v.lang) ? { lang: v.lang as LangId } : {}),

@@ -5,8 +5,8 @@ import { FileCheck, Printer } from 'lucide-react'
 import type { MediaItem } from '../core/media'
 import { HOME_PAPERS, HOME_TURNS, type Book, type ExportSettings } from '../core/model'
 import { setHomePrint } from '../core/ops'
-import { MOST_SHEETS, PAPERS, bookletPages, homePrintOf, isBlank, maxBooklets, placePage, type BookletSettings, type HomePaper } from '../core/pdf/booklet'
-import { REVERSE_NAME, TURN_NAMES } from '../core/pdf/bookletTest'
+import { MOST_SHEETS, PAPERS, bookletPages, homePrintOf, isBlank, maxBooklets, placePage, suggestedBooklets, type BookletSettings, type HomePaper } from '../core/pdf/booklet'
+import { STACK_NAME, TURN_NAMES, bookletSteps, handCures, turnHint } from '../core/pdf/bookletWords'
 import type { ExportProgress, ExportResult } from '../core/pdf/plan'
 import { volumeLabel } from '../core/pdf/volumes'
 import type { TripFolder } from '../platform/folder'
@@ -42,28 +42,12 @@ type Status =
   | { state: 'done'; kind: BookletKind; result: ExportResult; hand: boolean }
   | ({ state: 'error' } & Failure)
 
-const TURN_HINTS = {
-  short: 'The usual way for booklets.', long: 'For printers that only flip on the long edge: the backs are turned round for you.',
-  hand: 'You turn the stack over and print the backs yourself.',
-} as const
 const inches = (mm: number) => (mm / 25.4).toFixed(1)
 
 /** "142 × 142 mm", and in inches too on paper thought of in inches. */
 export function printedSize(trim: { w: number; h: number }, paper: HomePaper): string {
   const { w, h } = placePage(trim, paper)
   return `${Math.round(w)} × ${Math.round(h)} mm${PAPERS[paper].inch ? ` (${inches(w)} × ${inches(h)} in)` : ''}`
-}
-
-function steps(s: Pick<BookletSettings, 'paper' | 'turn'>, several: boolean): string[] {
-  const print = several ? 'One booklet at a time: print' : 'Print'
-  return [
-    ...(s.turn === 'hand' ? [
-      `${print} the file “1 fronts” on ${s.paper} at actual size (100%), on one side.`,
-      'Turn the whole stack over, put it back in the printer, and print “2 backs”.',
-    ] : [`${print} it on ${s.paper} at actual size (100%), on both sides, with “Flip on ${s.turn} edge”.`]),
-    'Keep the sheets in order and fold them all together down the middle, the front cover outside.',
-    'Staple twice on the fold. A long-arm stapler reaches it; needle and thread work too.',
-  ]
 }
 
 export function BookletCard({ items, folder, folderKey, run, copies, blocked, onRunning }: Props) {
@@ -78,7 +62,8 @@ export function BookletCard({ items, folder, folderKey, run, copies, blocked, on
   const whole = useMemo(() => bookletPages(book, null)[0] ?? [], [book])
   const max = useMemo(() => maxBooklets(book), [book])
   const thick = whole.length / 4 > MOST_SHEETS
-  const count = Math.min(max, Math.max(2, typed ?? Math.ceil(whole.length / 4 / MOST_SHEETS)))
+  const suggested = useMemo(() => (thick ? suggestedBooklets(book) : 1), [book, thick])
+  const count = Math.min(max, Math.max(2, typed ?? suggested))
   const splitting = thick && split && max > 1
   const booklets = useMemo(() => (splitting ? bookletPages(book, null, count) : [whole]), [book, splitting, count, whole])
   const settings: BookletSettings = { ...copies, ...home, booklets: splitting ? count : 1 }
@@ -124,13 +109,13 @@ export function BookletCard({ items, folder, folderKey, run, copies, blocked, on
           {HOME_TURNS.map((t) => (
             <label key={t} className="tb-export__choice">
               <input type="radio" name="home-turn" checked={home.turn === t} onChange={() => apply(setHomePrint({ turn: t }))} />
-              <span>{TURN_NAMES[t]} <span className="tb-hint">{TURN_HINTS[t]}</span></span>
+              <span>{TURN_NAMES[t]} <span className="tb-hint">{turnHint(t, home.stackAsItLies)}</span></span>
             </label>
           ))}
           {home.turn === 'hand' && (
             <label className="tb-export__choice tb-booklet__under">
-              <input type="checkbox" checked={home.backsReversed} onChange={(e) => apply(setHomePrint({ backsReversed: e.target.checked || undefined }))} />
-              <span>{REVERSE_NAME} <span className="tb-hint">Only when the test sheets say so.</span></span>
+              <input type="checkbox" checked={home.stackAsItLies} onChange={(e) => apply(setHomePrint({ stackAsItLies: e.target.checked || undefined }))} />
+              <span>{STACK_NAME} <span className="tb-hint">Tick it when the test sheets say so.</span></span>
             </label>
           )}
         </div>
@@ -153,13 +138,14 @@ export function BookletCard({ items, folder, folderKey, run, copies, blocked, on
           )}
           {splitting && (
             <ul className="tb-export__files">
-              {booklets.map((v, i) => <li key={i}>{volumeLabel(i + 1, v)} — {plural(v.length / 4, 'sheet')}</li>)}
+              {booklets.map((v, i) => <li key={i}>{volumeLabel(i + 1, v)} — {plural(v.length / 4, 'sheet')}{v.length / 4 > MOST_SHEETS && <strong>, more than {MOST_SHEETS}</strong>}</li>)}
             </ul>
           )}
         </Callout>
       )}
-      <ol className="tb-booklet__steps">{steps(home, splitting || people > 1).map((s) => <li key={s}>{s}</li>)}</ol>
+      <ol className="tb-booklet__steps">{bookletSteps(home, splitting || people > 1).map((s) => <li key={s}>{s}</li>)}</ol>
       <p className="tb-hint tb-booklet__hint">Try {home.turn === 'hand' ? 'two sheets' : 'one sheet'} first: the test shows whether the backs come out right, and what to choose if they don&apos;t.</p>
+      {home.turn === 'hand' && <p data-testid="booklet-cure" className="tb-hint tb-booklet__hint">{handCures(home).overprinted}</p>}
 
       <div className="tb-row">
         <Button variant="secondary" icon={<FileCheck />} onClick={() => void start('test')} disabled={off || book.pages.length === 0}>Make test sheet</Button>

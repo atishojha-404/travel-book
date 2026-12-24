@@ -6,8 +6,8 @@ export interface Side { left: Half; right: Half }
 export interface Sheet { front: Side; back: Side }
 export interface Drawn { left: number; right: number; turned: boolean }
 /**
- * flips-short and flips-long print both sides, turning over the upright side edge or the long one. By hand, the backs go
- * on the stack after it was turned over (first sheet on top), or on the stack as it lies (last sheet on top).
+ * flips-short and flips-long print both sides, turning over the upright side edge or the long one. By hand, on a printer
+ * that prints the top of the paper after the stack was turned over, or one that prints its underside, as the stack lies.
  */
 export type Printer = 'flips-short' | 'flips-long' | 'hand-turned-over' | 'hand-as-it-lies'
 
@@ -21,10 +21,10 @@ const turnRound = (s: Side): Side => ({ left: { ...s.right, upright: !s.right.up
 /** `drawn.left` and `.right` are the book's halves before a side is turned round. */
 export function print(files: Drawn[][], printer: Printer): Sheet[] {
   if (printer === 'hand-turned-over' || printer === 'hand-as-it-lies') {
-    if (files.length !== 2) throw new Error('expected fronts and backs')
-    const [fronts, backs] = files
-    const n = fronts.length
-    return fronts.map((f, i) => ({ front: look(f), back: look(backs[printer === 'hand-turned-over' ? i : n - 1 - i]) }))
+    const over = printer === 'hand-turned-over'
+    const sheets = printByHand(files, { comesOut: 'face-up', prints: over ? 'top' : 'underside', turnsRound: false }, { turnedOver: over, halfRound: false })
+    if (!sheets) throw new Error('printed over the fronts')
+    return sheets
   }
   if (files.length !== 1) throw new Error('expected one file')
   const sheets: Sheet[] = []
@@ -44,3 +44,24 @@ function leaves(sheets: Sheet[]): Half[] {
 }
 export const readingOrder = (sheets: Sheet[]): number[] => leaves(sheets).map((h) => h.page)
 export const upright = (sheets: Sheet[]): boolean => leaves(sheets).every((h) => h.upright)
+
+/** A printer for one side at a time: how the sheets lie when they come out, which side of the paper in its tray it prints on, and which way round. */
+export interface OneSided { comesOut: 'face-up' | 'face-down'; prints: 'top' | 'underside'; turnsRound: boolean }
+/** What the person does with the stack before it goes back in. */
+export interface Handling { turnedOver: boolean; halfRound: boolean }
+
+/** The fronts, then the backs, sheet by sheet from the top of the pile. Null when the backs land on top of the fronts. */
+export function printByHand(files: Drawn[][], printer: OneSided, person: Handling): Sheet[] | null {
+  if (files.length !== 2) throw new Error('expected fronts and backs')
+  const [fronts, backs] = files
+  // Each sheet comes out on top of the one before it.
+  let pile = fronts.map((_, sheet) => ({ sheet, printedUp: printer.comesOut === 'face-up' })).reverse()
+  if (person.turnedOver) pile = pile.reverse().map((s) => ({ ...s, printedUp: !s.printedUp }))
+  const out: Sheet[] = []
+  for (const [i, s] of pile.entries()) {
+    if (s.printedUp === (printer.prints === 'top')) return null
+    const back = look(backs[i])
+    out[s.sheet] = { front: look(fronts[s.sheet]), back: person.halfRound !== printer.turnsRound ? turnRound(back) : back }
+  }
+  return out
+}

@@ -24,8 +24,8 @@ const A4_AMERICA = /^America\/(Argentina|Buenos_Aires|Catamarca|Cordoba|Jujuy|Me
 export const usualPaper = (timeZone: string | undefined): HomePaper =>
   timeZone && /^(America|US|Canada|Mexico)\/|^Pacific\/Honolulu$|^Asia\/Manila$/.test(timeZone) && !A4_AMERICA.test(timeZone) ? 'Letter' : 'A4'
 
-export const homePrintOf = (book: Book, timeZone: string | undefined): { paper: HomePaper; turn: HomeTurn; backsReversed: boolean } =>
-  ({ paper: book.homePrint?.paper ?? usualPaper(timeZone), turn: book.homePrint?.turn ?? 'short', backsReversed: book.homePrint?.backsReversed ?? false })
+export const homePrintOf = (book: Book, timeZone: string | undefined): { paper: HomePaper; turn: HomeTurn; stackAsItLies: boolean } =>
+  ({ paper: book.homePrint?.paper ?? usualPaper(timeZone), turn: book.homePrint?.turn ?? 'short', stackAsItLies: book.homePrint?.stackAsItLies ?? false })
 
 /** Where a page goes on its half of the sheet (mm): at the fold, centred up and down, as large as it fits. */
 export function placePage(trim: { w: Mm; h: Mm }, paper: HomePaper): { scale: number; w: Mm; h: Mm; top: Mm } {
@@ -60,6 +60,21 @@ export function bookletPages(book: Book, member: CrewMember | null, count = 1): 
 /** Into how many booklets the book can be split. */
 export const maxBooklets = (book: Book): number => (book.pages.length ? maxVolumes(withBack(copyPages(book, null))) : 1)
 
+/**
+ * Into how many booklets to split a book too thick for one: the fewest that each have at most MOST_SHEETS sheets, where
+ * every one adds a cover, a back and blanks of its own. When the book can't be cut that small, the split whose thickest is thinnest.
+ */
+export function suggestedBooklets(book: Book): number {
+  const max = maxBooklets(book)
+  let best = 1, thinnest = Infinity
+  for (let n = Math.min(max, Math.max(2, Math.ceil(book.pages.length / 4 / MOST_SHEETS))); n <= max; n++) {
+    const thickest = Math.max(...bookletPages(book, null, n).map((p) => p.length / 4))
+    if (thickest < thinnest) { best = n; thinnest = thickest }
+    if (thickest <= MOST_SHEETS) break
+  }
+  return best
+}
+
 /** A page with nothing on it but its paper. */
 export const isBlank = (p: Page): boolean => p.kind !== 'cover' && p.kind !== 'back' && !p.bgPhotoId && p.elements.length === 0
 
@@ -71,31 +86,31 @@ export interface SheetSide { sheet: number; face: 'front' | 'back'; left: number
 /**
  * The sides of a booklet of `pages` pages (a multiple of 4), file by file, the outermost sheet first. Printing on both
  * sides makes one file, front then back of each sheet. By hand there are the fronts and the backs, in the same order, as
- * a stack that is turned over has its first sheet on top again; `backsReversed` is for one put back as it lies.
+ * a stack that is turned over has its first sheet on top again; one put back as it lies (`stackAsItLies`) has its last.
  */
-export function bookletSides(pages: number, turn: HomeTurn, backsReversed: boolean): SheetSide[][] {
+export function bookletSides(pages: number, turn: HomeTurn, stackAsItLies: boolean): SheetSide[][] {
   const sheets = Array.from({ length: pages / 4 }, (_, k): [SheetSide, SheetSide] => [
     { sheet: k, face: 'front', left: pages - 1 - 2 * k, right: 2 * k, turned: false },
     { sheet: k, face: 'back', left: 2 * k + 1, right: pages - 2 - 2 * k, turned: turn === 'long' },
   ])
   if (turn !== 'hand') return [sheets.flat()]
   const backs = sheets.map(([, back]) => back)
-  return [sheets.map(([front]) => front), backsReversed ? backs.reverse() : backs]
+  return [sheets.map(([front]) => front), stackAsItLies ? backs.reverse() : backs]
 }
 
 // ---- Files ---------------------------------------------------------------------------------------
 
 export interface BookletSettings extends Pick<ExportSettings, 'quality' | 'perPerson' | 'includePlainCopy'> {
-  paper: HomePaper; turn: HomeTurn; backsReversed: boolean
+  paper: HomePaper; turn: HomeTurn; stackAsItLies: boolean
   /** Into how many booklets the book is split; 1 for one. */
   booklets: number
 }
 /** One file: the sides it holds of a booklet with these `pages` on so many `sheets`. */
-export interface BookletFile { member: CrewMember | null; fileName: string; pages: Page[]; sides: SheetSide[]; sheets: number }
+export interface BookletFile { member: CrewMember | null; fileName: string; pages: Page[]; sides: SheetSide[]; sheets: number; /** Fronts, whose backs come next. */ withNext?: true }
 
 const PARTS = ['1 fronts', '2 backs']
-export const bookletFiles = (pages: Page[], s: Pick<BookletSettings, 'turn' | 'backsReversed'>, member: CrewMember | null, name: (part: string) => string): BookletFile[] =>
-  bookletSides(pages.length, s.turn, s.backsReversed).map((sides, i, all) => ({ member, fileName: name(all.length > 1 ? ` ${PARTS[i]}` : ''), pages, sides, sheets: pages.length / 4 }))
+export const bookletFiles = (pages: Page[], s: Pick<BookletSettings, 'turn' | 'stackAsItLies'>, member: CrewMember | null, name: (part: string) => string): BookletFile[] =>
+  bookletSides(pages.length, s.turn, s.stackAsItLies).map((sides, i, all) => ({ member, fileName: name(all.length > 1 ? ` ${PARTS[i]}` : ''), pages, sides, sheets: pages.length / 4, ...(i < all.length - 1 ? { withNext: true as const } : {}) }))
 
 /** Every file the booklets are made of: per copy, per volume, one, or the fronts and the backs. */
 export const plannedBooklets = (book: Book, s: BookletSettings): BookletFile[] =>

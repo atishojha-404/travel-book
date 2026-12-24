@@ -2,16 +2,14 @@
 // printer does what was chosen, and what to choose if it doesn't.
 import { newBook, uid, type Book, type Element, type Page } from '../model'
 import { MARGIN_MM, PAPERS, bookletFiles, placePage, type BookletFile, type BookletSettings } from './booklet'
+import { TURN_NAMES, handCures, stackStep } from './bookletWords'
 import { fileNameFor } from './plan'
-
-export const TURN_NAMES = { short: 'Both sides, flip on short edge', long: 'Both sides, flip on long edge', hand: 'One side at a time' } as const
-export const REVERSE_NAME = 'Print the backs in the opposite order'
 
 const INK = '#1f1f1f'
 type Text = Extract<Element, { type: 'text' }>
 
 /** `frame`: how large (mm) the book's own pages come out. */
-export function bookletTest(book: Book, s: Pick<BookletSettings, 'paper' | 'turn' | 'backsReversed'>): { book: Book; files: BookletFile[]; frame: { w: number; h: number } } {
+export function bookletTest(book: Book, s: Pick<BookletSettings, 'paper' | 'turn' | 'stackAsItLies'>): { book: Book; files: BookletFile[]; frame: { w: number; h: number } } {
   const sheet = PAPERS[s.paper]
   // Pages as large as the paper allows, so everything on them is printed at the size it has here.
   const w = sheet.w / 2 - MARGIN_MM, h = sheet.h - 2 * MARGIN_MM, k = h / 200
@@ -19,24 +17,31 @@ export function bookletTest(book: Book, s: Pick<BookletSettings, 'paper' | 'turn
   const hand = s.turn === 'hand', count = hand ? 8 : 4
   const say = (text: string, y: number, height: number, sizePt: number, more: Partial<Text> = {}): Text =>
     ({ id: uid(), type: 'text', box: { x: 12 * k, y: y * k, w: w - 24 * k, h: height * k }, rotation: 0, text, font: 'nunito', sizePt: sizePt * k, color: INK, align: 'center', ...more })
-  const other = s.turn === 'short' ? 'long' : 'short'
-  const flipped = hand
-    ? 'Upside down? Turn the stack half round before you put it back in for the backs.'
-    : `Upside down, with page 1 the right way up? Choose “${TURN_NAMES[other]}” and make a new test.`
-  const order = hand
-    ? `Numbers out of order? ${s.backsReversed ? 'Untick' : 'Tick'} “${REVERSE_NAME}” and make a new test.`
-    : `Are 2 and 3 on a sheet of their own? Switch on printing on both sides, or choose “${TURN_NAMES.hand}”.`
-  const size = `${Math.round(frame.w)}\u00a0×\u00a0${Math.round(frame.h)}\u00a0mm`
-  const note = (n: number): string => {
-    if (n === 1) return `Fold ${hand ? 'both sheets together' : 'the sheet'} on the line, with this page outside, and leaf through. If the numbers go from 1 to ${count}, all the right way up, the setting is right.`
-    if (n === count) return `The frame is as large as your book's pages will be: ${size}. Smaller, or cut off? Print at actual size (100%).`
-    return n % 2 === 0 ? flipped : order
+  const size = `The frame is as large as your book's pages will be: ${Math.round(frame.w)}\u00a0×\u00a0${Math.round(frame.h)}\u00a0mm. Smaller, or cut off? Print at actual size (100%).`
+
+  const words = (n: number): Text[] => {
+    if (n === count) return [say(size, 136, 30, 13)]
+    if (hand) {
+      // All on the front page, outside the numbers' band, where nothing lands when the backs are printed over the fronts.
+      if (n !== 1) return []
+      const { overprinted, upsideDown, order } = handCures(s)
+      return [
+        say('Test sheets', 2, 10, 18),
+        say(`${stackStep(s.stackAsItLies)} and print “2 backs”. Then fold both sheets together on the line, with this page outside, and leaf through. If the numbers go from 1 to 8, all the right way up, the setting is right.`, 15, 44, 12),
+        say('If not, take the first of these that fits:', 137, 7, 11),
+        ...[overprinted, upsideDown, order].map((t, i) => say(t, [145, 167, 183][i], [21, 15, 16][i], 10.5, { align: 'left' })),
+      ]
+    }
+    if (n === 1) return [say('Test sheet', 22, 12, 20), say('Fold the sheet on the line, with this page outside, and leaf through. If the numbers go from 1 to 4, all the right way up, the setting is right.', 136, 30, 13)]
+    return [say(n === 2
+      ? `Upside down, with page 1 the right way up? Choose “${TURN_NAMES[s.turn === 'short' ? 'long' : 'short']}” and make a new test.`
+      : `Are 2 and 3 on a sheet of their own? Switch on printing on both sides, or choose “${TURN_NAMES.hand}”.`, 136, 30, 13)]
   }
   const pages = Array.from({ length: count }, (_, i): Page => ({
     id: uid(), kind: 'notes', background: 'plain', paperColor: '#ffffff', elements: [
-      say(String(i + 1), 40, 102, 220),
-      say(note(i + 1), 134, 30, 13),
-      ...(i === 0 ? [say('Test sheet', 22, 12, 20)] : []),
+      // The numbers' band is as far from the top as from the bottom, so it is the same one on a back that is upside down.
+      say(String(i + 1), 66, 68, 148),
+      ...words(i + 1),
       // Along the fold, on the outside of each sheet.
       ...(i % 2 === 0 && i < count / 2 ? [say('Fold here', 0, 0, 14, { rotation: -90, box: { x: -20 * k, y: h / 2 - 4 * k, w: 50 * k, h: 8 * k } })] : []),
     ],

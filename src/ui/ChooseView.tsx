@@ -191,9 +191,10 @@ export function ChooseView({ days, features, hasPages, onBuild, onClose, onDates
     const from = items.get(step.ids[0])?.dated?.from
     return `Photo ${baseName(step.ids[0])}, ${when}.${isSuggested(step.ids[0]) ? ' Suggested.' : ''}${from ? ` ${DATE_WORDS[from]}.` : ''}`
   })()
+  const far = stands.kept > goal! ? `${stands.kept} kept, you wanted ${goal}` : `${stands.kept} of ${goal} kept`
   const [said, setSaid] = useState('')
   useEffect(() => {
-    if (view !== 'goal') setSaid([did.current, `${stands.kept} of ${goal} kept, ${stands.left} left.`, what].filter(Boolean).join(' '))
+    if (view !== 'goal') setSaid([did.current, `${far}, ${stands.left} left.`, what].filter(Boolean).join(' '))
   }, [turn, view]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // A button that was pressed may be gone with its screen: on to the next one's name, or, among the photos, to Keep.
@@ -238,10 +239,10 @@ export function ChooseView({ days, features, hasPages, onBuild, onClose, onDates
             <div className="tb-choose__far">
               <div className="tb-choose__counts">
                 <button type="button" className="tb-choose__goal" title="Change how many you want" onClick={() => setGoalOpen(true)}
-                  aria-label={`${stands.kept} of ${goal} kept. Change how many you want`}><strong>{stands.kept}</strong> of {goal} kept <Pencil className="tb-icon" aria-hidden="true" /></button>
+                  aria-label={`${far}. Change how many you want`}>{far} <Pencil className="tb-icon" aria-hidden="true" /></button>
                 <span data-testid="choose-left">{stands.left} left</span>
               </div>
-              <ProgressBar size="sm" value={(100 * stands.kept) / goal!} label="Photos kept" valueText={`${stands.kept} of ${goal}`} />
+              <ProgressBar size="sm" value={(100 * stands.kept) / goal!} label="Photos kept" valueText={far} />
               <p className="tb-hint tb-choose__pace">Day {step.day}: {dayKept} kept, {aDay(goal!, stands.days).replace(' a day', '')} fits your goal</p>
             </div>
             {alike && !large && <p className="tb-choose__ask">These {step.ids.length} look alike. Keep the best?</p>}
@@ -257,7 +258,7 @@ export function ChooseView({ days, features, hasPages, onBuild, onClose, onDates
             <div className="tb-choose__foot">
               {large ? (
                 <div className="tb-choose__buttons">
-                  <Button size="lg" onClick={() => setLarge(null)}>Back to the {step.ids.length} photos</Button>
+                  <Button size="lg" onClick={() => setLarge(null)}>Back to all {step.ids.length}</Button>
                   <Button size="lg" aria-pressed={chosen.includes(large)} icon={chosen.includes(large) ? <Check /> : undefined} onClick={() => mark(large)}>{chosen.includes(large) ? 'Chosen' : 'Choose this one'}</Button>
                 </div>
               ) : (
@@ -284,29 +285,31 @@ export function ChooseView({ days, features, hasPages, onBuild, onClose, onDates
 
         {view === 'end' && (
           <div className="tb-choose__panel">
-            <CircleCheck className="tb-choose__done" aria-hidden="true" />
-            <h2 id="tb-choose-title" ref={title} tabIndex={-1}>{heading}</h2>
-            {reached ? stands.kept > goal! && <p>You kept {stands.kept}.</p> : <p>You kept {stands.kept} of the {goal} you wanted.</p>}
-            {stands.others.app.length > 0 && (
-              <p>
-                The book also has the app&apos;s {count(stands.others.app.length, 'pick')} from {daysText(stands.others.days)}.{' '}
-                <Button size="sm" onClick={leaveOthersOut}>Leave {stands.others.app.length === 1 ? 'that' : 'those'} out</Button>
-              </p>
-            )}
-            {stands.others.byHand > 0 && <p>It also has {count(stands.others.byHand, 'photo')} you put on a day yourself and have not gone through.</p>}
-            {stands.undated > 0 && (
-              <p>
-                {count(stands.undated, 'photo')} {stands.undated === 1 ? 'has' : 'have'} no date, so {stands.undated === 1 ? 'it was' : 'they were'} not shown.{' '}
-                <Button size="sm" onClick={() => leave(onDates)}>Put {stands.undated === 1 ? 'it' : 'them'} on a day</Button>
-              </p>
-            )}
+            <div className="tb-choose__words">
+              <CircleCheck className="tb-choose__done" aria-hidden="true" />
+              <h2 id="tb-choose-title" ref={title} tabIndex={-1}>{heading}</h2>
+              {stands.kept < goal! ? <p>You kept {stands.kept} of the {goal} you wanted.</p> : (stands.kept > goal! || !reached) && <p>You kept {stands.kept}, and wanted {goal}.</p>}
+              {stands.others.app.length > 0 && (
+                <p>
+                  The book also has the app&apos;s {count(stands.others.app.length, 'pick')} from {daysText(stands.others.days)}.{' '}
+                  <Button size="sm" onClick={leaveOthersOut}>Leave {stands.others.app.length === 1 ? 'that' : 'those'} out</Button>
+                </p>
+              )}
+              {stands.others.byHand > 0 && <p>It also has {count(stands.others.byHand, 'photo')} you put on a day yourself and have not gone through.</p>}
+              {stands.undated > 0 && (
+                <p>
+                  {count(stands.undated, 'photo')} {stands.undated === 1 ? 'has' : 'have'} no date, so {stands.undated === 1 ? 'it was' : 'they were'} not shown.{' '}
+                  <Button size="sm" onClick={() => leave(onDates)}>Put {stands.undated === 1 ? 'it' : 'them'} on a day</Button>
+                </p>
+              )}
+            </div>
             <div className="tb-choose__stack">
               <Button size="lg" variant="primary" icon={<BookOpen />} disabled={!book.picks.some((id) => items.has(id))} onClick={() => leave(onBuild)}>{hasPages ? 'Rebuild layout' : 'Build book'}</Button>
               {stands.left > 0 && <Button size="lg" onClick={() => { did.current = ''; applyThroughout(passGoal); next() }}>Keep going</Button>}
               {stands.left === 0 && stands.skipped > 0 && <Button size="lg" onClick={() => { if (reached) applyThroughout(passGoal); lookAgain() }}>Look again at the ones you skipped</Button>}
               <Button size="lg" onClick={() => leave()}>Look at my {stands.kept}</Button>
+              {stands.left > 0 && <p className="tb-hint">Stop any time. It carries on where you left off.</p>}
             </div>
-            {stands.left > 0 && <p className="tb-hint">Stop any time. It carries on where you left off.</p>}
           </div>
         )}
         <span role="status" className="tb-sr-only">{said}</span>

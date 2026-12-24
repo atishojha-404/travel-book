@@ -235,7 +235,7 @@ describe('alike photos', () => {
     await begin(10); await press('Keep'); await look()
     await press('Show y3.jpg large')
     expect(shown()).toContain('y3.jpg')
-    expect(button('Back to the 3 photos')).toBeTruthy()
+    expect(button('Back to all 3')).toBeTruthy()
     key('ArrowRight')
     expect(Object.keys(decided(s.api().book))).toEqual(['a.jpg'])
     await press('Choose this one')

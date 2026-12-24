@@ -98,6 +98,10 @@ for (const [where, A, B] of [['at the root', 'rootA', 'rootB'], ['under /travel-
     const picture = page.getByRole('button', { name: /^IMG-20241103-WA0001\.heic/ })
     if (await picture.getAttribute('aria-pressed') !== 'true') await picture.click()
     await expect(picture).toHaveAttribute('aria-pressed', 'true')
+    // One by one, with sharper pictures than the grid's.
+    await page.getByRole('button', { name: 'Go through photos one by one' }).click(); await page.getByRole('button', { name: 'Start' }).click()
+    await expect(page.getByTestId('choose').locator('[data-sharp]')).toBeVisible()
+    await page.keyboard.press('Escape')
     await buildBook(page)
     expect(await page.evaluate(async () => (await document.fonts.load('20px Kalam')).length)).toBe(1)
     await expect(page.getByRole('button', { name: /^Snow-capped mountain/ })).toBeVisible()

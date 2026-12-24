@@ -2,13 +2,14 @@ import { isBackText, partOfText } from './backRoles'
 import { isColourDesign } from './coverColour'
 import { withPageNoted } from './layout/backCover'
 import { refitWords } from './layout/coverWords'
+import { rotatedBounds } from './layout/diary'
 import { fillForPanoramas, isPanoramaHalf, panoramaPartner, startsPair, repairPanoramas } from './layout/panorama'
 import { pageSide, repad } from './layout/spreads'
 import type { Book, Box, Element, FilterId, FrameId, Page, PageKind, PrintShop } from './model'
 import { PIECE_FIELDS } from './pieces'
 import { uid, markUsed } from './model'
 import { samePaper, stylePaper } from './styles'
-import { PRINT_MARGIN_LIMITS } from './units'
+import { PRINT_MARGIN_LIMITS, REACH_MM } from './units'
 
 export { PRINT_MARGIN_LIMITS }
 
@@ -108,23 +109,34 @@ export const moveElement = (pageId: string, elId: string, dx: number, dy: number
 /** Pages the book always has, which the editor never deletes. */
 export const FIXED_PAGE_KINDS: readonly PageKind[] = ['cover', 'crew', 'dedication', 'back']
 
+/** What a shifted element was before, so that shifting it back gives that very one, not one a last digit off. */
+const shiftedFrom = new WeakMap<Element, Element>()
+function shifted(e: Element, dx: number): Element {
+  const x = e.box.x + dx, was = shiftedFrom.get(e)
+  if (was && Math.abs(was.box.x - x) < 1e-6) return was
+  const out = { ...e, box: { ...e.box, x } }
+  shiftedFrom.set(out, e)
+  return out
+}
+
 /**
  * After pages were inserted or deleted, every page that changed side (left <-> right) has its contents shifted by
  * the gutter difference, so each item keeps its place relative to the safe area: nothing that sat by the outer
- * edge ends up in the binding, and the page looks the same. What covers the page from side to side stays, as it would
- * leave a white strip. `from`: which page of `before` a new one is a copy of.
+ * edge ends up in the binding, and the page looks the same. What is as wide as the page (as it is turned, and by the
+ * print check's tolerance) stays: it has no place in the safe area, and one that covers the page would leave a white strip.
+ * That goes by its width and not by where it is, which a shift changes: so a page there and back is the same page. `from`: which page of `before` a new one is a copy of.
  */
 export function keepSides(b: Book, before: Page[], after: Page[], from: ReadonlyMap<string, string> = new Map()): Page[] {
   const shift = b.gutterSafe - b.safe
   if (!shift) return after
-  const spans = (e: Element) => e.box.x <= 0 && e.box.x + e.box.w >= b.trim.w
+  const wide = (e: Element) => rotatedBounds(e.box, e.rotation).w >= b.trim.w - 2 * REACH_MM
   const was = new Map(before.map((p, i) => [p.id, pageSide(i)]))
   return after.map((p, i) => {
     const old = was.get(from.get(p.id) ?? p.id)
     const now = pageSide(i)
     if (!old || old === now || !p.elements.length) return p
     const dx = now === 'right' ? shift : -shift
-    return { ...p, elements: p.elements.map(e => (isPanoramaHalf(e) || spans(e) ? e : { ...e, box: { ...e.box, x: e.box.x + dx } })) }
+    return { ...p, elements: p.elements.map(e => (isPanoramaHalf(e) || wide(e) ? e : shifted(e, dx))) }
   })
 }
 

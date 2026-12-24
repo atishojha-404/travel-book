@@ -8,7 +8,7 @@ import { PT_TO_MM, pictureWindowBox } from './style'
 import { captionLook } from './styles'
 import { QR_QUIET, qrModules, qrScanWidth } from './qrCode'
 import { isBackText } from './backRoles'
-import { bleedBox, safeBox } from './units'
+import { REACH_MM, bleedBox, safeBox } from './units'
 
 export type Severity = 'warn' | 'note'
 export type CheckId = 'blurry' | 'edge' | 'fold' | 'tiny' | 'dark' | 'empty' | 'missing'
@@ -34,7 +34,6 @@ export interface PhotoUse { pageId: string; elId: string | null; photoId: string
 const TOLERANCE_MM = 1
 const MM_PER_INCH = 25.4
 const MAX_WHAT = 30
-const REACH_MM = 0.5
 
 export function pageLabel(book: Book, index: number): string {
   const kind = book.pages[index]?.kind

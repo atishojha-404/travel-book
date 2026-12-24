@@ -2,12 +2,13 @@
 import { describe, expect, it } from 'vitest'
 import { coverForBuild } from '../../src/core/coverPhotos'
 import { addFriendNotes } from '../../src/core/friendNotes'
+import { rotatedBounds } from '../../src/core/layout/diary'
 import { isPanoramaHalf, startsPair } from '../../src/core/layout/panorama'
 import { pageSide } from '../../src/core/layout/spreads'
 import type { Book, Element, Page, PageKind } from '../../src/core/model'
 import { newBook } from '../../src/core/model'
 import { History, canDeletePage, deletePage, insertPageAfter, type Op } from '../../src/core/ops'
-import { bodyOf, canCopy, dayOrder, deletePages, dropIndex, duplicatePages, earlierPlace, laterPlace, movePages, placeForNumber, whyStays, withPartners } from '../../src/core/pageOrder'
+import { bodyOf, canCopy, dayOrder, deletable, deletePages, dropIndex, duplicatePages, earlierPlace, laterPlace, movePages, placeForNumber, whyStays, withPartners } from '../../src/core/pageOrder'
 import { pagesForCopy } from '../../src/core/pdf/plan'
 import { volumePages } from '../../src/core/pdf/volumes'
 import { printCheck } from '../../src/core/printCheck'
@@ -204,6 +205,64 @@ describe('deletePages', () => {
     const out = deletePages(['l', 'r', 'cover'])(b)
     expect(out.pages.filter((p) => p.kind === 'content').map((p) => p.id)).toEqual(['c2', 'c1', 'c3'])
     expect(out.pages.length % 4).toBe(0)
+  })
+})
+
+describe('a blank page the person made before a panorama', () => {
+  const blank = () => { const b = paired(); b.pages[4] = pg('c2'); return b }
+  it('goes with the panorama', () => {
+    expect(deletable(blank(), ['c2', 'l', 'r'])).toEqual(['c2', 'l', 'r'])
+    expect(body(deletePages(['c2', 'l', 'r'])(blank())).slice(0, 2)).toEqual(['c1', 'c3'])
+  })
+  it('goes by itself: a blank page of the app is there instead, and goes when nothing needs it', () => {
+    const out = deletePages(['c2'])(blank())
+    expect(ids(out)).not.toContain('c2')
+    expect(out.pages[4]).toMatchObject({ filler: true, elements: [] })
+    expect(whyStays(out, out.pages[4].id)).toMatch(/one spread/)
+    expect(deletePages(['l', 'r'])(out).pages.some((p) => p.filler)).toBe(false)
+  })
+})
+
+describe('changing side', () => {
+  const REACH = 0.5 // the print check's
+  const covers = (b: Book, e: Element, edge: number) => {
+    const t = (e.rotation * Math.PI) / 180, { x, y, w, h } = e.box, cx = x + w / 2, cy = y + h / 2
+    return [[-edge, -edge], [b.trim.w + edge, -edge], [-edge, b.trim.h + edge], [b.trim.w + edge, b.trim.h + edge]].every(([px, py]) => {
+      const dx = px - cx, dy = py - cy
+      return Math.abs(dx * Math.cos(t) + dy * Math.sin(t)) <= w / 2 + REACH && Math.abs(dy * Math.cos(t) - dx * Math.sin(t)) <= h / 2 + REACH
+    })
+  }
+  const there = movePages(['c1'], 'c3'), again = movePages(['c1'], 'c2')
+  const on = (b: Book, e: Element) => { const x = { ...b, pages: b.pages.slice() }; x.pages[3] = pg('c1', 'content', [e, words('w')]); return x }
+  const now = (b: Book) => b.pages.find((p) => p.id === 'c1')!.elements
+  const sizes: Book[] = [plain(), { ...plain(), trim: { preset: 'A4-landscape', w: 297, h: 210 } }, { ...plain(), trim: { preset: 'A4', w: 210, h: 297 }, bleed: 0 }]
+
+  it('and back again gives the very same page, whatever is on it', () => {
+    const r = random(5), f = () => (r(100000) - 30000) / 317
+    let covering = 0
+    for (let k = 0; k < 3000; k++) {
+      const base = sizes[r(3)], W = base.trim.w, H = base.trim.h, B = base.bleed, near = () => (r(5) - 2) * 0.3
+      const rotation = [0, 0, 90, 270, 180, r(360), r(10) - 5][r(7)]
+      const turned = rotation % 180 === 90, w = turned ? H : W, h = turned ? W : H, grow = r(3) ? 0 : r(120)
+      const box = r(4) ? { w: w + 2 * B + grow, h: h + 2 * B + grow, x: (W - w) / 2 - B - grow / 2 + near(), y: (H - h) / 2 - B - grow / 2 + near() } : { x: f(), y: f(), w: 20 + r(500), h: 20 + r(500) }
+      const b = on(base, photo('big', { box, rotation })), over = there(b), home = again(over)
+      expect(ids(home)).toEqual(ids(b))
+      expect(now(home)).toEqual(now(b))
+      const e = now(b)[0], e2 = now(over)[0]
+      for (const edge of [0, B]) if (covers(b, e, edge)) { covering++; expect(covers(over, e2, edge)).toBe(true) }
+      // What is narrower than the page keeps its place in the safe area.
+      if (rotatedBounds(e.box, e.rotation).w < W - 2 * REACH) expect(Math.abs(e2.box.x - e.box.x)).toBeCloseTo(b.gutterSafe - b.safe, 6)
+    }
+    expect(covering).toBeGreaterThan(1000)
+  })
+  it('a photo that hangs over the page stays put both ways', () => {
+    const b = on(plain(), photo('big', { box: { x: 3, y: 0, w: 260, h: 260 } }))
+    expect(now(there(b))[0].box.x).toBe(3)
+    expect(now(again(there(b)))[0].box.x).toBe(3)
+  })
+  it('a full-page photo turned a quarter on a wide page stays put', () => {
+    const b = on(sizes[1], photo('big', { rotation: 90, box: { x: 43.5 - 3, y: -43.5 - 3, w: 216, h: 303 } }))
+    expect(now(there(b))[0].box).toEqual(now(b)[0].box)
   })
 })
 

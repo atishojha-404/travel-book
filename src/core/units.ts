@@ -17,6 +17,8 @@ export const MAX_TRIM_MM = 600
 export const PRINT_MARGIN_LIMITS = { bleed: [0, 10], safe: [0, 30], gutterSafe: [0, 40] } as const
 /** Print-shop cover values the app accepts. */
 export const PRINT_SHOP_LIMITS = { spineMm: [1, 80], wrapMm: [0, 30], maxPages: [24, 1000] } as const
+/** A photo side this near (mm) to the line it should reach counts as reaching it. */
+export const REACH_MM = 0.5
 /** Font sizes the editor accepts (pt). */
 export const SIZE_PT_LIMITS = [4, 200] as const
 

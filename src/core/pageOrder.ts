@@ -20,11 +20,14 @@ export function bodyOf(pages: Page[]): { start: number; end: number } {
 /** The app's own blank page that keeps the panorama after it on one spread. */
 const servesPair = (pages: Page[], i: number): boolean => !!pages[i]?.filler && isEmptyContent(pages[i]) && startsPair(pages, i + 1)
 
+/** What the app's blank page before a panorama is for. */
+export const SERVES = 'This blank page keeps the photo across both pages on one spread'
+
 /** Why the page can't be moved, or null when it can. */
 export function whyStays(b: Book, pageId: string): string | null {
   const i = b.pages.findIndex((p) => p.id === pageId)
   if (i < 0 || isFixed(b.pages[i])) return 'The cover, crew, dedication and back pages stay in their place'
-  return servesPair(b.pages, i) ? 'This blank page keeps the photo across both pages on one spread' : null
+  return servesPair(b.pages, i) ? SERVES : null
 }
 
 /** Those of the pages that can be moved, in book order, each half of a panorama with the other. */
@@ -149,8 +152,12 @@ export const duplicatePages = (ids: readonly string[]): Op => (b) => {
   return arranged(b, [...b.pages.slice(0, at), ...copies, ...b.pages.slice(at)], from)
 }
 
-/** Those of the pages that deletePages takes away; the rules are those for one page. */
-export const deletable = (b: Book, ids: readonly string[]): string[] => b.pages.filter((p) => ids.includes(p.id) && canDeletePage(b, p.id)).map((p) => p.id)
+/**
+ * Those of the pages that deletePages takes away: not the fixed ones, nor blank pages the app would only put back. A blank page
+ * the person made before a panorama can go; one of the app's takes its place if the panorama stays and needs it.
+ */
+export const deletable = (b: Book, ids: readonly string[]): string[] =>
+  b.pages.filter((p, i) => ids.includes(p.id) && !isFixed(p) && !servesPair(b.pages, i) && (!isBlankNotes(p) || canDeletePage(b, p.id))).map((p) => p.id)
 
 export const deletePages = (ids: readonly string[]): Op => (b) => {
   const gone = new Set(deletable(b, ids))

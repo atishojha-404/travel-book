@@ -37,8 +37,9 @@ fit half a sheet less 6.35 mm (a quarter inch, what most home printers can't pri
 straight edge with white around it, the same on every page. White paper to the edge can't be had from a home printer, and a picture running
 into the unprintable edge would be cut off unevenly. Who has a cutter can cut along the edge.
 
-At the fold the left page is drawn 0.3 mm further, into its bleed, under the right one. Otherwise a viewer that
-smooths edges shows a hairline of white down the middle of a panorama.
+At the fold the left page is drawn 1 mm further, into its bleed, under the right one. Otherwise a viewer that
+smooths edges shows a hairline of white down the middle of a panorama. (Some still tint that one pixel slightly at some zooms, from
+the paper under the photo; there is no gap, and on paper it is the crease.)
 
 **Blanks.** Added before the back cover, as in the other exports, so no page before them changes sides. A book without
 a back cover gets them at its end instead: the other exports put them before the last page, which there may be half of a panorama.
@@ -74,7 +75,7 @@ language would say Letter for everyone who never changed "English (US)".
 
 - A one- or two-page book becomes one sheet. A book without pages: the buttons are off, as elsewhere.
 - Landscape pages come out small (A4 landscape on A4: 142 × 101 mm); the size on screen says so. They still fold on their left side.
-- No bleed in the book (0 mm): the 0.3 mm under the fold is left out.
+- No bleed in the book (0 mm): the 1 mm under the fold is left out.
 - One thing runs at a time: while a booklet is made, the other exports are off, and the other way round.
 
 ## Left out

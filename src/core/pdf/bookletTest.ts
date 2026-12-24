@@ -26,7 +26,7 @@ export function bookletTest(book: Book, s: Pick<BookletSettings, 'paper' | 'turn
   const order = hand
     ? `Numbers out of order? ${s.backsReversed ? 'Untick' : 'Tick'} “${REVERSE_NAME}” and make a new test.`
     : `Are 2 and 3 on a sheet of their own? Switch on printing on both sides, or choose “${TURN_NAMES.hand}”.`
-  const size = `${Math.round(frame.w)} × ${Math.round(frame.h)} mm`
+  const size = `${Math.round(frame.w)}\u00a0×\u00a0${Math.round(frame.h)}\u00a0mm`
   const note = (n: number): string => {
     if (n === 1) return `Fold ${hand ? 'both sheets together' : 'the sheet'} on the line, with this page outside, and leaf through. If the numbers go from 1 to ${count}, all the right way up, the setting is right.`
     if (n === count) return `The frame is as large as your book's pages will be: ${size}. Smaller, or cut off? Print at actual size (100%).`
@@ -34,11 +34,11 @@ export function bookletTest(book: Book, s: Pick<BookletSettings, 'paper' | 'turn
   }
   const pages = Array.from({ length: count }, (_, i): Page => ({
     id: uid(), kind: 'notes', background: 'plain', paperColor: '#ffffff', elements: [
-      say(String(i + 1), 58, 74, 160),
-      say(note(i + 1), 136, 40, 13),
-      ...(i === 0 ? [say('Test sheet', 24, 12, 20)] : []),
+      say(String(i + 1), 40, 102, 220),
+      say(note(i + 1), 134, 30, 13),
+      ...(i === 0 ? [say('Test sheet', 22, 12, 20)] : []),
       // Along the fold, on the outside of each sheet.
-      ...(i % 2 === 0 && i < count / 2 ? [say('Fold here', 0, 0, 11, { rotation: -90, box: { x: -20 * k, y: h / 2 - 4 * k, w: 50 * k, h: 8 * k } })] : []),
+      ...(i % 2 === 0 && i < count / 2 ? [say('Fold here', 0, 0, 14, { rotation: -90, box: { x: -20 * k, y: h / 2 - 4 * k, w: 50 * k, h: 8 * k } })] : []),
     ],
   }))
   const test: Book = { ...newBook(`${book.title} - booklet test`, ''), theme: 'minimal', trim: { w, h, preset: 'custom' }, bleed: 0, pages }

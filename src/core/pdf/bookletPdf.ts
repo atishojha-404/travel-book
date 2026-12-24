@@ -12,7 +12,7 @@ import { fileNameFor, pdfTitle, type ExportProgress, type ExportResult } from '.
 
 const abortError = () => new DOMException('Export cancelled', 'AbortError')
 /** How far the left page goes on under the right one: a viewer that smooths edges shows a white line at the fold else. */
-const UNDER_MM = 0.3
+const UNDER_MM = 1
 
 interface RunOptions { cache?: AssetCache; signal?: AbortSignal; onPage?(): void }
 

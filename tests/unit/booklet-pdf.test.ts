@@ -68,8 +68,8 @@ describe('buildBookletPdf', () => {
           expect(clip[3] - clip[1]).toBeCloseTo(mmToPt(at.h), 1)
           expect((clip[1] + clip[3]) / 2).toBeCloseTo(H / 2, 1)
         }
-        // No white between them, and never more than the 0.3 mm that go under the other page.
-        expect(l.clip[2] - r.clip[0]).toBeCloseTo(mmToPt(0.3), 1)
+        // No white between them, and never more than the 1 mm that goes under the other page.
+        expect(l.clip[2] - r.clip[0]).toBeCloseTo(mmToPt(1), 1)
         expect(l.clip[0]).toBeCloseTo(W / 2 - mmToPt(at.w), 1)
         expect(r.clip[2]).toBeCloseTo(W / 2 + mmToPt(at.w), 1)
       }
@@ -199,6 +199,6 @@ describe('the test sheet', () => {
     expect(texts({ turn: 'hand' })[1]).toContain('Turn the stack half round')
     expect(texts({ turn: 'hand' })[2]).toContain('Tick “Print the backs in the opposite order”')
     expect(texts({ turn: 'hand', backsReversed: true })[2]).toContain('Untick “Print the backs in the opposite order”')
-    expect(texts({})[3]).toContain('102 × 102 mm'.replace(/102/g, String(Math.round(placePage({ w: 203.2, h: 203.2 }, 'A4').w))))
+    expect(texts({})[3]).toContain('142\u00a0×\u00a0142\u00a0mm')
   })
 })

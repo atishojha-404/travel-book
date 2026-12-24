@@ -75,7 +75,7 @@ export async function buildBookletPdf(
 }
 
 const job = (book: Book, s: BookletSettings, file: BookletFile, test?: { frame: { w: number; h: number } }) => ({
-  fileName: file.fileName, steps: 2 * file.sides.length, pages: file.sides.length,
+  fileName: file.fileName, steps: 2 * file.sides.length, pages: file.sides.length, ...(file.withNext ? { withNext: true as const } : {}),
   build: (deps: ExportDeps, run: RunOptions) => buildBookletPdf(book, s, deps, file, run, test),
 })
 

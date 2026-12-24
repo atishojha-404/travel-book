@@ -16,7 +16,7 @@ const buf = (path: string) => { const b = readFileSync(path); return b.buffer.sl
 const kalam = buf('public/fonts/Kalam-Regular.ttf'), nunito = buf('public/fonts/Nunito-VariableFont_wght.ttf')
 const fonts = Object.fromEntries((['caveat', 'kalam', 'special-elite', 'patrick-hand', 'shadows', 'amatic', 'playfair', 'nunito'] as FontId[]).map((f) => [f, f === 'nunito' ? nunito : kalam])) as Record<FontId, ArrayBuffer>
 const deps = (more: Partial<ExportDeps> = {}): ExportDeps => ({ loadImage: async () => null, loadSticker: async () => null, fonts, ...more })
-const settings: BookletSettings = { quality: 'print', perPerson: false, includePlainCopy: true, paper: 'A4', turn: 'short', backsReversed: false, booklets: 1 }
+const settings: BookletSettings = { quality: 'print', perPerson: false, includePlainCopy: true, paper: 'A4', turn: 'short', stackAsItLies: false, booklets: 1 }
 
 /** Page i has a paper colour of its own. */
 const colour = (i: number) => `#${(0x100000 + i * 7).toString(16)}`
@@ -46,9 +46,9 @@ function asDrawn(p: ReadPage): Drawn {
 describe('buildBookletPdf', () => {
   test.each<[string, BookletSettings['turn'], boolean, Printer]>([
     ['short edge', 'short', false, 'flips-short'], ['long edge', 'long', false, 'flips-long'], ['by hand', 'hand', false, 'hand-turned-over'], ['by hand, reversed', 'hand', true, 'hand-as-it-lies'],
-  ])('%s: the printed and folded PDF reads in order, upright', async (_name, turn, backsReversed, printer) => {
+  ])('%s: the printed and folded PDF reads in order, upright', async (_name, turn, stackAsItLies, printer) => {
     for (const n of [4, 8, 20, 64]) {
-      const files = await build(bookOf(n), { ...settings, turn, backsReversed })
+      const files = await build(bookOf(n), { ...settings, turn, stackAsItLies })
       const sheets = print(await Promise.all(files.map(async (f) => (await readPdf(f)).map(asDrawn))), printer)
       expect(readingOrder(sheets)).toEqual(Array.from({ length: n }, (_, i) => i))
       expect(upright(sheets)).toBe(true)
@@ -181,6 +181,28 @@ describe('exportBooklets', () => {
   })
 })
 
+describe('fronts and backs in a folder', () => {
+  const byHand = { ...settings, turn: 'hand' as const }
+  const folder = (fail?: string) => { const files = new Map([['exports/Trip - booklet 1 fronts.pdf', 'old'], ['exports/Trip - booklet 2 backs.pdf', 'old']])
+    return { files, folder: { name: 't', canWrite: true, writeFile: async (n: string) => { if (fail && n.includes(fail)) throw new Error('no room'); files.set(n, 'new') } } as never } }
+
+  test('cancelled while the backs are made: the old pair stays', async () => {
+    for (const at of [3, 8, 9, 15, 16]) {
+      const stop = new AbortController(), f = folder()
+      await expect(exportBooklets(bookOf(16), byHand, deps(), f.folder, (p) => { if (p.done === at) stop.abort() }, { signal: stop.signal })).rejects.toThrow('Export cancelled')
+      expect([...f.files.values()], `${at}`).toEqual(['old', 'old'])
+    }
+    const f = folder()
+    await exportBooklets(bookOf(16), byHand, deps(), f.folder, () => {})
+    expect([...f.files.values()]).toEqual(['new', 'new'])
+  })
+
+  test('when only the backs can not be written, it says that the fronts are new', async () => {
+    await expect(exportBooklets(bookOf(8), byHand, deps(), folder('2 backs').folder, () => {})).rejects.toThrow("“Trip - booklet 1 fronts.pdf” is new, but “Trip - booklet 2 backs.pdf” could not be written. Don't print them together: make them again. (no room)")
+    await expect(exportBooklets(bookOf(8), byHand, deps(), folder('1 fronts').folder, () => {})).rejects.toThrow(/^no room$/)
+  })
+})
+
 describe('the test sheet', () => {
   const texts = (s: Partial<BookletSettings>) => { const t = bookletTest(bookOf(8), { ...settings, ...s }); return t.files[0].pages.map((p) => p.elements.flatMap((e) => (e.type === 'text' ? [e.text] : [])).join(' | ')) }
 
@@ -196,9 +218,18 @@ describe('the test sheet', () => {
   test('names the other choice to take', () => {
     expect(texts({ turn: 'short' })[1]).toContain('Choose “Both sides, flip on long edge”')
     expect(texts({ turn: 'long' })[1]).toContain('Choose “Both sides, flip on short edge”')
-    expect(texts({ turn: 'hand' })[1]).toContain('Turn the stack half round')
-    expect(texts({ turn: 'hand' })[2]).toContain('Tick “Print the backs in the opposite order”')
-    expect(texts({ turn: 'hand', backsReversed: true })[2]).toContain('Untick “Print the backs in the opposite order”')
     expect(texts({})[3]).toContain('142\u00a0×\u00a0142\u00a0mm')
+  })
+
+  test('the frame is as large as the pages of the book, on the last page, and the fold has its line', async () => {
+    for (const turn of ['short', 'long', 'hand'] as const) for (const [w, h] of [[210, 297], [297, 210], [203.2, 203.2]]) {
+      const files: Uint8Array[] = []
+      await exportBookletTest(bookOf(8, { w, h }), { ...settings, turn }, deps(), { name: 't', canWrite: true, writeFile: async (_n: string, f: Blob) => { files.push(new Uint8Array(await f.arrayBuffer())) } } as never, () => {})
+      const [front] = await readPdf(files[0]), at = placePage({ w, h }, 'A4'), W = mmToPt(297), H = mmToPt(210)
+      const frames = front.strokes.filter((r) => r.y1 - r.y0 > 1 && r.x1 - r.x0 > 1), lines = front.strokes.filter((r) => r.x1 - r.x0 < 0.01)
+      expect(frames).toHaveLength(1)
+      expect([frames[0].x0, frames[0].x1, frames[0].y0, frames[0].y1].map((v) => Math.round(v * 10))).toEqual([W / 2 - mmToPt(at.w), W / 2, H / 2 - mmToPt(at.h) / 2, H / 2 + mmToPt(at.h) / 2].map((v) => Math.round(v * 10)))
+      expect(lines.map((l) => l.x0)).toEqual([expect.closeTo(W / 2, 1)])
+    }
   })
 })

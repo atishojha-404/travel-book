@@ -131,7 +131,9 @@ for (const [where, A, B] of [['at the root', 'rootA', 'rootB'], ['under /travel-
     await shows(page, 'A') // at once, from what is kept
     page.on('framenavigated', (f) => { if (f === page.mainFrame()) loads.push(f.url()) })
     await makeTrip(page, 'Goa', SIX)
-    await expect.poll(async () => (await stores(page)).length, { timeout: 30_000 }).toBe(2)
+    // Two whole ones: the store is there from the first file on, and the page knows of the version a moment after the last.
+    await expect.poll(() => page.evaluate(async () => (await Promise.all((await caches.keys()).map(async (n) => (await (await caches.open(n)).keys()).some((r) => r.url.endsWith('?complete'))))).filter(Boolean).length), { timeout: 60_000 }).toBe(2)
+    await page.waitForTimeout(1000)
     await expect(page.getByTestId('update-line')).toHaveCount(0) // not while someone looks at the page
     await buildBook(page); await closeBackup(page)
     const offer = page.getByTestId('update-line')

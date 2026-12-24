@@ -6,7 +6,7 @@ import { decodeOriented, UnsupportedImage } from '../../src/platform/decode'
 
 const decodeImage = async (file: File, kind: Parameters<typeof decodeOriented>[1], maxEdgePx?: number) => (await decodeOriented(file, kind, maxEdgePx)).bitmap
 import { findDngPreview } from '../../src/platform/dng'
-import { makeThumb } from '../../src/platform/thumbnail'
+import { makePicture, makeThumb } from '../../src/platform/thumbnail'
 import { QueueDisposed, thumbConcurrency, ThumbnailQueue, type Thumb } from '../../src/platform/thumbs'
 import { jpegPreviewPart, makeDng, rawPart, rgbThumbPart } from '../fixtures/dng'
 
@@ -178,6 +178,31 @@ describe('ThumbnailQueue', () => {
 })
 
 // ---- decode + thumbnail --------------------------------------------------------------------------
+
+describe('a sharper picture', () => {
+  test('is upright, whole, and as large as asked for; the full photo is let go', async () => {
+    const f = fileOf(await jpeg(64, 32, 6), 'rot.jpg', 'image/jpeg')
+    const blob = await makePicture(item('rot', { orientation: 6 }), f, 32)
+    expect(blob.type).toBe('image/jpeg')
+    expect([canvases[0].width, canvases[0].height]).toEqual([16, 32])
+    expect(canvases[0].ops).toEqual(['fill:#fff', 'draw'])
+    expect(made.every((b) => b.closed)).toBe(true)
+    await makePicture(item('small'), fileOf(await jpeg(40, 30), 's.jpg', 'image/jpeg'), 2048)
+    expect([canvases[1].width, canvases[1].height]).toEqual([40, 30]) // never larger than it is
+  })
+  test('takes its turn among the thumbnails, so one phone decodes one photo at a time', async () => {
+    let active = 0, peak = 0
+    const work = async () => { active++; peak = Math.max(peak, active); await new Promise((r) => setTimeout(r, 2)); active-- }
+    const thumb = { dataUrl: 'data:', features: { sharpness: 0, meanLuma: 0, clipped: 0, dhash: '0', isScreenshot: false }, width: 1, height: 1 }
+    const q = new ThumbnailQueue(1, async (it) => { await work(); return { id: it.id, ...thumb } }, async (it, _f, edge) => { await work(); return new Blob([`${it.id} ${edge}`]) })
+    const file = async () => new File([], 'x.jpg')
+    const [, blob] = await Promise.all([q.enqueue(item('a'), file), q.picture(item('b'), file, 1024), q.enqueue(item('c'), file)])
+    expect(await blob.text()).toBe('b 1024')
+    expect(peak).toBe(1)
+    q.dispose()
+    await expect(q.picture(item('d'), file, 1024)).rejects.toBeInstanceOf(QueueDisposed)
+  })
+})
 
 describe('makeThumb', () => {
   test('applies orientation 6', async () => {

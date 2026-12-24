@@ -307,7 +307,7 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
           {tab === 'pick' && folder?.device && <PartNote tripId={folder.device} photos={scanned.length} />}
           {tab === 'pick' && folder?.device && <PlaceNote tripId={folder.device} items={items} done={!busy} />}
           {tab === 'pick' && (
-            <PickScreen items={items} videos={videos} perDay={perDay} busy={busy || findingPlaces} hasPages={hasPages}
+            <PickScreen items={items} videos={videos} features={features} perDay={perDay} busy={busy || findingPlaces} hasPages={hasPages}
               onPerDay={(n) => { setPerDay(n); slide(n) }} oldPicks={oldPicks && !slid}
               onBuild={() => (hasPages ? setConfirmRebuild(true) : build())} onTrim={changeTrim} onAddPhotos={onAddPhotos} />
           )}

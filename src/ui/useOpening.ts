@@ -8,7 +8,7 @@ import { throttled, type OpenProgress } from '../core/progress'
 import type { Features } from '../core/score'
 import { relink, sharesPhotos, startChoice, withPhotos, type Candidate } from '../core/serialize'
 import { copyPhotos, type CopyResult } from '../platform/copyPhotos'
-import type { TripFolder } from '../platform/folder'
+import type { TripFile, TripFolder } from '../platform/folder'
 import { askToKeepStorage } from '../platform/keepStorage'
 import { missingPart } from '../platform/missingPart'
 import { readFolderProject, readProjectText, restoreStickers, saveProject, SaveCancelled, type FolderProject } from '../platform/project'
@@ -108,9 +108,14 @@ export function useOpening() {
   const features = useRef(new Map<string, Features>())
   // Per photo id: its thumbnail cache key (folder name, path, size).
   const thumbKeys = useRef(new Map<string, string>())
+  // Per photo id: where to read it from again, for a larger picture of it.
+  const sources = useRef(new Map<string, { item: MediaItem; file: TripFile }>())
 
   const assets = useMemo(() => (folder && key
-    ? createAssetSource({ folder, folderKey: key, thumbKey: (id) => thumbKeys.current.get(id) ?? null, thumbReady: (id) => ready.current.get(id) })
+    ? createAssetSource({ folder, folderKey: key, thumbKey: (id) => thumbKeys.current.get(id) ?? null, thumbReady: (id) => ready.current.get(id), drawPhoto: async (id, edge) => {
+      const s = sources.current.get(id)
+      return s && queue.current ? queue.current.picture(s.item, () => s.file.file(), edge) : null
+    } })
     : null), [folder, key])
 
   useEffect(() => () => { run.current++; queue.current?.dispose() }, [])
@@ -157,7 +162,7 @@ export function useOpening() {
       scanSink.push(last)
       if (total !== null && done >= total) scanSink.flush()
     }
-    ready.current = new Map(); features.current = new Map(); thumbKeys.current = new Map()
+    ready.current = new Map(); features.current = new Map(); thumbKeys.current = new Map(); sources.current = new Map()
 
     let scan: ScanResult
     try { scan = await scanFolder(f, undefined, onProgress) } catch (e) {
@@ -212,7 +217,10 @@ export function useOpening() {
   async function makeThumbs(f: TripFolder, scan: ScanResult, live: () => boolean): Promise<void> {
     const q = queue.current!
     batches.current++
-    for (const item of scan.items) thumbKeys.current.set(item.id, thumbKey(f.key ?? f.name, item))
+    for (const item of scan.items) {
+      thumbKeys.current.set(item.id, thumbKey(f.key ?? f.name, item))
+      sources.current.set(item.id, { item, file: scan.files.get(item.id)! })
+    }
     const jobs = scan.items.map(async (item) => {
       const tk = thumbKeys.current.get(item.id)!
       try {

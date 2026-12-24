@@ -2,15 +2,17 @@
 // them, to be put on a day (see PhotoDates), then the videos, dimmed (they are not used in the book). Also the per-day
 // pick target, camera clock corrections and the Build / Rebuild button.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BookOpen, Check, ChevronDown, ImagePlus } from 'lucide-react'
+import { BookOpen, Check, ChevronDown, GalleryHorizontalEnd, ImagePlus } from 'lucide-react'
 import { shortDate } from '../core/dates'
 import { applyLook } from '../core/bookLook'
 import { formatOffset, groupByDay, parseOffset, type MediaItem } from '../core/media'
 import type { Book } from '../core/model'
 import { homeTrimmed } from '../core/layout/routeMap'
-import { decidePhotos } from '../core/choose'
+import { decidePhotos, howItStands } from '../core/choose'
 import { setCameraOffset, setKeepHome } from '../core/ops'
+import type { Features } from '../core/score'
 import { useArrangement } from './arrangement'
+import { ChooseView } from './ChooseView'
 import { Badge, Button } from './kit'
 import { chosenLook, FROM_FILE, FROM_FILE_LABEL, useSavedLooks } from './LooksDialog'
 import { PageSizeSetting } from './PageSizeSetting'
@@ -32,6 +34,8 @@ const VIDEO = 'Video: not used in the book — add a QR code to link to it inste
 interface Props {
   items: MediaItem[]
   videos: string[]
+  /** What was measured of each photo; complete once not busy. */
+  features?: Map<string, Features>
   perDay: number
   onPerDay(n: number): void
   onBuild(): void
@@ -46,7 +50,9 @@ interface Props {
   onAddPhotos?(): void
 }
 
-export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, hasPages, busy, oldPicks, onAddPhotos }: Props) {
+const NONE = new Map<string, Features>()
+
+export function PickScreen({ items, videos, features = NONE, perDay, onPerDay, onBuild, onTrim, hasPages, busy, oldPicks, onAddPhotos }: Props) {
   const { book, apply } = useBook()
   const picked = useMemo(() => new Set(book.picks), [book.picks])
   const days = useMemo(() => groupByDay(items, book.cameraOffsetsMin), [items, book.cameraOffsetsMin])
@@ -89,6 +95,9 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
   const screen = useRef<HTMLDivElement>(null)
   const pickable = useMemo(() => new Set(days.filter((d) => d.date !== 'undated').flatMap((d) => d.items.map((i) => i.id))), [days])
   const pickedCount = book.picks.filter((id) => pickable.has(id)).length
+  const [choosing, setChoosing] = useState(false)
+  const chooseButton = useRef<HTMLButtonElement>(null)
+  const stands = useMemo(() => howItStands(days, book), [days, book.photos, book.picks]) // eslint-disable-line react-hooks/exhaustive-deps
   const cameras = useMemo(() => [...new Set(items.map((i) => i.camera).filter((c): c is string => !!c))].sort(), [items])
 
   function toggle(id: string) {
@@ -151,6 +160,12 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
         </div>
       </div>
       {hasPages && <p className="tb-hint tb-pick__rebuild">Pick changes reach the book when you rebuild the layout, which replaces your page edits and regenerates the crew page&apos;s names and faces from the crew list.</p>}
+      <div className="tb-pick__choose">
+        <Button ref={chooseButton} icon={<GalleryHorizontalEnd className="tb-icon" />} onClick={() => setChoosing(true)} disabled={busy || stands.days === 0}>
+          {!book.choosing ? 'Go through photos one by one' : stands.left ? `Go on choosing (${stands.left} left)` : 'Look again at your choices'}
+        </Button>
+        <span className="tb-hint">Keep or skip each, large on the screen. Stop any time.</span>
+      </div>
       <div className="tb-pick__panels">
         <details className="tb-card tb-pick__panel" open={!phone}>
           <summary>Book settings<ChevronDown className="tb-icon tb-pick__chevron" aria-hidden="true" /></summary>
@@ -173,6 +188,7 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
       {/* In reach wherever the photos are scrolled to, unless a day is being chosen there. */}
       {phone && dates.selected.size === 0 && <div className="tb-pick__foot">{build}</div>}
       <DateBar dates={dates} days={days} />
+      {choosing && <ChooseView days={days} features={features} hasPages={hasPages} onBuild={onBuild} onClose={() => setChoosing(false)} onDates={dates.start} returnFocusTo={chooseButton} />}
     </div>
   )
 }

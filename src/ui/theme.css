@@ -4257,6 +4257,413 @@ html:not([data-size='wide']) .tb-editor__main {
   display: none;
 }
 
+/* ---------- Going through the photos one by one (ChooseView), over the whole screen ---------- */
+.tb-pick__choose {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tb-space-2) var(--tb-space-3);
+  flex: none;
+}
+
+.tb-choose-backdrop,
+[data-size='small'] .tb-choose-backdrop:has(> [role='dialog']) {
+  place-items: stretch;
+  padding: 0;
+  background: var(--tb-bg);
+  backdrop-filter: none;
+}
+
+.tb-dialog.tb-choose,
+[data-size='small'] .tb-dialog.tb-choose[role='dialog'] {
+  display: block;
+  width: 100%;
+  height: 100svh;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--tb-bg);
+  overflow: hidden;
+}
+
+.tb-choose:focus,
+.tb-choose h2:focus {
+  outline: none;
+}
+
+.tb-choose__in {
+  display: grid;
+  grid-template: auto auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  grid-template-areas: 'head' 'far' 'ask' 'stage' 'foot';
+  gap: var(--tb-space-2);
+  height: 100%;
+  box-sizing: border-box;
+  padding: max(var(--tb-space-1), env(safe-area-inset-top)) max(var(--tb-space-4), env(safe-area-inset-right)) max(var(--tb-space-3), env(safe-area-inset-bottom)) max(var(--tb-space-4), env(safe-area-inset-left));
+}
+
+/* The buttons' own room reaches past the text's edge. */
+.tb-choose__head {
+  grid-area: head;
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) auto;
+  align-items: center;
+  min-height: 48px;
+  margin-inline: -8px;
+}
+
+.tb-choose .tb-choose__title {
+  margin: 0;
+  font-size: var(--tb-fs-md);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tb-choose .tb-btn {
+  min-height: 44px;
+}
+
+.tb-choose .tb-iconbtn {
+  width: 44px;
+}
+
+.tb-choose .tb-btn[aria-disabled='true'] {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.tb-choose__far {
+  grid-area: far;
+  display: grid;
+  gap: 2px;
+}
+
+.tb-choose__counts {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--tb-space-3);
+  font-variant-numeric: tabular-nums;
+}
+
+.tb-choose__goal {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tb-choose__goal .tb-icon {
+  width: 0.9em;
+  margin-inline-start: 2px;
+  color: var(--tb-muted);
+}
+
+.tb-choose__counts > span {
+  color: var(--tb-muted);
+}
+
+.tb-choose .tb-progress__fill {
+  background: var(--tb-success);
+}
+
+.tb-choose__pace {
+  margin-top: var(--tb-space-1);
+}
+
+.tb-choose__ask {
+  grid-area: ask;
+  font-weight: 600;
+}
+
+/* A drag to the side is ours, two fingers zoom. */
+.tb-choose__stage {
+  grid-area: stage;
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.tb-choose__stage[data-swipe] {
+  touch-action: pinch-zoom;
+}
+
+.tb-choose__sheet {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  transition: transform var(--tb-duration) ease;
+}
+
+.tb-choose__shot {
+  position: relative;
+  border-radius: var(--tb-radius-control);
+  overflow: hidden;
+  background: var(--tb-surface-2);
+}
+
+.tb-choose__shot > img {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.tb-choose__shot--missing {
+  display: grid;
+  place-content: center;
+  gap: var(--tb-space-1);
+  padding: var(--tb-space-3);
+  box-sizing: border-box;
+  border: 1px solid var(--tb-border-strong);
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.tb-choose__tag {
+  position: absolute;
+  top: var(--tb-space-2);
+  left: var(--tb-space-2);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px var(--tb-space-2);
+  border: 1px solid var(--tb-border-strong);
+  border-radius: var(--tb-radius-pill);
+  background: var(--tb-surface);
+  color: var(--tb-ink);
+  font-size: var(--tb-fs-xs);
+  font-weight: 600;
+  line-height: 1.5;
+  pointer-events: none;
+}
+
+.tb-choose__tag--date {
+  top: auto;
+  bottom: var(--tb-space-2);
+}
+
+.tb-choose__tag--on {
+  border-color: var(--tb-success);
+  background: var(--tb-success);
+  color: var(--tb-on-success);
+}
+
+.tb-choose__way {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  padding: var(--tb-space-2) var(--tb-space-5);
+  border-radius: var(--tb-radius-pill);
+  background: var(--tb-surface);
+  color: var(--tb-ink);
+  border: 2px solid var(--tb-border-strong);
+  box-shadow: var(--tb-shadow-md);
+  font-size: var(--tb-fs-lg);
+  font-weight: 700;
+  pointer-events: none;
+}
+
+[data-way='keep'] > .tb-choose__way {
+  border-color: var(--tb-success);
+  background: var(--tb-success);
+  color: var(--tb-on-success);
+}
+
+.tb-choose__alike {
+  display: grid;
+  place-content: center;
+  place-items: center;
+}
+
+.tb-choose__tile {
+  position: relative;
+  border-radius: var(--tb-radius-control);
+}
+
+.tb-choose__tile > button[data-photo] {
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  border-radius: inherit;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tb-choose__tile > button:focus-visible {
+  outline-offset: 4px;
+}
+
+.tb-choose__tile .tb-choose__shot > img {
+  opacity: 0.7;
+}
+
+.tb-choose__tile.is-on .tb-choose__shot > img {
+  opacity: 1;
+}
+
+.tb-choose__tile.is-on::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: inset 0 0 0 4px var(--tb-success);
+  pointer-events: none;
+}
+
+/* 44 px to press, less to see. */
+.tb-choose .tb-choose__large {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  border-color: transparent;
+  background: none;
+}
+
+.tb-choose__large .tb-btn__icon {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--tb-surface);
+  box-shadow: var(--tb-shadow-sm);
+}
+
+.tb-choose__large svg {
+  width: 15px;
+  height: 15px;
+}
+
+.tb-choose__foot {
+  grid-area: foot;
+  display: grid;
+  gap: var(--tb-space-2);
+  justify-items: center;
+}
+
+.tb-choose__buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--tb-space-3);
+  width: min(100%, 480px);
+}
+
+.tb-choose__buttons .tb-btn {
+  min-height: 52px;
+  padding-inline: var(--tb-space-2);
+  font-size: var(--tb-fs-md);
+  white-space: normal;
+}
+
+.tb-choose__how {
+  text-align: center;
+}
+
+/* The questions and the end: a column in the middle. */
+.tb-choose__panel {
+  grid-row: 2 / -1;
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--tb-space-3);
+  width: min(100%, 440px);
+  max-height: 100%;
+  margin: auto;
+  padding: 4px;
+  box-sizing: border-box;
+  overflow-y: auto;
+  text-align: center;
+}
+
+.tb-choose__panel h2 {
+  margin: 0;
+}
+
+.tb-choose__panel p > .tb-btn {
+  margin-top: var(--tb-space-1);
+}
+
+.tb-choose__done {
+  flex: none;
+  width: 56px;
+  height: 56px;
+  color: var(--tb-success);
+  stroke-width: 1.5;
+}
+
+.tb-choose__stack {
+  display: grid;
+  gap: var(--tb-space-2);
+  width: min(100%, 320px);
+  margin-top: var(--tb-space-2);
+}
+
+.tb-choose__stack .tb-btn {
+  min-height: 48px;
+  white-space: normal;
+}
+
+.tb-choose__number {
+  display: flex;
+  align-items: center;
+  gap: var(--tb-space-2);
+}
+
+.tb-choose__number .tb-input {
+  width: 5ch;
+  min-width: 96px;
+  min-height: 52px;
+  box-sizing: border-box;
+  font-size: var(--tb-fs-xl);
+  text-align: center;
+  appearance: textfield;
+  -moz-appearance: textfield;
+}
+
+.tb-choose__number .tb-input::-webkit-inner-spin-button {
+  display: none;
+}
+
+/* A phone on its side: the photo beside everything else. */
+[data-size='small'][data-sideways] .tb-choose__in[data-view='step'] {
+  grid-template: auto auto auto minmax(0, 1fr) / minmax(0, 1fr) minmax(220px, 34%);
+  grid-template-areas: 'stage head' 'stage far' 'stage ask' 'stage foot';
+  column-gap: var(--tb-space-4);
+  padding-top: max(var(--tb-space-2), env(safe-area-inset-top));
+}
+
+[data-size='small'][data-sideways] .tb-choose__foot {
+  align-content: end;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tb-choose__sheet {
+    transition: none;
+  }
+}
+
 /* ---------- Where a finger is the main way to point: everything pressed is at least 44 px ----------
    By the device, not by the last press: nothing may grow under a finger at its first touch. */
 @media (pointer: coarse) {

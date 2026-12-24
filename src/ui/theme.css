@@ -4706,6 +4706,13 @@ html:not([data-size='wide']) .tb-editor__main {
 }
 
 /* ---------- All pages (PagesView), over the whole screen ---------- */
+/* The button to it makes the toolbar's row longer: the reason beside Delete page takes two lines, not another row. */
+.tb-editor__bar [aria-label='Pages'] > .tb-why {
+  max-width: 200px;
+  line-height: 1.25;
+  white-space: normal;
+}
+
 .tb-pages-backdrop,
 [data-size='small'] .tb-pages-backdrop:has(> [role='dialog']) {
   place-items: stretch;

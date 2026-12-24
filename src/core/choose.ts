@@ -1,7 +1,7 @@
 // Going through the photos one by one, keeping or skipping each. What was decided is kept in the book: a mark on the
 // photo (`PhotoRef.decided`), and whether it is in is `picks`, as for every other photo. So a photo not decided yet
 // keeps the app's choice, and where one left off is simply the first photo without the mark.
-import { correctedTime, type MediaItem, type groupByDay } from './media'
+import { correctedTime, groupByDay, type MediaItem } from './media'
 import { MAX_GOAL, MIN_GOAL, type Book } from './model'
 import type { Op } from './ops'
 import { hamming, isNearDup, isRejectedPhoto, pickPhotos, qualityScore, type Features } from './score'
@@ -17,11 +17,14 @@ const DRIFT_MAX = 12
 export interface ChoiceStep { key: string; ids: string[]; date: string; day: number }
 export interface AlikeGroup extends Omit<ChoiceStep, 'key'> { /** Dark, blown out, tiny, or a screenshot. */ poor: boolean }
 
-/** All photos that have a day, the alike ones of each day together. Doesn't depend on what was decided. */
+/**
+ * All photos, the alike ones of each day together, and at the end those without a day (`date` 'undated'), each by itself.
+ * Doesn't depend on what was decided.
+ */
 export function alikeGroups(days: readonly Day[], feats: ReadonlyMap<string, Features>, offsets: Record<string, number>): AlikeGroup[] {
   const out: AlikeGroup[] = []
   for (const { date, day, items } of days) {
-    if (date === 'undated') continue
+    if (date === 'undated') { out.push(...items.map(({ id }) => ({ ids: [id], date, day, poor: false }))); continue }
     const groups: { poor: boolean; members: { id: string; t: number | null; f: Features | null }[] }[] = []
     for (const item of items) {
       const f = feats.get(item.id) ?? null
@@ -53,12 +56,14 @@ function marks(book: Book) {
 
 /**
  * What is still to be decided, or can be again: first by day, then the poor ones. A poor photo that is in the book is
- * asked with its day, so the poor ones left can be left out as a whole.
+ * asked with its day, so the poor ones left can be left out as a whole. One without a day is asked only when it was
+ * skipped before it lost it.
  */
 export function stepsToGo(groups: readonly AlikeGroup[], book: Book, which: 'left' | 'skipped' = 'left'): { days: ChoiceStep[]; poor: ChoiceStep[] } {
   const m = marks(book), days: ChoiceStep[] = [], poor: ChoiceStep[] = []
   const add = (to: ChoiceStep[], g: AlikeGroup, ids: string[]) => { if (ids.length) to.push({ key: ids.join('\n'), ids, date: g.date, day: g.day }) }
   for (const g of groups) {
+    if (which === 'left' && g.date === 'undated') continue
     const ids = g.ids.filter(which === 'left' ? m.left : m.skipped)
     if (!g.poor) { add(days, g, ids); continue }
     add(days, g, ids.filter((id) => m.picked.has(id)))
@@ -76,9 +81,9 @@ export function bestOf(ids: readonly string[], feats: ReadonlyMap<string, Featur
 }
 
 export interface Standing {
-  /** How many the person kept, skipped, and has not decided on; among photos with a day. */
+  /** How many the person kept, skipped, and has not decided on; among photos with a day, but that a skipped one stays skipped without. */
   kept: number; skipped: number; left: number
-  /** How many days have photos, and how many photos have no day. */
+  /** How many days have photos, and how many other photos have no day. */
   days: number; undated: number
   /** How many were kept, by date. */
   keptOn: ReadonlyMap<string, number>
@@ -92,7 +97,7 @@ export function howItStands(days: readonly Day[], book: Book): Standing {
   const keptOn = new Map<string, number>(), app: string[] = [], appDays: number[] = []
   let kept = 0, skipped = 0, left = 0, undated = 0, count = 0, hand = 0
   for (const { date, day, items } of days) {
-    if (date === 'undated') { undated = items.length; continue }
+    if (date === 'undated') { undated = items.filter((i) => !m.skipped(i.id)).length; skipped += items.length - undated; continue }
     count++
     for (const { id } of items) {
       if (m.skipped(id)) skipped++
@@ -153,11 +158,36 @@ export const rePick = (items: MediaItem[], feats: Map<string, Features>, perDay:
   return { ...b, picks: [...picks, ...b.picks.filter((id) => settled.get(id) && !have.has(id))] }
 }
 
+/** Whether anything was decided in this book, or a goal set: so it was not last edited before there were such things. */
+export const begun = (book: Book): boolean => !!book.choosing || book.photos.some((p) => p.decided)
+
+/**
+ * How many a day (from `lo` to `hi`) the app's own picks in the book were made at, as nearly as they tell: the number
+ * that would pick the most like them around what was decided (or else did before that), nearest to `guess`. That is the
+ * answer too where nothing was decided or none of the app's picks are left.
+ */
+export function perDayOf(items: MediaItem[], feats: Map<string, Features>, book: Book, guess: number, [lo, hi]: readonly [number, number]): number {
+  const settled = settledIn(book), picked = new Set(book.picks), offsets = book.cameraOffsetsMin
+  const own = (i: MediaItem) => picked.has(i.id) && !settled.has(i.id)
+  if (!settled.size) return guess
+  // Days without any may have been emptied, or be new.
+  const some = groupByDay(items, offsets).filter((d) => d.date !== 'undated' && d.items.some(own)).flatMap((d) => d.items), loose = some.filter(own).length
+  if (!loose) return guess
+  const off = (picks: string[]) => { const free = picks.filter((id) => !settled.has(id)), same = free.filter((id) => picked.has(id)).length; return free.length + loose - 2 * same }
+  let best = guess, least = Infinity
+  for (const n of Array.from({ length: hi - lo + 1 }, (_, i) => lo + i).sort((a, b) => Math.abs(a - guess) - Math.abs(b - guess))) {
+    const d = Math.min(off(pickPhotos(some, feats, offsets, n, settled)), off(pickPhotos(some, feats, offsets, n)) + 0.5)
+    if (d < least) { best = n; least = d }
+  }
+  return best
+}
+
 /**
  * Whether a book has picks that are neither the app's at this many a day nor noted as decided: changed by hand in a
  * version of the app from before it was noted.
  */
 export function untracked(items: MediaItem[], feats: Map<string, Features>, perDay: number, book: Book): boolean {
+  if (begun(book)) return false
   const settled = settledIn(book), picked = new Set(book.picks), offsets = book.cameraOffsetsMin
   const loose = items.filter((i) => !settled.has(i.id) && picked.has(i.id)).map((i) => i.id)
   if (!loose.length) return false

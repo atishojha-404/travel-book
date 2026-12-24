@@ -8,7 +8,7 @@ import { autoLayout } from '../core/layout/autoLayout'
 import { dayOf, groupByDay, type MediaItem } from '../core/media'
 import { spreadOf } from '../core/layout/spreads'
 import type { Book } from '../core/model'
-import { rePick, untracked } from '../core/choose'
+import { begun, perDayOf, rePick, settledIn, untracked } from '../core/choose'
 import { setTrim } from '../core/ops'
 import { withPhotos } from '../core/serialize'
 import { datedItems } from '../core/photoDates'
@@ -73,11 +73,14 @@ interface Props {
   onAddPhotos?(): void
 }
 
-/** Slider start: the most photos picked on any one day, so a continued book shows what it was built with. */
-function savedPerDay(items: MediaItem[], picks: string[], offsets: Record<string, number>): number {
-  if (!picks.length) return PICKS_PER_DAY
-  const set = new Set(picks)
-  const most = Math.max(0, ...groupByDay(items.filter((i) => set.has(i.id)), offsets).filter((g) => g.date !== 'undated').map((g) => g.items.length))
+/**
+ * Slider start: the most photos the app picked on any one day, so a continued book shows what it was built with. Those the
+ * person kept or put on a day are not the slider's (see perDayOf, which tells more once the photos are read).
+ */
+function savedPerDay(items: MediaItem[], book: Book): number {
+  const settled = settledIn(book), set = new Set(book.picks.filter((id) => !settled.has(id)))
+  if (!set.size) return PICKS_PER_DAY
+  const most = Math.max(0, ...groupByDay(items.filter((i) => set.has(i.id)), book.cameraOffsetsMin).filter((g) => g.date !== 'undated').map((g) => g.items.length))
   return most ? Math.min(MAX_PER_DAY, Math.max(MIN_PER_DAY, most)) : PICKS_PER_DAY
 }
 
@@ -105,7 +108,7 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
   const [chosen, setTab] = useState<Tab>(hasPages ? 'edit' : 'pick')
   // Undoing the build leaves no pages: fall back to Pick rather than render nothing.
   const tab: Tab = (chosen === 'edit' || chosen === 'export') && !hasPages ? 'pick' : chosen
-  const [perDay, setPerDay] = useState(() => savedPerDay(items, book.picks, book.cameraOffsetsMin))
+  const [perDay, setPerDay] = useState(() => savedPerDay(items, book))
   const [spread, setSpread] = useState(0)
   const [page, setPage] = useState<number | undefined>(undefined) // the page last used, where one is shown at a time
   // Where "Show me" sends Edit (the page, and the element to select if any); cleared once handed over, so a later
@@ -141,7 +144,9 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
   }
   // Said beside the slider until it is moved: it replaces what was picked by hand before decisions were noted.
   const [slid, setSlid] = useState(false)
-  const oldPicks = useMemo(() => !autoPick && phase === 'done' && untracked(items, features, perDay, book), [phase]) // eslint-disable-line react-hooks/exhaustive-deps
+  const told = useMemo(() => (autoPick || slid || phase !== 'done' ? perDay : perDayOf(items, features, book, perDay, [MIN_PER_DAY, MAX_PER_DAY])), [phase]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!slid) setPerDay(told) }, [told]) // eslint-disable-line react-hooks/exhaustive-deps
+  const oldPicks = useMemo(() => !autoPick && phase === 'done' && untracked(items, features, told, book), [phase]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const picked = useRef(false)
   useEffect(() => {
@@ -308,7 +313,7 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
           {tab === 'pick' && folder?.device && <PlaceNote tripId={folder.device} items={items} done={!busy} />}
           {tab === 'pick' && (
             <PickScreen items={items} videos={videos} features={features} perDay={perDay} busy={busy || findingPlaces} hasPages={hasPages}
-              onPerDay={(n) => { setPerDay(n); slide(n) }} oldPicks={oldPicks && !slid}
+              onPerDay={(n) => { setPerDay(n); slide(n) }} oldPicks={oldPicks && !slid && !begun(book)}
               onBuild={() => (hasPages ? setConfirmRebuild(true) : build())} onTrim={changeTrim} onAddPhotos={onAddPhotos} />
           )}
           {tab === 'crew' && <CrewScreen items={items} />}

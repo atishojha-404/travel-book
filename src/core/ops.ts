@@ -33,6 +33,8 @@ export interface ApplyOptions {
    * out of undo's reach.
    */
   choice?: boolean
+  /** Which visit to the photos made it, by identity: see `History.undoable`. */
+  visit?: object
 }
 
 /** The person's edit of one page, which then loses its filler mark; returns the same book if the page does not exist or fn returns the same page. */
@@ -291,8 +293,8 @@ export const addUserSticker = (s: { id: string; relPath: string }): Op => b =>
 export const setTrim = (trim: Book['trim']): Op => b =>
   b.trim.w === trim.w && b.trim.h === trim.h && b.trim.preset === trim.preset ? b : repairPanoramas({ ...withPageNoted(b), trim: { ...trim } }, true)
 
-/** A book to go back or forth to, and whether the step between it and the next was a choice of photos. */
-interface Step { book: Book; choice: boolean }
+/** A book to go back or forth to, whether the step between it and the next was a choice of photos, and of which visit. */
+interface Step { book: Book; choice: boolean; visit?: object }
 
 export class History {
   private past: Step[] = []
@@ -321,7 +323,7 @@ export class History {
       return
     }
     if (!merge) {
-      this.past.push({ book: this.cur, choice: !!opts.choice })
+      this.past.push({ book: this.cur, choice: !!opts.choice, visit: opts.visit })
       this.trim()
       this.undone = this.future
     }
@@ -348,17 +350,24 @@ export class History {
     for (const s of this.past) if (s.choice) choices++
     if (choices > CHOICE_LIMIT) {
       const i = this.past.findIndex((s, k) => s.choice && this.past[k + 1]?.choice)
-      if (i >= 0) { this.past.splice(i + 1, 1); choices-- }
+      if (i >= 0) { this.past.splice(i, 2, { book: this.past[i].book, choice: true }); choices-- }
     }
     // Choices with an edit between each are at most one more than those edits.
     while (this.past.length - choices > HISTORY_LIMIT) if (this.past.shift()!.choice) choices--
+  }
+
+  /** How many of the next undos take back one choice each of this visit: up to another edit, or choices made one step. */
+  undoable(visit: object): number {
+    let n = 0
+    while (n < this.past.length && this.past[this.past.length - 1 - n].visit === visit) n++
+    return n
   }
 
   undo(): boolean {
     this.last = null
     const prev = this.past.pop()
     if (!prev) return false
-    this.future.push({ book: this.cur, choice: prev.choice })
+    this.future.push({ ...prev, book: this.cur })
     this.cur = prev.book
     return true
   }
@@ -367,7 +376,7 @@ export class History {
     this.last = null
     const next = this.future.pop()
     if (!next) return false
-    this.past.push({ book: this.cur, choice: next.choice })
+    this.past.push({ ...next, book: this.cur })
     this.cur = next.book
     return true
   }

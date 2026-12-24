@@ -2,9 +2,11 @@
 import type { ReactNode } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { decidePhotos, setGoal } from '../../src/core/choose'
 import type { MediaItem } from '../../src/core/media'
 import { newBook, type Book } from '../../src/core/model'
 import type { Features } from '../../src/core/score'
+import { parseProject, toJson } from '../../src/core/serialize'
 import type { AssetSource } from '../../src/ui/assets'
 import type { NewVersion } from '../../src/platform/versions'
 import { BookProvider, useBook } from '../../src/ui/useBook'
@@ -138,6 +140,40 @@ describe('Workspace', () => {
       expect(screen.getByText(/Moving the slider re-picks/).textContent).not.toContain('earlier version')
       act(() => w.api().undo())
       expect(w.api().book.picks).toEqual(book.picks)
+    })
+    it('opened again, the slider is where it was, however many were kept on one day, and nothing is said of earlier versions', async () => {
+      const w = setup({ autoPick: true })
+      await waitFor(() => expect(w.api().book.picks.length).toBe(8))
+      act(() => w.api().apply(decidePhotos(new Map(items.slice(0, 14).map((i) => [i.id, true]))), { choice: true }))
+      const book = parseProject(toJson(w.api().book)).book, day2 = (b: Book) => b.picks.filter((id) => Number(id.slice(1, -4)) >= 16).sort()
+      cleanup()
+      const again = setup({ book })
+      const slider = screen.getByRole<HTMLInputElement>('slider', { name: /per day/i }), was = Number(slider.value)
+      expect(was).toBe(4) // as many as the app picked a day
+      expect(screen.getByText(/Moving the slider re-picks/).textContent).not.toContain('earlier version')
+      for (const n of [was + 1, was - 1, was]) slide(n)
+      expect(day2(again.api().book)).toEqual(day2(book))
+      expect(again.api().book.picks).toEqual(expect.arrayContaining(items.slice(0, 14).map((i) => i.id)))
+    })
+    it('the slider is told by the app\'s picks on days where some were decided too, once the photos are read', async () => {
+      const w = setup({ autoPick: true })
+      await waitFor(() => expect(w.api().book.picks.length).toBe(8))
+      slide(3)
+      const first = [0, 1].map((d) => w.api().book.picks.find((id) => Math.floor(Number(id.slice(1, -4)) / 16) === d)!)
+      act(() => w.api().apply(decidePhotos(new Map(first.map((id) => [id, true]))), { choice: true }))
+      const { book } = w.api()
+      cleanup()
+      const again = setup({ book, phase: 'thumbnails' })
+      again.rerender('done')
+      expect(screen.getByRole<HTMLInputElement>('slider', { name: /per day/i }).value).toBe('3')
+      expect(again.api().book).toBe(book)
+    })
+    it('what is said of earlier versions goes as soon as something is decided or a goal set', async () => {
+      const book: Book = { ...newBook('Goa', ''), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: ['p1.jpg', 'p2.jpg', 'p3.jpg'] }
+      const w = setup({ book }), said = () => screen.getByText(/Moving the slider re-picks/).textContent
+      expect(said()).toContain('earlier version')
+      act(() => w.api().applyThroughout(setGoal(20)))
+      expect(said()).not.toContain('earlier version')
     })
   })
 

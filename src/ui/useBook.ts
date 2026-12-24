@@ -42,6 +42,8 @@ export interface BookApi {
   applyThroughout(fn: Op): void
   undo(): void
   redo(): void
+  /** How many of the next undos take back just a choice made with `ApplyOptions.visit`. */
+  undoable(visit: object): number
   canUndo: boolean
   canRedo: boolean
   saveState: SaveState
@@ -112,6 +114,7 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
   const apply = useCallback((op: Op, opts?: ApplyOptions) => { h.apply(op, opts); bump() }, [h, bump])
   const undo = useCallback(() => { if (h.undo()) bump() }, [h, bump])
   const redo = useCallback(() => { if (h.redo()) bump() }, [h, bump])
+  const undoable = useCallback((visit: object) => h.undoable(visit), [h])
 
   // Earlier versions: one write at a time, in call order. `newest` is undefined until the stored newest is known,
   // and no automatic version is kept before then (so opening never writes one).
@@ -280,10 +283,10 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
 
   const api = useMemo<BookApi>(
     () => ({
-      book, apply, rewriteQuiet, applyThroughout, undo, redo, canUndo: h.canUndo, canRedo: h.canRedo, saveState, keepDraft, settle,
+      book, apply, rewriteQuiet, applyThroughout, undo, redo, undoable, canUndo: h.canUndo, canRedo: h.canRedo, saveState, keepDraft, settle,
       projectState, projectError, projectWarning, projectTarget, backup, closeReminder, canSaveProject: !!persist, saveProject, keepVersion, versionsFull,
     }),
-    [book, apply, rewriteQuiet, applyThroughout, undo, redo, h.canUndo, h.canRedo, saveState, keepDraft, settle, projectState, projectError, projectWarning, projectTarget, backup, closeReminder, persist, saveProject, keepVersion, versionsFull],
+    [book, apply, rewriteQuiet, applyThroughout, undo, redo, undoable, h.canUndo, h.canRedo, saveState, keepDraft, settle, projectState, projectError, projectWarning, projectTarget, backup, closeReminder, persist, saveProject, keepVersion, versionsFull],
   )
   return createElement(BookContext.Provider, { value: api }, children)
 }

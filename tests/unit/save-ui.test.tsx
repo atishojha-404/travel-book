@@ -50,6 +50,24 @@ describe('Save controls', () => {
     expect(api.canUndo).toBe(false)
   })
 
+  it('a setting that undo leaves alone is a change to save, without an undo step', async () => {
+    const save = vi.fn(async (_k: string, _b: Book) => {}), book = newBook('Goa', 'A')
+    let api!: ReturnType<typeof useBook>
+    function Probe() { api = useBook(); return null }
+    render(<BookProvider initial={book} folderKey="k" save={save} persist={async () => 'folder'} savedProject={book}><Probe /></BookProvider>)
+    act(() => api.apply(setPicks(['a'])))
+    act(() => api.applyThroughout((b) => ({ ...b, choosing: { goal: 60 } })))
+    act(() => api.undo())
+    expect(api.book).toMatchObject({ picks: [], choosing: { goal: 60 } })
+    expect(api.canUndo).toBe(false)
+    expect(api.projectState).toBe('unsaved')
+    await act(async () => { await api.keepDraft() })
+    expect(save.mock.lastCall![1].choosing).toEqual({ goal: 60 })
+    const before = api.book
+    act(() => api.applyThroughout((b) => b))
+    expect(api.book).toBe(before)
+  })
+
   it('Ctrl+Z does nothing while a question is open', () => {
     let api!: ReturnType<typeof useBook>
     function Probe() { api = useBook(); return null }

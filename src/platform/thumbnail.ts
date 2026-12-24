@@ -1,4 +1,4 @@
-// One photo -> 512 px JPEG thumbnail + score features. Runs inside thumbs.worker.ts.
+// One photo -> 512 px JPEG thumbnail + score features, or a larger picture of it. Runs inside thumbs.worker.ts.
 import type { MediaItem } from '../core/media'
 import { computeFeatures, type Features } from '../core/score'
 import { decodeOriented } from './decode'
@@ -14,6 +14,7 @@ export interface Thumb {
 export const THUMB_EDGE = 512
 export const FEATURE_EDGE = 256 // grey image size the score.ts thresholds were measured at
 const THUMB_QUALITY = 0.85
+const PICTURE_QUALITY = 0.9
 
 function blobToDataUrl(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
@@ -24,15 +25,26 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   })
 }
 
+/** On white: JPEG has no alpha, so transparent PNG areas become white, not black. */
+function jpegOf(bitmap: ImageBitmap, quality: number): Promise<Blob> {
+  const c = new OffscreenCanvas(bitmap.width, bitmap.height)
+  const ctx = c.getContext('2d')!
+  ctx.fillStyle = '#fff'
+  ctx.fillRect(0, 0, c.width, c.height)
+  ctx.drawImage(bitmap, 0, 0)
+  return c.convertToBlob({ type: 'image/jpeg', quality })
+}
+
+/** The whole photo, upright, at most `edge` px on its long side. */
+export async function makePicture(item: Pick<MediaItem, 'kind'>, file: Blob, edge: number): Promise<Blob> {
+  const { bitmap } = await decodeOriented(file, item.kind, edge)
+  try { return await jpegOf(bitmap, PICTURE_QUALITY) } finally { bitmap.close() }
+}
+
 export async function makeThumb(item: MediaItem, file: Blob): Promise<Thumb> {
   const { bitmap, width, height } = await decodeOriented(file, item.kind, THUMB_EDGE)
   try {
-    const c = new OffscreenCanvas(bitmap.width, bitmap.height)
-    const ctx = c.getContext('2d')!
-    ctx.fillStyle = '#fff' // JPEG has no alpha: transparent PNG areas become white, not black
-    ctx.fillRect(0, 0, c.width, c.height)
-    ctx.drawImage(bitmap, 0, 0)
-    const dataUrl = await blobToDataUrl(await c.convertToBlob({ type: 'image/jpeg', quality: THUMB_QUALITY }))
+    const dataUrl = await blobToDataUrl(await jpegOf(bitmap, THUMB_QUALITY))
 
     const s = Math.min(1, FEATURE_EDGE / Math.max(bitmap.width, bitmap.height))
     const gw = Math.max(1, Math.round(bitmap.width * s))

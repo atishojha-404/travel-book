@@ -10,6 +10,8 @@ import { bundledStickerUrl } from './stickers'
 export interface AssetSource {
   /** 512 px thumbnail data URL of a photo, or null if it is missing or undecodable. */
   photoUrl(photoId: string): Promise<string | null>
+  /** The whole photo, upright, at most `edge` px on its long side, or null if it can't be read now. */
+  bigPhoto?(photoId: string, edge: number): Promise<Blob | null>
   userStickerUrl(id: string, relPath: string): Promise<string | null>
   /** Stores an uploaded PNG/SVG sticker and returns its book.userStickers entry. */
   saveUserSticker(file: File): Promise<{ id: string; relPath: string }>
@@ -23,6 +25,8 @@ export interface AssetDeps {
   getThumb?: (key: string) => Promise<Thumb | null>
   /** Resolves once a thumbnail still being generated has been cached (undefined = not pending). */
   thumbReady?: (id: string) => Promise<unknown> | undefined
+  /** Makes a larger picture of a photo of the folder. */
+  drawPhoto?: (photoId: string, edge: number) => Promise<Blob | null>
   putSticker?: (folderKey: string, id: string, blob: Blob) => Promise<void>
   getSticker?: (folderKey: string, id: string) => Promise<Blob | null>
 }
@@ -53,6 +57,7 @@ export function createAssetSource(d: AssetDeps): AssetSource {
         return t?.dataUrl ?? null
       } catch { return null }
     },
+    ...(d.drawPhoto ? { bigPhoto: (id: string, edge: number) => d.drawPhoto!(id, edge).catch(() => null) } : {}),
     userStickerUrl(id, relPath) {
       let p = stickerUrls.get(id)
       if (!p) {

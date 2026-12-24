@@ -16,6 +16,8 @@ export { PRINT_MARGIN_LIMITS }
 export type Op = (b: Book) => Book
 
 const HISTORY_LIMIT = 200
+/** How many of the choices of photos (`ApplyOptions.choice`) are undone one by one; those before them go together. */
+export const CHOICE_LIMIT = 200
 /** Applies sharing a mergeKey this close together collapse into one undo step (e.g. arrow nudges). */
 export const MERGE_WINDOW_MS = 500
 
@@ -26,6 +28,13 @@ export interface ApplyOptions {
    * however long the person pauses mid-gesture, not only within MERGE_WINDOW_MS.
    */
   gesture?: boolean
+  /**
+   * A photo kept or skipped. There are hundreds of them, so they are counted apart, and never push an edit of the pages
+   * out of undo's reach.
+   */
+  choice?: boolean
+  /** Which visit to the photos made it, by identity: see `History.undoable`. */
+  visit?: object
 }
 
 /** The person's edit of one page, which then loses its filler mark; returns the same book if the page does not exist or fn returns the same page. */
@@ -284,13 +293,16 @@ export const addUserSticker = (s: { id: string; relPath: string }): Op => b =>
 export const setTrim = (trim: Book['trim']): Op => b =>
   b.trim.w === trim.w && b.trim.h === trim.h && b.trim.preset === trim.preset ? b : repairPanoramas({ ...withPageNoted(b), trim: { ...trim } }, true)
 
+/** A book to go back or forth to, whether the step between it and the next was a choice of photos, and of which visit. */
+interface Step { book: Book; choice: boolean; visit?: object }
+
 export class History {
-  private past: Book[] = []
-  private future: Book[] = []
+  private past: Step[] = []
+  private future: Step[] = []
   private cur: Book
   private last: { key: string; at: number } | null = null
   /** What Redo had before the merged edits in progress, for when they come to nothing. */
-  private undone: Book[] = []
+  private undone: Step[] = []
   private readonly now: () => number
 
   constructor(b: Book, now: () => number = Date.now) { this.cur = b; this.now = now }
@@ -304,15 +316,15 @@ export class History {
     if (next === this.cur) return // no-op: nothing to undo
     const at = this.now()
     const merge = opts.mergeKey !== undefined && this.last?.key === opts.mergeKey && (opts.gesture || at - this.last.at <= MERGE_WINDOW_MS) && this.past.length > 0
-    if (merge && next === this.past.at(-1)) { // a gesture back where it began leaves no step
-      this.cur = this.past.pop()!
+    if (merge && next === this.past.at(-1)?.book) { // a gesture back where it began leaves no step
+      this.cur = this.past.pop()!.book
       this.future = this.undone
       this.last = null
       return
     }
     if (!merge) {
-      this.past.push(this.cur)
-      if (this.past.length > HISTORY_LIMIT) this.past.shift()
+      this.past.push({ book: this.cur, choice: !!opts.choice, visit: opts.visit })
+      this.trim()
       this.undone = this.future
     }
     this.cur = next
@@ -326,17 +338,37 @@ export class History {
    */
   rewrite(fn: Op): void {
     this.cur = fn(this.cur)
-    this.past = this.past.map(fn)
-    this.future = this.future.map(fn)
-    this.undone = this.undone.map(fn)
+    const all = (steps: Step[]) => steps.map((s) => ({ ...s, book: fn(s.book) }))
+    this.past = all(this.past)
+    this.future = all(this.future)
+    this.undone = all(this.undone)
+  }
+
+  /** Past the limits, the two oldest choices side by side become one step, and the oldest edits go. */
+  private trim(): void {
+    let choices = 0
+    for (const s of this.past) if (s.choice) choices++
+    if (choices > CHOICE_LIMIT) {
+      const i = this.past.findIndex((s, k) => s.choice && this.past[k + 1]?.choice)
+      if (i >= 0) { this.past.splice(i, 2, { book: this.past[i].book, choice: true }); choices-- }
+    }
+    // Choices with an edit between each are at most one more than those edits.
+    while (this.past.length - choices > HISTORY_LIMIT) if (this.past.shift()!.choice) choices--
+  }
+
+  /** How many of the next undos take back one choice each of this visit: up to another edit, or choices made one step. */
+  undoable(visit: object): number {
+    let n = 0
+    while (n < this.past.length && this.past[this.past.length - 1 - n].visit === visit) n++
+    return n
   }
 
   undo(): boolean {
     this.last = null
     const prev = this.past.pop()
     if (!prev) return false
-    this.future.push(this.cur)
-    this.cur = prev
+    this.future.push({ ...prev, book: this.cur })
+    this.cur = prev.book
     return true
   }
 
@@ -344,8 +376,8 @@ export class History {
     this.last = null
     const next = this.future.pop()
     if (!next) return false
-    this.past.push(this.cur)
-    this.cur = next
+    this.past.push({ ...next, book: this.cur })
+    this.cur = next.book
     return true
   }
 }

@@ -6,12 +6,14 @@ import type { Thumb } from './thumbnail'
 
 export type { Thumb } from './thumbnail'
 
-export interface ThumbJob { jobId: number; item: MediaItem; file: File }
+/** With an `edge` it asks for a picture that large instead of a thumbnail. */
+export interface ThumbJob { jobId: number; item: MediaItem; file: File; edge?: number }
 export type ThumbResult =
-  | { jobId: number; thumb: Thumb; error?: undefined }
-  | { jobId: number; error: { name: string; message: string }; thumb?: undefined }
+  | { jobId: number; made: Thumb | Blob; error?: undefined }
+  | { jobId: number; error: { name: string; message: string }; made?: undefined }
 
 export type ThumbRunner = (item: MediaItem, file: File) => Promise<Thumb>
+export type PictureRunner = (item: MediaItem, file: File, edge: number) => Promise<Blob>
 
 /**
  * How many photos to decode at once: half the CPU cores (the other half keeps the page responsive), 2 to 6.
@@ -37,18 +39,30 @@ export class ThumbnailQueue {
   private disposed = false
   private pool: WorkerPool | null = null
   private readonly run: ThumbRunner
+  private readonly draw: PictureRunner
   private readonly concurrency: number
 
-  constructor(concurrency = defaultConcurrency(), runner?: ThumbRunner) {
+  constructor(concurrency = defaultConcurrency(), runner?: ThumbRunner, draw?: PictureRunner) {
     this.concurrency = concurrency
-    this.run = runner ?? ((item, file) => {
+    const work = (item: MediaItem, file: File, edge?: number) => {
       // Never (re)create workers for a disposed queue: nothing would terminate them.
       if (this.disposed) return Promise.reject(new QueueDisposed())
-      return (this.pool ??= new WorkerPool(this.concurrency)).run(item, file)
-    })
+      return (this.pool ??= new WorkerPool(this.concurrency)).run(item, file, edge)
+    }
+    this.run = runner ?? ((item, file) => work(item, file) as Promise<Thumb>)
+    this.draw = draw ?? ((item, file, edge) => work(item, file, edge) as Promise<Blob>)
   }
 
-  async enqueue(item: MediaItem, file: () => Promise<File>): Promise<Thumb> {
+  enqueue(item: MediaItem, file: () => Promise<File>): Promise<Thumb> {
+    return this.inTurn(file, (f) => this.run(item, f))
+  }
+
+  /** The whole photo, upright, at most `edge` px on its long side: in the same queue, so never more full photos at once. */
+  picture(item: MediaItem, file: () => Promise<File>, edge: number): Promise<Blob> {
+    return this.inTurn(file, (f) => this.draw(item, f, edge))
+  }
+
+  private async inTurn<T>(file: () => Promise<File>, work: (f: File) => Promise<T>): Promise<T> {
     if (this.disposed) throw new QueueDisposed()
     if (this.active >= this.concurrency) {
       await new Promise<void>((resolve, reject) => this.waiting.push({ resolve, reject }))
@@ -57,7 +71,7 @@ export class ThumbnailQueue {
       if (this.disposed) throw new QueueDisposed()
       const f = await file()
       if (this.disposed) throw new QueueDisposed() // disposed while the file was being opened
-      return await this.run(item, f)
+      return await work(f)
     } finally {
       const next = this.waiting.shift()
       if (next) next.resolve() // hand the slot straight over
@@ -90,7 +104,7 @@ function toError(e: { name: string; message: string }): Error {
 class WorkerPool {
   private idle: Worker[] = []
   private all = new Set<Worker>()
-  private pending = new Map<number, { resolve: (t: Thumb) => void; reject: (e: Error) => void; worker: Worker }>()
+  private pending = new Map<number, { resolve: (made: Thumb | Blob) => void; reject: (e: Error) => void; worker: Worker }>()
   private nextId = 1
   private readonly size: number
 
@@ -106,7 +120,7 @@ class WorkerPool {
       this.pending.delete(e.data.jobId)
       this.idle.push(w)
       if (e.data.error) p.reject(toError(e.data.error))
-      else p.resolve(e.data.thumb)
+      else p.resolve(e.data.made)
     }
     w.onerror = (e) => {
       // A crashed worker (e.g. out of memory) fails its job and is replaced.
@@ -120,13 +134,13 @@ class WorkerPool {
     return w
   }
 
-  run(item: MediaItem, file: File): Promise<Thumb> {
+  run(item: MediaItem, file: File, edge?: number): Promise<Thumb | Blob> {
     const w = this.idle.pop() ?? (this.all.size < this.size ? this.spawn() : null)
     if (!w) return Promise.reject(new Error('worker pool exhausted')) // the queue never lets this happen
     const jobId = this.nextId++
-    return new Promise<Thumb>((resolve, reject) => {
+    return new Promise<Thumb | Blob>((resolve, reject) => {
       this.pending.set(jobId, { resolve, reject, worker: w })
-      w.postMessage({ jobId, item, file } satisfies ThumbJob)
+      w.postMessage({ jobId, item, file, ...(edge ? { edge } : {}) } satisfies ThumbJob)
     })
   }
 

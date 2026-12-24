@@ -2,14 +2,17 @@
 // them, to be put on a day (see PhotoDates), then the videos, dimmed (they are not used in the book). Also the per-day
 // pick target, camera clock corrections and the Build / Rebuild button.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BookOpen, Check, ChevronDown, ImagePlus } from 'lucide-react'
+import { BookOpen, Check, ChevronDown, GalleryHorizontalEnd, ImagePlus } from 'lucide-react'
 import { shortDate } from '../core/dates'
 import { applyLook } from '../core/bookLook'
 import { formatOffset, groupByDay, parseOffset, type MediaItem } from '../core/media'
 import type { Book } from '../core/model'
 import { homeTrimmed } from '../core/layout/routeMap'
-import { setCameraOffset, setKeepHome, setPicks } from '../core/ops'
+import { decidePhotos, howItStands } from '../core/choose'
+import { setCameraOffset, setKeepHome } from '../core/ops'
+import type { Features } from '../core/score'
 import { useArrangement } from './arrangement'
+import { ChooseView, SEEN_MS } from './ChooseView'
 import { Badge, Button } from './kit'
 import { chosenLook, FROM_FILE, FROM_FILE_LABEL, useSavedLooks } from './LooksDialog'
 import { PageSizeSetting } from './PageSizeSetting'
@@ -31,6 +34,8 @@ const VIDEO = 'Video: not used in the book — add a QR code to link to it inste
 interface Props {
   items: MediaItem[]
   videos: string[]
+  /** What was measured of each photo; complete once not busy. */
+  features?: Map<string, Features>
   perDay: number
   onPerDay(n: number): void
   onBuild(): void
@@ -39,11 +44,15 @@ interface Props {
   hasPages: boolean
   /** Thumbnails/features still arriving: re-picking and building wait for them. */
   busy: boolean
+  /** Some picks were changed by hand before the book noted that. */
+  oldPicks?: boolean
   /** Chooses more photos, for a trip whose photos were chosen. */
   onAddPhotos?(): void
 }
 
-export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, hasPages, busy, onAddPhotos }: Props) {
+const NONE = new Map<string, Features>()
+
+export function PickScreen({ items, videos, features = NONE, perDay, onPerDay, onBuild, onTrim, hasPages, busy, oldPicks, onAddPhotos }: Props) {
   const { book, apply } = useBook()
   const picked = useMemo(() => new Set(book.picks), [book.picks])
   const days = useMemo(() => groupByDay(items, book.cameraOffsetsMin), [items, book.cameraOffsetsMin])
@@ -86,12 +95,21 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
   const screen = useRef<HTMLDivElement>(null)
   const pickable = useMemo(() => new Set(days.filter((d) => d.date !== 'undated').flatMap((d) => d.items.map((i) => i.id))), [days])
   const pickedCount = book.picks.filter((id) => pickable.has(id)).length
+  const [choosing, setChoosing] = useState(false)
+  const chooseButton = useRef<HTMLButtonElement>(null)
+  /** When that view was closed: the second press of a quick double one is not for the photo that comes under it. */
+  const chosenAt = useRef(-Infinity)
+  const stands = useMemo(() => howItStands(days, book), [days, book.photos, book.picks]) // eslint-disable-line react-hooks/exhaustive-deps
   const cameras = useMemo(() => [...new Set(items.map((i) => i.camera).filter((c): c is string => !!c))].sort(), [items])
 
+  // Rebuilding asks first, and "Replace my layout" comes where "Rebuild layout" was: not before a double press is over.
+  const buildFromThere = () => { if (hasPages) setTimeout(onBuild, SEEN_MS); else onBuild() }
+
   function toggle(id: string) {
+    if (performance.now() - chosenAt.current < SEEN_MS) return
     const item = picked.has(id) && items.find((i) => i.id === id)
     if (item) dates.unpicked(item)
-    apply(setPicks(picked.has(id) ? book.picks.filter((p) => p !== id) : [...book.picks, id]))
+    apply(decidePhotos(new Map([[id, !picked.has(id)]])), { choice: true })
   }
 
   const renderCell = (c: Cell) => {
@@ -140,13 +158,20 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
           <input type="range" className="tb-range" min={MIN_PER_DAY} max={MAX_PER_DAY} value={perDay} disabled={busy} onChange={(e) => onPerDay(Number(e.target.value))} />
           <output>{perDay}</output>
         </label>
-        <span className="tb-hint tb-pick__note">Moving the slider re-picks the best photos of each day and replaces manual changes.</span>
+        <span className="tb-hint tb-pick__note">Moving the slider re-picks the best photos of each day. Photos you kept, skipped or tapped yourself stay as they are.
+          {oldPicks && " Picks changed by hand in an earlier version of the app can't be told from the app's own, and may be replaced."}</span>
         <div className="tb-pick__end">
           {!hasPages && <StartFromLook />}
           {!phone && build}
         </div>
       </div>
       {hasPages && <p className="tb-hint tb-pick__rebuild">Pick changes reach the book when you rebuild the layout, which replaces your page edits and regenerates the crew page&apos;s names and faces from the crew list.</p>}
+      <div className="tb-pick__choose">
+        <Button ref={chooseButton} icon={<GalleryHorizontalEnd className="tb-icon" />} onClick={() => setChoosing(true)} disabled={busy || stands.days === 0}>
+          {!book.choosing ? 'Go through photos one by one' : stands.left ? `Go on choosing (${stands.left} left)` : 'Look again at your choices'}
+        </Button>
+        <span className="tb-hint">Keep or skip each, large on the screen. Stop any time.</span>
+      </div>
       <div className="tb-pick__panels">
         <details className="tb-card tb-pick__panel" open={!phone}>
           <summary>Book settings<ChevronDown className="tb-icon tb-pick__chevron" aria-hidden="true" /></summary>
@@ -169,6 +194,7 @@ export function PickScreen({ items, videos, perDay, onPerDay, onBuild, onTrim, h
       {/* In reach wherever the photos are scrolled to, unless a day is being chosen there. */}
       {phone && dates.selected.size === 0 && <div className="tb-pick__foot">{build}</div>}
       <DateBar dates={dates} days={days} />
+      {choosing && <ChooseView days={days} features={features} hasPages={hasPages} onBuild={buildFromThere} onClose={() => { chosenAt.current = performance.now(); setChoosing(false) }} onDates={dates.start} returnFocusTo={chooseButton} />}
     </div>
   )
 }

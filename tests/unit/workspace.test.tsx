@@ -2,9 +2,11 @@
 import type { ReactNode } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { decidePhotos, setGoal } from '../../src/core/choose'
 import type { MediaItem } from '../../src/core/media'
 import { newBook, type Book } from '../../src/core/model'
 import type { Features } from '../../src/core/score'
+import { parseProject, toJson } from '../../src/core/serialize'
 import type { AssetSource } from '../../src/ui/assets'
 import type { NewVersion } from '../../src/platform/versions'
 import { BookProvider, useBook } from '../../src/ui/useBook'
@@ -97,6 +99,82 @@ describe('Workspace', () => {
     expect(w.api().book.picks.length).toBe(4) // 2 per day
     fireEvent.change(screen.getByRole('slider', { name: /per day/i }), { target: { value: '15' } })
     expect(w.api().book.picks.length).toBe(8) // capped by the 25% rule
+  })
+
+  describe('decisions', () => {
+    const slide = (n: number) => fireEvent.change(screen.getByRole('slider', { name: /per day/i }), { target: { value: String(n) } })
+    const tile = (id: string) => screen.getByRole('button', { name: new RegExp(`^${id}, (not )?picked$`) })
+    const decided = (b: Book) => b.photos.filter((p) => p.decided).map((p) => p.id)
+    it('a tap in the grid decides a photo, and the slider leaves it alone', async () => {
+      const w = setup({ autoPick: true })
+      await waitFor(() => expect(w.api().book.picks.length).toBe(8))
+      const out = w.api().book.picks[0], into = items.find((i) => !w.api().book.picks.includes(i.id))!.id
+      fireEvent.click(tile(out)); fireEvent.click(tile(into))
+      expect(decided(w.api().book).sort()).toEqual([out, into].sort())
+      for (const n of [2, 15, 3]) {
+        slide(n)
+        expect(w.api().book.picks).toContain(into)
+        expect(w.api().book.picks).not.toContain(out)
+      }
+      expect(screen.getByText(/Moving the slider re-picks/).textContent).toBe('Moving the slider re-picks the best photos of each day. Photos you kept, skipped or tapped yourself stay as they are.')
+      // Each its own step back.
+      for (let i = 0; i < 2 + 3; i++) act(() => w.api().undo())
+      expect(decided(w.api().book)).toEqual([])
+    })
+    it('photos tapped while the thumbnails still arrive stay as they are when the app picks', async () => {
+      const w = setup({ phase: 'thumbnails', autoPick: true })
+      fireEvent.click(tile('p3.jpg')); fireEvent.click(tile('p5.jpg')); fireEvent.click(tile('p5.jpg'))
+      w.rerender('done')
+      await waitFor(() => expect(w.api().book.picks.length).toBe(8))
+      expect(w.api().book.picks).toContain('p3.jpg')
+      expect(w.api().book.picks).not.toContain('p5.jpg')
+    })
+    it('a book from before says that picks changed by hand in it are replaced, and opening it changes nothing', async () => {
+      const book: Book = { ...newBook('Goa', ''), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: ['p1.jpg', 'p2.jpg', 'p3.jpg'] }
+      const w = setup({ book })
+      await act(async () => {})
+      expect(w.api().book).toBe(book)
+      expect(w.api().canUndo).toBe(false)
+      expect(screen.getByText(/Moving the slider re-picks/).textContent).toContain("Picks changed by hand in an earlier version of the app can't be told from the app's own, and may be replaced.")
+      slide(4)
+      expect(screen.getByText(/Moving the slider re-picks/).textContent).not.toContain('earlier version')
+      act(() => w.api().undo())
+      expect(w.api().book.picks).toEqual(book.picks)
+    })
+    it('opened again, the slider is where it was, however many were kept on one day, and nothing is said of earlier versions', async () => {
+      const w = setup({ autoPick: true })
+      await waitFor(() => expect(w.api().book.picks.length).toBe(8))
+      act(() => w.api().apply(decidePhotos(new Map(items.slice(0, 14).map((i) => [i.id, true]))), { choice: true }))
+      const book = parseProject(toJson(w.api().book)).book, day2 = (b: Book) => b.picks.filter((id) => Number(id.slice(1, -4)) >= 16).sort()
+      cleanup()
+      const again = setup({ book })
+      const slider = screen.getByRole<HTMLInputElement>('slider', { name: /per day/i }), was = Number(slider.value)
+      expect(was).toBe(4) // as many as the app picked a day
+      expect(screen.getByText(/Moving the slider re-picks/).textContent).not.toContain('earlier version')
+      for (const n of [was + 1, was - 1, was]) slide(n)
+      expect(day2(again.api().book)).toEqual(day2(book))
+      expect(again.api().book.picks).toEqual(expect.arrayContaining(items.slice(0, 14).map((i) => i.id)))
+    })
+    it('the slider is told by the app\'s picks on days where some were decided too, once the photos are read', async () => {
+      const w = setup({ autoPick: true })
+      await waitFor(() => expect(w.api().book.picks.length).toBe(8))
+      slide(3)
+      const first = [0, 1].map((d) => w.api().book.picks.find((id) => Math.floor(Number(id.slice(1, -4)) / 16) === d)!)
+      act(() => w.api().apply(decidePhotos(new Map(first.map((id) => [id, true]))), { choice: true }))
+      const { book } = w.api()
+      cleanup()
+      const again = setup({ book, phase: 'thumbnails' })
+      again.rerender('done')
+      expect(screen.getByRole<HTMLInputElement>('slider', { name: /per day/i }).value).toBe('3')
+      expect(again.api().book).toBe(book)
+    })
+    it('what is said of earlier versions goes as soon as something is decided or a goal set', async () => {
+      const book: Book = { ...newBook('Goa', ''), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: ['p1.jpg', 'p2.jpg', 'p3.jpg'] }
+      const w = setup({ book }), said = () => screen.getByText(/Moving the slider re-picks/).textContent
+      expect(said()).toContain('earlier version')
+      act(() => w.api().applyThroughout(setGoal(20)))
+      expect(said()).not.toContain('earlier version')
+    })
   })
 
   it('Build book lays out the pages and opens the editor; Crew changes reach the crew page without a rebuild', async () => {

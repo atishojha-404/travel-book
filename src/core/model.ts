@@ -12,7 +12,14 @@ export interface PhotoRef {
   place?: string
   /** The day (YYYY-MM-DD) the owner put a photo without a date on, or null where they took away the one in its file name. */
   setDay?: string | null
+  /** The person kept or skipped it: whether it is in `picks` is their choice, and nothing but they change it. */
+  decided?: true
 }
+/** How many photos to choose may be aimed at. */
+export const MIN_GOAL = 10
+export const MAX_GOAL = 500
+/** Going through the photos one by one, once begun: how many are wanted, and the goal that was reached and gone on from. */
+export interface Choosing { goal: number; passed?: number }
 export const PLACE_MAX_CHARS = 200
 export type FontId = 'caveat' | 'kalam' | 'special-elite' | 'patrick-hand' | 'shadows' | 'amatic' | 'playfair' | 'nunito'
 export type TextRole =
@@ -142,6 +149,7 @@ export interface Book {
   langReady?: true
   /** The maps keep the start and end of the trip near the first photo; absent leaves home off them. */
   keepHome?: true
+  choosing?: Choosing
   photos: PhotoRef[]; picks: string[]; crew: CrewMember[]; pages: Page[]
   cameraOffsetsMin: Record<string, number>; userStickers: { id: string; relPath: string }[]
 }

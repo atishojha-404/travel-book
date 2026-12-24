@@ -13,6 +13,9 @@ account to make, and your photos are never uploaded.
 - **Picks your best photos.** Open the trip folder and the app suggests the strongest shots:
   sharp, well exposed, with near-duplicates left out. You can change any choice,
   and fix a camera whose clock was wrong.
+- **Helps you choose, a few minutes at a time.** Go through the photos one by one, large on the screen: keep or skip
+  each, by button, key or swipe. Alike shots come together, dark ones and screenshots last. Say how many you want, stop
+  whenever you like, and carry on where you left off.
 - **Builds the book for you.** Photos are laid out day by day as taped polaroids with captions,
   after a cover and a crew page. You get a finished first draft in one click.
 - **Makes it personal for each friend.** Add everyone on the trip with a nickname, a face photo
@@ -104,6 +107,13 @@ app; the browser asks whether to delete its data as well.
 1. **Open trip folder** and choose the folder with your photos (JPG, PNG, HEIC and DNG previews).
 2. **Pick**: the app suggests the best photos (sharp, well exposed, no near-duplicates). Toggle
    photos, move the target slider, and fix camera clock offsets if a camera was off.
+   - **Go through photos one by one** shows each photo large. **Keep** or **Skip** it, with a swipe (right
+     keeps, left skips) or the arrow keys, and **Undo last** when it was the wrong one. Of photos that look alike you
+     choose the best together (keys 1 to 9, then Enter). Skipping only leaves a photo out of the book.
+   - You set how many photos you want. What you have not got to yet stays as the app picked it, so there is a whole
+     book at any moment, and **Leave those out** at the end takes the app's other picks away.
+   - The slider never changes a photo you kept, skipped or tapped. (In a book from before December 2026 it can't tell
+     your taps from the app's picks, and says so.)
    - Photos without a date in their data, such as those sent by WhatsApp, get the day in their file
      name when it falls within the trip. They carry a small mark, and you can change the day.
    - The rest are under **No date**: select one or many (Shift for a range, Ctrl+A for all) and

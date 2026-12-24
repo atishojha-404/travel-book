@@ -10,7 +10,7 @@ import type { Look } from './bookLook'
 import { LANGS, SAY_KEYS, type LangId, type Said, type SayArg, type SayKey } from './lang'
 import { DOODLE_MAX_NUMBERS, DOODLE_MAX_STROKES, DOODLE_PT_MARGIN } from './doodle'
 import { isBackPhoto } from './backRoles'
-import { BACK_LINES, BACK_PARTS, FILTER_IDS, FRAMES, LOOK_KINDS, MAX_PHOTO_LOOKS, PATTERN_IDS, PIECE_KINDS, PLACE_MAX_CHARS, TITLE_PLACES, type BackChoice, type BackPage, type BackPart, type Book, type Box, type CoverChoice, type CrewMember, type Element, type LaidPage, type PageLook, type PhotoLook, type PhotoRef, type PieceKind, type Stroke } from './model'
+import { BACK_LINES, BACK_PARTS, FILTER_IDS, FRAMES, LOOK_KINDS, MAX_GOAL, MAX_PHOTO_LOOKS, MIN_GOAL, PATTERN_IDS, PIECE_KINDS, PLACE_MAX_CHARS, TITLE_PLACES, type BackChoice, type BackPage, type BackPart, type Book, type Box, type Choosing, type CoverChoice, type CrewMember, type Element, type LaidPage, type PageLook, type PhotoLook, type PhotoRef, type PieceKind, type Stroke } from './model'
 import { QR_CAPTION_MM, QR_MIN_W, cleanQrCaption, cleanQrLink, qrBoxHeight } from './qrCode'
 import { MOOD, PIECE_FIELDS, WEATHER } from './pieces'
 import { MAX_TRIM_MM, MIN_TRIM_MM, PRINT_MARGIN_LIMITS, PRINT_SHOP_LIMITS, SIZE_PT_LIMITS } from './units'
@@ -33,7 +33,7 @@ export interface ToJsonOptions { savedAt?: string; userStickerData?: Record<stri
 // ---- writing ---------------------------------------------------------------------------------------
 
 const TOP_ORDER = [
-  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'cover', 'backCover', 'trim', 'bleed', 'safe', 'gutterSafe', 'copyNameOnCover', 'printShop', 'pageLook', 'lang', 'langReady', 'keepHome',
+  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'cover', 'backCover', 'trim', 'bleed', 'safe', 'gutterSafe', 'copyNameOnCover', 'printShop', 'pageLook', 'lang', 'langReady', 'keepHome', 'choosing',
   'photos', 'picks', 'crew', 'pages', 'cameraOffsetsMin', 'userStickers', 'userStickerData',
 ]
 const FIRST = ['id', 'type', 'kind']
@@ -528,6 +528,12 @@ function cleanPageLook(v: unknown): PageLook | undefined {
   return out
 }
 
+const isGoal = (v: unknown): v is number => isNum(v) && Number.isInteger(v) && v >= MIN_GOAL && v <= MAX_GOAL
+function cleanChoosing(v: unknown): Choosing | undefined {
+  if (!isObj(v) || !isGoal(v.goal)) return undefined
+  return { goal: v.goal, ...(isGoal(v.passed) ? { passed: v.passed } : {}) }
+}
+
 export function parseProject(text: string): Project {
   let raw: unknown
   try { raw = JSON.parse(text) } catch { throw new InvalidProject('This file is not valid JSON, so it cannot be opened as a Travel Book project.') }
@@ -557,13 +563,17 @@ export function parseProject(text: string): Project {
   else delete book.lang
   if (raw.langReady !== true) delete book.langReady
   if (raw.keepHome !== true) delete book.keepHome
+  const choosing = cleanChoosing(raw.choosing)
+  if (choosing) book.choosing = choosing
+  else delete book.choosing
   for (const p of raw.pages as Record<string, unknown>[]) {
     if (isStr(p.id) && p.id.length > LIMITS.stringChars) fail('it contains a text that is far too long')
   }
   // A bad place name is dropped (it is only a lookup result, found again on the next open), the photo still loads.
-  // So is a day set by hand that is no day.
+  // So is a day set by hand that is no day, and a mark that isn't one.
   book.photos = book.photos.map((ph) => (ph.place === undefined || validPlace(ph.place) ? ph : without(ph, 'place')))
     .map((ph) => (ph.setDay === undefined || validSetDay(ph.setDay) ? ph : without(ph, 'setDay')))
+    .map((ph) => (ph.decided === undefined || ph.decided === true ? ph : without(ph, 'decided')))
   const knownPhotos = new Set(book.photos.map((ph) => ph.id))
   // A damaged cover field is dropped alone; the cover keeps its design.
   if (book.cover) book.cover = cleanCover(book.cover, knownPhotos)
@@ -586,14 +596,14 @@ const validPlace = (v: unknown): boolean => isStr(v) && v.length > 0 && v.length
 /** Any day a photo could have been taken on. Not bound to today: a wrong clock must not lose what was set. */
 const validSetDay = (v: unknown): boolean => v === null || (isStr(v) && isRealDay(v) && v >= MIN_SET_DAY && v < '2100')
 export const MIN_SET_DAY = '1900-01-01'
-function without(ph: PhotoRef, key: 'place' | 'setDay'): PhotoRef {
+function without(ph: PhotoRef, key: 'place' | 'setDay' | 'decided'): PhotoRef {
   const out = { ...ph }
   delete out[key]
   return out
 }
-/** A photo as the folder has it now, on the day the owner set. Its place is found again. */
+/** A photo as the folder has it now, on the day the owner set and with what they decided. Its place is found again. */
 const refOf = (id: string, it: MediaItem, old?: PhotoRef): PhotoRef =>
-  ({ id, relPath: it.relPath, size: it.size, takenAt: it.takenAt, ...(old?.setDay !== undefined ? { setDay: old.setDay } : {}) })
+  ({ id, relPath: it.relPath, size: it.size, takenAt: it.takenAt, ...(old?.setDay !== undefined ? { setDay: old.setDay } : {}), ...(old?.decided ? { decided: true } : {}) })
 
 export const fromJson = (text: string): Book => parseProject(text).book
 

@@ -111,18 +111,20 @@ export const FIXED_PAGE_KINDS: readonly PageKind[] = ['cover', 'crew', 'dedicati
 /**
  * After pages were inserted or deleted, every page that changed side (left <-> right) has its contents shifted by
  * the gutter difference, so each item keeps its place relative to the safe area: nothing that sat by the outer
- * edge ends up in the binding, and the page looks the same.
+ * edge ends up in the binding, and the page looks the same. What covers the page from side to side stays, as it would
+ * leave a white strip. `from`: which page of `before` a new one is a copy of.
  */
-export function keepSides(b: Book, before: Page[], after: Page[]): Page[] {
+export function keepSides(b: Book, before: Page[], after: Page[], from: ReadonlyMap<string, string> = new Map()): Page[] {
   const shift = b.gutterSafe - b.safe
   if (!shift) return after
+  const spans = (e: Element) => e.box.x <= 0 && e.box.x + e.box.w >= b.trim.w
   const was = new Map(before.map((p, i) => [p.id, pageSide(i)]))
   return after.map((p, i) => {
-    const old = was.get(p.id)
+    const old = was.get(from.get(p.id) ?? p.id)
     const now = pageSide(i)
     if (!old || old === now || !p.elements.length) return p
     const dx = now === 'right' ? shift : -shift
-    return { ...p, elements: p.elements.map(e => (isPanoramaHalf(e) ? e : { ...e, box: { ...e.box, x: e.box.x + dx } })) }
+    return { ...p, elements: p.elements.map(e => (isPanoramaHalf(e) || spans(e) ? e : { ...e, box: { ...e.box, x: e.box.x + dx } })) }
   })
 }
 
@@ -162,7 +164,7 @@ export function insertIndex(b: Book, afterIndex: number): number {
 function insertedPaper(b: Book, at: number): PaperPatch { return paperAfter(b, b.pages.slice(0, at)) }
 
 /** The paper of a page that follows `before`: copied from the nearest content page among them, else the style's content paper. */
-function paperAfter(b: Book, before: Page[]): PaperPatch {
+export function paperAfter(b: Book, before: Page[]): PaperPatch {
   const prev = before.slice().reverse().find(p => p.kind === 'content')
   return prev ? paperOf(prev) : stylePaper(b.theme, 'content')
 }
@@ -184,14 +186,14 @@ function placePages(b: Book, at: number, pages: Page[]): Book {
 }
 
 /** A content page with nothing on it; a photo as its paper counts as something (the print check agrees). */
-const isEmptyContent = (p: Page | undefined) =>
+export const isEmptyContent = (p: Page | undefined) =>
   !!p && p.kind === 'content' && !p.elements.length && !(p.background === 'photo' && p.bgPhotoId)
 
 /**
  * A pair pushed onto a right page would get a filler before it; an empty filler page (one the app made, `filler`) already there (not one of
  * `keep`, the pages just added) goes instead, so pages added before a pair never pile up blank fillers.
  */
-function dropFillers(pages: Page[], keep: Set<string> = new Set()): Page[] {
+export function dropFillers(pages: Page[], keep: Set<string> = new Set()): Page[] {
   const out = pages.slice()
   for (let i = 1; i < out.length; i++) {
     if (pageSide(i) === 'right' && startsPair(out, i) && out[i - 1].filler && isEmptyContent(out[i - 1]) && !keep.has(out[i - 1].id)) { out.splice(i - 1, 1); i-- }
@@ -218,7 +220,7 @@ export const insertPagesAfter = (afterIndex: number, pages: Page[], keepPaper = 
   return placePages(b, at, keepPaper ? pages : pages.map(p => withPaper(p, paper)))
 }
 
-const isBlankNotes = (p: Page) => p.kind === 'notes' && !p.elements.length
+export const isBlankNotes = (p: Page) => p.kind === 'notes' && !p.elements.length
 
 /**
  * Whether deleting the page changes the book: never the cover, crew, dedication or back page, not an empty page before a

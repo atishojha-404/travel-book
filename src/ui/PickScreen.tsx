@@ -159,7 +159,7 @@ export function PickScreen({ items, videos, features = NONE, perDay, onPerDay, o
           <output>{perDay}</output>
         </label>
         <span className="tb-hint tb-pick__note">Moving the slider re-picks the best photos of each day. Photos you kept, skipped or tapped yourself stay as they are.
-          {oldPicks && " Picks changed by hand in an earlier version of the app can't be told from the app's own, and are replaced."}</span>
+          {oldPicks && " Picks changed by hand in an earlier version of the app can't be told from the app's own, and may be replaced."}</span>
         <div className="tb-pick__end">
           {!hasPages && <StartFromLook />}
           {!phone && build}

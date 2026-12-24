@@ -135,7 +135,7 @@ describe('Workspace', () => {
       await act(async () => {})
       expect(w.api().book).toBe(book)
       expect(w.api().canUndo).toBe(false)
-      expect(screen.getByText(/Moving the slider re-picks/).textContent).toContain("Picks changed by hand in an earlier version of the app can't be told from the app's own, and are replaced.")
+      expect(screen.getByText(/Moving the slider re-picks/).textContent).toContain("Picks changed by hand in an earlier version of the app can't be told from the app's own, and may be replaced.")
       slide(4)
       expect(screen.getByText(/Moving the slider re-picks/).textContent).not.toContain('earlier version')
       act(() => w.api().undo())

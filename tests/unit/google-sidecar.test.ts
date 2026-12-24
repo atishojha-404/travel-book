@@ -103,6 +103,11 @@ describe('photos that came twice, and live photos', () => {
     expect([...s.years]).toEqual(['Google Photos/Photos from 2024'])
     expect([...s.insteadOf]).toEqual([[y + 'a.jpg', a + 'a.jpg']])
   })
+  test('the original in the year is not used beside the edited copy in the album', () => {
+    const y = 'Takeout/G/Photos from 2024/', a = 'Takeout/G/Goa/'
+    const s = sort([y + 'a.jpg', a + 'a.jpg', a + 'a-edited.jpg'], [y + 'a.jpg.json', a + 'a.jpg.json'])
+    expect(Object.fromEntries(s.insteadOf)).toEqual({ [a + 'a.jpg']: a + 'a-edited.jpg', [y + 'a.jpg']: a + 'a-edited.jpg' })
+  })
   test('photos of one name and size in folders not from Google are left alone', () => {
     expect(sort(['x/a.jpg', 'y/a.jpg'], ['x/a.jpg.json']).insteadOf.size).toBe(0)
   })

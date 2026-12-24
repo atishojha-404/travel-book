@@ -4,7 +4,8 @@
 import { isMediaPath, isVideoPath } from '../core/media'
 import { keptBytes } from '../offline/room'
 import { isFull } from './idbWrite'
-import { TripGone, getPhoto, getTrip, putPhoto, removePhotos, updateTrip, withTrip, type DeviceTrip } from './trips'
+import { fromFile, type Incoming, type LeftOut } from './incoming'
+import { TripGone, addFacts, getPhoto, getTrip, putPhoto, removePhotos, updateTrip, withTrip, type DeviceTrip } from './trips'
 
 export interface CopyResult {
   /** The names they were kept under. */
@@ -16,13 +17,17 @@ export interface CopyResult {
   failed: { name: string; why: string }[]
   /** Not kept for want of room. */
   full: string[]
+  /** There already, and dated or placed only now, by what came from Google Photos with them this time. */
+  told?: string[]
+  /** What of a zip was left out before copying. */
+  left?: LeftOut
   cancelled: boolean
 }
 
 const EXT_OF: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/heic': 'heic', 'image/heif': 'heic', 'image/x-adobe-dng': 'dng' }
 
 /** The name to keep a file under: never hidden, and with an ending the app knows when its type tells one. */
-function nameOf(f: File): string {
+function nameOf(f: Pick<Incoming, 'name' | 'type'>): string {
   const name = f.name.replace(/[/\\]/g, '-').replace(/^\.+/, '') || 'photo'
   const ext = EXT_OF[f.type]
   return ext && !isMediaPath(name) && !isVideoPath(name) ? `${name}.${ext}` : name
@@ -72,14 +77,14 @@ const reason = (e: unknown): string => {
   return e instanceof DOMException ? 'the browser would not keep it' : e.message || e.name
 }
 
-interface CopyOptions { signal?: AbortSignal; onProgress?(done: number, total: number): void; room?: Room }
+interface CopyOptions { signal?: AbortSignal; onProgress?(done: number, total: number): void; room?: Room; left?: LeftOut }
 
 /** Throws TripGone when the trip is deleted meanwhile. */
-export const copyPhotos = (trip: DeviceTrip, files: readonly File[], opts: CopyOptions = {}): Promise<CopyResult> =>
-  withTrip(trip.id, () => copyInto(trip.id, files, opts))
+export const copyPhotos = (trip: DeviceTrip, files: readonly (File | Incoming)[], opts: CopyOptions = {}): Promise<CopyResult> =>
+  withTrip(trip.id, () => copyInto(trip.id, files.map((f) => ('open' in f ? f : fromFile(f))), opts))
 
-async function copyInto(id: string, files: readonly File[], { signal, onProgress, room = ROOM }: CopyOptions): Promise<CopyResult> {
-  const r: CopyResult = { added: [], same: 0, videos: 0, notPhotos: 0, failed: [], full: [], cancelled: false }
+async function copyInto(id: string, files: readonly Incoming[], { signal, onProgress, room = ROOM, left }: CopyOptions): Promise<CopyResult> {
+  const r: CopyResult = { added: [], same: 0, videos: 0, notPhotos: 0, failed: [], full: [], cancelled: false, ...(left ? { left } : {}) }
   const trip = await getTrip(id)
   if (!trip) throw new TripGone()
   const has = trip.photos.map((p) => ({ relPath: p.relPath, size: p.size }))
@@ -89,14 +94,14 @@ async function copyInto(id: string, files: readonly File[], { signal, onProgress
   if (photos) await updateTrip(id, { incomplete: before ?? { chosen: has.length + photos } })
   onProgress?.(0, files.length)
 
-  /** Whether the trip has this very photo. */
-  const isHere = async (f: File): Promise<boolean> => {
+  /** Under what name the trip has this very photo. */
+  const isHere = async (f: File): Promise<string | null> => {
     for (const p of has) {
       if (p.size !== f.size) continue
       const kept = await getPhoto(id, p.relPath)
-      if (kept && await sameBytes(kept, f)) return true
+      if (kept && await sameBytes(kept, f)) return p.relPath
     }
-    return false
+    return null
   }
 
   for (const [i, f] of files.entries()) {
@@ -107,11 +112,15 @@ async function copyInto(id: string, files: readonly File[], { signal, onProgress
     else if (!f.size) r.failed.push({ name: f.name, why: 'it is empty' })
     else {
       try {
-        await f.slice(0, 16).arrayBuffer() // that it can be read at all, before anything is kept
-        if (await isHere(f)) r.same++
-        else {
+        const file = await f.open()
+        await file.slice(0, 16).arrayBuffer() // that it can be read at all, before anything is kept
+        const here = await isHere(file), google = await f.google?.().catch(() => null)
+        if (here !== null) {
+          r.same++
+          if (google && await addFacts(id, here, google)) (r.told ??= []).push(here)
+        } else {
           const relPath = freePath(name, taken)
-          await putPhoto(id, f, { relPath, size: f.size, type: f.type, lastModified: f.lastModified })
+          await putPhoto(id, file, { relPath, size: f.size, type: f.type, lastModified: f.lastModified, ...(google && Object.keys(google).length ? { google } : {}) })
           taken.add(relPath.toLowerCase())
           has.push({ relPath, size: f.size })
           r.added.push(relPath)
@@ -150,11 +159,16 @@ const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n ==
 
 export function copySummary(r: CopyResult): string {
   const n = r.added.length
+  const { left } = r, videos = r.videos + (left?.videos ?? 0), others = r.notPhotos + (left?.others ?? 0)
   return [
     `${n ? count(n, 'photo') : 'No photos'} added${r.cancelled ? ' before you stopped' : ''}.`,
     r.same && `${count(r.same, 'was', 'were')} there already.`,
-    r.videos && `${count(r.videos, 'video')} left out.`,
-    r.notPhotos && `${count(r.notPhotos, 'other file')} left out.`,
+    r.told?.length && `${count(r.told.length, 'of them now has its date or place', 'of them now have their dates or places')} from Google Photos.`,
+    left?.twice && (left.twice === 1 ? '1 photo came in two folders, and is used once.' : `${left.twice} photos came in two folders, and are used once.`),
+    left?.edited && `Of ${count(left.edited, 'photo')} edited in Google Photos the edited ${left.edited === 1 ? 'copy is' : 'copies are'} used.`,
+    videos && `${count(videos, 'video')} left out.`,
+    left?.live && `The moving ${left.live === 1 ? 'part of a live photo was' : `parts of ${left.live} live photos were`} left out.`,
+    others && `${count(others, 'other file')} left out.`,
     r.failed.length && `${r.failed.length} could not be read: ${names(r.failed.map((f) => `${f.name} (${f.why})`))}.`,
     r.full.length && `There was no room for ${r.full.length} more: ${names(r.full)}.`,
   ].filter(Boolean).join(' ')

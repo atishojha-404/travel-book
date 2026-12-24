@@ -1,7 +1,7 @@
 // Putting photos without a date of their own on a day (Pick screen): selecting them by mouse, touch or keyboard, the
-// bar with the days, and the marks that tell a date from the file name and one set by hand from a camera's.
+// bar with the days, and the marks that tell a date from the file name or Google Photos and one set by hand from a camera's.
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from 'react'
-import { CalendarCheck, CalendarPlus, CalendarSearch, X } from 'lucide-react'
+import { CalendarArrowDown, CalendarCheck, CalendarPlus, CalendarSearch, X } from 'lucide-react'
 import { isRealDay, shortDate } from '../core/dates'
 import { groupByDay, type MediaItem } from '../core/media'
 import type { Book } from '../core/model'
@@ -14,7 +14,7 @@ type Day = ReturnType<typeof groupByDay>[number]
 type From = NonNullable<MediaItem['dated']>['from']
 
 export const DATE_WORDS: Record<From, string> = { name: 'Date from the file name', google: 'Date from Google Photos', hand: 'Date set by you' }
-const MARK = { name: CalendarSearch, hand: CalendarCheck }
+const MARK = { name: CalendarSearch, google: CalendarArrowDown, hand: CalendarCheck }
 const NONE: MediaItem[] = []
 const photos = (n: number) => `${n} ${n === 1 ? 'photo' : 'photos'}`
 const noDate = (n: number, still = '') => `${photos(n)} ${still}${n === 1 ? 'has' : 'have'} no date`
@@ -100,7 +100,7 @@ export function usePhotoDates(items: MediaItem[], days: Day[]) {
 
   /** Gives the selected photos `to(photo)` as their day, says what happened (`what` gets the days after it), and moves on. */
   function put(to: (i: MediaItem) => string | null | undefined, ids: string[], what: (after: Day[]) => string, still = true) {
-    const op = setPhotoDays(new Map(ids.map((id) => [id, to(settable.get(id)!)])))
+    const op = setPhotoDays(new Map(ids.map((id) => [id, to(settable.get(id)!)])), new Set(items.flatMap((i) => (i.google ? [i.id] : []))))
     const next = op(book)
     const after = groupByDay(datedItems(items, next), next.cameraOffsetsMin)
     const left = after.find((d) => d.date === 'undated')?.items.map((i) => i.id) ?? []
@@ -116,25 +116,26 @@ export function usePhotoDates(items: MediaItem[], days: Day[]) {
     else focusTile(next1)
   }
   const ids = order.filter((id) => selected.has(id))
-  const named = ids.filter((id) => { const i = settable.get(id)!; return i.nameDay && i.dated?.from !== 'name' })
+  const named = ids.filter((id) => { const i = settable.get(id)!; return i.nameDay && i.dated?.from !== (i.dayFrom ?? 'name') })
+  const googles = named.filter((id) => settable.get(id)!.dayFrom).length
   const putOn = (day: string) => put(() => day, ids, (after) => `${photos(ids.length)} put on Day ${after.find((d) => d.date === day)?.day} · ${shortDate(day)} and picked.`)
   const useNames = () => put((i) => (i.nameCounts ? undefined : i.nameDay), named, () =>
-    `${photos(named.length)} put on the ${named.length === 1 ? 'day in its name' : 'days in their names'} and picked.`)
+    `${photos(named.length)} put on the ${named.length === 1 ? 'day' : 'days'} ${googles === named.length ? 'Google Photos has' : googles ? 'they came with' : named.length === 1 ? 'in its name' : 'in their names'} and picked.`)
   const dated = ids.filter((id) => settable.get(id)!.dated)
   const takeAway = () => put(() => null, dated, () => `Date taken away from ${photos(dated.length)}.`, false)
   /** A photo unpicked, whose day only its being picked let count, goes to those without one: the focus follows it there. */
   function unpicked(i: MediaItem) {
-    if (i.dated?.from !== 'name' || i.nameCounts) return
-    setSaid(`${i.relPath} is not picked now and has no date; its name says ${shortDate(i.dated.day)}`)
+    if (!i.dated || i.dated.from === 'hand' || i.nameCounts) return
+    setSaid(`${i.relPath} is not picked now and has no date; ${i.dayFrom ? 'Google Photos' : 'its name'} says ${shortDate(i.dated.day)}`)
     focusTile(i.id)
   }
 
   const count = (from: From) => { let n = 0; for (const i of settable.values()) if (i.dated?.from === from) n++; return n }
   return {
-    settable: settable.size, undated: undated.length, counts: { name: count('name'), hand: count('hand') }, text: note?.book === book ? note.text : null, said,
+    settable: settable.size, undated: undated.length, counts: { name: count('name'), google: count('google'), hand: count('hand') }, text: note?.book === book ? note.text : null, said,
     selected, active, cols, textRef, allSelected, rangeNext, setRangeNext, press, onKeyDown, onKeyUp, selectAll, clear,
     start: () => { if (active) focusTile(active) },
-    names: named.length, dated: dated.length > 0, unpicked, putOn, useNames, takeAway,
+    names: named.length, googles, dated: dated.length > 0, unpicked, putOn, useNames, takeAway,
   }
 }
 
@@ -147,7 +148,7 @@ export function DatesStrip({ dates }: { dates: PhotoDates }) {
         {dates.text ?? (dates.undated ? noDate(dates.undated) : 'Every photo has a day.')}
       </p>
       {dates.undated > 0 && <Button size="sm" icon={<CalendarPlus />} onClick={dates.start}>{dates.undated === 1 ? 'Put it on a day' : 'Put them on a day'}</Button>}
-      {(['name', 'hand'] as const).map((from) => {
+      {(['name', 'google', 'hand'] as const).map((from) => {
         const Icon = MARK[from]
         return dates.counts[from] > 0 && (
           <span key={from} className="tb-dates__legend"><Icon className="tb-icon" aria-hidden="true" /> {DATE_WORDS[from]} ({dates.counts[from]})</span>
@@ -209,7 +210,7 @@ export function DateBar({ dates, days }: { dates: PhotoDates; days: Day[] }) {
         {day === OTHER && <input type="date" className="tb-input" aria-label="Date" min={MIN_SET_DAY} max={max} value={date} onChange={(e) => setOther(e.target.value)} />}
         <Button size="sm" variant="primary" disabled={!ok} onClick={() => dates.putOn(date)}>Put on this day</Button>
       </span>
-      {dates.names > 0 && <Button size="sm" onClick={dates.useNames}>{dates.names === 1 ? 'Use the date in the name' : 'Use the dates in the names'}</Button>}
+      {dates.names > 0 && <Button size="sm" onClick={dates.useNames}>{!dates.googles ? (dates.names === 1 ? 'Use the date in the name' : 'Use the dates in the names') : dates.googles === dates.names ? `Use the ${dates.names === 1 ? 'date' : 'dates'} from Google Photos` : 'Use the dates they came with'}</Button>}
       {dates.dated && <Button size="sm" onClick={dates.takeAway}>Take the date away</Button>}
     </div>
   )

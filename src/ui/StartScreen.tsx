@@ -1,30 +1,38 @@
 // The start card: choosing photos or opening a folder, and under it the trips the browser keeps.
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { FolderOpen, Images, Printer, ShieldCheck, Users } from 'lucide-react'
 import { canPickFolder, hasFolderWriteAccess } from '../platform/folder'
 import type { DeviceTrip } from '../platform/trips'
 import { OPEN_FOLDER, OPEN_READ_ONLY } from './ChangeFolderDialog'
 import { CreditsLink } from './CreditsLink'
 import { InstallOffer } from './InstallOffer'
+import { GOOGLE_PHOTOS, GoogleGuide } from './GoogleGuide'
 import { Button, Callout, Card } from './kit'
 import { OfflineLine } from './OfflineLine'
 import { mainlyTouch } from './touch'
 import { TripsList } from './TripsList'
+import { useFileDrop } from './useFileDrop'
 
 interface Props {
   error: string | null
   /** Both straight from a press: the browser only shows its chooser then. */
   onOpen(readOnly: boolean): void
   onChoosePhotos(): void
+  onChooseZip(): void
+  /** Files dropped on the page; `folder` when there was a folder among them. */
+  onDrop(files: File[], folder: boolean): void
   onContinue(t: DeviceTrip): void
   /** The row for choosing a travelbook.json to go with a folder. */
   chooser: ReactNode
   status: ReactNode
 }
 
-export function StartScreen({ error, onOpen, onChoosePhotos, onContinue, chooser, status }: Props) {
+export function StartScreen({ error, onOpen, onChoosePhotos, onChooseZip, onDrop, onContinue, chooser, status }: Props) {
   const folders = canPickFolder(), touch = mainlyTouch() || !folders
   const [trips, setTrips] = useState(0)
+  const [guide, setGuide] = useState(false)
+  const guideButton = useRef<HTMLButtonElement>(null)
+  const over = useFileDrop((files, folder) => { setGuide(false); onDrop(files, folder) })
   const photos = <Button key="photos" variant={touch ? 'primary' : 'secondary'} size="lg" icon={<Images />} onClick={onChoosePhotos} className="tb-start__open">Choose photos</Button>
   const folder = folders && <Button key="folder" variant={touch ? 'secondary' : 'primary'} size="lg" icon={<FolderOpen />} onClick={() => onOpen(false)} className="tb-start__open">{OPEN_FOLDER}</Button>
   return (
@@ -37,6 +45,7 @@ export function StartScreen({ error, onOpen, onChoosePhotos, onContinue, chooser
         {/* A message is where it is looked for: by the buttons that brought it. */}
         {error && <Callout tone="error">{error}</Callout>}
         <div className="tb-start__ways">{touch ? [photos, folder] : [folder, photos]}</div>
+        <Button variant="ghost" size="sm" ref={guideButton} className="tb-start__google" onClick={() => setGuide(true)}>{GOOGLE_PHOTOS}</Button>
         {hasFolderWriteAccess() && (
           <Button variant="ghost" size="sm" className="tb-start__readonly" onClick={() => onOpen(true)}>{OPEN_READ_ONLY}</Button>
         )}
@@ -59,6 +68,8 @@ export function StartScreen({ error, onOpen, onChoosePhotos, onContinue, chooser
       </Card>
       <footer className="tb-start__footer"><CreditsLink /></footer>
       <InstallOffer trips={trips} />
+      {guide && <GoogleGuide returnFocusTo={guideButton} onClose={() => setGuide(false)} onChooseZip={() => { setGuide(false); onChooseZip() }} onOpenFolder={() => { setGuide(false); onOpen(false) }} />}
+      {over && <div className="tb-start__drop" aria-hidden="true">Drop the zip or the photos here</div>}
     </main>
   )
 }

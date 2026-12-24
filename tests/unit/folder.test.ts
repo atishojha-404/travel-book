@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'vitest'
+import { describe, expect, test, vi } from 'vitest'
 import { assertAppWritePath, folderFromFiles, folderFromHandle, folderKey, ReadOnlyFolder, versionFileName } from '../../src/platform/folder'
 import { scanFolder } from '../../src/platform/scan'
 
@@ -197,5 +197,44 @@ describe('versions/ in the trip folder', () => {
     const after = await scanFolder(folderFromFiles([photo, dirFile('Trip/versions/travelbook 2026-12-21 094100.json', '{}')]), noExif)
     expect(after.key).toBe(before.key)
     expect(after.items.map((i) => i.relPath)).toEqual(['IMG_1.JPG'])
+  })
+})
+
+describe('a folder downloaded from Google Photos', () => {
+  const none = { takenAt: null, camera: null, orientation: 1, width: 1, height: 1 }
+  const json = (o: object) => JSON.stringify(o)
+  const T = { photoTakenTime: { timestamp: '1730780100' }, creationTime: { timestamp: '1735689600' }, geoData: { latitude: 27.7, longitude: 85.3, altitude: 0 } }
+  const scan = (files: File[], exif = async () => none as Awaited<ReturnType<typeof import('../../src/core/media').readExif>>) => scanFolder(folderFromFiles(files), exif)
+
+  test('its JSON files fill in the date and place a photo has not, across parts unpacked side by side', async () => {
+    const r = await scan([dirFile('T/one/Takeout/Google Fotos/Goa/a.jpg.suppl.json', json(T)), dirFile('T/two/Takeout/Google Fotos/Goa/a.jpg')])
+    expect(r.items).toMatchObject([{ takenAt: null, google: { utc: 1730780100000 }, gps: [27.7, 85.3] }])
+  })
+  test('what the photo says itself is left as it is, and then the file is not even read', async () => {
+    const j = dirFile('T/a.jpg.json', json(T)), read = vi.spyOn(j, 'text')
+    const own = { ...none, takenAt: '2024-01-01T10:00:00', gps: [1, 2] as [number, number] }
+    const r = await scan([dirFile('T/a.jpg'), j], async () => own)
+    expect(r.items[0]).toEqual({ id: 'a.jpg', relPath: 'a.jpg', size: 1, kind: 'jpg', ...own })
+    expect(read).not.toHaveBeenCalled()
+    expect((await scan([dirFile('T/a.jpg'), j], async () => ({ ...none, takenAt: '2024-01-01T10:00:00' }))).items[0]).toMatchObject({ takenAt: '2024-01-01T10:00:00', gps: [27.7, 85.3] })
+  })
+  test('broken or huge ones do no harm', async () => {
+    const huge = dirFile('T/b.jpg.json', json(T)); Object.defineProperty(huge, 'size', { value: 2 ** 21 })
+    const r = await scan([dirFile('T/a.jpg'), dirFile('T/a.jpg.json', '{"photo'), dirFile('T/b.jpg'), huge])
+    expect(r.items.map((i) => 'google' in i || 'gps' in i)).toEqual([false, false])
+    expect(r.failures).toEqual([])
+  })
+  test('an edited copy stands in for its original, unless it cannot be read; the key is as before', async () => {
+    const files = [dirFile('T/a.jpg'), dirFile('T/a-edited.jpg'), dirFile('T/a.jpg.json', json(T)), dirFile('T/a.MP4'), dirFile('T/b.MP4')]
+    const r = await scan(files)
+    expect(r.items.map((i) => [i.id, i.standIn])).toEqual([['a-edited.jpg', undefined], ['a.jpg', 'a-edited.jpg']])
+    expect([r.videos, r.key]).toEqual([['b.MP4'], 'T|2|2'])
+    const broken = folderFromFiles(files), list = broken.list.bind(broken)
+    broken.list = async function* () { for await (const e of list()) yield e.relPath === 'a-edited.jpg' ? { ...e, file: async () => { throw new Error('gone') } } : e }
+    expect((await scanFolder(broken, async () => none)).items).toMatchObject([{ id: 'a.jpg' }])
+    expect((await scanFolder(broken, async () => none)).items[0].standIn).toBeUndefined()
+  })
+  test('zips in it are counted', async () => {
+    expect((await scan([dirFile('T/takeout-001.zip')])).zips).toBe(1)
   })
 })

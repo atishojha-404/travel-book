@@ -2,6 +2,7 @@
 // cannot come back to photos picked from a gallery. The record of a trip says which photos it has; a photo is stored
 // before it is recorded, so one that got in half-way is never listed. The draft, stickers, thumbnails and versions are
 // where a folder's are (store.ts, versions.ts), under the trip's key.
+import type { GoogleFacts } from '../core/google/sidecar'
 import { createStore, del, delMany, get, keys, values, type UseStore } from 'idb-keyval'
 import { withRoom } from '../offline/room'
 import { deviceKeyOf } from './folder'
@@ -11,7 +12,7 @@ import { deleteAllVersions } from './versions'
 
 export { isDeviceKey } from './folder'
 
-export interface TripPhoto { relPath: string; size: number; type: string; lastModified: number }
+export interface TripPhoto { relPath: string; size: number; type: string; lastModified: number; /** What came with it from Google Photos. */ google?: GoogleFacts }
 export interface DeviceTrip {
   id: string
   name: string
@@ -102,6 +103,18 @@ export async function putPhoto(id: string, file: Blob, meta: TripPhoto): Promise
     await del(k, photoStore()) // not recorded, it would only take up room
     throw e
   }
+}
+
+/** Notes what Google Photos says of a photo that is there already; whether that was news. */
+export async function addFacts(id: string, relPath: string, google: GoogleFacts): Promise<boolean> {
+  let news = false
+  await updateTrip(id, (t) => ({ ...t, photos: t.photos.map((p) => {
+    if (p.relPath !== relPath) return p
+    const all = { ...google, ...p.google }
+    news = Object.keys(all).length > Object.keys(p.google ?? {}).length
+    return news ? { ...p, google: all } : p
+  }) }))
+  return news
 }
 
 /** Takes photos out of a trip again. */

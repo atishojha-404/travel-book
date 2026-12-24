@@ -2,7 +2,7 @@
 // them, to be put on a day (see PhotoDates), then the videos, dimmed (they are not used in the book). Also the per-day
 // pick target, camera clock corrections and the Build / Rebuild button.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BookOpen, Check, ChevronDown, GalleryHorizontalEnd, ImagePlus } from 'lucide-react'
+import { BookOpen, Check, ChevronDown, FileArchive, GalleryHorizontalEnd, ImagePlus } from 'lucide-react'
 import { shortDate } from '../core/dates'
 import { applyLook } from '../core/bookLook'
 import { formatOffset, groupByDay, parseOffset, type MediaItem } from '../core/media'
@@ -33,6 +33,8 @@ const VIDEO = 'Video: not used in the book — add a QR code to link to it inste
 
 interface Props {
   items: MediaItem[]
+  /** Photos that another version stands in for, offered apart. */
+  others?: MediaItem[]
   videos: string[]
   /** What was measured of each photo; complete once not busy. */
   features?: Map<string, Features>
@@ -48,11 +50,14 @@ interface Props {
   oldPicks?: boolean
   /** Chooses more photos, for a trip whose photos were chosen. */
   onAddPhotos?(): void
+  /** The same from zips. */
+  onAddZip?(): void
 }
 
 const NONE = new Map<string, Features>()
+const NO_ITEMS: MediaItem[] = []
 
-export function PickScreen({ items, videos, features = NONE, perDay, onPerDay, onBuild, onTrim, hasPages, busy, oldPicks, onAddPhotos }: Props) {
+export function PickScreen({ items, others = NO_ITEMS, videos, features = NONE, perDay, onPerDay, onBuild, onTrim, hasPages, busy, oldPicks, onAddPhotos, onAddZip }: Props) {
   const { book, apply } = useBook()
   const picked = useMemo(() => new Set(book.picks), [book.picks])
   const days = useMemo(() => groupByDay(items, book.cameraOffsetsMin), [items, book.cameraOffsetsMin])
@@ -81,6 +86,12 @@ export function PickScreen({ items, videos, features = NONE, perDay, onPerDay, o
         ),
       })
     }
+    if (others.length) {
+      out.push({
+        key: 'others', items: others.map<Cell>((it) => ({ id: it.id, label: it.relPath, item: it })),
+        header: <h3 className="tb-pick__day"><span className="tb-pick__day-title">Other versions</span> <Badge>{others.length} not used</Badge> <span className="tb-why">Above is the copy edited in Google Photos, or the same photo. Press one to use it too.</span></h3>,
+      })
+    }
     if (videos.length) {
       out.push({
         key: 'videos', items: videos.map<Cell>((v) => ({ id: `video:${v}`, label: v, reason: VIDEO })),
@@ -88,7 +99,7 @@ export function PickScreen({ items, videos, features = NONE, perDay, onPerDay, o
       })
     }
     return out
-  }, [days, videos, picked, allSelected, dates.selected]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [days, others, videos, picked, allSelected, dates.selected]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const { size, sideways } = useArrangement()
   const phone = size === 'small'
@@ -137,8 +148,8 @@ export function PickScreen({ items, videos, features = NONE, perDay, onPerDay, o
     const on = dates.selected.has(c.id), named = c.item?.nameDay
     return (
       <button type="button" data-date-tile={c.id} tabIndex={c.id === dates.active ? 0 : -1} aria-pressed={on}
-        aria-label={`${c.label}, no date${named ? `, its name says ${formatDay(named)}` : ''}`}
-        title={`${c.label}. No date${named ? `, but its name says ${formatDay(named)}` : ''}.`}
+        aria-label={`${c.label}, no date${named ? `, ${c.item?.dayFrom ? 'Google Photos' : 'its name'} says ${formatDay(named)}` : ''}`}
+        title={`${c.label}. No date${named ? `, but ${c.item?.dayFrom ? 'Google Photos' : 'its name'} says ${formatDay(named)}` : ''}.`}
         onClick={(e) => dates.press(c.id, e)} onKeyDown={(e) => dates.onKeyDown(c.id, e)} onKeyUp={dates.onKeyUp}
         className={`tb-pick__tile tb-pick__tile--undated${on ? ' is-selected' : ''}`}>
         <span className="tb-pick__media"><PhotoThumb id={c.id} alt="" /></span>
@@ -187,7 +198,7 @@ export function PickScreen({ items, videos, features = NONE, perDay, onPerDay, o
           </details>
         )}
       </div>
-      {onAddPhotos && <div className="tb-pick__more"><Button size="sm" icon={<ImagePlus />} onClick={onAddPhotos}>Add photos</Button></div>}
+      {onAddPhotos && <div className="tb-pick__more"><Button size="sm" icon={<ImagePlus />} onClick={onAddPhotos}>Add photos</Button>{onAddZip && <Button size="sm" icon={<FileArchive />} onClick={onAddZip}>Add from a zip</Button>}</div>}
       <DatesStrip dates={dates} />
       <PhotoGrid label="Trip photos" sections={sections} itemKey={(c) => c.id} renderItem={renderCell} pinned={dates.active} colsRef={dates.cols}
         {...(phone ? { columns: sideways ? 6 : 3, scrollWith: screen } : {})} />

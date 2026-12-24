@@ -151,10 +151,10 @@ export function sortGoogle(photos: readonly { path: string; size: number }[], js
   const first = new Map<string, string>()
   const lastYears = [...photos].sort((a, b) => Number(out.years.has(folderOf(a.path))) - Number(out.years.has(folderOf(b.path))))
   for (const { path, size } of lastYears) {
-    if (!size || out.insteadOf.has(path) || !sure(path)) continue
+    if (!size || !(google || out.jsonOf.has(path))) continue
     const k = `${same(baseOf(path))}\n${size}`, other = first.get(k)
     if (other === undefined) first.set(k, path)
-    else if (folderOf(other) !== folderOf(path)) out.insteadOf.set(path, other)
+    else if (folderOf(other) !== folderOf(path) && !out.insteadOf.has(path)) out.insteadOf.set(path, out.insteadOf.get(other) ?? other)
   }
   return out
 }

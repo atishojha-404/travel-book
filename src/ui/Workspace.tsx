@@ -12,6 +12,7 @@ import { begun, perDayOf, rePick, settledIn, untracked } from '../core/choose'
 import { setTrim } from '../core/ops'
 import { withPhotos } from '../core/serialize'
 import { datedItems } from '../core/photoDates'
+import { offered, stoodInFor } from '../core/google/standIns'
 import { namePhotos, needsPlaces } from '../core/places'
 import type { PrintIssue } from '../core/printCheck'
 import type { Features } from '../core/score'
@@ -71,6 +72,8 @@ interface Props {
   onNoticeClose?(): void
   /** Chooses more photos for this trip. */
   onAddPhotos?(): void
+  /** The same from zips of Google Photos. */
+  onAddZip?(): void
 }
 
 /**
@@ -84,7 +87,7 @@ function savedPerDay(items: MediaItem[], book: Book): number {
   return most ? Math.min(MAX_PER_DAY, Math.max(MIN_PER_DAY, most)) : PICKS_PER_DAY
 }
 
-export function Workspace({ assets, items: scanned, videos, features, phase, autoPick, onChangeFolder, onStart, status, folder = null, folderKey = '', continued = false, relink = null, notice = null, onNoticeClose, onAddPhotos }: Props) {
+export function Workspace({ assets, items: scanned, videos, features, phase, autoPick, onChangeFolder, onStart, status, folder = null, folderKey = '', continued = false, relink = null, notice = null, onNoticeClose, onAddPhotos, onAddZip }: Props) {
   const { book, apply, rewriteQuiet, keepVersion, backup, closeReminder, canSaveProject, projectError, projectState, keepDraft } = useBook()
   const { size } = useArrangement()
   const compact = size !== 'wide'
@@ -99,7 +102,10 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
   const items = useMemo(() => datedItems(scanned, book), [scanned, book.photos, book.picks, book.cameraOffsetsMin]) // eslint-disable-line react-hooks/exhaustive-deps
   // Photos added while the trip is open are known to the book, and to every step back, without being a change to it.
   useLayoutEffect(() => { if (folder?.device) rewriteQuiet((b) => withPhotos(b, scanned)) }, [scanned]) // eslint-disable-line react-hooks/exhaustive-deps
-  const itemsFor = (b: Book) => datedItems(scanned, b)
+  const itemsFor = (b: Book) => offered(datedItems(scanned, b), b.picks)
+  // To choose from: without the photos another version stands in for (see standIns). Every other screen knows them all.
+  const choices = useMemo(() => offered(items, book.picks), [items, book.picks])
+  const others = useMemo(() => stoodInFor(items, book.picks), [items, book.picks])
   const friendsNotesWarning = (hasFriendNotes(book) ? FRIENDS_NOTES_WARNING : '') + (hasWriting(book) ? WRITING_WARNING : '')
   const picks = new Set(book.picks)
   const noDate = items.filter((i) => picks.has(i.id) && dayOf(i, book.cameraOffsetsMin) === null).length
@@ -138,15 +144,15 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
   const oncePicked = useRef(new Set<string>())
   useEffect(() => { for (const id of book.picks) oncePicked.current.add(id) }, [book.picks])
   const slide = (n: number) => {
-    const from = datedItems(scanned, { ...book, picks: [...new Set([...book.picks, ...oncePicked.current])] })
+    const from = offered(datedItems(scanned, { ...book, picks: [...new Set([...book.picks, ...oncePicked.current])] }), book.picks)
     apply(rePick(from, features, n), { mergeKey: 'repick-slider' })
     setSlid(true)
   }
   // Said beside the slider until it is moved: it replaces what was picked by hand before decisions were noted.
   const [slid, setSlid] = useState(false)
-  const told = useMemo(() => (autoPick || slid || phase !== 'done' ? perDay : perDayOf(items, features, book, perDay, [MIN_PER_DAY, MAX_PER_DAY])), [phase]) // eslint-disable-line react-hooks/exhaustive-deps
+  const told = useMemo(() => (autoPick || slid || phase !== 'done' ? perDay : perDayOf(choices, features, book, perDay, [MIN_PER_DAY, MAX_PER_DAY])), [phase]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!slid) setPerDay(told) }, [told]) // eslint-disable-line react-hooks/exhaustive-deps
-  const oldPicks = useMemo(() => !autoPick && phase === 'done' && untracked(items, features, told, book), [phase]) // eslint-disable-line react-hooks/exhaustive-deps
+  const oldPicks = useMemo(() => !autoPick && phase === 'done' && untracked(choices, features, told, book), [phase]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const picked = useRef(false)
   useEffect(() => {
@@ -312,9 +318,9 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
           {tab === 'pick' && folder?.device && <PartNote tripId={folder.device} photos={scanned.length} />}
           {tab === 'pick' && folder?.device && <PlaceNote tripId={folder.device} items={items} done={!busy} />}
           {tab === 'pick' && (
-            <PickScreen items={items} videos={videos} features={features} perDay={perDay} busy={busy || findingPlaces} hasPages={hasPages}
+            <PickScreen items={choices} others={others} videos={videos} features={features} perDay={perDay} busy={busy || findingPlaces} hasPages={hasPages}
               onPerDay={(n) => { setPerDay(n); slide(n) }} oldPicks={oldPicks && !slid && !begun(book)}
-              onBuild={() => (hasPages ? setConfirmRebuild(true) : build())} onTrim={changeTrim} onAddPhotos={onAddPhotos} />
+              onBuild={() => (hasPages ? setConfirmRebuild(true) : build())} onTrim={changeTrim} onAddPhotos={onAddPhotos} onAddZip={onAddZip} />
           )}
           {tab === 'crew' && <CrewScreen items={items} />}
           {tab === 'edit' && hasPages && <Editor assets={assets} items={items} initialSpread={spread} onSpreadChange={setSpread}

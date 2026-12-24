@@ -41,7 +41,7 @@ function follow(words: string, s: State): State {
   }
   if (words.startsWith('Some numbers upside down?')) { expect(words).toContain('Turn the stack half round'); return { ...s, halfRound: !s.halfRound } }
   if (words.startsWith('All the right way up, but out of order?')) {
-    const did = /If you did as it says above, leave the tick as it is and print “2 backs” again in reverse order.*? If not, (.*)$/.exec(words)!
+    const did = /If you did as it says above, leave the tick as it is and print the test again, “2 backs” in reverse order .*? If not, (.*)$/.exec(words)!
     return s.turnedOver === stepSaysTurn(s.ticked) ? { ...s, backwards: !s.backwards } : retick(did[1])
   }
   expect(words).toMatch(/^Backs printed on top of the fronts\?/)

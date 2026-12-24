@@ -38,6 +38,6 @@ export function handCures({ stackAsItLies }: Pick<BookletSettings, 'stackAsItLie
       : `If you turned the stack over, ${change}. If you didn't, turn it over.`}`,
     upsideDown: 'Some numbers upside down? Turn the stack half round before you put it back in, and print the test again.',
     // Done as it says and still out of order: one of the few printers that take their paper from under the pile.
-    order: `All the right way up, but out of order? If you did as it says above, leave the tick as it is and print “2 backs” again in reverse order (a choice in the print window). If not, ${change}.`,
+    order: `All the right way up, but out of order? If you did as it says above, leave the tick as it is and print the test again, “2 backs” in reverse order (a choice in the print window). If not, ${change}.`,
   }
 }

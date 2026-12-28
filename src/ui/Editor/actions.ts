@@ -1,5 +1,6 @@
 // What the editor can do and what its bars show, shared by the laptop's toolbar and the bars of phones and tablets.
 import type { Page, PieceKind } from '../../core/model'
+import { SERVES } from '../../core/pageOrder'
 import type { SpecialKind } from '../../core/layout/specialPages'
 import type { SaveState } from '../useBook'
 import type { MenuItem } from './MenuButton'
@@ -57,4 +58,4 @@ export interface EditorView {
 }
 
 export const deleteHint = ({ fixed, target, targetNo }: EditorView): string => !fixed ? `Delete page ${targetNo} (click a page to choose it)` : target?.kind === 'notes'
-  ? 'Blank notes pages at the end keep the book a multiple of 4 pages' : 'The cover, crew, dedication and back pages stay in the book'
+  ? 'Blank notes pages at the end keep the book a multiple of 4 pages' : target?.kind === 'content' ? SERVES : 'The cover, crew, dedication and back pages stay in the book'

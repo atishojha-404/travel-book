@@ -70,16 +70,23 @@ download of another time. When it could be of two photos, neither gets it: no da
 **Matching a file to its photo.** Same folder after `Takeout/`. Tried from exact to loose:
 `name.jpg.supplemental-metadata.json` and every shorter cut of it, `name.jpg.json`, `name.json`; `(1)` before the photo's
 ending, or at the end of the JSON's name. A cut inside the photo's own name counts only from 40 characters on, and only
-when the title inside agrees; one that differs in upper and lower case only when the title is the very name. A photo without
-one has that of the same photo elsewhere, and an edited copy its original's. In an opened folder a JSON file is read before
+when the title inside agrees; one that differs in upper and lower case only when the title is the very name. A photo whose name
+has a number never takes the file of the name without it, cut or not. Where the names of several photos were cut alike, the
+numbers tell those files apart and not the photos: then a numbered photo gets none, and any other one only when the title is
+nearer its name than theirs. A photo without
+one has that of the same photo elsewhere, also in a folder of a zip that is not ticked, and an edited copy its original's. In an opened folder a JSON file is read before
 anything is concluded from its name.
 
 **Edited copies** are told by Google's own words for them (`-edited`, `-bearbeitet`, …), with the original in the same download.
-After any other word both are kept. If the edited copy turns out to be damaged, the original comes instead.
+`beach-edited(1)` is of `beach(1)`, and so is `beach(1)-edited`. An edited copy has no JSON file, so its original's says that it is
+Google's. After any other word both are kept. If the edited copy turns out to be damaged, the original comes instead.
 In a folder the original stays available, so no old book changes.
 
 **The same photo twice** is one of the same name, size and contents: by the checksum in a zip's list, and in a folder by
-comparing the files. Over 50 MB they are not compared: both are kept, and that is said.
+comparing 16 samples of 4 KB spread over each file, the first and the last bytes among them (files up to 64 KB whole). Reading
+all of them would take over half a minute for 1,000 photos, at every opening. Samples are no proof, but nothing is lost by a
+mistake: the photo set aside is under "Other versions". A count moves meanwhile. What was found is not kept for the next opening:
+that would be one more store to keep true and to clear, to save a few seconds.
 
 **Whole years** are told by Google's name for them ("Photos from 2024", in the languages known), or by a year in the name and
 photos that are in another folder too. Any other folder is an album, and ticked.
@@ -92,7 +99,7 @@ Stored entries are a slice of the zip, not read into memory; deflated ones go th
 already in the app where a browser lacks it. Zip64 and UTF-8 names. Refused with a plain reason: locked with a password,
 damaged or not fully downloaded, a split zip, another kind of archive, another packing method, too many entries (300,000), entries that
 claim more bytes than the zip has. An entry that gives more or fewer bytes than it says is a failed photo; one that says it
-grows more than 200-fold beyond 50 MB, or is over 500 MB, is not unpacked. Paths are never used to write; only the last part is kept, cleaned.
+grows more than 200-fold beyond 50 MB, or is over 500 MB, is not unpacked. One whose path is over 1,000 letters is left out, and named. Paths are never used to write; only the last part is kept, cleaned.
 Checksums tell the same photo twice, but photos are not checked against them: reading every photo twice would take minutes, and a photo that is broken is named when drawn.
 
 ## Left out

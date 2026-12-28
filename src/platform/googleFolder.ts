@@ -23,13 +23,9 @@ async function each<T>(all: readonly T[], run: (it: T) => Promise<void>): Promis
  * It is enough here, as a photo taken for another is not lost: it can be picked under "Other versions".
  */
 async function samples(file: File): Promise<Uint8Array> {
-  if (file.size <= SAMPLES * SAMPLE) return new Uint8Array(await file.arrayBuffer())
-  const out = new Uint8Array(SAMPLES * SAMPLE), step = (file.size - SAMPLE) / (SAMPLES - 1)
-  await Promise.all(Array.from({ length: SAMPLES }, async (_, i) => {
-    const at = Math.round(i * step)
-    out.set(new Uint8Array(await file.slice(at, at + SAMPLE).arrayBuffer()), i * SAMPLE)
-  }))
-  return out
+  const step = (file.size - SAMPLE) / (SAMPLES - 1), at = (i: number) => Math.round(i * step)
+  const part = file.size <= SAMPLES * SAMPLE ? file : new Blob(Array.from({ length: SAMPLES }, (_, i) => file.slice(at(i), at(i) + SAMPLE)))
+  return new Uint8Array(await part.arrayBuffer()) // read in one go, which is much quicker than one by one
 }
 const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every((v, i) => v === b[i])
 

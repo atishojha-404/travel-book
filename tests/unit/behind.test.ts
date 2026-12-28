@@ -5,7 +5,7 @@ import { applyCrew, setBookInfo } from '../../src/core/crew'
 import { setLanguage } from '../../src/core/language'
 import { autoLayout } from '../../src/core/layout/autoLayout'
 import { fillBackCover } from '../../src/core/layout/backCover'
-import { setBackDesign, setCoverDesign, setCoverPhoto, setTitlePlace } from '../../src/core/look'
+import { setBackDesign, setBackPhoto, setCoverDesign, setCoverPhoto, setTitlePlace } from '../../src/core/look'
 import type { MediaItem } from '../../src/core/media'
 import { newBook, type Book, type CrewMember, type Element, type PageKind } from '../../src/core/model'
 import { addElement, removeElement, updateElement } from '../../src/core/ops'
@@ -73,6 +73,38 @@ describe('what was put behind the app\'s things', () => {
   })
 })
 
+describe('what was put behind the photos, through a design without any', () => {
+  const put = (b: Book, k: PageKind, before: string, id = 'mine') => { const p = page(b, k), at = names(p.elements).findIndex((n) => n === before); return { ...b, pages: b.pages.map((x) => (x === p ? { ...p, elements: [...p.elements.slice(0, at), mine(id), ...p.elements.slice(at)] } : x)) } }
+  const order = (b: Book, k: PageKind) => names(page(b, k).elements)
+  it('is behind them again on the front', () => {
+    for (const first of ['kraft', 'split', 'collage', 'window', 'framed'] as const) for (const through of ['plain', 'pattern', 'photo'] as const) {
+      const b = put(setCoverDesign(first, { items })(built()), 'cover', 'cover-hero'), none = setCoverDesign(through, { items })(b)
+      const els = order(none, 'cover')
+      expect(els.indexOf('title'), `${first} ${through}`).toBeLessThan(els.indexOf('MINE')) // still on the title
+      const back = order(setCoverDesign(first, { items })(none), 'cover')
+      expect(back.indexOf('MINE'), `${first} ${through}`).toBeLessThan(back.indexOf('cover-hero'))
+    }
+  })
+  it('leaves what is on them on top, and a cover nobody reordered as it was', () => {
+    const b0 = setCoverDesign('kraft', { items })(built()), id = page(b0, 'cover').id, b = addElement(id, mine())(b0)
+    const none = setCoverDesign('plain', { items })(b)
+    expect(order(none, 'cover')).toEqual(['title', 'dates', 'MINE'])
+    expect(order(setCoverDesign('kraft', { items })(none), 'cover').at(-1)).toBe('MINE')
+  })
+  it('is behind them when the back first gets some', () => {
+    for (const design of ['split', 'collage', 'framed'] as const) {
+      const b = behind(built(), 'back'), els = order(setBackDesign(design, items)(b), 'back')
+      expect(els[0], design).toBe('MINE'); expect(els[1], design).toBe('back-hero')
+      const plain = order(setBackDesign(design, items)(setBackDesign('plain', items)(setBackDesign(design, items)(b))), 'back')
+      expect(plain[0], design).toBe('MINE')
+    }
+    const split = setBackDesign('split', items)(behind(built(), 'back')), hero = page(split, 'back').elements.find((e) => name(e) === 'back-hero')!
+    expect(order(setBackPhoto('p5')(removeElement(page(split, 'back').id, hero.id)(split)), 'back').slice(0, 2)).toEqual(['MINE', 'back-hero'])
+    const b = built(), els = order(setBackDesign('split', items)(addElement(page(b, 'back').id, mine())(b)), 'back')
+    expect(els[0]).toBe('back-hero'); expect(els.at(-1)).toBe('MINE')
+  })
+})
+
 describe('the crew stamp', () => {
   const stamp = (b: Book) => page(b, 'crew').elements.filter((e) => e.type === 'stamp')
   it('reworded lies over the new one, as it always did, unless it was put behind the title', () => {
@@ -84,7 +116,6 @@ describe('the crew stamp', () => {
     }
     expect(page(applyCrew([m('1', 'Zoe')])(orderElements(id, [own.id], 'back')(b1)), 'crew').elements[0].id).toBe(own.id)
   })
-})
   it('reworded lies over the new one too when it was moved and has no record', () => {
     const b0 = built(), id = page(b0, 'crew').id, own = stamp(b0)[0]
     const b = updateElement(id, own.id, { lines: ['US TWO'], said: undefined, box: { ...own.box, x: own.box.x - 1 } })(b0)
@@ -97,3 +128,4 @@ describe('the crew stamp', () => {
     const b = { ...b0, pages: b0.pages.map((x) => (x === p ? { ...p, elements: [p.elements[0], other, ...p.elements.slice(1)] } : x)) }
     expect(page(applyCrew([m('1', 'Zoe')])(b), 'crew').elements[1].id).toBe('mine')
   })
+})

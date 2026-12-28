@@ -54,6 +54,16 @@ it did before. Two things to know: something put *between* two of the app's whos
 and a crew stamp the person reworded lies over the app's new one, as ever, unless it was moved from its place in the order.
 The print check doesn't look for words that a photo covers, in the book or in a copy.
 
+**Behind photos that are not there.** The front's photos leave with Plain, Pattern or Full photo. What was put behind them all
+then goes behind the last line of words (the dates, or the title where there are none), above which the next photos come; so
+it needs nothing saved, and still lies over the title. On the back, the first photos go above what lies behind the app's parts.
+
+**The cover photo's tape** goes and moves with it. Where the order was changed it is known by lying just as the app puts it; a
+tape of the person's own stays where it is.
+
+**The bar on a phone held sideways.** Delete and Done stay whole at its foot, in one place, and the other buttons scroll above
+them. Shape comes only at the first touch, and used to push Delete under a finger that was on its way to Done.
+
 **What a press is on.** A selected thing under others can be dragged by its covered middle: a clear layer in front takes the
 press. With Shift or Ctrl a press is on what is seen in front there, and while several are selected or being chosen that
 layer takes none. Shift or Ctrl adds by a *click*; a drag begun so on a thing not selected moves that alone and freely.
@@ -122,6 +132,12 @@ remembered in the browser.
 - A deleted sticker or photo file: a sticker the person uploaded comes with its entry if Undo took that away; a photo the
   book no longer knows is not pasted.
 - Turning the page or opening All pages lets go of the selection, not of what was copied.
+
+## Known
+
+- What lay between two photos of a collage, or between the cover photo and its tape, is on top of them after a design without
+  photos; so is what was behind a cover photo that was deleted by itself, and anything on a cover without words.
+- On a crew page without the app's stamp, one the person put right after the title counts as the app's, reworded, and comes on top.
 
 ## Left out
 

@@ -46,6 +46,14 @@ function aboveTexts(els: Element[]): number {
   return at
 }
 
+/**
+ * A cover about to lose its photos: what the person put behind them all goes behind the last of the words, above which
+ * the photos of the next design come, and so stays behind those. Nothing else tells later where it was.
+ */
+function keptBehind(els: Element[], isPhotos: (e: Element) => boolean): Element[] {
+  const at = aboveTexts(els), first = els.findIndex(isPhotos)
+  return !at || first <= at ? els : [...els.slice(0, at - 1), ...els.slice(at, first), els[at - 1], ...els.slice(first)]
+}
 
 /** The corner stickers still exactly where the app put them on this cover: per corner, the sticker or undefined. */
 function untouchedStickers(b: Book, els: Element[], cover: CoverChoice): (Element | undefined)[] {
@@ -120,7 +128,7 @@ function relayout(b: Book, page: Page, slots: CoverSlots, from: CoverChoice, to:
     out.push(text.e)
   })
   const at = aboveTexts(out)
-  const all = out.some(isPlaced) ? renewed(out, isPlaced, placed) : [...out.slice(0, at), ...placed, ...out.slice(at)]
+  const all = out.some(isPlaced) ? renewed(placed.length ? out : keptBehind(out, isPlaced), isPlaced, placed) : [...out.slice(0, at), ...placed, ...out.slice(at)]
 
   return { ...relaidStickers(b, all, from, to), gone: goneFrom(old, ids), ...(Object.keys(fitted).length ? { fitted } : {}) }
 }
@@ -445,7 +453,7 @@ function putPhoto(b: Book, side: CoverSide, photoId: string, slot: number): Book
   // The photos are stacked in the order of their slots.
   const rest = page.elements.filter((e) => e !== other)
   const under = els.findLast((e, i) => i < slot && e && e !== other), over = els.find((e, i) => i > slot && e && e !== other)
-  const at = under ? rest.indexOf(under) + 1 : over ? rest.indexOf(over) : side === 'back' ? 0 : aboveTexts(rest)
+  const at = under ? rest.indexOf(under) + 1 : over ? rest.indexOf(over) : side === 'back' ? Math.max(0, rest.findIndex(isBackElement)) : aboveTexts(rest)
   return withPick(b, { ...page, elements: [...rest.slice(0, at), ...made, ...rest.slice(at)] }, looks)
 }
 /** A side's remembered looks, as part of a choice. */

@@ -8,6 +8,7 @@ import { padToMultipleOf4 } from '../layout/spreads'
 import { coverHeroId, setCoverPhoto } from '../look'
 import { coverChoice, currentCover, stylePaper } from '../styles'
 import { uid, type Book, type CrewMember, type Element, type ExportSettings, type Page } from '../model'
+import { renewed } from '../stack'
 import { onPage } from '../units'
 import { volumePages } from './volumes'
 
@@ -24,9 +25,8 @@ export function copyPages(book: Book, member: CrewMember | null): Page[] {
     if (p === cover) return coverForCopy(book, member) ?? p
     if (p.kind !== 'dedication') return p
     const personal = layoutDedicationPage(book, member)
-    // Keep what the user added to the placeholder (stickers, own text); replace the generated lines.
-    const added = p.elements.filter((e) => !(e.type === 'text' && e.role?.startsWith('dedication-')))
-    return { ...p, elements: [...personal.elements, ...added] }
+    // Keep what the user added to the placeholder (stickers, own text), in front or behind; replace the generated lines.
+    return { ...p, elements: renewed(p.elements, (e) => e.type === 'text' && !!e.role?.startsWith('dedication-'), personal.elements) }
   })
 }
 

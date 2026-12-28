@@ -7,6 +7,8 @@ import { layoutCrewPage, layoutDedicationPage } from './layout/diary'
 import { rendered } from './language'
 import type { Op } from './ops'
 import type { Book, Box, CrewMember, Element, Page } from './model'
+import { isOwnStamp, renewed } from './stack'
+import { sameBox } from './units'
 
 /**
  * The crew stamp autoLayout made: by its record, its first line still the app's in the book's language; unrecorded
@@ -24,17 +26,28 @@ const isCrewGenerated = (b: Book) => (e: Element): boolean =>
 const isDedicationGenerated = (e: Element): boolean =>
   e.type === 'text' && (e.role === 'dedication-name' || e.role === 'dedication-note' || e.role === 'dedication-signature')
 
+/**
+ * A stamp of the app's that the person reworded lies over the one the app makes in its place, as it always has. It is
+ * still where the app put it, right after the title: one moved behind that is where the person wants it.
+ */
+function rewordedOnTop(els: Element[], isApps: (e: Element) => boolean, fresh: readonly Element[]): Element[] {
+  const isTitle = (e: Element | undefined) => e?.type === 'text' && e.role === 'title'
+  const made = fresh.find((e) => e.type === 'stamp'), last = els.findLastIndex(isApps)
+  const i = els.findIndex((e) => e.type === 'stamp' && !isApps(e) && !isOwnStamp(e) && (e.said?.key === 'crewStamp' || (!!made && sameBox(e.box, made.box))))
+  if (i < 0 || i > last || !(i ? isTitle(els[i - 1]) : !els.some(isTitle))) return els
+  return [...els.slice(0, i), ...els.slice(i + 1, last + 1), els[i], ...els.slice(last + 1)]
+}
+
 /** Replace the generated elements of the first page of `kind`; the user's own stay on top, or behind where they were put. */
 function refresh(b: Book, kind: Page['kind'], fresh: Page, generated: (e: Element) => boolean): Book {
   const i = b.pages.findIndex((p) => p.kind === kind)
   if (i < 0) return b
   const cur = b.pages[i]
-  // Of two stamps that read as the app's, one is a copy the person made: the first is the app's.
-  const stamp = cur.elements.find((e) => e.type === 'stamp' && generated(e))
+  // Of two stamps that read as the app's, one is a copy the person made: it says so, or in an older book it is the later one.
+  const stamps = cur.elements.filter((e) => e.type === 'stamp' && generated(e) && !isOwnStamp(e)), stamp = stamps.find((e) => e.type === 'stamp' && e.said) ?? stamps[0]
   const isApps = (e: Element) => generated(e) && (e.type !== 'stamp' || e === stamp)
-  const from = Math.max(0, cur.elements.findIndex(isApps))
   const pages = b.pages.slice()
-  pages[i] = { ...cur, elements: [...cur.elements.slice(0, from), ...fresh.elements, ...cur.elements.slice(from).filter((e) => !isApps(e))] }
+  pages[i] = { ...cur, elements: renewed(rewordedOnTop(cur.elements, isApps, fresh.elements), isApps, fresh.elements) }
   return { ...b, pages }
 }
 

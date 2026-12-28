@@ -33,6 +33,16 @@ async function openAt(browser: Browser, dir: string, [width, height]: readonly [
   for (let i = 0; i < 4 && !(await shown.count()); i++) await page.getByRole('button', { name: /^Next (page|spread)$/ }).click()
   await expect(shown).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
+  // Just opened, the page is still fitted to its room: a press aimed before that would miss.
+  await page.evaluate(() => new Promise<void>((done) => {
+    let was = '', still = 0
+    const see = () => {
+      const b = document.querySelector('[data-page-id="a"]')!.getBoundingClientRect(), now = `${b.x} ${b.y} ${b.width}`
+      still = now === was ? still + 1 : 0; was = now
+      if (still < 15) requestAnimationFrame(see); else done()
+    }
+    see()
+  }))
   return page
 }
 const el = (page: Page, id: string) => page.locator(`[data-testid=el][data-id="${id}"]`)

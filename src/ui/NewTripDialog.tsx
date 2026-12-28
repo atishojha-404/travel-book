@@ -87,7 +87,7 @@ export function NewTripDialog({ files, adding, here = NONE, notes = NO_NOTES, na
         )}
         {zips && zips.problems.length > 0 && <Callout tone="warning">{zips.problems.map((p) => <p key={p}>{p}</p>)}{zips.parts && !adding && <p>You can also add it later, with Add from a zip on Pick.</p>}</Callout>}
         {[...(zips?.notes ?? []), ...notes].map((n) => <Callout key={n} tone="info">{n}</Callout>)}
-        {zips && zips.folders.length > 1 && (
+        {zips && (zips.folders.length > 1 || (zips.folders.length > 0 && tells > 0)) && (
           <fieldset className="tb-newtrip__folders">
             <legend>{zips.zipped ? 'Which folders of the zip?' : 'Which folders?'}</legend>
             {zips.folders.map((f) => (

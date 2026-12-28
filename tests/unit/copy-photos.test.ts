@@ -176,5 +176,9 @@ describe('what is said of it', () => {
     [{ added: ['x'], failed: [{ name: 'a.jpg', why: 'it is empty' }] }, '1 photo added. 1 could not be read: a.jpg (it is empty).'],
     [{ added: ['x'], full: ['b.jpg', 'c.jpg'] }, '1 photo added. There was no room for 2 more: b.jpg, c.jpg.'],
     [{ added: ['x'], cancelled: true }, '1 photo added before you stopped.'],
+    [{}, 'No photos added.'],
+    [{ known: 3, videos: 1 }, 'Nothing new: 3 photos of this trip already had the dates or places it gives. 1 video left out.'],
+    [{ known: 1, added: ['x'] }, '1 photo added.'],
+    [{ known: 2, told: ['a.jpg'] }, '1 photo of this trip now has its date or place from Google Photos.'],
   ])('%j', (over, words) => { expect(copySummary(r(over))).toBe(words) })
 })

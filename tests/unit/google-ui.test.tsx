@@ -188,6 +188,13 @@ describe('a part that only says when photos of the trip were taken', () => {
     fireEvent.click(within(d).getByRole('button', { name: use }))
     expect(onMake.mock.calls[0][1]).toEqual([])
   })
+  it('can be used without the photos of its one other album', async () => {
+    const { d, onMake } = await dialog([{ name: `${G}Goa/a.jpg`, data: 'aaa' }], [{ name: `${G}Goa/a.jpg.json`, data: sidecar('a.jpg', NOV) }, { name: `${G}Rome/r.jpg`, data: 'r' }])
+    const box = within(d).getByRole('checkbox') as HTMLInputElement
+    fireEvent.click(box); expect(box.checked).toBe(false)
+    fireEvent.click(within(d).getByRole('button', { name: use }))
+    expect(onMake.mock.calls[0][1]).toEqual([]); expect(onMake.mock.calls[0][2].tells).toHaveLength(1)
+  })
   it('and one with nothing new says so', async () => {
     const same = [{ name: `${G}Goa/lake.jpg`, data: 'lake' }, { name: `${G}Goa/lake.jpg.json`, data: sidecar('lake.jpg', NOV) }]
     const { d } = await dialog([...same, { name: `${G}Goa/lake-edited.jpg`, data: 'edited' }], same)

@@ -172,6 +172,13 @@ describe('a part that comes later by itself', () => {
     const { r } = await add(zipFile('takeout-20250203T101500Z-1-001.zip', ['a', 'b'].map((n) => ({ name: `${GOA}${n}.jpg.json`, data: sidecar(`${n}.jpg`, NOV) }))))
     expect(r.told).toBeUndefined()
   })
+  it('that says only what the photos know themselves is not told as a failure', async () => {
+    const own = makeJpeg({ dateTimeOriginal: '2024:11:05 10:00:00' })
+    await add(zipFile(P1, [{ name: `${GOA}a.jpg`, data: own }]))
+    const { r } = await add(zipFile(P2, [{ name: `${GOA}a.jpg.json`, data: sidecar('a.jpg', NOV) }]))
+    expect([r.told, r.known]).toEqual([undefined, 1])
+    expect(copySummary(r)).toBe('Nothing new: 1 photo of this trip already had the dates or places it gives.')
+  })
   it('never replaces what is known', async () => {
     await add(zipFile('a.zip', [{ name: 'a.jpg', data: 'a' }, { name: 'a.jpg.json', data: sidecar('a.jpg', NOV) }]))
     const { r } = await add(zipFile('b.zip', [{ name: 'a.jpg.json', data: sidecar('a.jpg', '2020-01-01T00:00:00') }]))

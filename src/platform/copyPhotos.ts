@@ -21,6 +21,8 @@ export interface CopyResult {
   full: string[]
   /** There already, and dated or placed only now, by what came from Google Photos with them this time. */
   told?: string[]
+  /** Of how many that are there it was said when or where, and they knew it themselves. */
+  known?: number
   /** There already, whose copy edited in Google Photos came only now and is used instead. */
   paired?: string[]
   /** What was left out before copying. */
@@ -143,6 +145,7 @@ async function copyInto(id: string, files: readonly Incoming[], { signal, onProg
     for (const [relPath, news] of await addFacts(id, facts)) {
       const kept = await getPhoto(id, relPath), own = kept && await readExif(kept).catch(() => null)
       if ((news.utc && !own?.takenAt) || (news.gps && (!own?.gps || (own.gps[0] === 0 && own.gps[1] === 0)))) (r.told ??= []).push(relPath)
+      else r.known = (r.known ?? 0) + 1
     }
   }
   const keep = async (f: Incoming): Promise<void> => {
@@ -248,8 +251,11 @@ const NONE: LeftOut = { videos: 0, live: 0, edited: 0, twice: 0, pictures: 0, zi
 export function copySummary(r: CopyResult): string {
   const n = r.added.length
   const { left } = r, told = r.told?.length ?? 0, paired = r.paired?.length ?? 0
+  // Nothing came and nothing was news: "No photos added" alone would read as if it had failed.
+  const old = !n && !r.same && !told && !paired && !r.failed.length && !r.full.length && !r.cancelled ? r.known ?? 0 : 0
   return [
-    (n > 0 || r.same > 0 || r.failed.length > 0 || r.full.length > 0 || r.cancelled || !(told || paired)) && `${n ? count(n, 'photo') : 'No photos'} added${r.cancelled ? ' before you stopped' : ''}.`,
+    old > 0 ? `Nothing new: ${count(old, 'photo of this trip', 'photos of this trip')} already had the dates or places it gives.`
+      : (n > 0 || r.same > 0 || r.failed.length > 0 || r.full.length > 0 || r.cancelled || !(told || paired)) && `${n ? count(n, 'photo') : 'No photos'} added${r.cancelled ? ' before you stopped' : ''}.`,
     r.same && `${count(r.same, 'was', 'were')} there already.`,
     told > 0 && (told <= r.same ? `${count(told, 'of them now has its date or place', 'of them now have their dates or places')} from Google Photos.`
       : `${count(told, 'photo of this trip now has its date or place', 'photos of this trip now have their dates or places')} from Google Photos.`),

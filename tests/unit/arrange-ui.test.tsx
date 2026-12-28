@@ -148,6 +148,8 @@ describe('selecting several', () => {
     expect(t.selected()).toBe(['a', tape].sort().join(''))
     act(() => t.api().undo())
     expect(t.selected()).toBe('a')
+    t.click('b', { shiftKey: true })
+    expect(t.selected()).toBe('ab'); expect(said()).toBe('2 selected')
   })
 })
 

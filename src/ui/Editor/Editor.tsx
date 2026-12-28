@@ -507,7 +507,7 @@ export function Editor({ clip: givenClip, onClip, assets, scale: fixedScale, sti
   function toggle(s: Selection) {
     if (drawing) return
     const els = book.pages.find((p) => p.id === s.pageId)?.elements ?? [], wide = (id: string) => els.some((e) => e.id === id && isPanoramaHalf(e))
-    const here = chosenRef.current?.pageId === s.pageId ? chosenRef.current.ids : []
+    const here = chosenRef.current?.pageId === s.pageId ? chosenRef.current.ids.filter((id) => els.some((e) => e.id === id)) : []
     if (wide(s.elId)) {
       if (picking || (here.length && !here.includes(s.elId))) say(WIDE_ALONE)
       else if (here.length) pick(null)
@@ -523,7 +523,7 @@ export function Editor({ clip: givenClip, onClip, assets, scale: fixedScale, sti
   /** Selects what a box was drawn round. */
   function lassoed(pageId: string, ids: string[], add: boolean) {
     const els = book.pages.find((p) => p.id === pageId)?.elements ?? []
-    const was = add && chosen?.pageId === pageId ? chosen.ids.filter((id) => !els.some((e) => e.id === id && isPanoramaHalf(e))) : []
+    const was = add && chosen?.pageId === pageId ? chosen.ids.filter((id) => els.some((e) => e.id === id && !isPanoramaHalf(e))) : []
     if (!ids.length) return
     const all = [...was, ...ids.filter((id) => !was.includes(id))]
     pick({ pageId, ids: all })

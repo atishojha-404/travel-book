@@ -15,6 +15,8 @@ import { useFileDrop } from './useFileDrop'
 
 interface Props {
   error: string | null
+  /** It is only a hint: nothing went wrong. */
+  mild?: boolean
   /** Both straight from a press: the browser only shows its chooser then. */
   onOpen(readOnly: boolean): void
   onChoosePhotos(): void
@@ -29,7 +31,7 @@ interface Props {
   status: ReactNode
 }
 
-export function StartScreen({ error, onOpen, onChoosePhotos, onChooseZip, onDrop, dropInDialog, onContinue, chooser, status }: Props) {
+export function StartScreen({ error, mild, onOpen, onChoosePhotos, onChooseZip, onDrop, dropInDialog, onContinue, chooser, status }: Props) {
   const folders = canPickFolder(), touch = mainlyTouch() || !folders
   const [trips, setTrips] = useState(0)
   const [guide, setGuide] = useState(false)
@@ -45,7 +47,7 @@ export function StartScreen({ error, onOpen, onChoosePhotos, onChooseZip, onDrop
         <h1 className="tb-wordmark tb-start__wordmark">Travel Book</h1>
         <p className="tb-start__tagline">Turn your trip photos into a printable diary book</p>
         {/* A message is where it is looked for: by the buttons that brought it. */}
-        {error && <Callout tone="error">{error}</Callout>}
+        {error && <Callout tone={mild ? 'info' : 'error'} role="alert">{error}</Callout>}
         <div className="tb-start__ways">{touch ? [photos, folder] : [folder, photos]}</div>
         <Button variant="ghost" size="sm" ref={guideButton} className="tb-start__google" onClick={() => setGuide(true)}>{GOOGLE_PHOTOS}</Button>
         {hasFolderWriteAccess() && (

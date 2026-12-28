@@ -90,6 +90,8 @@ export interface Zips {
   notes: string[]
   /** Said when there are no photos in them. */
   none: string
+  /** A good part, only that it has no photos of its own. */
+  onlyFacts: boolean
   /** Whether a part seems to be missing. */
   parts: boolean
   /** Whether there was a zip among the files, rather than only loose ones. */
@@ -300,9 +302,10 @@ export async function readZips(files: readonly File[], { trip, signal }: ReadOpt
 
   const loose = files.map((f) => nameFromZip(f.name)).find((n) => n !== null) ?? null
   const albums = folders.filter((f) => !f.year)
+  const onlyFacts = !folders.length && jsons.length > 0 && !telling.length && problems.length === missing.length
   const none = [...problems, ...notes, ...(folders.length ? [] : jsons.length && !telling.length ? ['There are no photos in it, only the small files that say when and where photos were taken. Choose it together with the other parts.'] : problems.length || telling.length ? [] : [NO_PHOTOS])].join(' ')
   return {
-    folders, problems, notes, none, parts: missing.length > 0, zipped: files.some(isArchive), take,
+    folders, problems, notes, none, onlyFacts, parts: missing.length > 0, zipped: files.some(isArchive), take,
     name: albums.length === 1 ? (albums[0].name && !/^(?:takeout|photos?|google (?:photos|fotos))$/i.test(albums[0].name) ? albums[0].name : loose) : null,
   }
 }

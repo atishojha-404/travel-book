@@ -75,6 +75,14 @@ describe('choosing zips', () => {
     await waitFor(() => expect(screen.getByRole('alert').textContent).toContain('There are no photos in it'))
     expect(await listTrips()).toEqual([])
   })
+  it('a part with only JSON files is no error, and says what to do', async () => {
+    render(<App />)
+    await drop([zipFile('a.zip', [{ name: 'a.jpg.json', data: '{}' }])])
+    const said = await screen.findByRole('alert')
+    expect(said.textContent).toContain('Choose it together with the other parts.'); expect(said.className).toContain('--info')
+    await drop([zipFile('docs.zip', [{ name: 'a.pdf', data: 'a' }])])
+    await waitFor(() => expect(screen.getByRole('alert').className).toContain('--error'))
+  })
   it('names what is wrong with one of several before going on', async () => {
     render(<App />)
     await drop([zipFile('Goa-001.zip', [{ name: 'a.jpg', data: 'a' }]), zipFile('Goa-003.zip', [{ name: 'b.jpg', data: 'b' }])])

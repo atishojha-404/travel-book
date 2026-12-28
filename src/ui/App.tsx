@@ -61,6 +61,8 @@ export function App() {
   /** The name typed so far, should more files be dropped on the dialog. */
   const typedName = useRef<string | null>(null)
   const stopNaming = () => { typedName.current = null; setNaming(null) }
+  /** What `error` says when it is only a hint. */
+  const [mild, setMild] = useState<string | null>(null)
   const [copying, setCopying] = useState<{ name: string; done: number; total: number; stop: AbortController } | null>(null)
   /** What came of copying, where there is more to say than that all went well. */
   const [notice, setNotice] = useState<string | null>(null)
@@ -84,7 +86,10 @@ export function App() {
     }
     const zips = await lookInto(files)
     if (zips?.folders.length) setNaming({ files: zips, asFiles: true, given })
-    else if (zips) { stopNaming(); setError([zips.none, folderWords(folders)].filter(Boolean).join(' ')) }
+    else if (zips) {
+      const said = [zips.none, folderWords(folders)].filter(Boolean).join(' ')
+      stopNaming(); setError(said); setMild(zips.onlyFacts ? said : null)
+    }
   }
 
   // While a zip's list is read; closing that drops what comes of it.
@@ -310,7 +315,7 @@ export function App() {
   }
   return (
     <>
-      <StartScreen error={error} onOpen={(readOnly) => void open(readOnly)} onChoosePhotos={() => void choosePhotos()} onChooseZip={() => void chooseZip()} onDrop={dropped} dropInDialog={!!naming} chooser={chooser} status={folder && status}
+      <StartScreen error={error} mild={error === mild} onOpen={(readOnly) => void open(readOnly)} onChoosePhotos={() => void choosePhotos()} onChooseZip={() => void chooseZip()} onDrop={dropped} dropInDialog={!!naming} chooser={chooser} status={folder && status}
         onContinue={(t) => { void askToKeepStorage(); void trip.openTrip(deviceFolder(t)) }} />
       {isLooking && <ZipLooking onCancel={stopLooking} />}
       {naming && (

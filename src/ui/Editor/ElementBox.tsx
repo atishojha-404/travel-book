@@ -6,13 +6,13 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
 import type { Box, Element, StyleId } from '../../core/model'
 import { CORNER_SIGN, pinCorner, type Corner } from '../../core/corner'
-import { moveElement, updateElement } from '../../core/ops'
+import { around, moveElements, seenBox } from '../../core/arrange'
+import { updateElement } from '../../core/ops'
 import { finishAnswer } from '../../core/prompts'
 import { isPanoramaHalf } from '../../core/layout/panorama'
 import { PIECE_LABEL } from '../../core/pieces'
 import { qrResizeBox } from '../../core/qrCode'
 import { LIMITS } from '../../core/serialize'
-import { rotatedBounds } from '../../core/layout/diary'
 import { besideOn, catchMm, startMove, startResize, type Shape } from '../../core/snap'
 import { boxStyle, trimClipPath } from '../render/common'
 import { TrimClip } from '../render/PageView'
@@ -21,7 +21,7 @@ import { captionLook } from '../../core/styles'
 import { textCss } from '../render/TextEl'
 import { isFinger, useTouch } from '../touch'
 import { useBook } from '../useBook'
-import { showMarks } from './dragStore'
+import { noteDragging, showMarks, showWay, useWay } from './dragStore'
 import { CANCEL, HANDLE_HIT, HANDLE_LOOK, TAP_SLOP, handleOut, rotateSide, settle } from './gestures'
 
 export const MIN_SIZE_MM = 3
@@ -33,13 +33,16 @@ const RING = '0 0 0 1.5px #2f6fd6'
 const LOOK = { width: HANDLE_LOOK, height: HANDLE_LOOK, background: '#fff', border: '1.5px solid #2f6fd6', boxSizing: 'border-box' } as const
 
 
-type Gesture = { /** The pointer it is of: another, such as a palm, has no part in it. */ id: number; px: number; py: number; active: boolean; /** Lining up, once it moves. */ move?: ReturnType<typeof startMove>; resize?: ReturnType<typeof startResize> } & (
+type Gesture = { /** The pointer it is of: another, such as a palm, has no part in it. */ id: number; px: number; py: number; active: boolean; /** What moves together. */ group?: readonly string[]; /** What a press that moves nothing does as it ends. */ click?(): void; /** Lining up, once it moves. */ move?: ReturnType<typeof startMove>; resize?: ReturnType<typeof startResize> } & (
   | { kind: 'move'; x0: number; y0: number }
   | { kind: 'rotate'; cx: number; cy: number; from: number }
   | { kind: 'resize'; corner: Corner; x0: number; y0: number })
 
 const rad = (d: number) => (d * Math.PI) / 180
 const round = (v: number, step: number) => Math.round(v / step) * step
+
+/** Whether a press or a key adds to the selection. */
+export const isAdding = (e: { shiftKey: boolean; ctrlKey: boolean; metaKey: boolean }): boolean => e.shiftKey || e.ctrlKey || e.metaKey
 
 /** Box after dragging `corner` by (dx, dy) mm in page space; the opposite corner stays fixed. */
 export function resizeBox(box: Box, rotation: number, corner: Corner, dx: number, dy: number, keepAspect: boolean): Box {
@@ -68,6 +71,10 @@ interface Props {
   pageId: string
   scale: number
   selected: boolean
+  /** All the ids of the page's selected things when it is one of several: they are moved together, and none has handles. */
+  group?: readonly string[] | null
+  /** Each press adds it to the selection or takes it out, as with Shift. */
+  picking?: boolean
   /** Something else lies over it: it stays behind that while it is selected. */
   covered?: boolean
   /** A finger's resize keeps its proportions (a mouse has Shift). */
@@ -85,12 +92,14 @@ interface Props {
   /** Where text is typed beside the page: asked for by a double press or `autoEdit`, in place of typing on the page. */
   onEditText?(): void
   onSelect(): void
+  /** Adds it to what is selected, or takes it out. */
+  onToggle?(): void
   /** Ends typing in a writing prompt's answer (see finishAnswer); without it the answer is finished here. */
   onFinishAnswer?(value: string | null): void
   children: ReactNode
 }
 
-export function ElementBox({ el, pageId, scale, selected, covered = false, keepShape = false, lineUp = false, drawing = false, dim, autoEdit = false, onAutoEdit, onEditText, onSelect, onFinishAnswer, children }: Props) {
+export function ElementBox({ el, pageId, scale, selected, group = null, picking = false, covered = false, keepShape = false, lineUp = false, drawing = false, dim, autoEdit = false, onAutoEdit, onEditText, onSelect, onToggle = onSelect, onFinishAnswer, children }: Props) {
   const { apply, book } = useBook()
   const touch = useTouch()
   const root = useRef<HTMLDivElement>(null)
@@ -98,15 +107,23 @@ export function ElementBox({ el, pageId, scale, selected, covered = false, keepS
   const [preview, setPreview] = useState<{ box: Box; rotation: number } | null>(null)
   const [editing, setEditing] = useState(false)
   useEffect(() => { if (autoEdit) { if (onEditText) onEditText(); else setEditing(true); onAutoEdit?.() } }, [autoEdit]) // eslint-disable-line react-hooks/exhaustive-deps
-  const box = preview?.box ?? el.box
+  const locked = isPanoramaHalf(el)
+  const way = useWay(selected && group && !locked ? pageId : null)
+  const box = preview?.box ?? (way ? { ...el.box, x: el.box.x + way.dx, y: el.box.y + way.dy } : el.box)
   const rotation = preview?.rotation ?? el.rotation
 
   // A second finger ends what the first was doing.
   useEffect(() => {
-    const cancel = () => { if (gesture.current?.active) showMarks(pageId, null); gesture.current = null; setPreview(null) }
+    const cancel = () => { letGo(); setPreview(null) }
     window.addEventListener(CANCEL, cancel)
-    return () => { window.removeEventListener(CANCEL, cancel); if (gesture.current?.active) showMarks(pageId, null) }
-  }, [pageId])
+    return () => { window.removeEventListener(CANCEL, cancel); letGo() }
+  }, [pageId]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  /** Ends the gesture, and what is shown of it but the preview. */
+  function letGo() {
+    if (gesture.current?.active) { noteDragging(false); showMarks(pageId, null); if (gesture.current.group) showWay(pageId, null) }
+    gesture.current = null
+  }
 
   function capture(e: PointerEvent<HTMLElement>) {
     try { e.currentTarget.setPointerCapture?.(e.pointerId) } catch { /* synthetic pointer */ }
@@ -116,11 +133,14 @@ export function ElementBox({ el, pageId, scale, selected, covered = false, keepS
     if (e.button !== 0 || editing || drawing) return
     if (isFinger(e) && !selected) return // a tap selects it (see useStageGestures); a finger drags only what is selected
     e.stopPropagation()
-    onSelect()
+    const add = picking || (!isFinger(e) && isAdding(e))
+    // One of several, or one that is to be taken out, may be what they are dragged by: then nothing is chosen.
+    const click = !selected ? undefined : add ? onToggle : group ? onSelect : undefined
+    if (!click) { if (add) onToggle(); else onSelect() }
     root.current?.focus({ preventScroll: true })
-    if (locked) return // selects, but a panorama half cannot be dragged
+    if (locked) { click?.(); return } // selects, but a panorama half cannot be dragged
     capture(e)
-    gesture.current = { id: e.pointerId, kind: 'move', x0: e.clientX, y0: e.clientY, px: e.clientX, py: e.clientY, active: false }
+    gesture.current = { click, id: e.pointerId, kind: 'move', x0: e.clientX, y0: e.clientY, px: e.clientX, py: e.clientY, active: false }
   }
 
   type Start = { kind: 'rotate'; cx: number; cy: number; from: number } | { kind: 'resize'; corner: Corner; x0: number; y0: number }
@@ -136,12 +156,16 @@ export function ElementBox({ el, pageId, scale, selected, covered = false, keepS
     const g = gesture.current
     if (!g || e.pointerId !== g.id) return null
     if (!g.active && Math.hypot(e.clientX - g.px, e.clientY - g.py) < (isFinger(e) && g.kind === 'move' ? TAP_SLOP : DRAG_THRESHOLD_PX)) return null // a handle is held on purpose
-    g.active = true
+    if (!g.active) {
+      g.active = true
+      noteDragging(true)
+      if (g.kind === 'move' && group) g.group = group // as it is by now: the press may have added this one
+    }
     if (g.kind === 'move') {
       let dx = (e.clientX - g.x0) / scale, dy = (e.clientY - g.y0) / scale
       if (free(e)) showMarks(pageId, null)
       else {
-        g.move ??= startMove(rotatedBounds(el.box, el.rotation), beside().others, beside().paper, catchMm(scale))
+        g.move ??= startMove(around(moved(g).map(seenBox)), beside(g).others, beside(g).paper, catchMm(scale))
         const held = g.move(dx, dy)
         showMarks(pageId, held.marks)
         dx = held.dx; dy = held.dy
@@ -166,11 +190,12 @@ export function ElementBox({ el, pageId, scale, selected, covered = false, keepS
   }
 
   const free = (e: PointerEvent<HTMLElement>) => !lineUp || e.ctrlKey || e.metaKey || e.altKey
-  const beside = () => besideOn(book, pageId, [el.id], el.type === 'photo')
+  const moved = (g: Gesture): Element[] => (g.group ? book.pages.find((p) => p.id === pageId)!.elements.filter((x) => g.group!.includes(x.id) && !isPanoramaHalf(x)) : [el])
+  const beside = (g: Gesture) => { const all = moved(g); return besideOn(book, pageId, all.map((x) => x.id), all.some((x) => x.type === 'photo')) }
   /** The box as a resize leaves it, on the lines that hold it. */
   function caught(e: PointerEvent<HTMLElement>, g: Gesture, corner: Corner, raw: Box, shape: Shape | null): Box {
     if (free(e)) { showMarks(pageId, null); return raw }
-    g.resize ??= startResize(el.box, el.rotation, corner, beside().others, beside().paper, catchMm(scale), MIN_SIZE_MM)
+    g.resize ??= startResize(el.box, el.rotation, corner, beside(g).others, beside(g).paper, catchMm(scale), MIN_SIZE_MM)
     const held = g.resize(raw, shape)
     showMarks(pageId, held.marks)
     return held.box
@@ -178,20 +203,21 @@ export function ElementBox({ el, pageId, scale, selected, covered = false, keepS
 
   function onPointerMove(e: PointerEvent<HTMLElement>) {
     const p = next(e)
-    if (p) setPreview(p)
+    if (!p) return
+    if (gesture.current?.group) showWay(pageId, { dx: p.box.x - el.box.x, dy: p.box.y - el.box.y })
+    else setPreview(p)
   }
 
   function onPointerUp(e: PointerEvent<HTMLElement>) {
     const g = gesture.current
     if (e.pointerId !== g?.id) return
     const p = next(e)
-    gesture.current = null
+    letGo()
     setPreview(null)
-    if (!g || !p) return
-    showMarks(pageId, null)
+    if (!g || !p) { if (g?.click && !g.active) g.click(); return }
     if (g.kind === 'move') {
       const dx = p.box.x - el.box.x, dy = p.box.y - el.box.y
-      if (dx || dy) apply(moveElement(pageId, el.id, dx, dy))
+      if (dx || dy) apply(moveElements(pageId, g.group ?? [el.id], dx, dy))
     } else if (g.kind === 'rotate') {
       if (p.rotation !== el.rotation) apply(updateElement(pageId, el.id, { rotation: p.rotation }))
     } else if (p.box.w !== el.box.w || p.box.h !== el.box.h) {
@@ -199,7 +225,6 @@ export function ElementBox({ el, pageId, scale, selected, covered = false, keepS
     }
   }
 
-  const locked = isPanoramaHalf(el)
   const canEditInline = el.type === 'text' || (el.type === 'photo' && el.frame === 'polaroid' && el.role !== 'crew-face')
 
   // By finger the handles are larger than they look, and further out on a small thing. The rotate handle goes beyond
@@ -229,13 +254,16 @@ export function ElementBox({ el, pageId, scale, selected, covered = false, keepS
   }
 
   return (
-    <div ref={root} tabIndex={0} role="button" aria-label={`${el.type === 'piece' ? PIECE_LABEL[el.kind] : el.type === 'doodle' ? 'Doodle' : el.type === 'qr' ? 'QR code' : el.type} element`} aria-pressed={selected}
+    <div ref={root} className="tb-el" tabIndex={0} role="button" aria-label={`${el.type === 'piece' ? PIECE_LABEL[el.kind] : el.type === 'doodle' ? 'Doodle' : el.type === 'qr' ? 'QR code' : el.type} element`} aria-pressed={selected}
       data-testid="el" data-id={el.id} data-type={el.type} data-selected={selected || undefined} data-locked={locked || undefined}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
-      onPointerCancel={(e) => { if (e.pointerId === gesture.current?.id) { showMarks(pageId, null); gesture.current = null; setPreview(null) } }}
-      onDoubleClick={(e) => { if (onEditText) { e.stopPropagation(); onEditText() } else if (canEditInline) { e.stopPropagation(); setEditing(true) } }}
+      onPointerCancel={(e) => { if (e.pointerId === gesture.current?.id) { letGo(); setPreview(null) } }}
+      onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ') && !drawing) { e.preventDefault(); if (picking || isAdding(e)) onToggle(); else onSelect() } }}
+      // A click that no pointer made is a screen reader's.
+      onClick={(e) => { if (e.detail === 0 && !drawing && !editing && e.nativeEvent.isTrusted) { if (picking) onToggle(); else onSelect() } }}
+      onDoubleClick={(e) => { if (picking || isAdding(e)) return; if (onEditText) { e.stopPropagation(); onEditText() } else if (canEditInline) { e.stopPropagation(); setEditing(true) } }}
       style={{
-        ...boxStyle(box, rotation, scale), cursor: editing ? 'text' : locked ? 'pointer' : 'move', touchAction: 'none', outline: 'none',
+        ...boxStyle(box, rotation, scale), cursor: editing ? 'text' : locked ? 'pointer' : 'move', touchAction: 'none',
         pointerEvents: drawing || under ? 'none' : undefined, ...(under ? { transform: undefined } : {}),
         // A half's box spans both pages: cut its hit area at its own page, so it does not cover the neighbour's elements.
         // Its selection ring is drawn separately (below), inside that cut.
@@ -266,7 +294,7 @@ export function ElementBox({ el, pageId, scale, selected, covered = false, keepS
             if (el.type === 'text' && v !== el.text) apply(updateElement(pageId, el.id, { text: v }))
             if (el.type === 'photo' && v !== (el.caption ?? '')) apply(updateElement(pageId, el.id, { caption: v }))
           }} />}
-          {!editing && !locked && (
+          {!editing && !locked && !group && (
             <>
               {(['nw', 'ne', 'sw', 'se'] as Corner[]).map(handle)}
               <div data-handle="rotate" title="Rotate (Shift snaps to 15°)"

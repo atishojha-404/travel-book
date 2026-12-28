@@ -1,6 +1,6 @@
 // Properties of the selected element. Typed fields commit on blur / Enter (not per keystroke),
 // so each edit is one undo step.
-import { Crop, MousePointerClick, Replace, Trash2 } from 'lucide-react'
+import { Check, Crop, ListChecks, MousePointerClick, Replace, Trash2 } from 'lucide-react'
 import { useId, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Box, DoodleEl, QrEl, Element, FontId, Page, StyleId } from '../../core/model'
 import type { MediaItem } from '../../core/media'
@@ -64,6 +64,10 @@ interface InspectorProps {
   onFinishAnswer?(pageId: string, elId: string, value: string, opts?: ApplyOptions): void
   /** The buttons for the selected element as a whole, in the panel. */
   arrange?: ReactNode
+  /** Several are selected, or being chosen by one press after another (`picking`). */
+  several?: { count: number; picking: boolean; onDone(): void } | null
+  /** Starts choosing several. */
+  onPickSeveral?(): void
   /** Only these controls of the selected element, for a drawer; without it all of them, in the panel. */
   part?: FieldsPart
   /** The part's first field takes the focus. */
@@ -83,11 +87,22 @@ export function PagePanel({ page, pageNumber, items, onChoosePaperPhoto, onOpenB
   )
 }
 
-export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumber, onChoosePaperPhoto, onOpenBookStyle, items, onFinishAnswer, arrange, part, takeFocus }: InspectorProps) {
+export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumber, onChoosePaperPhoto, onOpenBookStyle, items, onFinishAnswer, arrange, several, onPickSeveral, part, takeFocus }: InspectorProps) {
   const { book } = useBook()
   const el = selection ? book.pages.find((p) => p.id === selection.pageId)?.elements.find((e) => e.id === selection.elId) : undefined
 
   if (part) return el && selection ? <SelectedFields key={el.id} {...{ el, selection, items, onDelete, onReplacePhoto, onFinishAnswer, part, takeFocus }} /> : null
+  if (several) return (
+    <aside aria-label="Inspector" className="tb-editor__panel tb-editor__panel--inspector">
+      <h2 className="tb-editor__title">{several.count} selected</h2>
+      <p className="tb-hint">{several.picking ? 'Click things on the page to add them or take them out.' : 'Drag one to move them all. Shift + click adds a thing or takes it out.'}</p>
+      {several.picking && <div className="tb-editor__actions"><Button size="sm" icon={<Check />} onClick={several.onDone}>Done</Button></div>}
+      {arrange}
+      {several.count > 0 && <div className="tb-editor__foot">
+        <Button size="sm" variant="ghost" icon={<Trash2 />} className="tb-editor__delete" onClick={onDelete}>Delete {several.count === 1 ? 'it' : `all ${several.count}`}</Button>
+      </div>}
+    </aside>
+  )
   return (
     <aside aria-label="Inspector" className="tb-editor__panel tb-editor__panel--inspector">
       <h2 className="tb-editor__title">{el ? label(el) : 'Nothing selected'}</h2>
@@ -96,6 +111,7 @@ export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumbe
             <div className="tb-editor__empty">
               <MousePointerClick aria-hidden="true" className="tb-editor__empty-icon" />
               <p className="tb-hint">Click an element on the page to edit it. Double-click text to type in place.</p>
+              {onPickSeveral && <Button size="sm" icon={<ListChecks />} onClick={onPickSeveral} title="Or Shift + click them, or draw a box round them on empty paper">Select several</Button>}
             </div>
             {page && <PagePanel page={page} pageNumber={pageNumber} items={items} onChoosePaperPhoto={onChoosePaperPhoto} onOpenBookStyle={onOpenBookStyle} />}
           </>

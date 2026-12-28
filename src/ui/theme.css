@@ -3031,11 +3031,37 @@ html:not([data-size='wide']) .tb-editor__main {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
   gap: var(--tb-space-2);
-  margin-bottom: var(--tb-space-3);
+  margin: var(--tb-space-2) 0 var(--tb-space-3);
 }
 
-.tb-arrange .tb-btn {
+.tb-arrange--two .tb-btn {
   justify-content: flex-start;
+}
+
+.tb-arrange--icons {
+  grid-template-columns: repeat(3, minmax(44px, 72px));
+}
+
+.tb-arrange--icons .tb-iconbtn {
+  width: auto;
+}
+
+.tb-bar__count {
+  align-self: center;
+  padding: 0 var(--tb-space-2);
+  font-size: var(--tb-fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* An element on the page, reached with the Tab key. */
+.tb-el {
+  outline: none;
+}
+
+.tb-el:focus-visible {
+  outline: 2px dashed #2f6fd6;
+  outline-offset: 4px;
 }
 
 /* What a thing that is dragged has caught on. The pale edge keeps the lines seen on a photo of any colour. */
@@ -3063,6 +3089,15 @@ html:not([data-size='wide']) .tb-editor__main {
 .tb-marks__gap[data-axis='x'] {
   height: 1px;
   margin-top: -0.5px;
+}
+
+.tb-marks__lasso {
+  border: 1px solid #2f6fd6;
+  background: rgb(47 111 214 / 0.12);
+}
+
+.tb-marks__on {
+  box-shadow: 0 0 0 1.5px #2f6fd6;
 }
 
 /* The ends of an equal distance. */

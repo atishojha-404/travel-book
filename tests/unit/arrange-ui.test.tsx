@@ -77,3 +77,173 @@ describe('order', () => {
     expect(said()).toBe('')
   })
 })
+
+const key = (k: string, extra = {}) => fireEvent.keyDown(document.body, { key: k, ...extra })
+const inspector = () => screen.getByRole('complementary', { name: 'Inspector' })
+const move = (on: EventTarget, x: number, y: number) => fireEvent.pointerMove(on as Element & globalThis.Element, { pointerId: 1, clientX: 100 + 5 * x, clientY: 100 + 5 * y })
+const up = (on: EventTarget, x: number, y: number) => fireEvent.pointerUp(on as Element & globalThis.Element, { pointerId: 1, clientX: 100 + 5 * x, clientY: 100 + 5 * y })
+const down = (on: globalThis.Element, extra = {}) => fireEvent.pointerDown(on, { button: 0, pointerId: 1, clientX: 100, clientY: 100, ...extra })
+const FREE = { p3: [st('a', 40, 40), st('b', 83, 91), st('c', 140, 143)] }
+
+describe('selecting several', () => {
+  it.each(['shiftKey', 'ctrlKey', 'metaKey'])('a click with %s adds and takes out, and it is said', (k) => {
+    const t = setup(FREE)
+    t.click('a'); t.click('b', { [k]: true }); t.click('c', { [k]: true })
+    expect(t.selected()).toBe('abc'); expect(said()).toBe('3 selected')
+    expect(within(inspector()).getByRole('heading', { level: 2 }).textContent).toBe('3 selected')
+    expect(document.querySelectorAll('[data-handle]')).toHaveLength(0)
+    t.click('b', { [k]: true })
+    expect(t.selected()).toBe('ac')
+    t.click('c')
+    expect(t.selected()).toBe('c')
+    expect(document.querySelectorAll('[data-handle]')).toHaveLength(5)
+  })
+  it('one press on the other page starts anew there', () => {
+    const t = setup({ ...FREE, p2: [st('z')] })
+    t.click('a'); t.click('b', { shiftKey: true }); t.click('z', { shiftKey: true })
+    expect(t.selected()).toBe('z')
+  })
+  it('Ctrl + A takes the page in use, but in a field it is the field\'s', () => {
+    const t = setup({ ...FREE, p2: [st('z')] })
+    key('a', { ctrlKey: true }); expect(t.selected()).toBe('abc')
+    key('Escape'); expect(t.selected()).toBe('')
+    down(t.page('p2')); up(window, 0, 0)
+    key('A', { metaKey: true }); expect(t.selected()).toBe('z')
+    const field = within(inspector()).getAllByRole('spinbutton')[0]
+    expect(fireEvent.keyDown(field, { key: 'a', ctrlKey: true })).toBe(true)
+  })
+  it('by keyboard: Enter or Space selects, with Shift it adds', () => {
+    const t = setup(FREE)
+    fireEvent.keyDown(t.el('a'), { key: 'Enter' }); expect(t.selected()).toBe('a')
+    fireEvent.keyDown(t.el('b'), { key: ' ', shiftKey: true }); expect(t.selected()).toBe('ab')
+    fireEvent.keyDown(t.el('a'), { key: 'Enter', ctrlKey: true }); expect(t.selected()).toBe('b')
+  })
+  it('a box drawn on the paper takes what it touches; with Shift they come to the others', () => {
+    const t = setup(FREE)
+    down(t.page('p3')); move(window, 50, 50)
+    expect(document.querySelector('.tb-marks__lasso')).not.toBeNull()
+    expect(document.querySelectorAll('.tb-marks__on')).toHaveLength(1)
+    up(window, 50, 50)
+    expect(t.selected()).toBe('a'); expect(document.querySelector('.tb-marks__lasso')).toBeNull()
+    down(t.page('p3'), { shiftKey: true, clientX: 700, clientY: 700 }); move(window, 80, 90); up(window, 80, 90)
+    expect(t.selected()).toBe('ab')
+    down(t.page('p3')); up(window, 0, 0)
+    expect(t.selected()).toBe('')
+  })
+  it('Escape gives up the box, and a drag of them all', () => {
+    const t = setup(FREE)
+    down(t.page('p3')); move(window, 50, 50); key('Escape'); up(window, 50, 50)
+    expect(t.selected()).toBe('')
+    key('a', { ctrlKey: true })
+    down(t.el('a')); move(t.el('a'), 13, 7); key('Escape'); up(t.el('a'), 13, 7)
+    expect(t.box('a').x).toBe(40); expect(t.selected()).toBe('abc'); expect(t.api().canUndo).toBe(false)
+    expect(t.el('b').style.left).toBe('415px')
+  })
+  it('undo of what added one of them leaves the others', () => {
+    const t = setup(FREE)
+    press('Add tape')
+    const tape = t.els('p3')[3].id
+    t.click('a', { shiftKey: true })
+    expect(t.selected()).toBe(['a', tape].sort().join(''))
+    act(() => t.api().undo())
+    expect(t.selected()).toBe('a')
+  })
+})
+
+describe('half of a photo across both pages', () => {
+  const WIDE = { p2: [half('l', 'left'), st('z')], p3: [half('r', 'right'), ...FREE.p3] }
+  it('is selected alone, and that is said', () => {
+    const t = setup(WIDE)
+    t.click('r'); expect(t.selected()).toBe('r')
+    t.click('a', { shiftKey: true }); expect(t.selected()).toBe('a')
+    t.click('r', { shiftKey: true }); expect(t.selected()).toBe('a'); expect(said()).toMatch(/only be selected by itself/)
+    key('a', { ctrlKey: true }); expect(t.selected()).toBe('abc')
+  })
+})
+
+describe('what is done with several', () => {
+  const all = (at = LAPTOP) => { const t = setup(FREE, at); key('a', { ctrlKey: true }); return t }
+  it('a drag of one moves all, as one step', () => {
+    const t = all()
+    down(t.el('b')); move(t.el('b'), 12, 13)
+    expect(t.el('a').style.left).toBe('260px')
+    up(t.el('b'), 12, 13)
+    expect(['a', 'b', 'c'].map((id) => [t.box(id).x, t.box(id).y])).toEqual([[52, 53], [95, 104], [152, 156]])
+    expect(t.selected()).toBe('abc'); expect(t.undoSteps()).toBe(1)
+  })
+  it('they catch by their outer sides, together', () => {
+    const t = all()
+    down(t.el('b')); move(t.el('b'), -39.3, 13); up(t.el('b'), -39.3, 13)
+    expect(t.box('a').x).toBeCloseTo(0, 6); expect(t.box('c').x).toBeCloseTo(100, 6)
+  })
+  it('arrow keys move all by exactly 1 mm, a burst being one step', () => {
+    const t = all()
+    key('ArrowRight'); key('ArrowRight'); key('ArrowDown', { shiftKey: true })
+    expect([t.box('a'), t.box('c')]).toEqual([{ x: 42, y: 45, w: 20, h: 20 }, { x: 142, y: 148, w: 20, h: 20 }])
+    expect(t.undoSteps()).toBe(1)
+  })
+  it('Delete removes all', () => {
+    const t = all(); key('Delete')
+    expect(t.ids()).toBe(''); expect(said()).toBe('3 items deleted'); expect(t.undoSteps()).toBe(1)
+  })
+  it('lines up, spaces and orders from the panel', () => {
+    const t = all()
+    press('Line up on the left'); expect(['a', 'b', 'c'].map((id) => t.box(id).x)).toEqual([40, 40, 40]); expect(said()).toBe('Lined up on the left')
+    press('Space down'); expect(t.box('b').y).toBeCloseTo(91.5, 6)
+    press('Line up on the left'); expect(said()).toBe('Already lined up on the left')
+    expect(t.undoSteps()).toBe(2)
+  })
+  it('two are not to be spaced', () => {
+    const t = all(); t.click('c', { shiftKey: true })
+    expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Space across' }).disabled).toBe(true)
+  })
+  it('shows nothing that is about one', () => {
+    all()
+    expect(within(inspector()).queryAllByRole('spinbutton')).toHaveLength(0)
+    expect(within(inspector()).queryAllByRole('combobox')).toHaveLength(0)
+  })
+})
+
+describe('Select several, by finger', () => {
+  const start = () => {
+    const t = setup(FREE, PHONE)
+    press('Page'); press('Select several')
+    return t
+  }
+  const tapOn = (e: globalThis.Element) => {
+    const F = { button: 0, pointerId: 5, pointerType: 'touch', isPrimary: true, clientX: 100, clientY: 100 }
+    fireEvent.pointerDown(e, F); fireEvent.pointerUp(e, F)
+  }
+  it('taps add and take out, paper keeps them, Done lets go', () => {
+    const t = start()
+    expect(said()).toMatch(/things to select them/)
+    tapOn(t.el('a')); tapOn(t.el('b')); expect(t.selected()).toBe('ab')
+    tapOn(t.page('p3')); expect(t.selected()).toBe('ab')
+    tapOn(t.el('a')); expect(t.selected()).toBe('b')
+    const bar = screen.getByRole('toolbar', { name: 'Selected' })
+    expect(bar.textContent).toContain('1 selected')
+    fireEvent.click(within(bar).getByRole('button', { name: 'Select all' })); expect(t.selected()).toBe('abc')
+    fireEvent.click(within(bar).getByRole('button', { name: 'Done' }))
+    expect(t.selected()).toBe(''); expect(screen.getByRole('toolbar', { name: 'Editor' })).toBeTruthy()
+    tapOn(t.el('a')); tapOn(t.el('b')); expect(t.selected()).toBe('b')
+  })
+  it('a finger drags all that are selected', () => {
+    const t = start()
+    tapOn(t.el('a')); tapOn(t.el('b'))
+    const F = { button: 0, pointerId: 6, pointerType: 'touch', isPrimary: true }
+    fireEvent.pointerDown(t.el('a'), { ...F, clientX: 100, clientY: 100 }); fireEvent.pointerMove(t.el('a'), { ...F, clientX: 165, clientY: 135 }); fireEvent.pointerUp(t.el('a'), { ...F, clientX: 165, clientY: 135 })
+    expect([t.box('a').x, t.box('b').x, t.box('c').x]).toEqual([53, 96, 140])
+  })
+  it('the drawer has what several can do', () => {
+    const t = start()
+    tapOn(t.el('a')); tapOn(t.el('b'))
+    press('Arrange'); press('Line up at the top')
+    expect(t.box('b').y).toBe(40)
+    expect(screen.queryByRole('region', { name: 'Arrange' })).not.toBeNull()
+  })
+  it('turning the page ends it', () => {
+    const t = start(); tapOn(t.el('a'))
+    fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
+    expect(screen.getByRole('toolbar', { name: 'Editor' })).toBeTruthy(); expect(t.selected()).toBe('')
+  })
+})

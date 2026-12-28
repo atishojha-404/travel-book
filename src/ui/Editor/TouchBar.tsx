@@ -8,6 +8,8 @@ import { ZoomButtons } from './ZoomButtons'
 
 interface Props {
   el: Element | null
+  /** How many are selected, while there can be several: all that is offered here is what is done with all. */
+  several?: number | null
   zoom: number
   onZoom(z: number): void
   keepShape: boolean
@@ -19,10 +21,17 @@ interface Props {
   onDone(): void
 }
 
-export function TouchBar({ el, zoom, onZoom, keepShape, onKeepShape, onEditText, onReplace, onDelete, onDone }: Props) {
+export function TouchBar({ el, several = null, zoom, onZoom, keepShape, onKeepShape, onEditText, onReplace, onDelete, onDone }: Props) {
   return (
     <div role="toolbar" aria-label="Touch" className="tb-touchbar">
       <ZoomButtons zoom={zoom} onZoom={onZoom} />
+      {several !== null && (
+        <>
+          <span className="tb-bar__count">{several} selected</span>
+          {several > 0 && <BarButton icon={<Trash2 />} label="Delete" danger onClick={onDelete} />}
+          <BarButton icon={<Check />} label="Done" onClick={onDone} />
+        </>
+      )}
       {el && (
         <>
           {(el.type === 'text' || el.type === 'photo') && textLabel(el) && <BarButton icon={<PencilLine />} label={textLabel(el)!} onClick={onEditText} />}

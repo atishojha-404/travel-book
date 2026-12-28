@@ -1,5 +1,5 @@
 // What is in the Add, Page and More drawers of phones and tablets: everything the laptop's toolbar offers.
-import { Bandage, FileMinus2, FilePlus2, ImagePlus, LayoutGrid, NotebookPen, PenLine, QrCode, Stamp, Ticket, Type } from 'lucide-react'
+import { Bandage, FileMinus2, FilePlus2, ImagePlus, LayoutGrid, ListChecks, NotebookPen, PenLine, QrCode, Stamp, Ticket, Type } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
 import { Button } from '../kit'
 import { guardPress } from '../pressGuard'
@@ -65,7 +65,7 @@ export function AddDrawer({ actions, view, onDone, opener }: Props) {
   )
 }
 
-export function PageDrawer({ actions, view, onDone, opener, children }: Props & { /** The page's layout and paper. */ children?: ReactNode }) {
+export function PageDrawer({ actions, view, onDone, opener, onPickSeveral, children }: Props & { onPickSeveral(): void; /** The page's layout and paper. */ children?: ReactNode }) {
   const why = useId()
   return (
     <>
@@ -73,6 +73,7 @@ export function PageDrawer({ actions, view, onDone, opener, children }: Props & 
         <Button size="sm" icon={<LayoutGrid />} onClick={(e) => { guardPress(e); onDone(); if (opener) actions.allPages(opener) }}>All pages</Button>
         <Button size="sm" icon={<FilePlus2 />} onClick={() => { onDone(); actions.addPage() }}>Add page</Button>
         <Button size="sm" icon={<FileMinus2 />} disabled={view.fixed} aria-describedby={view.fixed ? why : undefined} onClick={actions.askDeletePage}>Delete page {view.targetNo}</Button>
+        <Button size="sm" icon={<ListChecks />} onClick={(e) => { guardPress(e); onPickSeveral() }}>Select several</Button>
       </div>
       {view.fixed && <p id={why} className="tb-hint">{deleteHint(view)}</p>}
       {children}

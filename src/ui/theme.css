@@ -3029,13 +3029,24 @@ html:not([data-size='wide']) .tb-editor__main {
 
 .tb-arrange {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: var(--tb-space-2);
   margin: var(--tb-space-2) 0 var(--tb-space-3);
 }
 
-.tb-arrange--two .tb-btn {
+.tb-arrange .tb-btn {
   justify-content: flex-start;
+  padding-inline: 8px;
+  white-space: nowrap;
+}
+
+.tb-arrange > .tb-btn:only-child {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+[data-size='medium'] .tb-arrange--two {
+  grid-template-columns: repeat(4, minmax(0, 160px));
 }
 
 .tb-arrange--icons {
@@ -3043,6 +3054,7 @@ html:not([data-size='wide']) .tb-editor__main {
 }
 
 .tb-arrange--icons .tb-iconbtn {
+  justify-content: center;
   width: auto;
 }
 

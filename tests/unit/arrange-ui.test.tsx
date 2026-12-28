@@ -194,6 +194,12 @@ describe('what is done with several', () => {
     press('Line up on the left'); expect(said()).toBe('Already lined up on the left')
     expect(t.undoSteps()).toBe(2)
   })
+  it('the keys go on working after a press on one of its buttons', () => {
+    const t = all(), b = screen.getByRole('button', { name: 'To front' })
+    fireEvent.click(b); b.focus(); fireEvent.keyDown(b, { key: 'ArrowRight' })
+    expect(t.box('a').x).toBe(41)
+    fireEvent.keyDown(b, { key: 'Escape' }); expect(t.selected()).toBe('')
+  })
   it('two are not to be spaced', () => {
     const t = all(); t.click('c', { shiftKey: true })
     expect(screen.getByRole<HTMLButtonElement>('button', { name: 'Space across' }).disabled).toBe(true)
@@ -264,7 +270,7 @@ describe('copy, cut, paste and duplicate', () => {
     t.click('a'); t.click('c', { shiftKey: true }); key('x', ctrl)
     expect(t.ids()).toBe('b'); expect(said()).toBe('2 items cut')
     down(t.page('p2')); up(window, 0, 0); key('V', { metaKey: true })
-    expect(t.els('p2')).toHaveLength(2); expect(t.els('p2')[1].box.x - t.els('p2')[0].box.x).toBe(100)
+    expect(t.els('p2')).toHaveLength(2); expect(said()).toBe('2 items pasted on page 2'); expect(t.els('p2')[1].box.x - t.els('p2')[0].box.x).toBe(100)
     expect(t.undoSteps()).toBe(2)
   })
   it('the keys do nothing in a field, while words are marked, with Shift, or held down', () => {

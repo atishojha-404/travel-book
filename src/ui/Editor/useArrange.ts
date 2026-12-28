@@ -107,6 +107,7 @@ export function useArrange({ picked, target, onPick, clip, onClip, say }: Option
       const free = target?.elements.filter((e) => !isPanoramaHalf(e)).map((e) => e.id) ?? []
       if (!target || !free.length) { say(target?.elements.length ? WIDE_ALONE : 'Nothing on this page to select'); return }
       onPick({ pageId: target.id, ids: free })
+      say(`${free.length} selected`, true)
     },
   }
 }

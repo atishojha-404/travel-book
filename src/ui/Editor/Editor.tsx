@@ -295,7 +295,8 @@ export function Editor({ clip: givenClip, onClip, assets, scale: fixedScale, sti
           : (k === 'c' || k === 'x') && picked && (!marked || marked.isCollapsed || !marked.toString()) ? (k === 'c' ? arrange.copy : arrange.cut) : null
         if (act) { e.preventDefault(); if (!e.repeat && !isDragging()) act(); return }
       }
-      if (e.target instanceof Element && e.target.closest('[aria-label="Inspector"], .tb-drawer')) return // the panel's controls own their keys
+      // The panel's controls own their keys, but for the buttons that do something with the selected things.
+      if (e.target instanceof Element && e.target.closest('[aria-label="Inspector"], .tb-drawer') && !e.target.closest('[aria-label="Inspector"] .tb-arrange')) return
       const mod = e.ctrlKey || e.metaKey
       if (e.key === 'Escape') letGo()
       else if (picked && !mod && !e.altKey && (e.key === 'Delete' || e.key === 'Backspace')) {
@@ -516,20 +517,18 @@ export function Editor({ clip: givenClip, onClip, assets, scale: fixedScale, sti
     const ids = here.includes(s.elId) ? here.filter((id) => id !== s.elId) : [...here.filter((id) => !wide(id)), s.elId]
     if (drawer !== 'arrange' || !ids.length) setDrawer(null)
     pick({ pageId: s.pageId, ids })
+    say(`${ids.length} selected`, true)
     setActivePage(s.pageId)
   }
   /** Selects what a box was drawn round. */
   function lassoed(pageId: string, ids: string[], add: boolean) {
     const els = book.pages.find((p) => p.id === pageId)?.elements ?? []
     const was = add && chosen?.pageId === pageId ? chosen.ids.filter((id) => !els.some((e) => e.id === id && isPanoramaHalf(e))) : []
-    if (ids.length || !add) pick({ pageId, ids: [...was, ...ids.filter((id) => !was.includes(id))] })
+    if (!ids.length) return
+    const all = [...was, ...ids.filter((id) => !was.includes(id))]
+    pick({ pageId, ids: all })
+    say(`${all.length} selected`, true)
   }
-  // How many are selected is said when it changes, from two on; or from none, while they are chosen one by one.
-  const howMany = many ? picked?.ids.length ?? 0 : null, toldMany = useRef<number | null>(null)
-  useEffect(() => {
-    if (howMany !== null && (howMany || toldMany.current)) say(`${howMany} selected`, true)
-    toldMany.current = howMany
-  }, [howMany, picked?.pageId, say])
 
   /** Selects by a press on the page. A drawer about the last element stays for one that has the same. */
   function select(s: Selection | null) {

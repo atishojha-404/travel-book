@@ -1,0 +1,164 @@
+// Lining up, ordering, selecting several and copying in a real browser: by mouse, keys and finger.
+import { expect, test, type Browser, type Page } from '@playwright/test'
+import { readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { newBook, type Book, type Element, type Page as BookPage } from '../../src/core/model'
+import { toJson } from '../../src/core/serialize'
+import { writeChatTrip } from '../fixtures/chat-trip'
+import { small, sticksOut } from './controls'
+
+const SHOT = 'DSC_0001.JPG'
+const photo = (id: string, x: number, y: number, w = 60, h = 45, rotation = 0): Element => ({ id, type: 'photo', photoId: SHOT, box: { x, y, w, h }, rotation, crop: { x: 0, y: 0, w: 1, h: 1 }, frame: 'polaroid', caption: 'Lunch' })
+const words = (id: string, x: number, y: number): Element => ({ id, type: 'text', text: 'By the lake', font: 'kalam', sizePt: 16, color: '#222222', align: 'left', box: { x, y, w: 50, h: 10 }, rotation: 0 })
+const sticker = (id: string, x: number, y: number): Element => ({ id, type: 'sticker', stickerId: 'tw:1f3d4', box: { x, y, w: 24, h: 24 }, rotation: 0 })
+const pg = (id: string, kind: BookPage['kind'], elements: Element[] = [], day?: number): BookPage => ({ id, kind, background: 'lined', elements, ...(day ? { day } : {}) })
+const A = [photo('p', 30, 30), words('w', 34, 95), sticker('s', 130, 121)]
+
+/** Opens a saved book at pages 4 (a, with `on`) and 5 (b, empty). */
+async function openAt(browser: Browser, dir: string, [width, height]: readonly [number, number], on: Element[] = A, dark = false): Promise<Page> {
+  await writeChatTrip(dir, 0)
+  const book: Book = { ...newBook('Lake', 'A'), photos: [{ id: SHOT, relPath: SHOT, size: readFileSync(join(dir, SHOT)).length, takenAt: null }], picks: [SHOT],
+    pages: [pg('cover', 'cover'), pg('crew', 'crew'), pg('ded', 'dedication'), pg('a', 'content', on, 1), pg('b', 'content', [], 1), pg('c', 'content', [], 1), pg('n', 'notes'), pg('back', 'back')] }
+  writeFileSync(join(dir, 'travelbook.json'), toJson(book))
+  const touch = width < 1200
+  const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch, colorScheme: dark ? 'dark' : 'light' }), page = await ctx.newPage()
+  await page.addInitScript(() => { delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker })
+  await page.goto('/')
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'Open trip folder' }).click()
+  await (await chooser).setFiles(dir)
+  await page.getByRole('button', { name: /^Continue where/ }).click()
+  await expect(page.getByTestId('editor')).toBeVisible({ timeout: 30_000 })
+  const shown = page.locator('[data-page-id="a"]')
+  for (let i = 0; i < 4 && !(await shown.count()); i++) await page.getByRole('button', { name: /^Next (page|spread)$/ }).click()
+  await expect(shown).toBeVisible()
+  await page.evaluate(() => document.fonts.ready)
+  return page
+}
+const el = (page: Page, id: string) => page.locator(`[data-testid=el][data-id="${id}"]`)
+const box = async (page: Page, id: string) => (await el(page, id).boundingBox())!
+const middle = async (page: Page, id: string): Promise<[number, number]> => { const b = await box(page, id); return [b.x + b.width / 2, b.y + b.height / 2] }
+const selected = (page: Page) => page.locator('[data-testid=el][data-selected]')
+const said = (page: Page) => page.getByTestId('editor-said')
+const pageEl = (page: Page, id: string) => page.locator(`[data-page-id="${id}"]`)
+/** px of the screen for a mm of the page. */
+const perMm = async (page: Page) => (await box(page, 's')).width / 24
+
+test('the mouse: things catch while they are dragged, and Ctrl lets them go freely', async ({ browser }, info) => {
+  const page = await openAt(browser, info.outputPath('trip'), [1440, 900]), k = await perMm(page)
+  const [x, y] = await middle(page, 'w'), left = (await box(page, 'p')).x
+  await page.mouse.move(x, y); await page.mouse.down()
+  await page.mouse.move(x - 4 * k + 2, y + 7 * k, { steps: 6 }) // 2 px beside the photo's side
+  await expect(page.locator('.tb-marks__line').first()).toBeVisible()
+  expect((await box(page, 'w')).x).toBeCloseTo(left, 1)
+  await page.keyboard.down('Control')
+  await page.mouse.move(x - 4 * k + 5, y + 7 * k)
+  await expect(page.locator('.tb-marks__line')).toHaveCount(0)
+  expect((await box(page, 'w')).x).toBeCloseTo(left + 5, 1)
+  await page.keyboard.up('Control')
+  await page.mouse.move(x - 4 * k + 2, y + 7 * k); await page.mouse.up()
+  expect((await box(page, 'w')).x).toBeCloseTo(left, 1)
+  await page.keyboard.press('ArrowRight')
+  expect((await box(page, 'w')).x).toBeCloseTo(left + k, 1)
+  await page.context().close()
+})
+
+test('the mouse: a box, a drag of all, then a copy on the other page, kept while another screen is shown', async ({ browser }, info) => {
+  const page = await openAt(browser, info.outputPath('trip'), [1440, 900]), k = await perMm(page), errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const a = (await pageEl(page, 'a').boundingBox())!
+  await page.mouse.move(a.x + 20 * k, a.y + 110 * k); await page.mouse.down()
+  await page.mouse.move(a.x + 60 * k, a.y + 60 * k, { steps: 5 })
+  await expect(page.locator('.tb-marks__lasso')).toBeVisible()
+  await page.mouse.up()
+  await expect(selected(page)).toHaveCount(2)
+  await expect(said(page)).toHaveText('2 selected')
+  const before = [await box(page, 'p'), await box(page, 'w')], [x, y] = await middle(page, 'p')
+  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 37, y + 21, { steps: 5 }); await page.mouse.up()
+  const after = [await box(page, 'p'), await box(page, 'w')]
+  expect(after[0].x - before[0].x).toBeGreaterThan(28)
+  expect(after[1].x - before[1].x).toBeCloseTo(after[0].x - before[0].x, 1); expect(after[1].y - before[1].y).toBeCloseTo(after[0].y - before[0].y, 1)
+  await page.keyboard.press('Control+c')
+  await expect(said(page)).toHaveText('2 items copied')
+  const steps = page.getByRole('navigation', { name: 'Book steps' })
+  await steps.getByRole('button', { name: 'Pick' }).click(); await steps.getByRole('button', { name: 'Edit' }).click()
+  await pageEl(page, 'b').click({ position: { x: 200, y: 200 } })
+  await page.keyboard.press('Control+v')
+  await expect(pageEl(page, 'b').getByTestId('el')).toHaveCount(2)
+  await expect(pageEl(page, 'b').getByTestId('photo-img')).toBeVisible()
+  await expect(said(page)).toHaveText('2 items pasted on page 5')
+  await page.keyboard.press('Control+z')
+  await expect(pageEl(page, 'b').getByTestId('el')).toHaveCount(0)
+  expect(errors).toEqual([])
+  await page.context().close()
+})
+
+test('a selected thing is seen behind what covers it, and can still be taken by its handles and its middle', async ({ browser }, info) => {
+  const page = await openAt(browser, info.outputPath('trip'), [1440, 900], [photo('p', 40, 40, 70, 60, 20), sticker('s', 60, 55)])
+  const [x, y] = await middle(page, 's'), b = await box(page, 'p'), [x0] = await middle(page, 'p')
+  await page.mouse.click(b.x + b.width * 0.75, b.y + b.height * 0.6)
+  await expect(el(page, 'p')).toHaveAttribute('data-selected', 'true')
+  if (process.env.ARRANGE_SHOTS) await page.screenshot({ path: join(process.env.ARRANGE_SHOTS, 'behind.png') })
+  expect(await page.evaluate(() => { const at = (id: string) => document.querySelector<HTMLElement>(`[data-id="${id}"]`)!; return at('p').style.zIndex + at('s').style.zIndex })).toBe('')
+  // By its middle, where the sticker lies over it.
+  await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 90, y + 50, { steps: 5 }); await page.mouse.up()
+  expect(Math.abs((await middle(page, 'p'))[0] - x0 - 90)).toBeLessThan(8)
+  const h = (await el(page, 'p').locator('[data-handle=rotate]').boundingBox())!
+  await page.mouse.move(h.x + 7, h.y + 7); await page.mouse.down(); await page.mouse.move(h.x + 80, h.y + 30, { steps: 5 }); await page.mouse.up()
+  const turned = await el(page, 'p').evaluate((e) => (e as HTMLElement).innerHTML.match(/rotate\(([\d.]+)deg/)?.[1] ?? (e as HTMLElement).style.transform)
+  expect(turned).not.toBe('20')
+  await page.context().close()
+})
+
+test('by finger: Select several, taps, a drag of all, and a copy from the bar', async ({ browser }, info) => {
+  const page = await openAt(browser, info.outputPath('trip'), [390, 844]), bar = page.getByRole('toolbar')
+  await bar.getByRole('button', { name: 'Page', exact: true }).tap()
+  await page.getByRole('button', { name: 'Select several' }).tap()
+  await expect(said(page)).toHaveText('Tap things to select them')
+  for (const id of ['p', 'w']) await page.touchscreen.tap(...(await middle(page, id)))
+  await expect(selected(page)).toHaveCount(2)
+  const b = (await pageEl(page, 'a').boundingBox())!
+  await page.touchscreen.tap(b.x + b.width * 0.8, b.y + 30)
+  await expect(selected(page)).toHaveCount(2)
+  const cdp = await page.context().newCDPSession(page), touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', p?: [number, number]) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: p ? [{ x: p[0], y: p[1] }] : [] })
+  const [x, y] = await middle(page, 'p'), w = await box(page, 'w')
+  await touch('touchStart', [x, y]); for (let i = 1; i <= 8; i++) await touch('touchMove', [x + 5 * i, y + 4 * i]); await touch('touchEnd')
+  expect(Math.abs((await box(page, 'w')).x - w.x - 40)).toBeLessThan(9)
+  await expect(selected(page)).toHaveCount(2)
+  await bar.getByRole('button', { name: 'Duplicate' }).tap()
+  await expect(pageEl(page, 'a').getByTestId('el')).toHaveCount(5)
+  await bar.getByRole('button', { name: 'Done' }).tap()
+  await expect(selected(page)).toHaveCount(0)
+  await page.context().close()
+})
+
+for (const dim of [[320, 568], [390, 844], [844, 390], [820, 1180], [1440, 900]] as const) for (const dark of [false, true]) {
+  test(`everything fits and can be pressed at ${dim.join('x')}, ${dark ? 'dark' : 'light'}`, async ({ browser }, info) => {
+    const page = await openAt(browser, info.outputPath('trip'), dim, A, dark), compact = dim[0] < 1200
+    const shots = process.env.ARRANGE_SHOTS
+    const held = async (what: string) => {
+      await page.waitForTimeout(250)
+      if (shots) await page.screenshot({ path: join(shots, `${dim.join('x')}-${dark ? 'dark' : 'light'}-${what}.png`) })
+      expect(await sticksOut(page), what).toBeLessThanOrEqual(0)
+      if (compact) expect(await small(page), what).toEqual([])
+      if (compact) for (const b of await page.getByRole('toolbar', { name: 'Selected' }).getByRole('button').all()) await expect(b, what).toBeInViewport({ ratio: 1 })
+    }
+    await page.mouse.click(...(await middle(page, 'p')))
+    if (compact) { await page.touchscreen.tap(...(await middle(page, 'p'))); await page.getByRole('button', { name: 'Arrange' }).tap() }
+    await page.getByRole('button', { name: 'Copy', exact: true }).click()
+    await held('one')
+    await page.keyboard.press('Escape')
+    if (compact) await page.getByRole('toolbar').getByRole('button', { name: 'Done' }).tap()
+    await page.keyboard.press('Control+a')
+    await expect(selected(page)).toHaveCount(3)
+    await held('several')
+    if (compact) { await page.getByRole('button', { name: 'Arrange' }).tap(); await held('arrange') }
+    else await page.getByRole('button', { name: 'Line up on the left' }).click()
+    if (compact) await page.keyboard.press('Escape')
+    await page.keyboard.press('Escape')
+    await expect(selected(page)).toHaveCount(0)
+    if (compact) { await page.getByRole('toolbar').getByRole('button', { name: 'Add' }).tap(); await expect(page.locator('.tb-drawer').getByRole('button', { name: 'Paste' })).toBeVisible(); await held('add') }
+    else await held('none')
+    await page.context().close()
+  })
+}

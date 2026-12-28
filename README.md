@@ -24,6 +24,8 @@ account to make, and your photos are never uploaded.
   stickers, stamps and washi tape; add or delete pages; undo and redo.
 - **All pages at a glance.** See the whole book as small pages in its printed spreads, go to one, and
   move, copy, add or delete pages by dragging or with plain buttons. A photo across two pages stays whole.
+- **Arrange by hand, neatly.** Things line up with each other as you drag them. Select several to move,
+  space or delete them together, put one in front of another, and copy things from page to page.
 - **Gives the book its own look.**
   - Four whole-book styles: Diary, Minimal, Vintage and Scrapbook.
   - Ten cover designs: kraft, cloth, a plain colour, a full-page photo, colour and photo, a framed or
@@ -131,6 +133,10 @@ app; the browser asks whether to delete its data as well.
    - **All pages** (toolbar, or **Page** on a phone) shows the whole book. Press a page to go to it. Drag a page to
      move it (on a phone, hold it first), or tick pages and use **Earlier**, **Later**, **Move to…**, **Duplicate**,
      **Add page** and **Delete**. A page keeps its day and heading when it moves.
+   - While you drag, things catch on each other's edges and middles, and pink lines show on what. Hold Ctrl or Alt to
+     move freely, or untick **Line up** (**More** on a phone).
+   - Shift + click selects several things, and so does a box drawn on empty paper, or **Select several** (under **Page**
+     on a phone) and then a tap on each. **Arrange** lines them up, spaces, orders and copies them. Ctrl+C, X, V and A work too.
    - To change one page's paper, click an empty part of the page: the paper choices appear in
      the panel on the right, with a button to use the same paper on every page of that kind.
 5. **Export**: choose the quality and whether to make one PDF per person and/or a plain copy.

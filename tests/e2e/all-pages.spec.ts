@@ -263,7 +263,8 @@ test('every page in sight of a long book is drawn, on every size of screen, each
         await page.getByRole('button', { name: 'All pages' }).click()
         const view = page.getByTestId('pages-view'), tiles = view.locator('.tb-pages__tile')
         await expect(tiles.nth(20)).toBeAttached()
-        await expect(tiles.filter({ hasNot: page.getByTestId('small-page') }), `${count} pages at ${width}x${height}`).toHaveCount(0, { timeout: 4000 })
+        // The fault this is for left pages blank for good. How long drawing takes is the computer's: a busy one took over 4 s.
+        await expect(tiles.filter({ hasNot: page.getByTestId('small-page') }), `${count} pages at ${width}x${height}`).toHaveCount(0, { timeout: 20_000 })
         await view.getByRole('button', { name: 'Close' }).click()
         await page.waitForTimeout(550)
       }

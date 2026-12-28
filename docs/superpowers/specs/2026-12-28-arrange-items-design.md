@@ -138,6 +138,9 @@ remembered in the browser.
 - What lay between two photos of a collage, or between the cover photo and its tape, is on top of them after a design without
   photos; so is what was behind a cover photo that was deleted by itself, and anything on a cover without words.
 - On a crew page without the app's stamp, one the person put right after the title counts as the app's, reworded, and comes on top.
+- The cover photo's tape stays behind at a change of design when something lies between the two and the photo was moved a
+  little by hand: its place no longer tells that it is the app's.
+- At 667x375 five buttons fill the bar exactly, and nothing shows that Shape is there to scroll to.
 
 ## Left out
 

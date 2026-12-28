@@ -299,7 +299,7 @@ export const applyLook = (look: Look, opts: { pageSize: boolean; items?: readonl
     ...rest,
     ...(printShop ? { printShop } : {}),
     ...withHomePrint(b.homePrint, look.homePrint),
-    ...withLookPrinter(b.printer, look.printer),
+    ...withLookPrinter(b.printer, look.printer, out.trim),
     ...(look.copyNameOnCover !== undefined ? { copyNameOnCover: look.copyNameOnCover } : {}),
   }
 

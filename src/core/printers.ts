@@ -15,8 +15,10 @@ export interface PrinterKind {
   /** What else its pages say about the most. */
   mostNote?: string
   sizes: PrinterSize[]
-  /** Clear of the fold (mm), and how much of a picture across two pages is lost there. */
+  /** Clear of the fold (mm), and how much of a picture is lost there. */
   fold: Mm; lost: Mm
+  /** The printer says not to put one picture across two pages. */
+  noSpreads?: true
 }
 export interface Printer {
   id: string; name: string
@@ -34,8 +36,8 @@ export interface Printer {
   cover?: { bleed: Mm; crease: Mm }
   /** Sizes are given rounded; the exact ones, and the spine, are only shown while ordering. */
   sizesRounded?: true
-  /** The biggest files taken (MB). */
-  most?: { inside: number; cover: number }
+  /** The biggest files taken (MB); `note`: what another of its pages says. */
+  most?: { inside: number; cover: number; note?: string }
   /** What the app can't meet or could not find out, in words. */
   cannot: string[]
   kinds: [PrinterKind, ...PrinterKind[]]
@@ -57,10 +59,10 @@ export const PRINTERS: readonly Printer[] = [
   {
     id: 'prodigi', name: 'Prodigi', rules: 1, checked: '2026-12-24',
     links: [
-      { label: 'Prodigi’s guide to photo book files', url: 'https://www.prodigi.com/blog/photo-books-technical-guide/' },
-      { label: 'softcover', url: 'https://www.prodigi.com/products/books-and-magazines/softcover-photo-book/' },
-      { label: 'hardcover', url: 'https://www.prodigi.com/products/books-and-magazines/hardcover-photo-book/' },
-      { label: 'layflat', url: 'https://www.prodigi.com/products/books-and-magazines/layflat-photo-book/' },
+      { label: 'its guide to photo book files (order, margins, fold, colours)', url: 'https://www.prodigi.com/blog/photo-books-technical-guide/' },
+      { label: 'softcover (pages, sizes)', url: 'https://www.prodigi.com/products/books-and-magazines/softcover-photo-book/' },
+      { label: 'hardcover (pages, sizes)', url: 'https://www.prodigi.com/products/books-and-magazines/hardcover-photo-book/' },
+      { label: 'layflat (pages, sizes)', url: 'https://www.prodigi.com/products/books-and-magazines/layflat-photo-book/' },
     ],
     covers: 'inside', bleed: 0, foldBleed: false, safe: 10, step: 2,
     cannot: [
@@ -69,20 +71,22 @@ export const PRINTERS: readonly Printer[] = [
       'Its guide and its shop pages list different sizes. The ones here are from the shop pages.',
     ],
     kinds: [
-      { id: 'softcover', label: 'Softcover', least: 20, most: 300, fold: 10, lost: 6, sizes: [A4, A4_WIDE, A5, A5_WIDE, { ...SQUARE_21, unsure: true }] },
-      { id: 'hardcover', label: 'Hardcover', least: 24, most: 300, mostNote: 'up to 500 on 150 g gloss paper', fold: 10, lost: 6, sizes: [A4, A4_WIDE, A5, A5_WIDE, SQUARE_21] },
+      { id: 'softcover', label: 'Softcover', least: 20, most: 300, fold: 10, lost: 6, noSpreads: true, sizes: [A4, A4_WIDE, A5, A5_WIDE, { ...SQUARE_21, unsure: true }] },
+      { id: 'hardcover', label: 'Hardcover', least: 24, most: 300, mostNote: 'up to 500 on 150 g gloss paper', fold: 10, lost: 6, noSpreads: true, sizes: [A4, A4_WIDE, A5, A5_WIDE, SQUARE_21] },
       { id: 'layflat', label: 'Layflat', least: 18, most: 122, fold: 0, lost: 0, sizes: [{ ...A4, unsure: true }, A4_WIDE, SQUARE_21, { w: 297, h: 297, label: '29.7 cm square' }] },
     ],
   },
   {
     id: 'whitewall', name: 'WhiteWall', rules: 1, checked: '2026-12-24',
     links: [
-      { label: 'WhiteWall’s photo books', url: 'https://www.whitewall.com/us/coffee-table-book' },
-      { label: 'sending a PDF', url: 'https://www.whitewall.com/us/coffee-table-book/pdf-upload' },
+      { label: 'its photo books (pages, sizes)', url: 'https://www.whitewall.com/us/coffee-table-book' },
+      { label: 'sending a PDF (spine, crease, 1.5 GB)', url: 'https://www.whitewall.com/us/coffee-table-book/pdf-upload' },
       { label: 'bleed and margins', url: 'https://www.whitewall.com/us/howto/upload-pdf-affinity-publisher' },
+      { label: 'help article 03 (cover and page measurements)', url: 'https://service.whitewall.com/hc/en-us/articles/4411250911377-03-Setting-the-correct-dimensions-for-cover-and-content-pages' },
+      { label: 'help article 05 (1 GB, 180 to 300 dpi)', url: 'https://service.whitewall.com/hc/en-us/articles/4411222658321-05-PDF-file-requirements-and-export-instructions' },
     ],
     covers: 'separate', bleed: 3, foldBleed: false, safe: 5, step: 4, cover: { bleed: 10, crease: 12 }, sizesRounded: true,
-    most: { inside: 1000, cover: 250 },
+    most: { inside: 1000, cover: 250, note: 'Another of its pages says 1.5 GB for the pages; the app goes by the smaller.' },
     cannot: [
       'Its pages don’t say whether the first page lies on the right. The file begins with a right-hand page: look at the preview when you order.',
     ],
@@ -108,8 +112,9 @@ export function asksOf(p: Printer, k: PrinterKind): string[] {
     p.bleed === 0 ? 'Pages of exactly the book’s size, without bleed or cut marks.'
       : `${p.bleed} mm of bleed at the top, bottom and outside${p.foldBleed ? '' : ', none at the fold'}${p.cover ? `; ${p.cover.bleed} mm around the cover` : ''}. No cut marks.`,
     `${k.least} to ${k.most} pages${k.mostNote ? ` (${k.mostNote})` : ''}, ${p.step === 2 ? 'an even number' : 'in steps of 4'}${inside ? ', covers and blanks included' : ', not counting the cover'}.`,
-    `Words and faces at least ${p.safe} mm from the edges.${k.lost ? ` About ${k.lost} mm of a picture is lost at the fold.` : ''}${p.cover ? ` On the cover, ${p.cover.crease} mm from the spine, where it creases.` : ''}`,
-    `Colours in ${inside ? 'RGB' : 'sRGB'}, photos at 300 dpi where they are big enough.`,
-    ...(p.most ? [`Files up to ${p.most.inside >= 1000 ? `${p.most.inside / 1000} GB` : `${p.most.inside} MB`} for the pages and ${p.most.cover} MB for the cover.`] : []),
+    `Words and faces at least ${p.safe} mm from the edges.${k.lost ? ` About ${k.lost} mm is lost at the fold.` : ''}${p.cover ? ` On the cover, ${p.cover.crease} mm from the spine, where it creases.` : ''}`,
+    ...(k.noSpreads ? ['No picture across two pages.'] : []),
+    `Colours in ${inside ? 'RGB' : 'sRGB'}, photos at ${inside ? '300 dpi' : '180 to 300 dpi'}.`,
+    ...(p.most ? [`Files up to ${p.most.inside >= 1000 ? `${p.most.inside / 1000} GB` : `${p.most.inside} MB`} for the pages and ${p.most.cover} MB for the cover.${p.most.note ? ` (${p.most.note})` : ''}`] : []),
   ]
 }

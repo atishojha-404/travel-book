@@ -15,7 +15,7 @@ import { QR_CAPTION_MM, QR_MIN_W, cleanQrCaption, cleanQrLink, qrBoxHeight } fro
 import { MOOD, PIECE_FIELDS, WEATHER } from './pieces'
 import { MAX_TRIM_MM, MIN_TRIM_MM, PRINT_MARGIN_LIMITS, PRINT_SHOP_LIMITS, SIZE_PT_LIMITS } from './units'
 import { repairPanoramas } from './layout/panorama'
-import { cleanPrinter, lookPrinter } from './printerChoice'
+import { cleanPrinter, lookPrinter, printerForTrim } from './printerChoice'
 
 export class InvalidProject extends Error {
   constructor(message: string) {
@@ -570,7 +570,7 @@ export function parseProject(text: string): Project {
   if (homePrint) book.homePrint = homePrint
   else delete book.homePrint
   const printer = cleanPrinter(raw.printer)
-  if (printer) book.printer = printer
+  if (printer) book.printer = printerForTrim(printer, book.trim)
   else delete book.printer
   const pageLook = cleanPageLook(raw.pageLook)
   if (pageLook) book.pageLook = pageLook

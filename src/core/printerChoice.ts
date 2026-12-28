@@ -36,14 +36,37 @@ export const setPrinter = (id: string | null, kind?: string): Op => (b) => {
   return { ...rest, printer: { id, kind: k, rules: p.rules } }
 }
 
-export const measureFor = (book: Pick<Book, 'printer'>, pages: number): CoverMeasure | undefined => book.printer?.measures?.find((m) => m.pages === pages)
+type Size = { w: Mm; h: Mm }
+const SAME_MM = 0.05
+const sameSize = (a: Size, b: Size) => Math.abs(a.w - b.w) < SAME_MM && Math.abs(a.h - b.h) < SAME_MM
 
-/** What the printer's page says for a book of `pages` pages; an undefined value is taken away. */
-export const setMeasure = (pages: number, patch: Partial<Omit<CoverMeasure, 'pages'>>): Op => (b) => {
+/** What was typed for a book of `pages` pages of the size the book has now. */
+export const measureFor = (book: Pick<Book, 'printer' | 'trim'>, pages: number): CoverMeasure | undefined =>
+  book.printer?.measures?.find((m) => m.pages === pages && sameSize(m, book.trim))
+
+/** The person said that the book's page size is from the printer's own page. */
+export const sizeConfirmed = (book: Pick<Book, 'printer' | 'trim'>): boolean => !!book.printer?.size && sameSize(book.printer.size, book.trim)
+/** Says so, or takes it back. */
+export const confirmSize = (on: boolean): Op => (b) => {
+  if (!printerOf(b) || on === sizeConfirmed(b)) return b
+  const { size: _size, ...printer } = b.printer!
+  void _size
+  return { ...b, printer: on ? { ...printer, size: { w: b.trim.w, h: b.trim.h } } : printer }
+}
+/** `printer` for a book whose pages are now `trim`: what was said of another size goes. */
+export function printerForTrim(printer: BookPrinter, trim: Size): BookPrinter {
+  if (!printer.size || sameSize(printer.size, trim)) return printer
+  const { size: _size, ...rest } = printer
+  void _size
+  return rest
+}
+
+/** What the printer's page says for a book of `pages` pages of the present size; an undefined value is taken away. */
+export const setMeasure = (pages: number, patch: Partial<Pick<CoverMeasure, keyof typeof MEASURE_LIMITS>>): Op => (b) => {
   if (!printerOf(b)) return b
-  const merged = cleanMeasure({ ...measureFor(b, pages), ...patch, pages })
-  const others = (b.printer?.measures ?? []).filter((m) => m.pages !== pages)
-  const measures = merged ? [...others, merged].sort((x, y) => x.pages - y.pages).slice(-MOST_MEASURES) : others
+  const merged = cleanMeasure({ ...measureFor(b, pages), ...patch, pages, w: b.trim.w, h: b.trim.h }), old = measureFor(b, pages)
+  const others = (b.printer?.measures ?? []).filter((m) => m !== old)
+  const measures = merged ? [...others, merged].slice(-MOST_MEASURES) : others // the newest last
   const { measures: _old, ...printer } = b.printer!
   void _old
   return { ...b, printer: { ...printer, ...(measures.length ? { measures } : {}) } }
@@ -56,43 +79,48 @@ const ID = /^[a-z0-9-]{1,40}$/
 const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const whole = (v: unknown, most: number): v is number => typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= most
 
+const cleanSize = ({ w, h }: Record<string, unknown>): Size | undefined => (typeof w === 'number' && typeof h === 'number' && w > 0 && h > 0 && w < 5000 && h < 5000 ? { w, h } : undefined)
+
 function cleanMeasure(v: unknown): CoverMeasure | undefined {
   if (!isObj(v) || !whole(v.pages, 5000)) return undefined
-  const out: CoverMeasure = { pages: v.pages }
+  const size = cleanSize(v)
+  if (!size) return undefined
+  const out: CoverMeasure = { pages: v.pages, ...size }, bare = Object.keys(out).length
   for (const k of ['spineMm', 'coverW', 'coverH'] as const) {
     const n = v[k], [lo, hi] = MEASURE_LIMITS[k]
     if (typeof n === 'number' && n >= lo && n <= hi) out[k] = n
   }
-  return Object.keys(out).length > 1 ? out : undefined
+  return Object.keys(out).length > bare ? out : undefined
 }
 
 /** A damaged choice is dropped; one this app doesn't know is kept, to be said on screen and for the app that does. */
 export function cleanPrinter(v: unknown): BookPrinter | undefined {
   if (!isObj(v) || typeof v.id !== 'string' || !ID.test(v.id)) return undefined
   if (v.id === AT_HOME) return { id: v.id }
-  const seen = new Set<number>()
+  const seen = new Set<string>(), size = isObj(v.size) ? cleanSize(v.size) : undefined
   const measures = (Array.isArray(v.measures) ? v.measures : []).slice(0, MOST_MEASURES).flatMap((m) => {
     const c = cleanMeasure(m)
-    if (!c || seen.has(c.pages)) return []
-    seen.add(c.pages)
+    const key = c && `${c.pages} ${c.w} ${c.h}`
+    if (!c || !key || seen.has(key)) return []
+    seen.add(key)
     return [c]
   })
   return {
     id: v.id, ...(typeof v.kind === 'string' && ID.test(v.kind) ? { kind: v.kind } : {}), ...(whole(v.rules, 1e6) ? { rules: v.rules } : {}),
-    ...(measures.length ? { measures } : {}),
+    ...(size ? { size } : {}), ...(measures.length ? { measures } : {}),
   }
 }
 
-/** The choice as a look carries it: the measurements are of one book. */
+/** The choice as a look carries it: the measurements, and what was said of its size, are of one book. */
 export function lookPrinter(p: BookPrinter | undefined): BookPrinter | undefined {
   if (!p) return undefined
-  const { measures: _of, ...rest } = p
-  void _of
+  const { measures: _of, size: _size, ...rest } = p
+  void _of; void _size
   return rest
 }
-/** A look's printer for a book; the same printer and kind as before keeps what was typed for this book. */
-export const withLookPrinter = (own: BookPrinter | undefined, look: BookPrinter | undefined): { printer?: BookPrinter } => {
-  if (!look) return own ? { printer: own } : {}
+/** A look's printer for a book whose pages are now `trim`; the same printer and kind as before keeps what was typed for this book. */
+export const withLookPrinter = (own: BookPrinter | undefined, look: BookPrinter | undefined, trim: Size): { printer?: BookPrinter } => {
+  if (!look) return own ? { printer: printerForTrim(own, trim) } : {}
   const same = own?.id === look.id && own.kind === look.kind
-  return { printer: { ...look, ...(same && own.measures ? { measures: own.measures } : {}) } }
+  return { printer: printerForTrim({ ...look, ...(same && own.size ? { size: own.size } : {}), ...(same && own.measures ? { measures: own.measures } : {}) }, trim) }
 }

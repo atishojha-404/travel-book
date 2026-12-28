@@ -72,7 +72,7 @@ const reason = (e: unknown): string => {
 
 interface CopyOptions { signal?: AbortSignal; onProgress?(done: number, total: number): void; room?: Room; left?: LeftOut; /** What goes with photos that come out of zips. */ taken?: Omit<Taken, 'photos' | 'left'> }
 
-/** What a photo that is still to come is known by, whatever name it is kept under: a number made of its name and size. */
+/** What a photo of a zip that is still to come is known by, whatever name it is kept under: a number made of its name and size. */
 function markOf(name: string, size: number): number {
   let h = 0x811c9dc5
   for (const c of `${name.toLowerCase()}|${size}`) h = Math.imul(h ^ c.codePointAt(0)!, 0x01000193)
@@ -83,6 +83,12 @@ const markOfFile = (f: Incoming) => markOf(nameOf(f), f.size)
 const marksOf = (f: Incoming): number[] => [markOfFile(f), ...(f.or ?? []).flatMap((o) => marksOf(o.photo))]
 /** A photo of the trip may have been given a number of the app's own. */
 const marksOfKept = (p: { relPath: string; size: number }) => [markOf(p.relPath, p.size), markOf(p.relPath.replace(/ \(\d+\)(?=\.[^.]*$)/, ''), p.size)]
+
+/** Some sizes and as many more as bring each to the number it has in `more`. */
+function withSizes(sizes: readonly number[], more: readonly number[]): number[] {
+  const f = (size: number) => ({ size })
+  return [...sizes, ...stillToCome(more.map(f), sizes.map(f)).map((x) => x.size)]
+}
 
 /** Those of some files the trip has not got yet, going by their sizes: only what is still to be copied needs room. */
 export function stillToCome<T extends { size: number }>(files: readonly T[], here: readonly { size: number }[]): T[] {
@@ -104,9 +110,11 @@ async function copyInto(id: string, files: readonly Incoming[], { signal, onProg
   const all = files.filter((f) => isMediaPath(nameOf(f))), photos = all.length, before = trip.incomplete, zip = taken?.zips.length ? { zip: true as const } : {}
   const zips = [...new Set([...trip.zips ?? [], ...taken?.zips ?? []])]
   // Should this be cut short, the trip says so, and which photos it was about. What an earlier version noted stays as it is.
-  const due = before && !before.due ? null : new Set([...before?.due ?? [], ...all.map(markOfFile)])
+  const old = !!before && !before.due && !before.sizes
+  const due = [...new Set([...before?.due ?? [], ...all.filter((f) => f.from).map(markOfFile)])], sizes = withSizes(before?.sizes ?? [], all.filter((f) => !f.from).map((f) => f.size))
+  const lacking = (due: number[], sizes: number[]) => ({ ...(due.length ? { due } : {}), ...(sizes.length ? { sizes } : {}) })
   if (photos || zips.length > (trip.zips?.length ?? 0)) {
-    await updateTrip(id, { ...(zips.length ? { zips } : {}), ...(photos ? { incomplete: due ? { chosen: has.length + photos, ...before, ...zip, due: [...due] } : before } : {}) })
+    await updateTrip(id, { ...(zips.length ? { zips } : {}), ...(photos ? { incomplete: old ? before : { chosen: has.length + photos, ...before, ...zip, ...lacking(due, sizes) } } : {}) })
   }
   onProgress?.(0, files.length)
 
@@ -194,12 +202,16 @@ async function copyInto(id: string, files: readonly Incoming[], { signal, onProg
   const paired = await addStandIns(id, by).catch(fine)
   if (paired.length) r.paired = paired
   // What a trip was still to have: until those very photos are here, or were gone through. Earlier versions noted only how many.
-  const settled = new Set([...files.slice(0, through).filter((f) => !gone.has(keptAs.get(f) ?? '')), ...taken?.given ?? []].flatMap(marksOf))
-  const here = new Set(has.filter((p) => !gone.has(p.relPath)).flatMap(marksOfKept))
-  const toCome = [...(r.cancelled ? before?.due : due) ?? []].filter((m) => !here.has(m) && !settled.has(m))
-  const short = before && !before.due ? (r.full.length || r.cancelled || (photos < before.chosen && has.length < before.chosen) ? before : undefined)
-    : r.full.length ? { chosen: trip.photos.length + r.added.length + r.full.length, ...zip, due: toCome }
-      : toCome.length ? { ...before!, due: toCome } : undefined
+  const done = files.slice(0, through).filter((f) => !gone.has(keptAs.get(f) ?? '')), stay = has.filter((p) => !gone.has(p.relPath))
+  const settled = new Set([...done, ...taken?.given ?? []].flatMap(marksOf)), here = new Set(stay.flatMap(marksOfKept))
+  const dueStill = (r.cancelled ? before?.due ?? [] : due).filter((m) => !here.has(m) && !settled.has(m))
+  // Of a size there may be several. One that could not be read, or was the same as another, is not here, but was gone through.
+  const met = new Set<string>(), besides = done.filter((f) => { const at = keptAs.get(f); if (at === undefined || met.has(at)) return true; met.add(at); return false })
+  const sizesStill = stillToCome((r.cancelled ? before?.sizes ?? [] : sizes).map((size) => ({ size })), [...stay, ...besides]).map((x) => x.size)
+  const some = dueStill.length + sizesStill.length > 0
+  const short = old ? (r.full.length || r.cancelled || (photos < before.chosen && has.length < before.chosen) ? before : undefined)
+    : r.full.length ? { chosen: trip.photos.length + r.added.length + r.full.length, ...zip, ...lacking(dueStill, sizesStill) }
+      : some ? { chosen: before?.chosen ?? 0, ...(before?.zip ? { zip: true as const } : {}), ...lacking(dueStill, sizesStill) } : undefined
   // With nothing of this time's to take out again, a full store may not even take the mark.
   const marked = await updateTrip(id, ({ incomplete: _, ...t }) => (short ? { ...t, incomplete: short } : t)).catch((e) => { if (isFull(e)) return true; throw e })
   if (!marked) throw new TripGone()

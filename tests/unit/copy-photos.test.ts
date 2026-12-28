@@ -57,7 +57,7 @@ describe('copying photos into a trip', () => {
     expect(r.full).toEqual(['c.jpg', 'd.jpg', 'e.jpg'])
     expect(await kept()).toEqual(['a.jpg', 'b.jpg'])
     expect(await getPhoto(trip.id, 'c.jpg')).toBeNull(); expect(await getPhoto(trip.id, 'd.jpg')).toBeNull()
-    expect((await getTrip(trip.id))!.incomplete).toEqual({ chosen: 5, due: [expect.any(Number), expect.any(Number), expect.any(Number)] }) // and says so in the list
+    expect((await getTrip(trip.id))!.incomplete).toEqual({ chosen: 5, sizes: [2, 2, 1] }) // and says so in the list
     await updateTrip(trip.id, { placeNoteSeen: true }) // there is room to write again
   })
   it('a full store takes back only what was just added, never what the trip had', async () => {
@@ -109,11 +109,44 @@ describe('copying photos into a trip', () => {
     const pending: Promise<void>[] = []
     await copyPhotos(trip, [file('a.jpg', [1]), file('b.txt', [2], 'text/plain')], { onProgress: () => { pending.push(watch()) } })
     await Promise.all(pending)
-    expect(during[0]).toEqual({ chosen: 1, due: [expect.any(Number)] })
+    expect(during[0]).toEqual({ chosen: 1, sizes: [1] })
     expect((await getTrip(trip.id))!.incomplete).toBeUndefined()
     const stop = new AbortController(); stop.abort()
     await copyPhotos((await getTrip(trip.id))!, [file('c.jpg', [3])], { signal: stop.signal })
     expect((await getTrip(trip.id))!.incomplete).toBeUndefined() // the person chose to stop
+  })
+})
+
+describe('chosen photos cut short, and handed over again', () => {
+  const five = (from: number) => [1, 2, 3, 4, 5].map((n) => file(`${from + n}.jpg`, Array<number>(n).fill(n)))
+  const cut = (files: File[], at = 2) => copyPhotos(trip, files, { onProgress: (n) => { if (n === at) throw new Error('gone') } }).catch(() => {})
+  const again = async (files: File[]) => { await copyPhotos((await getTrip(trip.id))!, files); return (await getTrip(trip.id))!.incomplete }
+  it('under other names, as phones do: it is no longer said that some are missing', async () => {
+    await cut(five(100)); expect((await getTrip(trip.id))!.incomplete).toBeDefined()
+    expect(await again(five(200))).toBeUndefined()
+    expect(await kept()).toHaveLength(5)
+  })
+  it('only some of them, or others: it is still said, until the last is here', async () => {
+    await cut(five(100))
+    expect(await again([file('x.jpg', Array<number>(9).fill(9))])).toBeDefined()
+    expect(await again(five(200).slice(2, 4))).toBeDefined()
+    expect(await again(five(300).slice(4))).toBeUndefined()
+  })
+  it('two of one size are two', async () => {
+    const two = (n: string) => [file(`${n}a.jpg`, [1, 1]), file(`${n}b.jpg`, [2, 2])]
+    await cut(two('x'), 1)
+    expect(await again(two('y').slice(0, 1))).toBeDefined()
+    expect(await again(two('z'))).toBeUndefined()
+  })
+  it('one that cannot be read, or was chosen twice, was gone through all the same', async () => {
+    const all = () => [file('a.jpg', [1]), file('b.jpg', [1]), file('c.jpg', [])]
+    await cut(all(), 1)
+    expect(await again(all())).toBeUndefined()
+  })
+  it('a mark of the version before, which says only how many, goes when as many are here', async () => {
+    await copyPhotos(trip, five(100).slice(0, 2)); await updateTrip(trip.id, { incomplete: { chosen: 5 } })
+    expect(await again(five(200).slice(2, 4))).toEqual({ chosen: 5 })
+    expect(await again(five(300))).toBeUndefined()
   })
 })
 

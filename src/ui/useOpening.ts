@@ -259,11 +259,11 @@ export function useOpening() {
     const kept = f?.device ? await getTrip(f.device) : null
     if (!f || !kept) return null
     const result = await copyPhotos(kept, files, opts)
-    const added = new Set(result.added), read = new Set([...result.added, ...(result.told ?? [])])
+    const added = new Set(result.added), read = new Set([...result.added, ...(result.told ?? []), ...(result.paired ?? [])])
     if (!live() || !read.size) return result
     const scan = await scanFolder({ ...f, async *list() { for await (const e of f.list()) if (read.has(e.relPath)) yield e } })
     if (!live()) return result
-    // Those that were here and now have a date or place take the place of what was read of them before.
+    // Those that were here and now have a date, a place or an edited copy take the place of what was read of them before.
     setItems((all) => [...all.filter((i) => !read.has(i.id)), ...scan.items].sort((a, b) => a.relPath.localeCompare(b.relPath)))
     if (!added.size) return result
     setFailures((all) => [...all, ...scan.failures])

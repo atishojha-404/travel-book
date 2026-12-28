@@ -5,9 +5,9 @@ import type { GoogleFacts } from '../core/google/sidecar'
 import { isMediaPath, isVideoPath, readExif } from '../core/media'
 import { keptBytes } from '../offline/room'
 import { isFull } from './idbWrite'
-import { fromFile, type Incoming, type LeftOut } from './incoming'
+import { fromFile, nameOf, type Incoming, type LeftOut, type Taken } from './incoming'
 import { sameBytes } from './sameBytes'
-import { TripGone, addFacts, getPhoto, getTrip, putPhoto, removePhotos, updateTrip, withTrip, type DeviceTrip } from './trips'
+import { TripGone, addFacts, addStandIns, getPhoto, getTrip, putPhoto, removePhotos, updateTrip, withTrip, type DeviceTrip } from './trips'
 
 export interface CopyResult {
   /** The names they were kept under. */
@@ -21,18 +21,11 @@ export interface CopyResult {
   full: string[]
   /** There already, and dated or placed only now, by what came from Google Photos with them this time. */
   told?: string[]
-  /** What of a zip was left out before copying. */
+  /** There already, whose copy edited in Google Photos came only now and is used instead. */
+  paired?: string[]
+  /** What was left out before copying. */
   left?: LeftOut
   cancelled: boolean
-}
-
-const EXT_OF: Record<string, string> = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/heic': 'heic', 'image/heif': 'heic', 'image/x-adobe-dng': 'dng' }
-
-/** The name to keep a file under: never hidden, and with an ending the app knows when its type tells one. */
-function nameOf(f: Pick<Incoming, 'name' | 'type'>): string {
-  const name = f.name.replace(/[/\\]/g, '-').replace(/^\.+/, '') || 'photo'
-  const ext = EXT_OF[f.type]
-  return ext && !isMediaPath(name) && !isVideoPath(name) ? `${name}.${ext}` : name
 }
 
 /** `IMG_1.JPG`, `IMG_1 (2).JPG`, … Upper and lower case are one, as they are on many computers. */
@@ -58,7 +51,7 @@ const ROOM: Room = { perPhoto: 120e3, book: 3e6 }
  * A full store takes nothing more, however small, and the book of these photos has to be kept too: the last ones added
  * go again until there is room for that, and one at least.
  */
-async function makeRoom(id: string, r: CopyResult, has: { relPath: string; size: number }[], room: Room): Promise<void> {
+async function makeRoom(id: string, r: CopyResult, has: { relPath: string; size: number }[], room: Room): Promise<Set<string>> {
   const size = new Map(has.map((p) => [p.relPath, p.size]))
   const gone: string[] = []
   for (let freed = 0; r.added.length && (!gone.length || freed < r.added.length * room.perPhoto + room.book);) {
@@ -68,6 +61,7 @@ async function makeRoom(id: string, r: CopyResult, has: { relPath: string; size:
   }
   r.full.unshift(...gone)
   if (gone.length) await removePhotos(id, gone)
+  return new Set(gone)
 }
 
 const reason = (e: unknown): string => {
@@ -76,21 +70,44 @@ const reason = (e: unknown): string => {
   return e instanceof DOMException ? 'the browser would not keep it' : e.message || e.name
 }
 
-interface CopyOptions { signal?: AbortSignal; onProgress?(done: number, total: number): void; room?: Room; left?: LeftOut }
+interface CopyOptions { signal?: AbortSignal; onProgress?(done: number, total: number): void; room?: Room; left?: LeftOut; /** What goes with photos that come out of zips. */ taken?: Omit<Taken, 'photos' | 'left'> }
+
+/** What a photo that is still to come is known by, whatever name it is kept under: a number made of its name and size. */
+function markOf(name: string, size: number): number {
+  let h = 0x811c9dc5
+  for (const c of `${name.toLowerCase()}|${size}`) h = Math.imul(h ^ c.codePointAt(0)!, 0x01000193)
+  return h
+}
+const markOfFile = (f: Incoming) => markOf(nameOf(f), f.size)
+/** All that is settled when a file was gone through: itself and what it stands in for. */
+const marksOf = (f: Incoming): number[] => [markOfFile(f), ...(f.or ?? []).flatMap((o) => marksOf(o.photo))]
+/** A photo of the trip may have been given a number of the app's own. */
+const marksOfKept = (p: { relPath: string; size: number }) => [markOf(p.relPath, p.size), markOf(p.relPath.replace(/ \(\d+\)(?=\.[^.]*$)/, ''), p.size)]
+
+/** Those of some files the trip has not got yet, going by their sizes: only what is still to be copied needs room. */
+export function stillToCome<T extends { size: number }>(files: readonly T[], here: readonly { size: number }[]): T[] {
+  const has = new Map<number, number>()
+  for (const p of here) has.set(p.size, (has.get(p.size) ?? 0) + 1)
+  return files.filter((f) => { const n = has.get(f.size) ?? 0; if (n) has.set(f.size, n - 1); return !n })
+}
 
 /** Throws TripGone when the trip is deleted meanwhile. */
 export const copyPhotos = (trip: DeviceTrip, files: readonly (File | Incoming)[], opts: CopyOptions = {}): Promise<CopyResult> =>
   withTrip(trip.id, () => copyInto(trip.id, files.map((f) => ('open' in f ? f : fromFile(f))), opts))
 
-async function copyInto(id: string, files: readonly Incoming[], { signal, onProgress, room = ROOM, left }: CopyOptions): Promise<CopyResult> {
+async function copyInto(id: string, files: readonly Incoming[], { signal, onProgress, room = ROOM, left, taken }: CopyOptions): Promise<CopyResult> {
   const r: CopyResult = { added: [], same: 0, videos: 0, notPhotos: 0, failed: [], full: [], cancelled: false, ...(left ? { left: { ...left } } : {}) }
   const trip = await getTrip(id)
   if (!trip) throw new TripGone()
   const has = trip.photos.map((p) => ({ relPath: p.relPath, size: p.size }))
-  const taken = new Set(has.map((p) => p.relPath.toLowerCase())), next = new Map<string, number>()
-  const photos = files.filter((f) => isMediaPath(nameOf(f))).length, before = trip.incomplete, zip = left ? { zip: true as const } : {}
-  // Should this be cut short, the trip says so.
-  if (photos) await updateTrip(id, { incomplete: before ?? { chosen: has.length + photos, ...zip } })
+  const inUse = new Set(has.map((p) => p.relPath.toLowerCase())), next = new Map<string, number>()
+  const all = files.filter((f) => isMediaPath(nameOf(f))), photos = all.length, before = trip.incomplete, zip = taken?.zips.length ? { zip: true as const } : {}
+  const zips = [...new Set([...trip.zips ?? [], ...taken?.zips ?? []])]
+  // Should this be cut short, the trip says so, and which photos it was about. What an earlier version noted stays as it is.
+  const due = before && !before.due ? null : new Set([...before?.due ?? [], ...all.map(markOfFile)])
+  if (photos || zips.length > (trip.zips?.length ?? 0)) {
+    await updateTrip(id, { ...(zips.length ? { zips } : {}), ...(photos ? { incomplete: due ? { chosen: has.length + photos, ...before, ...zip, due: [...due] } : before } : {}) })
+  }
   onProgress?.(0, files.length)
 
   /** Under what name the trip has this very photo. */
@@ -111,12 +128,14 @@ async function copyInto(id: string, files: readonly Incoming[], { signal, onProg
   const note = (relPath: string, size: number) => { const l = bySize.get(size), p = { relPath }; if (l) l.push(p); else bySize.set(size, [p]) }
   for (const p of has) note(p.relPath, p.size)
 
-  /** Keeps a facts' news with a photo that is there already, and says so if the photo itself had not known it. */
-  const tell = async (relPath: string, google: GoogleFacts) => {
-    const news = await addFacts(id, relPath, google)
-    if (!news.utc && !news.gps) return
-    const kept = await getPhoto(id, relPath), own = kept && await readExif(kept).catch(() => null)
-    if ((news.utc && !own?.takenAt) || (news.gps && !own?.gps)) (r.told ??= []).push(relPath)
+  /** News of photos that are there already; and under what name each file came to be in the trip. */
+  const facts = new Map<string, GoogleFacts>(), keptAs = new Map<Incoming, string>()
+  /** Keeps them, and says of which photo that is more than it knew itself. */
+  const tell = async () => {
+    for (const [relPath, news] of await addFacts(id, facts)) {
+      const kept = await getPhoto(id, relPath), own = kept && await readExif(kept).catch(() => null)
+      if ((news.utc && !own?.takenAt) || (news.gps && (!own?.gps || (own.gps[0] === 0 && own.gps[1] === 0)))) (r.told ??= []).push(relPath)
+    }
   }
   const keep = async (f: Incoming): Promise<void> => {
     if (!f.size) throw new Error('it is empty')
@@ -125,19 +144,23 @@ async function copyInto(id: string, files: readonly Incoming[], { signal, onProg
     const here = await isHere(file), google = await f.google?.().catch(() => null)
     if (here !== null) {
       r.same++
-      if (google) await tell(here, google)
+      keptAs.set(f, here)
+      if (google) facts.set(here, google)
       return
     }
-    const relPath = freePath(name, taken, next)
-    await putPhoto(id, file, { relPath, size: f.size, type: f.type, lastModified: f.lastModified, ...(google && Object.keys(google).length ? { google } : {}) })
-    taken.add(relPath.toLowerCase())
+    const relPath = freePath(name, inUse, next)
+    const from = f.from && { ...f.from, zip: zips.indexOf(f.from.zip) }
+    await putPhoto(id, file, { relPath, size: f.size, type: f.type, lastModified: f.lastModified, ...(google && Object.keys(google).length ? { google } : {}), ...(from && from.zip >= 0 ? { from } : {}) })
+    keptAs.set(f, relPath)
+    inUse.add(relPath.toLowerCase())
     has.push({ relPath, size: f.size })
     note(relPath, f.size)
     r.added.push(relPath)
   }
 
+  let through = 0
   for (const [i, f] of files.entries()) {
-    if (signal?.aborted) { r.cancelled = true; break }
+    if (signal?.aborted) break
     const name = nameOf(f)
     if (isVideoPath(name) || f.type.startsWith('video/')) r.videos++
     else if (!isMediaPath(name)) r.notPhotos++
@@ -157,12 +180,26 @@ async function copyInto(id: string, files: readonly Incoming[], { signal, onProg
       }
       if (r.full.length) break
     }
-    onProgress?.(i + 1, files.length)
+    through = i + 1
+    onProgress?.(through, files.length)
   }
-  if (r.full.length) await makeRoom(id, r, has, room)
-  /** How many it was to have, where it has not got them; a trip cut short before stays so until its photos are here, or as many were gone through. */
-  const short = r.full.length ? { chosen: trip.photos.length + r.added.length + r.full.length, ...zip }
-    : r.cancelled || (before && photos < before.chosen && has.length < before.chosen) ? before : undefined
+  // Also when it was pressed while the last one was copied.
+  if (signal?.aborted) r.cancelled = true
+  const gone = r.full.length ? await makeRoom(id, r, has, room) : new Set<string>()
+  if (!r.cancelled) for (const t of taken?.tells ?? []) { const google = facts.has(t.relPath) ? null : await t.google().catch(() => null); if (google) facts.set(t.relPath, google) }
+  // What is news of photos that are here is not worth an error when there is no room even for that.
+  const fine = (e: unknown) => { if (!isFull(e)) throw e; return [] }
+  await tell().catch(fine)
+  const by = new Map((taken?.pairs ?? []).flatMap((p) => { const to = typeof p.by === 'string' ? p.by : keptAs.get(p.by); return to === undefined ? [] : [[p.relPath, to] as const] }))
+  const paired = await addStandIns(id, by).catch(fine)
+  if (paired.length) r.paired = paired
+  // What a trip was still to have: until those very photos are here, or were gone through. Earlier versions noted only how many.
+  const settled = new Set([...files.slice(0, through).filter((f) => !gone.has(keptAs.get(f) ?? '')), ...taken?.given ?? []].flatMap(marksOf))
+  const here = new Set(has.filter((p) => !gone.has(p.relPath)).flatMap(marksOfKept))
+  const toCome = [...(r.cancelled ? before?.due : due) ?? []].filter((m) => !here.has(m) && !settled.has(m))
+  const short = before && !before.due ? (r.full.length || r.cancelled || (photos < before.chosen && has.length < before.chosen) ? before : undefined)
+    : r.full.length ? { chosen: trip.photos.length + r.added.length + r.full.length, ...zip, due: toCome }
+      : toCome.length ? { ...before!, due: toCome } : undefined
   // With nothing of this time's to take out again, a full store may not even take the mark.
   const marked = await updateTrip(id, ({ incomplete: _, ...t }) => (short ? { ...t, incomplete: short } : t)).catch((e) => { if (isFull(e)) return true; throw e })
   if (!marked) throw new TripGone()
@@ -170,31 +207,44 @@ async function copyInto(id: string, files: readonly Incoming[], { signal, onProg
 }
 
 /** Whether so many photos of so many bytes fit in what the browser still gives, with what is kept besides them. */
-export async function spaceFor(bytes: number, photos: number, room: Room = ROOM): Promise<{ fits: boolean; needed: number; free: number | null }> {
+export async function spaceFor(bytes: number, photos: number, room: Room = ROOM): Promise<{ fits: boolean; /** The photos themselves would, with nothing to spare. */ could: boolean; needed: number; free: number | null }> {
   const needed = Math.ceil(bytes * 1.05) + photos * room.perPhoto + room.book
   const e = await navigator.storage?.estimate?.().catch(() => null)
   let free = e?.quota === undefined ? null : Math.max(0, e.quota - (e.usage ?? 0))
   // What the app keeps of itself counts as used, but goes when photos need its room.
   if (free !== null && free < needed) free += await keptBytes().catch(() => 0)
-  return { fits: free === null || needed <= free, needed, free }
+  return { fits: free === null || needed <= free, could: free === null || bytes <= free, needed, free }
 }
 
 const NAMED = 8
-const names = (all: string[]): string => all.slice(0, NAMED).join(', ') + (all.length > NAMED ? ` and ${all.length - NAMED} more` : '')
+const names = (all: string[], of = all.length): string => all.slice(0, NAMED).join(', ') + (of > NAMED ? ` and ${of - NAMED} more` : '')
 const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`
+
+/** What did not come along, by name where these are known. */
+export function leftWords({ videos, pictures, zips, live, others, names: by }: LeftOut): string {
+  const which = (l: string[], n: number) => (l.length ? `: ${names(l, n)}` : '')
+  return [
+    videos && `${count(videos, 'video')} left out${which(by.videos, videos)}.`,
+    pictures && `${count(pictures, 'picture')} of a kind the app cannot use left out${which(by.pictures, pictures)}.`,
+    zips && `${count(zips, 'zip')} inside the zip left out${which(by.zips, zips)}.`,
+    live && `The moving ${live === 1 ? 'part of a live photo was' : `parts of ${live} live photos were`} left out.`,
+    others && `${count(others, 'other file')} left out${which(by.others, others)}.`,
+  ].filter(Boolean).join(' ')
+}
+const NONE: LeftOut = { videos: 0, live: 0, edited: 0, twice: 0, pictures: 0, zips: 0, others: 0, names: { videos: [], pictures: [], zips: [], others: [] } }
 
 export function copySummary(r: CopyResult): string {
   const n = r.added.length
-  const { left } = r, videos = r.videos + (left?.videos ?? 0), others = r.notPhotos + (left?.others ?? 0)
+  const { left } = r, told = r.told?.length ?? 0, paired = r.paired?.length ?? 0
   return [
-    `${n ? count(n, 'photo') : 'No photos'} added${r.cancelled ? ' before you stopped' : ''}.`,
+    (n > 0 || r.same > 0 || r.failed.length > 0 || r.full.length > 0 || r.cancelled || !(told || paired)) && `${n ? count(n, 'photo') : 'No photos'} added${r.cancelled ? ' before you stopped' : ''}.`,
     r.same && `${count(r.same, 'was', 'were')} there already.`,
-    r.told?.length && `${count(r.told.length, 'of them now has its date or place', 'of them now have their dates or places')} from Google Photos.`,
+    told > 0 && (told <= r.same ? `${count(told, 'of them now has its date or place', 'of them now have their dates or places')} from Google Photos.`
+      : `${count(told, 'photo of this trip now has its date or place', 'photos of this trip now have their dates or places')} from Google Photos.`),
+    paired > 0 && `Of ${count(paired, 'photo')} that ${paired === 1 ? 'was' : 'were'} here before the edited ${paired === 1 ? 'copy has' : 'copies have'} come. An original you have not picked is now under "Other versions".`,
     left?.twice && (left.twice === 1 ? '1 photo came more than once, and is used once.' : `${left.twice} photos came more than once, and are used once.`),
     left?.edited && `Of ${count(left.edited, 'photo')} edited in Google Photos the edited ${left.edited === 1 ? 'copy is' : 'copies are'} used.`,
-    videos && `${count(videos, 'video')} left out.`,
-    left?.live && `The moving ${left.live === 1 ? 'part of a live photo was' : `parts of ${left.live} live photos were`} left out.`,
-    others && `${count(others, 'other file')} left out.`,
+    leftWords({ ...NONE, ...left, videos: r.videos + (left?.videos ?? 0), others: r.notPhotos + (left?.others ?? 0) }),
     r.failed.length && `${r.failed.length} could not be read: ${names(r.failed.map((f) => `${f.name} (${f.why})`))}.`,
     r.full.length && `There was no room for ${r.full.length} more: ${names(r.full)}.`,
   ].filter(Boolean).join(' ')

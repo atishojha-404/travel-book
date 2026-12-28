@@ -15,7 +15,8 @@ export function deviceFolder(trip: Pick<DeviceTrip, 'id' | 'name'>): TripFolder 
     canWrite: false,
     // As it is now: photos may have been added since it was opened.
     async *list() {
-      for (const p of (await getTrip(trip.id))?.photos ?? []) yield { relPath: p.relPath, size: p.size, file: () => file(p), ...(p.google ? { google: p.google } : {}) }
+      const photos = (await getTrip(trip.id))?.photos ?? [], here = new Set(photos.map((p) => p.relPath))
+      for (const p of photos) yield { relPath: p.relPath, size: p.size, file: () => file(p), ...(p.google ? { google: p.google } : {}), ...(p.standIn !== undefined && here.has(p.standIn) ? { standIn: p.standIn } : {}) }
     },
     readText: async () => null,
     getFile: (rel) => getPhoto(trip.id, rel),

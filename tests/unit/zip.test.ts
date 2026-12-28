@@ -54,7 +54,7 @@ describe('readZip', () => {
     expect(await why(new Blob([Uint8Array.from([0x1f, 0x8b, 8, 0, ...noise(300)])]))).toBe('gzip')
   })
   test('more entries than anyone has photos', async () => {
-    await expect(readZip(zipFile('z.zip', Array.from({ length: 12 }, () => ({ name: 'a.jpg' }))), () => {}, 10)).rejects.toMatchObject({ why: 'too-many' })
+    await expect(readZip(zipFile('z.zip', Array.from({ length: 12 }, () => ({ name: 'a.jpg' }))), () => {}, undefined, 10)).rejects.toMatchObject({ why: 'too-many' })
   })
 })
 

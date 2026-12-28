@@ -86,8 +86,8 @@ function dosTime(date: number, time: number): number {
   return Number.isNaN(t) ? 0 : t
 }
 
-/** Calls `each` for every file in the zip, in its order. Throws a ZipError for a zip that can't be trusted. */
-export async function readZip(file: Blob, each: (e: ZipEntry) => void, most = MAX_ENTRIES): Promise<void> {
+/** Calls `each` for every file in the zip, in its order, and `pause` now and then. Throws a ZipError for a zip that can't be trusted. */
+export async function readZip(file: Blob, each: (e: ZipEntry) => void, pause?: () => Promise<void>, most = MAX_ENTRIES): Promise<void> {
   const { from, size, shift } = await findList(file), end = from + size
   let piece = new Uint8Array(0), v = view(piece), pieceAt = from, p = 0, count = 0, packedAll = 0
   /** Makes sure the next `n` bytes are at hand. */
@@ -102,6 +102,7 @@ export async function readZip(file: Blob, each: (e: ZipEntry) => void, most = MA
     await need(46)
     if (v.getUint32(p, true) !== 0x02014b50) throw new ZipError('damaged')
     if (++count > most) throw new ZipError('too-many')
+    if (pause && count % 2000 === 0) await pause()
     const nameLength = v.getUint16(p + 28, true), extraLength = v.getUint16(p + 30, true), whole = 46 + nameLength + extraLength + v.getUint16(p + 32, true)
     await need(whole)
     const flags = v.getUint16(p + 8, true), method = v.getUint16(p + 10, true), link = (v.getUint32(p + 38, true) >>> 28) === 0xa && v.getUint8(p + 5) === 3
@@ -130,6 +131,8 @@ const LARGE = 50_000_000, GROWS = 200
 /** No photo is larger than this, and a phone could not hold more in memory. */
 const MOST = 500_000_000
 const STEP = 1 << 16
+/** By what the zip says of it, it is no photo. */
+export const tooLarge = (e: Pick<ZipEntry, 'size' | 'packed'>): boolean => e.size > MOST || (e.size > LARGE && e.size > e.packed * GROWS)
 
 async function unpack(body: Blob, size: number): Promise<Blob> {
   const parts: Uint8Array<ArrayBuffer>[] = []
@@ -163,7 +166,7 @@ async function unpack(body: Blob, size: number): Promise<Blob> {
 export async function openEntry(file: Blob, e: ZipEntry, type = ''): Promise<File> {
   if (e.locked) throw new ZipError('locked')
   if (e.method !== 0 && e.method !== 8) throw new ZipError('method')
-  if (e.size > MOST || (e.size > LARGE && e.size > e.packed * GROWS)) throw new ZipError('too-large')
+  if (tooLarge(e)) throw new ZipError('too-large')
   const head = await read(file, e.at, e.at + 30)
   if (head.length < 30 || view(head).getUint32(0, true) !== 0x04034b50) throw new ZipError('damaged')
   const from = e.at + 30 + view(head).getUint16(26, true) + view(head).getUint16(28, true)

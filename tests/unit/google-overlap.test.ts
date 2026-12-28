@@ -194,7 +194,7 @@ describe('names alike for 46 letters, and numbered ones', () => {
   it('of several names that a cut one may be of, the title has to tell; numbers say nothing then', async () => {
     const a = `${C}a.jpg`, b = `${C}b.jpg`, b1 = `${C}b(1).jpg`, c = `${C}.jpg`
     expect(await times(pic(a), pic(b), pic(b1), js(C, a, HIS), js(`${C}(1)`, b, HERS))).toStrictEqual({ [a]: ms(HIS), [b]: undefined, [b1]: undefined })
-    expect(await times(pic(a), pic(c), js(C, a, HIS))).toStrictEqual({ [a]: undefined, [c]: undefined })
+    expect(await times(pic(a), pic(c), js(C, a, HIS))).toStrictEqual({ [a]: ms(HIS), [c]: undefined }) // the other is too short to be cut
     expect(await times(pic(a), pic(c), js(C, c, HIS))).toStrictEqual({ [a]: undefined, [c]: ms(HIS) })
   })
   it('of a JPG and a HEIC of one name only the one the JSON names', async () => {

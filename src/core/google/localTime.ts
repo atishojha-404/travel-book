@@ -12,24 +12,25 @@ function byName(utc: number, clock: { day: string; time: string } | null): numbe
   return Math.abs(off - zone) <= 10_000 && zone >= -12 * 60 * MIN && zone <= 14 * 60 * MIN ? zone / MIN : null
 }
 
-const byPlace = (gps: readonly number[], utc: number): number | null => {
-  const zone = gps.every(Number.isFinite) ? zoneAt(gps[0], gps[1]) : null
-  return zone === null ? null : offsetIn(zone, utc)
-}
+/** 0, 0 is what is written for no place. */
+const zoneOf = (gps: readonly number[] | undefined): string | null => (gps && gps.every(Number.isFinite) && (gps[0] !== 0 || gps[1] !== 0) ? zoneAt(gps[0], gps[1]) : null)
 
-/** Photos of which it is known how far the clock was from world time, in time order. */
-function known(items: readonly MediaItem[], offsets: Record<string, number>): { utc: number; off: number }[] {
-  const out: { utc: number; off: number }[] = []
+const byZone = (zone: string | null, utc: number): number | null => (zone === null ? null : offsetIn(zone, utc))
+
+/** Photos of which it is known how far the clock was from world time, in time order; by their zone where that is known, as its hours change with the season. */
+function known(items: readonly MediaItem[], offsets: Record<string, number>): { utc: number; off: number; zone: string | null }[] {
+  const out: ReturnType<typeof known> = []
   for (const i of items) {
+    const zone = zoneOf(i.gps)
     if (i.takenAt) {
       if (i.camera && offsets[i.camera]) continue // its clock was wrong
       const wall = parseWall(i.takenAt)
-      if (i.utc !== undefined) out.push({ utc: i.utc, off: Math.round((wall - i.utc) / QUARTER) * 15 })
-      else if (i.gps) { const off = byPlace(i.gps, wall); if (off !== null) out.push({ utc: wall - off * MIN, off }) }
-    } else if (i.google && i.gps) {
-      const off = byPlace(i.gps, i.google.utc)
-      if (off !== null) out.push({ utc: i.google.utc, off })
-    }
+      if (i.utc !== undefined) {
+        const off = Math.round((wall - i.utc) / QUARTER) * 15
+        // A clock that was not set to the place's time counts as it was.
+        out.push({ utc: i.utc, off, zone: zone !== null && offsetIn(zone, i.utc) === off ? zone : null })
+      } else if (zone !== null) { const off = offsetIn(zone, wall); out.push({ utc: wall - off * MIN, off, zone }) }
+    } else if (i.google && zone !== null) out.push({ utc: i.google.utc, off: offsetIn(zone, i.google.utc), zone })
   }
   return out.sort((a, b) => a.utc - b.utc)
 }
@@ -43,11 +44,12 @@ export function localTimes(items: readonly MediaItem[], offsets: Record<string, 
     let lo = 0, hi = near.length
     while (lo < hi) { const mid = (lo + hi) >> 1; if (near[mid].utc < utc) lo = mid + 1; else hi = mid }
     const a = near[lo - 1], b = near[lo]
-    return (!b || (a && utc - a.utc <= b.utc - utc) ? a : b).off
+    const { off, zone } = !b || (a && utc - a.utc <= b.utc - utc) ? a : b
+    return zone === null ? off : offsetIn(zone, utc)
   }
   return (i) => {
     const { utc } = i.google
-    const off = byName(utc, inName(i.relPath)) ?? (i.gps ? byPlace(i.gps, utc) : null) ?? nearest(utc) ?? offsetIn(home, utc)
+    const off = byName(utc, inName(i.relPath)) ?? byZone(zoneOf(i.gps), utc) ?? nearest(utc) ?? offsetIn(home, utc)
     const [day, time] = new Date(utc + off * MIN).toISOString().split('T')
     return { day, time: time.slice(0, 8) }
   }

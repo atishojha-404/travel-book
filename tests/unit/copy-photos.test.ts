@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('idb-keyval', () => import('./idb-maps'))
-import { copyPhotos, copySummary, spaceFor, type CopyResult } from '../../src/platform/copyPhotos'
+import { copyPhotos, copySummary, spaceFor, stillToCome, type CopyResult } from '../../src/platform/copyPhotos'
 import { createTrip, deleteTrip, getPhoto, listTrips, getTrip, updateTrip, type DeviceTrip } from '../../src/platform/trips'
 import { reset, trouble } from './idb-maps'
 
@@ -57,7 +57,7 @@ describe('copying photos into a trip', () => {
     expect(r.full).toEqual(['c.jpg', 'd.jpg', 'e.jpg'])
     expect(await kept()).toEqual(['a.jpg', 'b.jpg'])
     expect(await getPhoto(trip.id, 'c.jpg')).toBeNull(); expect(await getPhoto(trip.id, 'd.jpg')).toBeNull()
-    expect((await getTrip(trip.id))!.incomplete).toEqual({ chosen: 5 }) // and says so in the list
+    expect((await getTrip(trip.id))!.incomplete).toEqual({ chosen: 5, due: [expect.any(Number), expect.any(Number), expect.any(Number)] }) // and says so in the list
     await updateTrip(trip.id, { placeNoteSeen: true }) // there is room to write again
   })
   it('a full store takes back only what was just added, never what the trip had', async () => {
@@ -109,7 +109,7 @@ describe('copying photos into a trip', () => {
     const pending: Promise<void>[] = []
     await copyPhotos(trip, [file('a.jpg', [1]), file('b.txt', [2], 'text/plain')], { onProgress: () => { pending.push(watch()) } })
     await Promise.all(pending)
-    expect(during[0]).toEqual({ chosen: 1 })
+    expect(during[0]).toEqual({ chosen: 1, due: [expect.any(Number)] })
     expect((await getTrip(trip.id))!.incomplete).toBeUndefined()
     const stop = new AbortController(); stop.abort()
     await copyPhotos((await getTrip(trip.id))!, [file('c.jpg', [3])], { signal: stop.signal })
@@ -118,10 +118,15 @@ describe('copying photos into a trip', () => {
 })
 
 describe('room for them', () => {
+  it('is asked only for what the trip has not got', () => {
+    const f = (size: number) => ({ size })
+    expect(stillToCome([f(1), f(2), f(2), f(3)], [f(2), f(3), f(9)])).toEqual([f(1), f(2)])
+  })
   const free = (quota?: number, usage?: number) => vi.stubGlobal('navigator', { storage: { estimate: async () => ({ quota, usage }) } })
   it('a little more than the photos is needed', async () => {
-    free(1000, 0); expect(await spaceFor(900, 1, { perPhoto: 5, book: 50 })).toEqual({ fits: true, needed: 1000, free: 1000 })
-    free(1000, 100); expect(await spaceFor(900, 1, { perPhoto: 5, book: 50 })).toEqual({ fits: false, needed: 1000, free: 900 })
+    free(1000, 0); expect(await spaceFor(900, 1, { perPhoto: 5, book: 50 })).toEqual({ fits: true, could: true, needed: 1000, free: 1000 })
+    free(1000, 100); expect(await spaceFor(900, 1, { perPhoto: 5, book: 50 })).toEqual({ fits: false, could: true, needed: 1000, free: 900 })
+    free(1000, 101); expect(await spaceFor(900, 1, { perPhoto: 5, book: 50 })).toMatchObject({ fits: false, could: false })
   })
   it('fits when the browser does not say', async () => {
     free(); expect(await spaceFor(900, 1)).toMatchObject({ fits: true, free: null })

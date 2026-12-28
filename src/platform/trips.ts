@@ -12,14 +12,21 @@ import { deleteAllVersions } from './versions'
 
 export { isDeviceKey } from './folder'
 
-export interface TripPhoto { relPath: string; size: number; type: string; lastModified: number; /** What came with it from Google Photos. */ google?: GoogleFacts }
+export interface TripPhoto { relPath: string; size: number; type: string; lastModified: number; /** What came with it from Google Photos. */ google?: GoogleFacts
+  /** Where in which of the trip's zips it was. */ from?: { zip: number; path: string; content?: number; of?: { path: string; size: number; content?: number } }
+  /** The edited copy that is used in its place. */ standIn?: string }
 export interface DeviceTrip {
   id: string
   name: string
   createdAt: string
   photos: TripPhoto[]
-  /** Copying was cut short, or not all had room: how many the trip was to have, and whether they came in a zip. */
-  incomplete?: { chosen: number; zip?: true }
+  /** The zips that were gone through for it, by name. */
+  zips?: string[]
+  /**
+   * Copying was cut short, or not all had room: how many the trip was to have, whether they came in a zip, and which
+   * are still to come (see `markOf`; left out by earlier versions).
+   */
+  incomplete?: { chosen: number; zip?: true; due?: number[] }
   /** The note that the photos came without their places was closed. */
   placeNoteSeen?: true
 }
@@ -105,17 +112,35 @@ export async function putPhoto(id: string, file: Blob, meta: TripPhoto): Promise
   }
 }
 
-/** Notes what Google Photos says of a photo that is there already, and tells which of it was news. */
-export async function addFacts(id: string, relPath: string, google: GoogleFacts): Promise<{ utc: boolean; gps: boolean }> {
-  let news = { utc: false, gps: false }
-  await updateTrip(id, (t) => ({ ...t, photos: t.photos.map((p) => {
-    if (p.relPath !== relPath) return p
-    const has = p.google
-    news = { utc: has?.utc === undefined && google.utc !== undefined, gps: !has?.gps && !!google.gps }
+/** Notes what Google Photos says of photos that are there already, and tells for each which of it was news. All at once, as the record is written whole. */
+export async function addFacts(id: string, facts: ReadonlyMap<string, GoogleFacts>): Promise<Map<string, { utc: boolean; gps: boolean }>> {
+  const news = new Map<string, { utc: boolean; gps: boolean }>()
+  if (facts.size) await updateTrip(id, (t) => ({ ...t, photos: t.photos.map((p) => {
+    const google = facts.get(p.relPath), has = p.google
+    if (!google) return p
+    const is = { utc: has?.utc === undefined && google.utc !== undefined, gps: !has?.gps && !!google.gps }
+    if (!is.utc && !is.gps) return p
+    news.set(p.relPath, is)
     // A time goes with what is said of it, and a place with its height.
     const { utc, uploaded, gps, alt } = google
-    return news.utc || news.gps ? { ...p, google: { ...has, ...(news.utc ? { utc, ...(uploaded ? { uploaded } : {}) } : {}), ...(news.gps ? { gps, ...(alt !== undefined ? { alt } : {}) } : {}) } } : p
+    return { ...p, google: { ...has, ...(is.utc ? { utc, ...(uploaded ? { uploaded } : {}) } : {}), ...(is.gps ? { gps, ...(alt !== undefined ? { alt } : {}) } : {}) } }
   }) }))
+  return news
+}
+
+/** Notes which photos have an edited copy in the trip now, by name; returns those of which that is new. */
+export async function addStandIns(id: string, by: ReadonlyMap<string, string>): Promise<string[]> {
+  let news: string[] = []
+  if (by.size) await updateTrip(id, (t) => {
+    const here = new Set(t.photos.map((p) => p.relPath))
+    news = []
+    return { ...t, photos: t.photos.map((p) => {
+      const standIn = by.get(p.relPath)
+      if (standIn === undefined || standIn === p.relPath || standIn === p.standIn || !here.has(standIn)) return p
+      news.push(p.relPath)
+      return { ...p, standIn }
+    }) }
+  })
   return news
 }
 

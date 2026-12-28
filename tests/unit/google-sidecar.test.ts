@@ -1,6 +1,7 @@
 // Google Takeout's JSON files: what they say, and whose they are.
 import { describe, expect, test } from 'vitest'
-import { factsOf, folderOf, readSidecar, titleFits } from '../../src/core/google/sidecar'
+import { agrees, factsOf, type Claim } from '../../src/core/google/evidence'
+import { folderOf, readSidecar } from '../../src/core/google/sidecar'
 import { sortGoogle as sortFound, type Found } from '../../src/core/google/sort'
 
 /** The same by paths; photos of one size hold the same. */
@@ -8,8 +9,8 @@ function sortGoogle(photos: { path: string; size: number }[], jsons: string[], v
   const plain = (path: string): Found => ({ path, size: 1 })
   const s = sortFound(photos.map((p): Found => ({ ...p, content: 1 })), jsons.map(plain), videos.map(plain), { google })
   return {
-    jsonOf: new Map([...s.jsonOf].map(([p, m]) => [p.path, m.map(({ json, ...rest }) => ({ ...rest, json: json.path }))])),
-    insteadOf: new Map([...s.insteadOf].map(([p, { by }]) => [p.path, by.path])), live: new Set([...s.live].map((v) => v.path)), years: s.years,
+    jsonOf: new Map([...s.claims].map(([p, m]) => [p.path, m.map(({ json, row, ...rest }) => ({ ...rest, json: json.path, ...(row ? { row: row.map((r) => r.path) } : {}) }))])),
+    insteadOf: new Map([...s.standIns()].map(([p, { by }]) => [p.path, by.path])), live: new Set([...s.live].map((v) => v.path)), years: s.years,
   }
 }
 
@@ -75,15 +76,15 @@ describe('whose a JSON file is', () => {
     expect(await facts('Screenshot_2024-11-05-10-23-45-123_com.google.chrome.jpg')).toBeNull()
   })
   test('a broken one is passed over for the next', async () => {
-    const m = [{ json: 'a', of: 'IMG_1.jpg', sure: true }, { json: 'b', of: 'IMG_1.jpg', sure: true }, { json: 'c', of: 'IMG_1.jpg', sure: true }]
+    const m = ['a', 'b', 'c'].map((json): Claim<string> => ({ json, of: 'IMG_1.jpg', whole: true, near: 0, mine: true }))
     expect(await factsOf(m, async (p) => { if (p === 'a') throw new Error('gone'); return p === 'b' ? '{' : json({ geoData: { latitude: 1, longitude: 2 } }) })).toEqual({ gps: [1, 2] })
     expect(await factsOf(m, async () => null)).toBeNull()
   })
   test('titles are compared without what file names cannot hold', () => {
-    expect(titleFits("Tom & Mia's.jpg", 'Tom _ Mia_s.jpg')).toBe(true)
-    expect(titleFits('IMG_1.jpg', 'IMG_1(1).jpg')).toBe(true)
-    expect(titleFits('IMG_12.jpg', 'IMG_1.jpg')).toBe(false)
-    expect(titleFits(null, 'IMG_1.jpg')).toBe(false)
+    expect(agrees("Tom & Mia's.jpg", 'Tom _ Mia_s.jpg')).toBe(5)
+    expect(agrees('IMG_1.jpg', 'IMG_1(1).jpg', true)).toBe(4)
+    expect(agrees('IMG_1.jpg', 'IMG_1(1).jpg')).toBe(0)
+    expect(agrees('IMG_12.jpg', 'IMG_1.jpg')).toBe(0)
   })
 })
 
@@ -92,7 +93,7 @@ describe('photos that came twice, and live photos', () => {
   test('the edited copy stands in for the original, and has its JSON', () => {
     const s = sort(['IMG_1.jpg', 'IMG_1-edited.jpg', 'IMG_2(1).HEIC', 'IMG_2-bearbeitet(1).jpg'], ['IMG_1.jpg.json', 'IMG_2.HEIC(1).json'])
     expect([...s.insteadOf]).toEqual([['IMG_1.jpg', 'IMG_1-edited.jpg'], ['IMG_2(1).HEIC', 'IMG_2-bearbeitet(1).jpg']])
-    expect(s.jsonOf.get('IMG_1-edited.jpg')).toEqual([{ json: 'IMG_1.jpg.json', of: 'IMG_1.jpg', sure: true }])
+    expect(s.jsonOf.get('IMG_1-edited.jpg')).toEqual([{ json: 'IMG_1.jpg.json', of: 'IMG_1.jpg', whole: true, near: 0, mine: false }])
   })
   test('only a word of Google\'s tells an edited copy; a collage has a JSON of its own', () => {
     expect(sort(['IMG_1.jpg', 'IMG_1-muutettu.jpg'], ['IMG_1.jpg.json']).insteadOf.size).toBe(0)

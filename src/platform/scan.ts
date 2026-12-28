@@ -1,6 +1,7 @@
 // Scans a trip folder: lists every file, keeps the photos and reads their EXIF.
 // A file that cannot be read is skipped and reported, never aborting the scan.
-import { MAX_JSON, factsOf, type GoogleFacts } from '../core/google/sidecar'
+import { factsOf } from '../core/google/evidence'
+import { MAX_JSON, type GoogleFacts } from '../core/google/sidecar'
 import { isMediaPath, isVideoPath, kindFromPath, readExif, type ExifInfo, type MediaItem } from '../core/media'
 import { jsonText, sortFolder, type FolderFile } from './googleFolder'
 import { folderKey, type TripFile, type TripFolder } from './folder'
@@ -44,7 +45,7 @@ export async function scanFolder(folder: TripFolder, exif: (b: Blob) => Promise<
   const asFound = (e: TripFile): FolderFile => ({ path: e.relPath, size: e.size, file: e })
   const found = new Map(media.map((e) => [e, asFound(e)])), clips = all.filter((e) => isVideoPath(e.relPath)).map(asFound)
   const google = await sortFolder([...found.values()], all.filter((e) => /\.json$/i.test(e.relPath) && e.size <= MAX_JSON).map(asFound), clips, (done, total) => onProgress?.('comparing', done, total))
-  const factsFor = (e: TripFile): Promise<GoogleFacts | null> | GoogleFacts | null => e.google ?? factsOf(google.jsonOf.get(found.get(e)!) ?? [], jsonText)
+  const factsFor = (e: TripFile): Promise<GoogleFacts | null> | GoogleFacts | null => e.google ?? factsOf(google.claims.get(found.get(e)!) ?? [], jsonText)
   let processed = 0
   onProgress?.('reading', 0, media.length)
 
@@ -63,10 +64,11 @@ export async function scanFolder(folder: TripFolder, exif: (b: Blob) => Promise<
       }
       const info = await exif(file).catch(() => null) // missing EXIF is normal; keep the photo
       const item: MediaItem = { id: e.relPath, relPath: e.relPath, size: e.size, kind, takenAt: null, camera: null, orientation: 1, width: 0, height: 0, ...info }
-      if (!item.takenAt || !item.gps) {
+      const nowhere = !item.gps || (item.gps[0] === 0 && item.gps[1] === 0) // some cameras write zeros
+      if (!item.takenAt || nowhere) {
         const { utc, uploaded, gps, alt } = await factsFor(e) ?? {}
         if (!item.takenAt && utc !== undefined) item.google = { utc, ...(uploaded ? { uploaded } : {}) }
-        if (!item.gps && gps) { item.gps = gps; if (alt !== undefined) item.alt = alt }
+        if (nowhere && gps) { item.gps = gps; if (alt !== undefined) item.alt = alt; else delete item.alt }
       }
       items.push(item)
       onProgress?.('reading', ++processed, media.length)
@@ -74,13 +76,15 @@ export async function scanFolder(folder: TripFolder, exif: (b: Blob) => Promise<
   }))
   items.sort((a, b) => a.relPath.localeCompare(b.relPath))
   failures.sort((a, b) => a.id.localeCompare(b.id))
-  const ok = new Set(items.map((it) => it.id))
+  const ok = new Set(items.map((it) => it.id)), bad = new Set(failures.map((f) => f.id)), standIns = google.standIns()
   const files = new Map(media.filter((e) => ok.has(e.relPath)).map((e) => [e.relPath, e]))
   for (const it of items) {
     // A photo that cannot be read stands in for none.
-    let by = google.insteadOf.get(found.get(files.get(it.id)!)!)?.by
-    while (by && !ok.has(by.path)) by = google.insteadOf.get(by)?.by
+    const e = files.get(it.id)!
+    let by = standIns.get(found.get(e)!)?.by
+    while (by && !ok.has(by.path)) by = standIns.get(by)?.by
     if (by) it.standIn = by.path
+    else if (e.standIn !== undefined && !bad.has(e.standIn)) it.standIn = e.standIn
   }
   const videos = clips.filter((v) => !google.live.has(v)).map((v) => v.path).sort()
   return { key: folder.key ?? folderKey(folder.name, media), items, files, failures, videos, zips: all.filter((e) => /\.zip$/i.test(e.relPath)).length }

@@ -1,6 +1,6 @@
 // What Google Takeout says of a photo, in a small JSON file beside it. Google says nowhere how these are
-// named: this goes by what is seen in real downloads. Names are cut short in ways that cannot be undone, so a match is
-// looked for from exact to loose (see ./sort), and a loose one counts only when the title inside agrees.
+// named: this goes by what is seen in real downloads. Names are cut short in ways that cannot be undone, so which file is
+// of which photo is weighed: see ./evidence.
 
 export interface GoogleFacts {
   /** When it was taken, in ms of world time. */
@@ -58,52 +58,4 @@ export function nameParts(path: string): { base: string; stem: string; ext: stri
   const stem = dot > 0 ? base.slice(0, dot) : base, ext = dot > 0 ? base.slice(dot) : ''
   const n = /\(\d+\)$/.exec(stem)?.[0] ?? ''
   return { base, stem: n ? stem.slice(0, -n.length) : stem, ext, n }
-}
-
-/** A photo's own name in Google's file may be cut from here on. */
-const CUT = 40
-
-export interface Match<T> {
-  json: T
-  /** Whose name to look for in it. */
-  of: string
-  /** It has the photo's whole name; without that its title has to agree. */
-  sure: boolean
-  /** The title has to be the very name, as another photo's differs only in upper and lower case. */
-  strict?: true
-  /** Names of other photos that a file with this cut name may be of: the title has to be more this one's than theirs. */
-  rivals?: ReadonlySet<string>
-}
-
-/** Whether the title in a JSON file is this photo's; the photo's own name may have been cut, or got a number from Google.
- * `perhaps`: also where that is too unsure to go by, but enough to doubt another photo's claim. */
-export function titleFits(title: string | null, path: string, perhaps = false): boolean {
-  if (!title) return false
-  const plain = (s: string) => s.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '_')
-  const { stem, n } = nameParts(path), whole = plain(title.replace(ENDING, '')), own = plain(stem)
-  if (whole === own || whole === plain(stem + n)) return true
-  // One that goes on with nothing but a number is another photo's, itself called so.
-  return own.length >= CUT && whole.startsWith(own) && (perhaps || !/^_\d+_$/.test(whole.slice(own.length)))
-}
-const ENDING = /\.[A-Za-z0-9]{2,5}$/
-/** 0 for a title that is not this photo's, 2 where the ending is the same too. */
-const nearness = (title: string | null, path: string, perhaps = false): number =>
-  !titleFits(title, path, perhaps) ? 0 : ENDING.exec(title!)?.[0].toLowerCase() === nameParts(path).ext.toLowerCase() ? 2 : 1
-
-/** Whether what a JSON file says is of the photo it was found for. */
-export function fits(m: Match<unknown>, title: string | null): boolean {
-  if (m.strict) return title?.normalize('NFC') === baseOf(m.of).normalize('NFC')
-  if (m.sure) return true
-  const near = nearness(title, m.of)
-  return near > 0 && ![...m.rivals ?? []].some((r) => r !== nameParts(m.of).base && nearness(title, r, true) >= near)
-}
-
-/** The facts of a photo from the first of its files that is readable and its own. */
-export async function factsOf<T>(matches: readonly Match<T>[], read: (json: T) => Promise<string | null>): Promise<GoogleFacts | null> {
-  for (const m of matches) {
-    const text = await read(m.json).catch(() => null)
-    const got = text === null ? null : readSidecar(text)
-    if (got && fits(m, got.title)) return got.facts
-  }
-  return null
 }

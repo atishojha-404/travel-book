@@ -95,6 +95,61 @@ describe('dropping on the start screen', () => {
   })
 })
 
+describe('what is dropped with other things', () => {
+  const jpg = (name: string) => new File([name], name, { type: 'image/jpeg' }), naming = () => screen.findByRole('dialog', { name: 'Name your trip' })
+  it('a folder is named as left out, in the dialog and after', async () => {
+    render(<App />)
+    await drop([jpg('a.jpg'), new File([], 'My trip')], ['My trip'])
+    const said = 'The folder "My trip" was left out: open it with Open trip folder, or drop the photos in it.', d = await naming()
+    expect(d.textContent).toContain(said); expect(d.textContent).toContain('1 photo,')
+    fireEvent.click(within(d).getByRole('button', { name: 'Make this trip' }))
+    expect((await screen.findByTestId('copy-notice')).textContent).toContain(said)
+  })
+  it('also beside a zip that has nothing for us', async () => {
+    render(<App />)
+    await drop([zipFile('docs.zip', [{ name: 'a.pdf', data: 'a' }]), new File([], 'My trip')], ['My trip'])
+    await waitFor(() => expect(screen.getByRole('alert').textContent).toMatch(/no photos in it.*The folder "My trip" was left out/))
+  })
+  it('only photos are counted, and the rest is named', async () => {
+    render(<App />)
+    await drop([jpg('a.jpg'), new File(['x'], 'ticket.pdf'), new File(['x'], 'film.mp4', { type: 'video/mp4' })])
+    const d = await naming()
+    expect(d.textContent).toContain('1 photo,'); expect(d.textContent).toContain('1 video left out: film.mp4. 1 other file left out: ticket.pdf.')
+    fireEvent.click(within(d).getByRole('button', { name: 'Make this trip' }))
+    expect((await screen.findByTestId('copy-notice')).textContent).toContain('1 other file left out: ticket.pdf.')
+  })
+  it('speaks of a zip only when there was one', async () => {
+    render(<App />)
+    await drop([jpg('a.jpg'), new File(['{}'], 'a.jpg.json')])
+    expect((await naming()).textContent).toContain('They are copied into this browser')
+  })
+  it('on the open dialog joins what was chosen, once, and keeps the name typed', async () => {
+    render(<App />)
+    const [one, two] = parts().map((f, i) => new File([f], `takeout-20250110T101500Z-1-00${i + 1}.zip`))
+    await drop([two])
+    const d = await naming()
+    expect(d.textContent).toContain('part 1 seems to be missing'); expect(d.textContent).toContain('You can also add it later')
+    fireEvent.change(within(d).getByLabelText('Name'), { target: { value: 'Everest' } })
+    await drop([one, two])
+    await waitFor(async () => { const now = await naming(); expect(now.textContent).not.toContain('missing'); expect(now.textContent).toContain('5 photos') })
+    expect((within(await naming()).getByLabelText('Name') as HTMLInputElement).value).toBe('Everest')
+    expect(screen.getAllByRole('dialog')).toHaveLength(1)
+  })
+  it('on another dialog does nothing', async () => {
+    const t = await createTrip('Goa')
+    await updateTrip(t.id, { photos: [{ relPath: 'a.jpg', size: 1, type: 'image/jpeg', lastModified: 0 }] })
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: /^Delete/ }))
+    await screen.findByRole('alertdialog')
+    const over = new Event('dragover', { cancelable: true }) as Event & { dataTransfer: unknown }
+    over.dataTransfer = { types: ['Files'] }
+    act(() => { window.dispatchEvent(over) })
+    expect(over.defaultPrevented).toBe(true); expect(screen.queryByText('Drop the zip or the photos here')).toBeNull()
+    await drop([jpg('a.jpg')])
+    expect(screen.queryByRole('dialog', { name: 'Name your trip' })).toBeNull()
+  })
+})
+
 describe('on Pick', () => {
   let book: Book
   function Probe() { book = useBook().book; return null }

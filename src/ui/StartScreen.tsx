@@ -19,20 +19,22 @@ interface Props {
   onOpen(readOnly: boolean): void
   onChoosePhotos(): void
   onChooseZip(): void
-  /** Files dropped on the page; `folder` when there was a folder among them. */
-  onDrop(files: File[], folder: boolean): void
+  /** Files dropped on the page, and the names of folders among them. */
+  onDrop(files: File[], folders: string[]): void
+  /** An open dialog takes dropped files too. */
+  dropInDialog?: boolean
   onContinue(t: DeviceTrip): void
   /** The row for choosing a travelbook.json to go with a folder. */
   chooser: ReactNode
   status: ReactNode
 }
 
-export function StartScreen({ error, onOpen, onChoosePhotos, onChooseZip, onDrop, onContinue, chooser, status }: Props) {
+export function StartScreen({ error, onOpen, onChoosePhotos, onChooseZip, onDrop, dropInDialog, onContinue, chooser, status }: Props) {
   const folders = canPickFolder(), touch = mainlyTouch() || !folders
   const [trips, setTrips] = useState(0)
   const [guide, setGuide] = useState(false)
   const guideButton = useRef<HTMLButtonElement>(null)
-  const over = useFileDrop((files, folder) => { setGuide(false); onDrop(files, folder) })
+  const over = useFileDrop(onDrop, dropInDialog)
   const photos = <Button key="photos" variant={touch ? 'primary' : 'secondary'} size="lg" icon={<Images />} onClick={onChoosePhotos} className="tb-start__open">Choose photos</Button>
   const folder = folders && <Button key="folder" variant={touch ? 'secondary' : 'primary'} size="lg" icon={<FolderOpen />} onClick={() => onOpen(false)} className="tb-start__open">{OPEN_FOLDER}</Button>
   return (

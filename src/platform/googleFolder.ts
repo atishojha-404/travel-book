@@ -1,7 +1,8 @@
 // What belongs together in an opened folder that may hold downloads from Google Photos. A name alone proves nothing
 // there: a JSON file is read before anything is concluded from its name, and namesakes of one size are compared.
-import { fits, readSidecar } from '../core/google/sidecar'
-import { sortGoogle, type Found, type Sorted } from '../core/google/sort'
+import { readSidecar } from '../core/google/sidecar'
+import { sortCalmly, type Found, type Sorted } from '../core/google/sort'
+import { breathe } from './breathe'
 import type { TripFile } from './folder'
 
 /** A larger file is compared by so many samples of so many bytes, the first and the last bytes among them. */
@@ -32,15 +33,16 @@ const same = (a: Uint8Array, b: Uint8Array) => a.length === b.length && a.every(
 /** `onProgress`: how many photos of how many were compared; not called when there are none to compare. */
 export async function sortFolder(photos: readonly FolderFile[], jsons: readonly FolderFile[], videos: readonly FolderFile[], onProgress?: (done: number, total: number) => void): Promise<Sorted<FolderFile>> {
   /** What was read, by file; null for one that is not from Google. */
-  const read = new Map<FolderFile, { title: string | null } | null>()
-  const sort = () => sortGoogle(photos, jsons, videos, { isIts: (m) => { const got = read.get(m.json); return got === undefined || (got !== null && fits(m, got.title)) } })
-  let sorted = sort()
-  for (;;) {
-    const ask = [...sorted.relied].filter((j) => !read.has(j))
-    if (!ask.length) break
-    await each(ask, async (j) => { read.set(j, readSidecar(await jsonText(j).catch(() => ''))) })
-    sorted = sort()
+  const titles = new Map<FolderFile, { title: string | null } | null>()
+  const sort = () => sortCalmly(photos, jsons, videos, { read: (j) => titles.get(j) }, breathe)
+  const settled = async () => {
+    for (;;) {
+      const sorted = await sort()
+      if (!sorted.unread.size) return sorted
+      await each([...sorted.unread], async (j) => { titles.set(j, readSidecar(await jsonText(j).catch(() => ''))) })
+    }
   }
+  const sorted = await settled()
   if (!sorted.unsettled.length) return sorted
   const total = sorted.unsettled.reduce((n, g) => n + g.length, 0)
   let done = 0, next = 0
@@ -57,5 +59,5 @@ export async function sortFolder(photos: readonly FolderFile[], jsons: readonly 
       onProgress?.(++done, total)
     }
   })
-  return sort()
+  return settled() // knowing which photos are the same may bring up files that say more of them
 }

@@ -9,6 +9,8 @@ export interface TripFile {
   file(): Promise<File>
   /** What Google Photos says of it, where that was kept with it. */
   google?: GoogleFacts
+  /** The photo that stands in for it, where that was kept with it. */
+  standIn?: string
 }
 
 export interface TripFolder {

@@ -130,6 +130,29 @@ describe('resizing', () => {
     expect(57 + r.box.w).toBeCloseTo(130, 6)
     expect(r.marks.gaps).toHaveLength(2)
   })
+  it('never takes the corner further from where the hand has it than the catch, for flat and for turned things', () => {
+    // From a fixed seed: things of every shape, turned or not, beside others.
+    let seed = 7
+    const rnd = (lo: number, hi: number) => { seed = (seed * 1664525 + 1013904223) >>> 0; return lo + (seed / 2 ** 32) * (hi - lo) }
+    let held = 0
+    for (let n = 0; n < 20000; n++) {
+      const start = box(rnd(20, 120), rnd(20, 120), rnd(20, 110), rnd(3, n % 2 ? 9 : 60)), turn = n % 3 ? rnd(-180, 180) : 0
+      const corner = (['nw', 'ne', 'sw', 'se'] as const)[n % 4], shape = n % 5 < 3 ? (w: number) => ({ w, h: (w * start.h) / start.w }) : null
+      const w = start.w * rnd(0.6, 1.5), raw = pinCorner(start, turn, corner, w, shape ? shape(w).h : start.h * rnd(0.6, 1.5))
+      const others = [box(rnd(0, 150), rnd(0, 190), 50, 8), box(rnd(0, 150), rnd(0, 150), 20, 40)]
+      const { box: got } = startResize(start, turn, corner, others, PAPER, TOL, 3)(raw, shape)
+      // The other corner stays, so the corner goes as far as the two sides change.
+      expect(Math.hypot(got.w - raw.w, got.h - raw.h), `${n}`).toBeLessThanOrEqual(TOL + 1e-9)
+      if (got !== raw) held++
+    }
+    expect(held).toBeGreaterThan(1000)
+  })
+  it('a flat thing that keeps its shape grows with the hand beside a line along it', () => {
+    const start = box(20, 60, 100, 6), shape = (w: number) => ({ w, h: w * 0.06 }), resize = startResize(start, 0, 'se', [box(20, 69, 120, 60)], PAPER, TOL, 3)
+    const widths = Array.from({ length: 56 }, (_, i) => resize({ ...start, ...shape(100 + i) }, shape).box.w)
+    widths.forEach((w, i) => expect(Math.abs(w - 100 - i), `${i}`).toBeLessThanOrEqual(TOL))
+    expect(new Set(widths).size).toBeGreaterThan(45)
+  })
   it('never makes a thing smaller than it may be', () => {
     const r = drag(box(40, 40), 0, 'se', [box(42, 20, 30, 10)], 3, 30)
     expect(r.box.w).toBeGreaterThanOrEqual(3)

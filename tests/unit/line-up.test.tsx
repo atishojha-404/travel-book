@@ -76,6 +76,32 @@ describe('resizing', () => {
   })
 })
 
+describe('a flat thing beside something', () => {
+  const FLAT = { w: 60, h: 6 }, under = tape('a', 40, 32, { box: { x: 40, y: 32, w: 90, h: 60 } })
+  /** The width at each mm of the hand's way along it. */
+  const widths = (t: ReturnType<typeof setup>, finger: boolean) => {
+    const extra = finger ? { pointerType: 'touch' } : {}, handle = () => t.el('b').querySelector<HTMLElement>('[data-handle="se"]')!
+    t.down(handle(), extra)
+    return Array.from({ length: 40 }, (_, i) => { t.move(handle(), i + 1, 0, extra); return parseFloat(t.el('b').style.width) / 5 - 60 })
+  }
+  const even = (all: number[]) => all.forEach((w, i) => expect(Math.abs(w - i - 1), `${i}: ${w}`).toBeLessThanOrEqual(1.2 + 1e-6))
+  it('by mouse: a drawing, which keeps its shape', () => {
+    const t = setup([under, { id: 'b', type: 'doodle', rotation: 0, box: { x: 40, y: 23, ...FLAT }, strokes: [{ color: '#000000', width: 0.02, pts: [0, 0, 1, 1] }] }])
+    t.down(t.el('b')); t.up(t.el('b'), 0, 0)
+    even(widths(t, false))
+  })
+  it('by finger: a tape, flat or turned a little', () => {
+    for (const rotation of [0, 4]) {
+      const t = setup([under, tape('b', 40, 23, { box: { x: 40, y: 23, ...FLAT }, rotation })], { size: 'small', sideways: false })
+      fireEvent.keyDown(t.el('b'), { key: 'Enter' })
+      const all = widths(t, true)
+      if (rotation) all.slice(1).forEach((w, i) => expect(Math.abs(w - all[i]), `${i}`).toBeLessThanOrEqual(1 + 2 * 1.2))
+      else even(all)
+      cleanup()
+    }
+  })
+})
+
 describe('the setting', () => {
   it('turns it off beside Guides, and is remembered', () => {
     const t = setup([tape('a', 60, 20), tape('b', 100, 73)])

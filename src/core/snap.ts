@@ -168,6 +168,7 @@ export type Shape = (w: Mm) => { w: Mm; h: Mm }
 
 /**
  * For one resize of `start` by `corner`: the box it gets when the hand has made it `raw` (the opposite corner stays where it is).
+ * A line may be far along a flat or turned side: one that would take the corner further from the hand than `tol` does not hold it.
  * `least`: the smallest side. With `shape` it keeps its shape, and catches on one line at a time.
  */
 export function startResize(start: Box, rotation: number, corner: Corner, others: readonly Box[], paper: Paper, tol: Mm, least: Mm): (raw: Box, shape: Shape | null) => { box: Box; marks: Marks } {
@@ -213,15 +214,17 @@ export function startResize(start: Box, rotation: number, corner: Corner, others
       return made(to.w, to.h)
     }
     const right = (b: Box | null, axis: Axis, by: number) => !!b && Math.abs(edge(rotatedBounds(b, rotation), axis) - edge(seen, axis) - by) < SAME
+    /** How far the corner is from where the hand has it: the opposite one stays. */
+    const off = (b: Box) => Math.hypot(b.w - raw.w, b.h - raw.h)
     let box: Box | null = null
     const det = X.a * Y.b - X.b * Y.a
     if (px !== null && py !== null && !shape && Math.abs(det) > 0.2) {
       box = made(raw.w + (px * Y.b - X.b * py) / det, raw.h + (X.a * py - px * Y.a) / det)
-      if (!right(box, 'x', px) || !right(box, 'y', py)) box = null
+      if (!right(box, 'x', px) || !right(box, 'y', py) || off(box!) > tol) box = null
     }
     if (!box) {
-      const tries = [['x', px], ['y', py]].filter((t): t is [Axis, number] => t[1] !== null).sort((a, b) => Math.abs(a[1]) - Math.abs(b[1]))
-      for (const [axis, by] of tries) { const b = one(axis, by); if (right(b, axis, by)) { box = b; break } }
+      const tries = ([['x', px], ['y', py]] as const).flatMap(([axis, by]) => { const b = by === null ? null : one(axis, by); return b && right(b, axis, by!) && off(b) <= tol ? [b] : [] })
+      box = tries.reduce<Box | null>((a, b) => (!a || off(b) < off(a) ? b : a), null)
     }
     box ??= raw
     return { box, marks: marksAt(rotatedBounds(box, rotation), lines, others) }

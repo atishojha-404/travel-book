@@ -33,7 +33,7 @@ async function openAt(browser: Browser, dir: string, [width, height]: readonly [
   for (let i = 0; i < 4 && !(await shown.count()); i++) await page.getByRole('button', { name: /^Next (page|spread)$/ }).click()
   await expect(shown).toBeVisible()
   await page.evaluate(() => document.fonts.ready)
-  // Just opened, the page is still fitted to its room: a press aimed before that would miss.
+  // Just opened, the page is still fitted to its room, as it was before there was anything to line up: a press aimed before that would miss.
   await page.evaluate(() => new Promise<void>((done) => {
     let was = '', still = 0
     const see = () => {
@@ -224,6 +224,45 @@ test('the keyboard keeps its place on a phone and a tablet when what it was on g
   }
 })
 
+test('Delete and Done are whole and in one place beside a photo chosen by finger, on a phone held sideways', async ({ browser }, info) => {
+  for (const [n, size] of ([[844, 390], [667, 375], [896, 414], [740, 360]] as const).entries()) for (const dark of n ? [false] : [false, true]) {
+    const page = await openAt(browser, info.outputPath(`trip${n}${dark}`), size, A, dark), bar = page.getByRole('toolbar', { name: 'Selected' })
+    const foot = () => Promise.all(['Delete', 'Done'].map((name) => bar.getByRole('button', { name }).boundingBox()))
+    await page.touchscreen.tap(...(await middle(page, 's')))
+    await expect(el(page, 's')).toHaveAttribute('data-selected', 'true')
+    const beside = await foot()
+    await page.touchscreen.tap(...(await middle(page, 'p')))
+    await expect(bar.getByRole('button', { name: 'Keep shape' })).toBeAttached()
+    if (process.env.ARRANGE_SHOTS) await page.screenshot({ path: join(process.env.ARRANGE_SHOTS, `finger-${size.join('x')}-${dark ? 'dark' : 'light'}.png`) })
+    for (const name of ['Delete', 'Done']) await expect(bar.getByRole('button', { name }), `${size} ${name}`).toBeInViewport({ ratio: 1 })
+    expect(await foot(), `${size}`).toEqual(beside)
+    expect(await small(page), `${size}`).toEqual([])
+    // All the others can be come to.
+    for (const name of ['Caption', 'Replace', 'Look', 'Crop', 'Arrange', 'Keep shape']) {
+      const b = bar.getByRole('button', { name }); await b.scrollIntoViewIfNeeded()
+      await expect(b, `${size} ${name}`).toBeInViewport({ ratio: 0.99 })
+      const [x, y] = await b.evaluate((e) => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.bottom - 6] })
+      expect(await page.evaluate(([px, py]) => document.elementFromPoint(px, py)?.closest('button')?.textContent, [x, y]), `${size} ${name}`).toBe(await b.textContent())
+    }
+    await page.touchscreen.tap(...(await bar.getByRole('button', { name: 'Done' }).evaluate((e) => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2] as [number, number] })))
+    await expect(selected(page)).toHaveCount(0); await expect(pageEl(page, 'a').getByTestId('el')).toHaveCount(3)
+    await page.context().close()
+  }
+})
+
+test('a finger on Done after the mouse chose a photo lets it go and deletes nothing', async ({ browser }, info) => {
+  for (const [n, size] of ([[844, 390], [667, 375], [740, 360], [390, 844], [320, 568], [820, 1180], [1024, 768], [1180, 820]] as const).entries()) {
+    const page = await openAt(browser, info.outputPath(`trip${n}`), size), done = page.getByRole('toolbar', { name: 'Selected' }).getByRole('button', { name: 'Done' })
+    await page.mouse.click(...(await middle(page, 'p')))
+    await expect(el(page, 'p')).toHaveAttribute('data-selected', 'true')
+    const b = (await done.boundingBox())!
+    await page.touchscreen.tap(b.x + b.width / 2, b.y + b.height / 2)
+    await expect(selected(page), `${size}`).toHaveCount(0)
+    await expect(pageEl(page, 'a').getByTestId('el'), `${size}`).toHaveCount(3)
+    await page.context().close()
+  }
+})
+
 test('the count is whole in the side bar', async ({ browser }, info) => {
   const page = await openAt(browser, info.outputPath('trip'), [844, 390], Array.from({ length: 120 }, (_, i) => sticker(i ? `s${i}` : 's', 20 + (i % 12) * 12, 20 + Math.floor(i / 12) * 12)))
   await page.touchscreen.tap(...(await middle(page, 's')))
@@ -300,11 +339,13 @@ for (const dim of [[320, 568], [390, 844], [844, 390], [820, 1180], [1440, 900]]
       if (shots) await page.screenshot({ path: join(shots, `${dim.join('x')}-${dark ? 'dark' : 'light'}-${what}.png`) })
       expect(await sticksOut(page), what).toBeLessThanOrEqual(0)
       if (compact) expect(await small(page), what).toEqual([])
-      if (compact) for (const b of await page.getByRole('toolbar', { name: 'Selected' }).getByRole('button').all()) await expect(b, what).toBeInViewport({ ratio: 1 })
+      // On a phone held sideways only Delete and Done are always in view; the others scroll.
+      if (compact) for (const b of await page.getByRole('toolbar', { name: 'Selected' }).getByRole('button', dim[1] < 500 ? { name: /^(Delete|Done)$/ } : {}).all()) await expect(b, what).toBeInViewport({ ratio: 1 })
     }
     await page.mouse.click(...(await middle(page, 'p')))
     if (compact) { await page.touchscreen.tap(...(await middle(page, 'p'))); await page.getByRole('button', { name: 'Arrange' }).tap() }
-    await page.getByRole('button', { name: 'Copy', exact: true }).click()
+    const copy = page.getByRole('button', { name: 'Copy', exact: true })
+    await (compact ? copy.tap() : copy.click())
     await held('one')
     await page.keyboard.press('Escape')
     if (compact) await page.getByRole('toolbar').getByRole('button', { name: 'Done' }).tap()

@@ -36,8 +36,10 @@ export function SeveralBar({ arrange, open, onOpen, onDone, takeFocus, children 
       <BarButton icon={<SquareDashedMousePointer />} label="All" name="Select all" onClick={arrange.all} />
       {some && <BarButton icon={<Layers />} label="Arrange" expanded={open === 'arrange'} onClick={(b) => onOpen('arrange', b)} />}
       {some && <BarButton icon={<CopyPlus />} label="Duplicate" onClick={arrange.duplicate} />}
-      {some && <BarButton icon={<Trash2 />} label="Delete" danger onClick={arrange.remove} />}
-      <BarButton icon={<Check />} label="Done" onClick={onDone} />
+      <div className="tb-bar__end">
+        {some && <BarButton icon={<Trash2 />} label="Delete" danger onClick={arrange.remove} />}
+        <BarButton icon={<Check />} label="Done" onClick={onDone} />
+      </div>
     </div>
   )
 }

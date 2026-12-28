@@ -2638,6 +2638,11 @@ input[type='radio'] {
   color: var(--tb-danger-ink);
 }
 
+/* Delete and Done: buttons like the others, but for a phone held sideways. */
+.tb-bar__end {
+  display: contents;
+}
+
 [data-size='medium'] .tb-bar {
   flex-wrap: wrap;
   padding: 2px var(--tb-space-3);
@@ -2710,6 +2715,23 @@ input[type='radio'] {
 
 [data-size='small'][data-sideways] .tb-bar {
   width: calc(64px + env(safe-area-inset-left));
+}
+
+/* Always whole at the foot of the rail, where a finger finds them whatever the others are; those scroll above. */
+[data-size='small'][data-sideways] .tb-bar__end {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  margin-top: auto;
+  border-top: 1px solid var(--tb-border);
+  background: var(--tb-surface);
+}
+
+[data-size='small'][data-sideways] .tb-bar__btn:has(~ .tb-bar__end) {
+  flex: none;
+  scroll-margin-bottom: 92px;
 }
 
 [data-size='small'][data-sideways] .tb-editor__main {

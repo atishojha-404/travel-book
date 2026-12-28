@@ -103,6 +103,7 @@ describe('the choice', () => {
     expect(setPrinter('whitewall', 'photo')(b).printer).not.toHaveProperty('size')
     expect(lookOf(b).printer).toEqual({ id: 'whitewall', kind: 'inkjet', rules: 1 })
     expect(applyLook(lookOf(b), { pageSize: false })(b).printer).toEqual(b.printer)
+    expect(applyLook(lookOf(setPrinter('whitewall', 'photo')(b)), { pageSize: false })(b).printer).toEqual({ id: 'whitewall', kind: 'photo', rules: 1 })
     const small = lookOf(other)
     expect(applyLook(small, { pageSize: true })(b).printer).not.toHaveProperty('size')
     const none = { ...lookOf(book({ trim: other.trim })) }

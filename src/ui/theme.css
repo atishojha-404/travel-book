@@ -2558,6 +2558,11 @@ input[type='radio'] {
   transition: background-color var(--tb-duration) ease;
 }
 
+/* The row has to hold the save message too on a 1366 px tablet, or the pages jump as it comes and goes. */
+.tb-editor__toggle + .tb-editor__toggle {
+  padding-inline-start: 0;
+}
+
 .tb-editor__toggle:hover {
   background: var(--tb-surface-2);
 }

@@ -86,7 +86,7 @@ export function SpreadView({ book, sheet, spread, scale, showGuides, selection, 
         const add = picking || isAdding(e)
         if (!add) onSelect(null)
         onPageDown?.(page.id)
-        lasso(e, page, add)
+        if (!drawing) lasso(e, page, add)
       } }}
       onDragOver={(e: DragEvent) => {
         if (e.dataTransfer?.types && Array.from(e.dataTransfer.types).includes(STICKER_MIME)) {

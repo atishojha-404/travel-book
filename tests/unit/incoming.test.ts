@@ -33,6 +33,18 @@ describe('looking into zips', () => {
     expect(z.take([YEAR]).photos.length).toBe(5)
     expect(z.take([]).photos).toEqual([])
   })
+  it('a file whose path is over 1,000 letters is left out, and named', async () => {
+    const at = (n: number, end = '.jpg'): Entry => ({ name: `Goa/${'x'.repeat(n - 4 - end.length)}${end}`, data: `${n}` })
+    const z = await readZips([zipFile('t.zip', [at(1000), at(1001)])])
+    expect([z.folders[0].photos, z.problems]).toEqual([1, [`1 file was left out, as its name is too long: ${'x'.repeat(20)}…${'x'.repeat(8)}.jpg.`]])
+    const more = await readZips([zipFile('t.zip', [{ name: 'Goa/a.jpg', data: 'a' }, { name: `${'deep/'.repeat(300)}b.jpg`, data: 'b' }, at(60_000, '.json')])])
+    expect([more.folders.map((f) => f.key), more.problems]).toEqual([['Goa'], ['2 files were left out, as their names are too long: b.jpg and 1 more.']])
+  })
+  it('a thousand of such names take no time', async () => {
+    const f = zipFile('t.zip', Array.from({ length: 1000 }, (_, i) => ({ name: `Goa/${i}${'x'.repeat(60_000)}.jpg` }))), t = performance.now()
+    expect((await readZips([f])).folders).toEqual([])
+    expect(performance.now() - t).toBeLessThan(5000)
+  })
   it('matches the JSON files across parts, whatever their order', async () => {
     for (const files of [parts(), parts().reverse()]) {
       const { photos } = (await readZips(files)).take([ALBUM])

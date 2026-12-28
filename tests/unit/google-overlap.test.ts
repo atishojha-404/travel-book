@@ -226,6 +226,17 @@ describe('an album and its year', () => {
     // Not where nothing of Google's says that it is an edited copy.
     expect((await scanned(Object.fromEntries(Object.entries(files).filter(([p]) => !/json$/.test(p))))).items.filter((i) => i.standIn)).toEqual([])
   })
+  it('a year folder that is not ticked still says when its photos were taken', async () => {
+    const e = [...one(`${G}Goa/a.jpg`, 'a'), ...one(`${G}Photos from 2024/a.jpg`, 'a', HIS), ...one(`${G}Photos from 2024/b.jpg`, 'b', HERS)]
+    const { all, left } = await brought([zipFile('t.zip', e)], ['Google Photos/Goa'])
+    expect(all).toStrictEqual({ a: ms(HIS) })
+    expect(left).toMatchObject({ twice: 0, edited: 0 })
+  })
+  it('one not ticked stands in for none', async () => {
+    const e = ['Goa', 'Hampi', 'Nepal'].flatMap((d) => one(`${G}${d}/a.jpg`, 'a', HIS))
+    const { all, left } = await brought([zipFile('t.zip', e)], ['Google Photos/Hampi', 'Google Photos/Nepal'])
+    expect([all, left.twice]).toStrictEqual([{ a: ms(HIS) }, 1])
+  })
 })
 
 /** The same numbers each time. */

@@ -42,6 +42,8 @@ const typeOf = (path: string) => TYPE[path.slice(path.lastIndexOf('.') + 1).toLo
 const OUT_OF_SIGHT = /(?:^|\/)\.(?:trash|thumb|cache|spotlight|fseventsd|temporaryitems|pending-)/i
 /** What a Mac puts beside each file, which is no photo. */
 const MAC = /(?:^|\/)(?:__MACOSX\/|\._[^/]*$)/
+/** Longer ones no download has; they would only take time and memory. */
+const MAX_PATH = 1000
 /** More folders than anyone can choose from. */
 const MAX_FOLDERS = 2000
 
@@ -71,16 +73,21 @@ function missingParts(names: readonly string[]): string[] {
   })
 }
 
+const shortened = (name: string) => (name.length > 40 ? `${name.slice(0, 20)}…${name.slice(-12)}` : name)
+
 /** Looks into zips, several parts together, and takes loose files given with them as they are. */
 export async function readZips(files: readonly File[]): Promise<Zips> {
   const sources: Source[] = [], problems: string[] = []
+  const endless: string[] = []
   let hidden = 0
   for (const f of files) {
     if (!isArchive(f)) { sources.push({ path: f.name, size: f.size, lastModified: f.lastModified, open: async () => f }); continue }
     try {
       const found: Source[] = []
+      const long: string[] = []
       let unseen = 0
       await readZip(f, (e) => {
+        if (e.path.length > MAX_PATH) { long.push(shortened(baseOf(e.path))); return }
         if (MAC.test(e.path)) return
         if (OUT_OF_SIGHT.test(e.path)) { if (isMediaPath(e.path)) unseen++; return }
         if (isMediaPath(e.path)) {
@@ -91,12 +98,14 @@ export async function readZips(files: readonly File[]): Promise<Zips> {
         found.push({ path: e.path, size: e.size, zip: f, content: e.content, lastModified: e.modified, open: () => openEntry(f, e, typeOf(e.path)) })
       })
       for (const s of found) sources.push(s)
+      endless.push(...long)
       hidden += unseen
     } catch (e) {
       problems.push(`${f.name} was left out: ${e instanceof ZipError ? e.message : 'the device did not hand it over'}.`)
     }
   }
   problems.push(...missingParts(files.map((f) => f.name)))
+  if (endless.length) problems.push(`${endless.length === 1 ? '1 file was left out, as its name is' : `${endless.length} files were left out, as their names are`} too long: ${endless[0]}${endless.length > 1 ? ` and ${endless.length - 1} more` : ''}.`)
   if (hidden) problems.push(`${hidden === 1 ? '1 photo in a hidden folder, such as a trash folder, was' : `${hidden} photos in hidden folders, such as a trash folder, were`} left out.`)
 
   interface Group { photos: Source[]; jsons: Source[]; videos: Source[]; others: number }
@@ -112,12 +121,14 @@ export async function readZips(files: readonly File[]): Promise<Zips> {
   }
 
   const sorted = (some: readonly Group[]) => sortGoogle(some.flatMap((g) => g.photos), some.flatMap((g) => g.jsons), some.flatMap((g) => g.videos), { google: true })
+  const { jsonOf, years, again, insteadOf: elsewhere } = sorted([...groups.values()])
   function take(keys: readonly string[]): ReturnType<Zips['take']> {
-    const some = keys.flatMap((k) => groups.get(k) ?? []), { jsonOf, insteadOf, live } = sorted(some)
+    const some = keys.flatMap((k) => groups.get(k) ?? []), { insteadOf, live } = sorted(some) // only a photo that comes along stands in for another
     const left: LeftOut = { videos: 0, live: 0, edited: 0, twice: 0, others: 0 }
     for (const g of some) { left.others += g.others; for (const v of g.videos) if (live.has(v)) left.live++; else left.videos++ }
     const photos: Incoming[] = [], made = new Map<Source, Incoming>()
     for (const g of some) for (const p of g.photos) {
+      // What is known of a photo may lie in a folder that does not come along.
       made.set(p, { name: baseOf(p.path), size: p.size, type: typeOf(p.path), lastModified: p.lastModified, open: p.open, google: () => factsOf(jsonOf.get(p) ?? [], async (j) => (await j.open()).text()) })
     }
     for (const [p, photo] of made) {
@@ -133,9 +144,8 @@ export async function readZips(files: readonly File[]): Promise<Zips> {
   }
 
   const loose = files.map((f) => nameFromZip(f.name)).find((n) => n !== null) ?? null
-  const { years, again, insteadOf } = sorted([...groups.values()])
   /** Used when its folder is: nothing in the same folder stands in for it. */
-  const used = (p: Source) => { const by = insteadOf.get(p)?.by; return !by || folderOf(by.path) !== folderOf(p.path) }
+  const used = (p: Source) => { const by = elsewhere.get(p)?.by; return !by || folderOf(by.path) !== folderOf(p.path) }
   let folders = [...groups].flatMap(([key, g]): ZipFolder[] => {
     const photos = g.photos.filter(used)
     return photos.length ? [{ key, name: baseOf(key), photos: photos.length, bytes: photos.reduce((n, p) => n + p.size, 0), year: years.has(key), again: again.has(key) }] : []

@@ -644,7 +644,7 @@ const baseName = (p: string): string => p.slice(p.lastIndexOf('/') + 1).toLowerC
 /**
  * Matches the book's photos to the files now in the folder: same relPath first (any size), then same file name
  * + size, then same takenAt + size, then (when neither has a time) the same size and kind. All but the first only accept a one-to-one match: when several files fit one
- * photo, or several photos fit one file, nothing is guessed and the photo is listed as ambiguous. A file is
+ * photo (and they are not the same one, see `firstOf`), or several photos fit one file, nothing is guessed and the photo is listed as ambiguous. A file is
  * claimed by at most one photo. Photos that match nothing keep their id; they render as "Photo missing".
  */
 export function relink(book: Book, items: MediaItem[]): RelinkResult {
@@ -666,9 +666,27 @@ export function relink(book: Book, items: MediaItem[]): RelinkResult {
     (p, it) => it.size === p.size && p.takenAt !== null && it.takenAt === p.takenAt,
     (p, it) => p.takenAt === null && it.takenAt === null && it.size === p.size && it.size > 0 && it.kind === kindFromPath(p.relPath) && !shared.has(it.size),
   ]
+  const byId = new Map(items.map((it) => [it.id, it]))
+  /**
+   * In a download from Google Photos a photo is in its album and in its year. When all lead to one file, because they stand
+   * back for each other or for the same edited copy, they are one photo, and the one nearest to that file is the album's.
+   */
+  function firstOf(fit: MediaItem[]): MediaItem | null {
+    const far = fit.map((it) => {
+      let at = it, steps = 0
+      for (let next; at.standIn !== undefined && steps < 9 && (next = byId.get(at.standIn)); steps++) at = next
+      return { it, root: at, steps }
+    })
+    const least = Math.min(...far.map((f) => f.steps)), first = far.filter((f) => f.steps === least)
+    return first.length === 1 && far.every((f) => f.root === far[0].root) ? first[0].it : null
+  }
   for (const rule of fuzzy) {
     const pending = book.photos.filter((p) => !matched.has(p))
-    const cands = new Map(pending.map((p) => [p, [...free].filter((it) => rule(p, it))]))
+    const cands = new Map(pending.map((p) => {
+      const fit = [...free].filter((it) => rule(p, it))
+      const one = fit.length > 1 && firstOf(fit)
+      return [p, one ? [one] : fit]
+    }))
     const uses = new Map<MediaItem, number>()
     for (const list of cands.values()) for (const it of list) uses.set(it, (uses.get(it) ?? 0) + 1)
     for (const [p, list] of cands) {

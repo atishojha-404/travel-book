@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('idb-keyval', () => import('./idb-maps'))
-import { copyPhotos, copySummary, spaceFor, type CopyResult } from '../../src/platform/copyPhotos'
+import { copyPhotos, copySummary, spaceFor, stillToCome, type CopyResult } from '../../src/platform/copyPhotos'
 import { createTrip, deleteTrip, getPhoto, listTrips, getTrip, updateTrip, type DeviceTrip } from '../../src/platform/trips'
 import { reset, trouble } from './idb-maps'
 
@@ -57,7 +57,7 @@ describe('copying photos into a trip', () => {
     expect(r.full).toEqual(['c.jpg', 'd.jpg', 'e.jpg'])
     expect(await kept()).toEqual(['a.jpg', 'b.jpg'])
     expect(await getPhoto(trip.id, 'c.jpg')).toBeNull(); expect(await getPhoto(trip.id, 'd.jpg')).toBeNull()
-    expect((await getTrip(trip.id))!.incomplete).toEqual({ chosen: 5 }) // and says so in the list
+    expect((await getTrip(trip.id))!.incomplete).toEqual({ chosen: 5, sizes: [2, 2, 1] }) // and says so in the list
     await updateTrip(trip.id, { placeNoteSeen: true }) // there is room to write again
   })
   it('a full store takes back only what was just added, never what the trip had', async () => {
@@ -109,7 +109,7 @@ describe('copying photos into a trip', () => {
     const pending: Promise<void>[] = []
     await copyPhotos(trip, [file('a.jpg', [1]), file('b.txt', [2], 'text/plain')], { onProgress: () => { pending.push(watch()) } })
     await Promise.all(pending)
-    expect(during[0]).toEqual({ chosen: 1 })
+    expect(during[0]).toEqual({ chosen: 1, sizes: [1] })
     expect((await getTrip(trip.id))!.incomplete).toBeUndefined()
     const stop = new AbortController(); stop.abort()
     await copyPhotos((await getTrip(trip.id))!, [file('c.jpg', [3])], { signal: stop.signal })
@@ -117,11 +117,49 @@ describe('copying photos into a trip', () => {
   })
 })
 
+describe('chosen photos cut short, and handed over again', () => {
+  const five = (from: number) => [1, 2, 3, 4, 5].map((n) => file(`${from + n}.jpg`, Array<number>(n).fill(n)))
+  const cut = (files: File[], at = 2) => copyPhotos(trip, files, { onProgress: (n) => { if (n === at) throw new Error('gone') } }).catch(() => {})
+  const again = async (files: File[]) => { await copyPhotos((await getTrip(trip.id))!, files); return (await getTrip(trip.id))!.incomplete }
+  it('under other names, as phones do: it is no longer said that some are missing', async () => {
+    await cut(five(100)); expect((await getTrip(trip.id))!.incomplete).toBeDefined()
+    expect(await again(five(200))).toBeUndefined()
+    expect(await kept()).toHaveLength(5)
+  })
+  it('only some of them, or others: it is still said, until the last is here', async () => {
+    await cut(five(100))
+    expect(await again([file('x.jpg', Array<number>(9).fill(9))])).toBeDefined()
+    expect(await again(five(200).slice(2, 4))).toBeDefined()
+    expect(await again(five(300).slice(4))).toBeUndefined()
+  })
+  it('two of one size are two', async () => {
+    const two = (n: string) => [file(`${n}a.jpg`, [1, 1]), file(`${n}b.jpg`, [2, 2])]
+    await cut(two('x'), 1)
+    expect(await again(two('y').slice(0, 1))).toBeDefined()
+    expect(await again(two('z'))).toBeUndefined()
+  })
+  it('one that cannot be read, or was chosen twice, was gone through all the same', async () => {
+    const all = () => [file('a.jpg', [1]), file('b.jpg', [1]), file('c.jpg', [])]
+    await cut(all(), 1)
+    expect(await again(all())).toBeUndefined()
+  })
+  it('a mark of the version before, which says only how many, goes when as many are here', async () => {
+    await copyPhotos(trip, five(100).slice(0, 2)); await updateTrip(trip.id, { incomplete: { chosen: 5 } })
+    expect(await again(five(200).slice(2, 4))).toEqual({ chosen: 5 })
+    expect(await again(five(300))).toBeUndefined()
+  })
+})
+
 describe('room for them', () => {
+  it('is asked only for what the trip has not got', () => {
+    const f = (size: number) => ({ size })
+    expect(stillToCome([f(1), f(2), f(2), f(3)], [f(2), f(3), f(9)])).toEqual([f(1), f(2)])
+  })
   const free = (quota?: number, usage?: number) => vi.stubGlobal('navigator', { storage: { estimate: async () => ({ quota, usage }) } })
   it('a little more than the photos is needed', async () => {
-    free(1000, 0); expect(await spaceFor(900, 1, { perPhoto: 5, book: 50 })).toEqual({ fits: true, needed: 1000, free: 1000 })
-    free(1000, 100); expect(await spaceFor(900, 1, { perPhoto: 5, book: 50 })).toEqual({ fits: false, needed: 1000, free: 900 })
+    free(1000, 0); expect(await spaceFor(900, 1, { perPhoto: 5, book: 50 })).toEqual({ fits: true, could: true, needed: 1000, free: 1000 })
+    free(1000, 100); expect(await spaceFor(900, 1, { perPhoto: 5, book: 50 })).toEqual({ fits: false, could: true, needed: 1000, free: 900 })
+    free(1000, 101); expect(await spaceFor(900, 1, { perPhoto: 5, book: 50 })).toMatchObject({ fits: false, could: false })
   })
   it('fits when the browser does not say', async () => {
     free(); expect(await spaceFor(900, 1)).toMatchObject({ fits: true, free: null })
@@ -138,5 +176,9 @@ describe('what is said of it', () => {
     [{ added: ['x'], failed: [{ name: 'a.jpg', why: 'it is empty' }] }, '1 photo added. 1 could not be read: a.jpg (it is empty).'],
     [{ added: ['x'], full: ['b.jpg', 'c.jpg'] }, '1 photo added. There was no room for 2 more: b.jpg, c.jpg.'],
     [{ added: ['x'], cancelled: true }, '1 photo added before you stopped.'],
+    [{}, 'No photos added.'],
+    [{ known: 3, videos: 1 }, 'Nothing new: 3 photos of this trip already had the dates or places it gives. 1 video left out.'],
+    [{ known: 1, added: ['x'] }, '1 photo added.'],
+    [{ known: 2, told: ['a.jpg'] }, '1 photo of this trip now has its date or place from Google Photos.'],
   ])('%j', (over, words) => { expect(copySummary(r(over))).toBe(words) })
 })

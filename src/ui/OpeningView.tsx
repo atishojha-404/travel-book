@@ -2,12 +2,13 @@
 // overall percent and, once there is enough to go on, a time-left estimate for the current phase.
 import type { ReactNode } from 'react'
 import { Check } from 'lucide-react'
-import { count, countText, formatTimeLeft, overallPercent, timeLeft, type OpenPhase, type OpenProgress } from '../core/progress'
+import { count, countText, formatTimeLeft, overallPercent, stepOf, timeLeft, type OpenPhase, type OpenProgress } from '../core/progress'
 import { Card, ProgressBar } from './kit'
 
 export const PHASE_TITLES: Record<Exclude<OpenPhase, 'done'>, string> = {
   listing: 'Finding photos',
   reading: 'Reading dates and cameras',
+  comparing: 'Looking for photos that came twice',
   thumbnails: 'Making thumbnails',
 }
 
@@ -27,7 +28,7 @@ export function OpeningView({ folderName, progress, now, failures }: Props) {
   const title = PHASE_TITLES[phase]
   const pct = overallPercent(progress)
   const left = timeLeft(progress, now)
-  const current = STEPS.indexOf(phase)
+  const current = STEPS.indexOf(stepOf(phase))
   const counted = countText(progress)
   return (
     <Card className="tb-opening">

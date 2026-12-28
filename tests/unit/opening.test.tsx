@@ -27,6 +27,13 @@ describe('OpeningView', () => {
     expect(screen.getAllByRole('heading').filter((h) => h.hasAttribute('aria-live'))).toHaveLength(1)
   })
 
+  it('comparing is a part of reading, with a count of its own', () => {
+    const { container } = render(<OpeningView folderName="Goa" progress={p({ phase: 'comparing', done: 512, total: 2000 })} now={1000} failures={null} />)
+    expect(container.querySelector('[aria-current="step"]')!.textContent).toContain('Reading dates and cameras')
+    expect(screen.getByRole('heading', { name: 'Looking for photos that came twice' })).toBeTruthy()
+    expect(container.querySelector('.tb-opening__count')!.textContent).toBe('512 / 2,000')
+    expect(screen.getByRole('progressbar').getAttribute('aria-valuetext')).toBe('5%, looking for photos that came twice: 512 / 2,000')
+  })
   it('listing is indeterminate', () => {
     const { container } = render(<OpeningView folderName="Goa" progress={p({ phase: 'listing', done: 12, total: null })} now={1000} failures={null} />)
     expect(screen.getByRole('progressbar').hasAttribute('aria-valuenow')).toBe(false)

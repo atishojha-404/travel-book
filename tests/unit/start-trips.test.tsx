@@ -90,8 +90,8 @@ describe('Choose photos', () => {
   it('makes no trip of files that are no photos', async () => {
     render(<App />)
     await choose([new File(['x'], 'notes.txt', { type: 'text/plain' })])
-    fireEvent.click(within(await screen.findByRole('dialog', { name: 'Name your trip' })).getByRole('button', { name: 'Make this trip' }))
-    expect((await screen.findByRole('alert')).textContent).toBe('No photos added. 1 other file left out.')
+    expect((await screen.findByRole('alert')).textContent).toBe('There are no photos in it that the app can use (JPG, PNG, HEIC or DNG). 1 other file left out: notes.txt.')
+    expect(screen.queryByRole('dialog')).toBeNull()
     expect(await listTrips()).toEqual([])
   })
 })

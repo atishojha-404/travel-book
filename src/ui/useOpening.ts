@@ -9,10 +9,11 @@ import type { Features } from '../core/score'
 import { relink, sharesPhotos, startChoice, withPhotos, type Candidate } from '../core/serialize'
 import { copyPhotos, type CopyResult } from '../platform/copyPhotos'
 import type { TripFile, TripFolder } from '../platform/folder'
+import type { Incoming } from '../platform/incoming'
 import { askToKeepStorage } from '../platform/keepStorage'
 import { missingPart } from '../platform/missingPart'
 import { readFolderProject, readProjectText, restoreStickers, saveProject, SaveCancelled, type FolderProject } from '../platform/project'
-import { errorText, scanFolder, type ScanFailure, type ScanResult } from '../platform/scan'
+import { errorText, scanFolder, type ScanFailure, type ScanPhase, type ScanResult } from '../platform/scan'
 import { cacheThumb, clearAutosave, clearFolderAutosaves, dropLegacyThumbs, findAutosave, getThumb, loadAutosave, thumbKey, type FoundAutosave } from '../platform/store'
 import { ThumbnailQueue, type Thumb } from '../platform/thumbs'
 import { getTrip } from '../platform/trips'
@@ -42,6 +43,8 @@ export interface Resume {
 
 const BAD_FILE_WARNING = 'The travelbook.json in this folder could not be opened. Saving replaces it with this book.'
 const FILE_EXISTS_WARNING = 'This folder already has a travelbook.json. Saving replaces it with this new book.'
+
+export const ONLY_ZIPS = 'This folder has no photos, only zip files. If they are from Google Photos, press "Photos in Google Photos?" and choose them there. Or unpack them, and open the folder again.'
 
 /**
  * Start fresh: the autosave about to be discarded is kept as an earlier version first (a failure there does not
@@ -156,7 +159,7 @@ export function useOpening() {
     const scanSink = throttled<OpenProgress>((p) => { if (live()) setScanProgress(p) }, 100)
     let last: OpenProgress = { phase: 'listing', done: 0, total: null, phaseStartedAt: Date.now(), failures: 0 }
     setScanProgress(last); setNow(Date.now())
-    const onProgress = (ph: 'listing' | 'reading', done: number, total: number | null) => {
+    const onProgress = (ph: ScanPhase, done: number, total: number | null) => {
       if (ph !== last.phase) scanSink.flush() // the phase that ended shows its final count
       last = { phase: ph, done, total, phaseStartedAt: ph === last.phase ? last.phaseStartedAt : Date.now(), failures: 0 }
       scanSink.push(last)
@@ -178,6 +181,11 @@ export function useOpening() {
     setFailures(scan.failures)
     setKey(scan.key)
     setPhase('thumbnails')
+    // Someone who downloaded an album may open the folder its zips are in.
+    if (!scan.items.length && scan.zips && !f.device && pickedFile === undefined && !(await f.getFile('travelbook.json').catch(() => null))) {
+      if (live()) { close(); setError(ONLY_ZIPS) }
+      return
+    }
     const jobs = makeThumbs(f, scan, live)
     if (!f.device) void dropLegacyThumbs(f.name).catch(() => {})
 
@@ -246,20 +254,22 @@ export function useOpening() {
    * Copies more photos into the open trip, which has to be one kept in the browser, and reads them. The book learns of
    * them from `items` (see Workspace); nothing in it changes by itself.
    */
-  async function addPhotos(files: File[], opts: Parameters<typeof copyPhotos>[2] = {}): Promise<CopyResult | null> {
+  async function addPhotos(files: readonly (File | Incoming)[], opts: Parameters<typeof copyPhotos>[2] = {}): Promise<CopyResult | null> {
     const f = folder, token = run.current, live = () => run.current === token
     const kept = f?.device ? await getTrip(f.device) : null
     if (!f || !kept) return null
     const result = await copyPhotos(kept, files, opts)
-    if (!live() || !result.added.length) return result
-    const added = new Set(result.added)
-    const scan = await scanFolder({ ...f, async *list() { for await (const e of f.list()) if (added.has(e.relPath)) yield e } })
+    const added = new Set(result.added), read = new Set([...result.added, ...(result.told ?? []), ...(result.paired ?? [])])
+    if (!live() || !read.size) return result
+    const scan = await scanFolder({ ...f, async *list() { for await (const e of f.list()) if (read.has(e.relPath)) yield e } })
     if (!live()) return result
-    setThumbsStartedAt(Date.now())
-    setItems((all) => [...all, ...scan.items].sort((a, b) => a.relPath.localeCompare(b.relPath)))
+    // Those that were here and now have a date, a place or an edited copy take the place of what was read of them before.
+    setItems((all) => [...all.filter((i) => !read.has(i.id)), ...scan.items].sort((a, b) => a.relPath.localeCompare(b.relPath)))
+    if (!added.size) return result
     setFailures((all) => [...all, ...scan.failures])
+    setThumbsStartedAt(Date.now())
     setPhase('thumbnails')
-    void makeThumbs(f, scan, live)
+    void makeThumbs(f, { ...scan, items: scan.items.filter((i) => added.has(i.id)) }, live)
     return result
   }
 

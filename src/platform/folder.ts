@@ -1,10 +1,16 @@
 // Access to the trip folder on the user's disk. Chrome/Edge: File System Access API (read-write).
 // Other browsers: <input webkitdirectory> (read-only; the UI then downloads instead of saving).
 
+import type { GoogleFacts } from '../core/google/sidecar'
+
 export interface TripFile {
   relPath: string // '/'-separated, relative to the trip folder
   size: number
   file(): Promise<File>
+  /** What Google Photos says of it, where that was kept with it. */
+  google?: GoogleFacts
+  /** The photo that stands in for it, where that was kept with it. */
+  standIn?: string
 }
 
 export interface TripFolder {
@@ -192,22 +198,26 @@ export const PHOTO_ACCEPT = 'image/*'
 export const PHOTO_FILES_ACCEPT = 'image/*,application/octet-stream'
 
 /** The device's own chooser for photos, many at once. Must be called from a press. Rejects with an AbortError on cancel. */
-export function pickPhotos(accept = PHOTO_ACCEPT): Promise<File[]> {
+export const pickPhotos = (accept = PHOTO_ACCEPT): Promise<File[]> => pickFiles(accept, 'photos-input', 'No photos chosen')
+/** The same for zips. */
+export const pickZips = (): Promise<File[]> => pickFiles('.zip,application/zip,application/x-zip-compressed', 'zip-input', 'No zip chosen')
+
+function pickFiles(accept: string, testid: string, none: string): Promise<File[]> {
   return new Promise((resolve, reject) => {
     const input = document.createElement('input')
     input.type = 'file'
     input.accept = accept
     input.multiple = true
     input.style.display = 'none'
-    input.dataset.testid = 'photos-input'
-    const none = () => { input.remove(); reject(new DOMException('No photos chosen', 'AbortError')) }
+    input.dataset.testid = testid
+    const cancelled = () => { input.remove(); reject(new DOMException(none, 'AbortError')) }
     input.addEventListener('change', () => {
       const files = Array.from(input.files ?? [])
-      if (!files.length) { none(); return }
+      if (!files.length) { cancelled(); return }
       input.remove()
       resolve(files)
     })
-    input.addEventListener('cancel', none)
+    input.addEventListener('cancel', cancelled)
     document.body.append(input)
     input.click()
   })

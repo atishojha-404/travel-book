@@ -3,16 +3,18 @@
 // it (the newer copy by default) or start fresh. Photos that were renamed or moved are relinked on open.
 import { useEffect, useRef, useState } from 'react'
 import { Check, FileUp } from 'lucide-react'
+import { isMediaPath } from '../core/media'
 import { doneSummary } from '../core/progress'
-import { copyPhotos, copySummary, spaceFor } from '../platform/copyPhotos'
+import { copyPhotos, copySummary, leftWords, spaceFor, stillToCome } from '../platform/copyPhotos'
 import { deviceFolder } from '../platform/deviceFolder'
-import { PHOTO_ACCEPT, PHOTO_FILES_ACCEPT, canPickFolder, hasFolderWriteAccess, pickFolder, pickFolderReadOnly, pickPhotos, type TripFolder } from '../platform/folder'
+import { PHOTO_ACCEPT, PHOTO_FILES_ACCEPT, canPickFolder, hasFolderWriteAccess, pickFolder, pickFolderReadOnly, pickPhotos, pickZips, type TripFolder } from '../platform/folder'
 import { inOwnWindow } from '../offline/install'
 import { offline } from '../offline/page'
 import { keepAwake } from '../platform/keepAwake'
 import { askToKeepStorage } from '../platform/keepStorage'
 import { isFull } from '../platform/idbWrite'
-import { TripGone, createTrip, deleteTrip, type DeviceTrip } from '../platform/trips'
+import { NO_PHOTOS, isArchive, readZips, usable, type Incoming, type LeftOut, type Taken, type Zips } from '../platform/incoming'
+import { TripGone, createTrip, deleteTrip, getTrip, type DeviceTrip } from '../platform/trips'
 import { ChangeFolderDialog } from './ChangeFolderDialog'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ResumePrompt } from './ResumePrompt'
@@ -26,6 +28,15 @@ import { StartScreen } from './StartScreen'
 import { BookProvider } from './useBook'
 import { useOpening } from './useOpening'
 import { Workspace } from './Workspace'
+import { ZipLooking } from './ZipLooking'
+
+/** What was chosen or dropped, with the names of folders among it. */
+interface Given { files: File[]; folders: string[] }
+
+/** Folders dropped with files: a page is only given one through its button. */
+const folderWords = (folders: readonly string[]): string => (folders.length
+  ? `${folders.length === 1 ? `The folder "${folders[0]}" was` : `The folders ${folders.map((f) => `"${f}"`).join(', ')} were`} left out: ${canPickFolder() ? `open ${folders.length === 1 ? 'it' : 'one'} with Open trip folder, or drop the photos in it.` : 'drop the photos in it instead.'}`
+  : '')
 
 export function App() {
   useEffect(() => offline.start(), []) // the app is on screen: this version works
@@ -46,7 +57,12 @@ export function App() {
   const changeFrom = useRef<HTMLElement | null>(null)
 
   // Photos chosen for a new trip, until it has a name; then their copying.
-  const [naming, setNaming] = useState<{ files: File[]; asFiles: boolean } | null>(null)
+  const [naming, setNaming] = useState<{ files: File[] | Zips; asFiles: boolean; given: Given; /** Files left out before, when they are not from a zip. */ left?: LeftOut } | null>(null)
+  /** The name typed so far, should more files be dropped on the dialog. */
+  const typedName = useRef<string | null>(null)
+  const stopNaming = () => { typedName.current = null; setNaming(null) }
+  /** What `error` says when it is only a hint. */
+  const [mild, setMild] = useState<string | null>(null)
   const [copying, setCopying] = useState<{ name: string; done: number; total: number; stop: AbortController } | null>(null)
   /** What came of copying, where there is more to say than that all went well. */
   const [notice, setNotice] = useState<string | null>(null)
@@ -54,27 +70,87 @@ export function App() {
   /** `asFiles`: from the file chooser, for what the gallery leaves out. */
   async function choosePhotos(asFiles = false) {
     setError(null)
-    try { setNaming({ files: await pickPhotos(asFiles ? PHOTO_FILES_ACCEPT : PHOTO_ACCEPT), asFiles }) } catch (e) {
+    try { await take(await pickPhotos(asFiles ? PHOTO_FILES_ACCEPT : PHOTO_ACCEPT), asFiles) } catch (e) {
       if (!(e instanceof DOMException && e.name === 'AbortError')) setError(String(e))
     }
   }
 
-  async function makeTrip(name: string, files: File[]) {
+  /** Chosen or dropped files: photos as they are, or, with a zip or Google's own files among them, what belongs together. */
+  async function take(files: File[], asFiles = false, folders: string[] = []) {
+    const given = { files, folders }
+    if (!files.some((f) => isArchive(f) || /\.json$/i.test(f.name))) {
+      const { photos, left } = usable(files)
+      if (photos.length) setNaming({ files: photos, asFiles, given, left })
+      else { stopNaming(); setError([NO_PHOTOS, leftWords(left), folderWords(folders)].filter(Boolean).join(' ')) }
+      return
+    }
+    const zips = await lookInto(files)
+    if (zips?.folders.length) setNaming({ files: zips, asFiles: true, given })
+    else if (zips) {
+      const said = [zips.none, folderWords(folders)].filter(Boolean).join(' ')
+      stopNaming(); setError(said); setMild(zips.onlyFacts ? said : null)
+    }
+  }
+
+  // While a zip's list is read; closing that drops what comes of it.
+  const looking = useRef<AbortController | null>(null)
+  const [isLooking, setIsLooking] = useState(false)
+  function stopLooking() { looking.current?.abort(); looking.current = null; setIsLooking(false) }
+  /** What is in the zips, or null when that was called off. */
+  async function lookInto(files: File[], trip?: DeviceTrip | null): Promise<Zips | null> {
+    looking.current?.abort()
+    const stop = looking.current = new AbortController()
+    setIsLooking(true)
+    try {
+      const zips = await readZips(files, { trip, signal: stop.signal })
+      return stop.signal.aborted ? null : zips
+    } catch (e) {
+      if (stop.signal.aborted) return null
+      throw e
+    } finally {
+      if (looking.current === stop) { looking.current = null; setIsLooking(false) }
+    }
+  }
+
+  /** Zips for a new trip, or for the one that is open. */
+  async function chooseZip() {
+    setError(null)
+    try { await take(await pickZips()) } catch (e) {
+      if (!(e instanceof DOMException && e.name === 'AbortError')) setError(String(e))
+    }
+  }
+
+  function dropped(files: File[], folders: string[]) {
+    if (isLooking) return
+    // On the dialog that asks for a name, they go with those chosen before.
+    if (naming) {
+      const { given } = naming, isThere = (f: File) => given.files.some((g) => g.name === f.name && g.size === f.size && g.lastModified === f.lastModified)
+      void take([...given.files, ...files.filter((f) => !isThere(f))], naming.asFiles, [...new Set([...given.folders, ...folders])])
+      return
+    }
+    setError(null)
+    if (files.some((f) => isArchive(f) || isMediaPath(f.name) || f.type.startsWith('image/'))) void take(files, false, folders)
+    else if (files.length) setError(['Drop photos here, or a zip with photos in it.', folderWords(folders)].filter(Boolean).join(' '))
+    else if (folders.length) setError(canPickFolder() ? 'To open a folder, press Open trip folder and choose it there.' : 'This browser cannot open folders. Choose the photos or the zip instead.')
+  }
+
+  async function makeTrip(name: string, files: readonly (File | Incoming)[], taken?: Taken, left = taken?.left, problems: readonly string[] = []) {
     void askToKeepStorage() // in the press
-    setNaming(null)
+    stopNaming()
     const stop = new AbortController(), sleep = keepAwake()
     let made: DeviceTrip | null = null
     try {
       made = await createTrip(name)
       const { id, name: kept } = made
       setCopying({ name: kept, done: 0, total: files.length, stop })
-      const result = await copyPhotos(made, files, { signal: stop.signal, onProgress: (done, total) => setCopying({ name: kept, done, total, stop }) })
+      const result = await copyPhotos(made, files, { left, taken, signal: stop.signal, onProgress: (done, total) => setCopying({ name: kept, done, total, stop }) })
       if (result.cancelled || !result.added.length) {
         await deleteTrip(id)
         if (!result.cancelled) setError(copySummary(result))
         return
       }
-      setNotice(result.same || result.videos || result.notPhotos || result.failed.length || result.full.length ? copySummary(result) : null)
+      const more = result.same || result.videos || result.notPhotos || result.failed.length || result.full.length || (left && Object.values(left).some((n) => typeof n === 'number' && n > 0))
+      setNotice(more || problems.length ? [copySummary(result), ...problems].join(' ') : null)
       await trip.openTrip(deviceFolder(made))
     } catch (e) {
       // Without even a record there is nowhere to keep them.
@@ -93,13 +169,30 @@ export function App() {
   async function addPhotos() {
     let files: File[]
     try { files = await pickPhotos() } catch { return }
-    const stop = new AbortController(), bytes = files.reduce((n, f) => n + f.size, 0), room = await spaceFor(bytes, files.length)
-    if (!room.fits) { setNotice(`These photos need ${sizeText(room.needed)}, and this browser has room for ${sizeText(room.free ?? 0)}. None were added.`); return }
+    await copyIn(files)
+  }
+  const [zipToAdd, setZipToAdd] = useState<{ zips: Zips; here: DeviceTrip['photos'] } | null>(null)
+  async function addZip() {
+    let files: File[]
+    try { files = await pickZips() } catch { return }
+    const kept = folder?.device ? await getTrip(folder.device).catch(() => null) : null
+    const zips = await lookInto(files, kept)
+    if (!zips) return
+    if (zips.folders.length) { setZipToAdd({ zips, here: kept?.photos ?? [] }); return }
+    // A part with no photos of its own may say when and where those here were taken, or bring nothing.
+    const taken = zips.take([])
+    if (!taken.tells.length) setNotice(zips.onlyFacts ? 'There are no photos in it, only the small files that say when and where photos were taken, and they say nothing new of those here.' : zips.none)
+    else await copyIn([], taken, zips.problems)
+  }
+  async function copyIn(files: readonly (File | Incoming)[], taken?: Taken, problems: readonly string[] = []) {
+    const kept = folder?.device ? await getTrip(folder.device).catch(() => null) : null
+    const stop = new AbortController(), coming = stillToCome(files, kept?.photos ?? []), room = await spaceFor(coming.reduce((n, f) => n + f.size, 0), coming.length)
+    if (!room.could) { setNotice(`These photos need ${sizeText(room.needed)}, and this browser has room for ${sizeText(room.free ?? 0)}. None were added.`); return }
     setAdding({ done: 0, total: files.length, stop })
     const sleep = keepAwake()
     try {
-      const result = await trip.addPhotos(files, { signal: stop.signal, onProgress: (done, total) => setAdding({ done, total, stop }) })
-      if (result) setNotice(copySummary(result))
+      const result = await trip.addPhotos(files, { left: taken?.left, taken, signal: stop.signal, onProgress: (done, total) => setAdding({ done, total, stop }) })
+      if (result) setNotice([copySummary(result), ...problems].join(' '))
     } catch (e) {
       setNotice(`The photos could not be added: ${e instanceof Error ? e.message || e.name : String(e)}`)
     } finally {
@@ -199,12 +292,14 @@ export function App() {
       <>
       <BookProvider key={key} initial={initial.book} folderKey={key} persist={trip.persist} savedProject={initial.savedProject} backup={initial.backup}>
         <Workspace assets={assets} items={items} videos={videos} features={trip.features} phase={phase === 'idle' ? 'scanning' : phase}
-          autoPick={initial.auto} onChangeFolder={folder?.device ? leave : changeFolder} onStart={!folder?.device && inOwnWindow() ? leave : undefined} notice={notice} onNoticeClose={() => setNotice(null)} onAddPhotos={folder?.device ? () => void addPhotos() : undefined} status={status} folder={folder} folderKey={key} continued={initial.continued} relink={relinkInfo} />
+          autoPick={initial.auto} onChangeFolder={folder?.device ? leave : changeFolder} onStart={!folder?.device && inOwnWindow() ? leave : undefined} notice={notice} onNoticeClose={() => setNotice(null)} onAddPhotos={folder?.device ? () => void addPhotos() : undefined} onAddZip={folder?.device ? () => void addZip() : undefined} status={status} folder={folder} folderKey={key} continued={initial.continued} relink={relinkInfo} />
       </BookProvider>
       {changing && (
         <ChangeFolderDialog error={error} onOpen={(readOnly) => open(readOnly)} returnFocusTo={changeFrom} chooser={chooser}
           onClose={() => { setChanging(false); setError(null); forgetChosen() }} />
       )}
+      {isLooking && <ZipLooking onCancel={stopLooking} />}
+      {zipToAdd && <NewTripDialog adding files={zipToAdd.zips} here={zipToAdd.here} onCancel={() => setZipToAdd(null)} onMake={(_name, photos, taken) => { setZipToAdd(null); void copyIn(photos, taken) }} />}
       {adding && <AddingDialog done={adding.done} total={adding.total} onStop={() => adding.stop.abort()} />}
       {ask && (
         <ConfirmDialog title="Replace travelbook.json?" confirmLabel="Replace travelbook.json"
@@ -220,10 +315,13 @@ export function App() {
   }
   return (
     <>
-      <StartScreen error={error} onOpen={(readOnly) => void open(readOnly)} onChoosePhotos={() => void choosePhotos()} chooser={chooser} status={folder && status}
+      <StartScreen error={error} mild={error === mild} onOpen={(readOnly) => void open(readOnly)} onChoosePhotos={() => void choosePhotos()} onChooseZip={() => void chooseZip()} onDrop={dropped} dropInDialog={!!naming} chooser={chooser} status={folder && status}
         onContinue={(t) => { void askToKeepStorage(); void trip.openTrip(deviceFolder(t)) }} />
+      {isLooking && <ZipLooking onCancel={stopLooking} />}
       {naming && (
-        <NewTripDialog files={naming.files} onCancel={() => setNaming(null)} onMake={(name) => void makeTrip(name, naming.files)}
+        <NewTripDialog key={`${naming.given.files.length}/${naming.given.folders.length}`} files={naming.files} notes={[naming.left && leftWords(naming.left), folderWords(naming.given.folders)].filter((n): n is string => !!n)} onCancel={stopNaming}
+          named={typedName.current} onName={(name) => { typedName.current = name }}
+          onMake={(name, photos, taken) => void makeTrip(name, photos, taken, taken?.left ?? naming.left, [...(Array.isArray(naming.files) ? [] : naming.files.problems), folderWords(naming.given.folders)].filter(Boolean))}
           onChooseFiles={/Android/.test(navigator.userAgent) && !naming.asFiles ? () => void choosePhotos(true) : undefined} />
       )}
     </>

@@ -4250,6 +4250,12 @@ html:not([data-size='wide']) .tb-editor__main {
 .tb-printer__ways { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--tb-space-2); }
 .tb-printer__ways:empty { display: none; }
 .tb-printer__ways .tb-select { max-width: 100%; }
+.tb-printer__ways > .tb-export__choice { width: 100%; }
+.tb-printer__status:focus:not(:focus-visible) { outline: none; }
+.tb-printer__where { width: 100%; }
+.tb-printer__where ul { margin: var(--tb-space-2) 0 0; padding: 0; list-style: none; display: grid; gap: var(--tb-space-2); }
+.tb-printer__where li { display: flex; align-items: center; justify-content: space-between; gap: var(--tb-space-3); }
+.tb-printer__where li > span { min-width: 0; overflow-wrap: anywhere; }
 [data-size='small'] .tb-printer .tb-check__row { grid-template-columns: minmax(0, 1fr); gap: var(--tb-space-2); }
 [data-size='small'] .tb-printer__ways { grid-column: 1; }
 .tb-printer__list { margin: 0; padding-inline-start: var(--tb-space-5); display: grid; gap: var(--tb-space-1); }
@@ -4743,7 +4749,7 @@ html:not([data-size='wide']) .tb-editor__main {
    By the device, not by the last press: nothing may grow under a finger at its first touch. */
 @media (pointer: coarse) {
   .tb-printer summary {
-    padding-block: 11px;
+    padding-block: 12px;
   }
 
   .tb-printer a {

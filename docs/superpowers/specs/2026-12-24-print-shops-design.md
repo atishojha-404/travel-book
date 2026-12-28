@@ -60,16 +60,31 @@ photos that run off the page are carried on to the new edge. The cover's 10 mm i
 and not to a band of plain colour. Words keep their place.
 
 **Spine and cover size** depend on paper and page count, and WhiteWall shows them only while ordering. The card asks for them (spine, and if they
-differ, the file's width and height). Until then the spine is an estimate and is listed as something to do. They are kept per page count, so a book that
-grew, or a volume of another length, asks again.
+differ, the file's width and height). Until then the spine is an estimate and is listed as something to do. They are kept with the page count and the page size they
+were typed for, so a book that grew, a volume of another length, or pages of another size ask again.
+
+**Only a listed size passes.** WhiteWall gives rounded sizes, so the exact one may be a little off. The app doesn't guess at that: a size near a listed one is
+listed as wrong, with the offer to change it, until the person ticks that it is the size on the printer's own page. The tick is for that size and kind of book, and goes when either
+changes. It is then named as something the app can't check.
+
+**A picture across two pages** goes against Prodigi's guide for soft and hard covers ("never create spreads as single images spanning two pages"). The pages are named, and Layflat or
+"Back to one page" offered; nothing is changed until asked.
+
+**Distances are the printer's own**, with 0.05 mm for rounding, not the 1 mm of the general check. Tape and drawings may well run off a page, so they are only mentioned. Once the
+margin is set, what is still too near is listed page by page, with the two ways to put it right.
+
+**When nothing is wrong** the card says that nothing *the app can check* goes against the rules, and right there what it can't meet or check: PDF/X-4 and see-through parts, sharpness
+(the general check has it), faces.
+
+**Where two of a printer's pages differ** the stricter number is used, the card says so, and both pages are linked.
 
 **Exporting is always possible.** The list says what goes against the rules, also beside the button; the person decides, since the printer may have changed them. Nothing on
 screen says that a printer will accept a file.
 
-**Kept in the book** as an optional `printer: { id, kind, rules, measures }`; `version` stays 1 and an older app drops it. `rules` is the number of the
+**Kept in the book** as an optional `printer: { id, kind, rules, size, measures }`; `version` stays 1 and an older app drops it. `rules` is the number of the
 rules at the time of choosing. When the app's rules have a higher number, the card says what changed, until it is confirmed. A test holds
 a fingerprint of each printer's rules, so they can't be changed without a new number. A choice the app doesn't know (removed, or from a newer version) is kept as it is, exported as
-"Another printer", and said so. A saved look carries printer and kind, never the measurements.
+"Another printer", and said so. A saved look carries printer and kind, never the measurements or the tick for the size.
 
 **Another printer** runs the very same code as before.
 

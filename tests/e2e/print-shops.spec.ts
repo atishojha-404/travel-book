@@ -60,6 +60,12 @@ test('a real trip for each printer: the page size is changed by the app’s own 
   for (const p of pdf.getPages()) { expect(p.getWidth()).toBeCloseTo(pt(210), 1); expect(p.getHeight()).toBeCloseTo(pt(297), 1) }
 
   await card.getByRole('radio', { name: /^WhiteWall/ }).check()
+  // A4 is no size of theirs, until the person says that it is.
+  await expect(card.getByTestId('printer-size')).toBeVisible()
+  const tick = card.getByRole('checkbox', { name: '210 × 297 mm is the size on WhiteWall’s own page' })
+  await tick.focus(); await page.keyboard.press('Space')
+  await expect(tick).toBeChecked(); await expect(tick).toBeFocused()
+  await expect(card.getByTestId('printer-size')).toHaveCount(0)
   await card.getByRole('spinbutton', { name: 'Spine width (mm)' }).fill('11')
   await expect(card.getByTestId('printer-spine')).toHaveCount(0)
   const zip = await make(page, 'whitewall.zip')
@@ -78,6 +84,27 @@ test('a real trip for each printer: the page size is changed by the app’s own 
   await expect(page.getByRole('region', { name: 'Booklet to print at home' })).toBeInViewport()
   expect(errors).toEqual([])
   expect(outside).toEqual([])
+})
+
+test('what is too near the edge is named, shown in Edit, and gone when the pages are laid out again', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await toExport(page)
+  const card = page.getByRole('region', { name: 'Where will you print this?' }), edge = card.getByTestId('printer-edge')
+  await card.getByRole('radio', { name: /^Prodigi/ }).check()
+  await expect(edge).toContainText('nearer than 10 mm')
+  await edge.getByRole('button', { name: 'Set the safe margin to 10 mm' }).click()
+  await expect(edge).toContainText('still too near')
+  await expect(edge.getByRole('listitem').first()).toBeVisible()
+  await edge.getByRole('listitem').getByRole('button').first().click()
+  await expect(page.getByTestId('editor')).toBeVisible()
+  await page.getByRole('button', { name: 'Pick', exact: true }).click()
+  await page.getByRole('button', { name: 'Rebuild layout' }).click()
+  await page.getByRole('button', { name: 'Replace my layout' }).click()
+  await expect(page.getByTestId('editor')).toBeVisible()
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  await expect(card.getByRole('radio', { name: /^Prodigi/ })).toBeChecked()
+  await expect(edge).toHaveCount(0)
 })
 
 test('on a small phone the card fits, and works by keyboard', async ({ page }) => {
@@ -108,7 +135,7 @@ test('under a finger everything of a chosen printer is big enough', async ({ bro
   await card.getByText(/^Looking for/).tap()
   for (const who of [/^Prodigi/, /^WhiteWall/]) {
     await card.getByRole('radio', { name: who }).check()
-    const small = await card.locator('a, button, select, summary, input:not([type=radio]), label:has(input[type=radio])').evaluateAll((all) =>
+    const small = await card.locator('a, button, select, summary, input:not([type=radio], [type=checkbox]), label:has(input:is([type=radio], [type=checkbox]))').evaluateAll((all) =>
       all.flatMap((e) => { const { width: w, height: h } = e.getBoundingClientRect(); return w < 43.5 || h < 43.5 ? [`${e.textContent} ${w}x${h}`] : [] }))
     expect(small).toEqual([])
   }

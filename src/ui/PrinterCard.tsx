@@ -1,12 +1,12 @@
 // "Where will you print this?" on the Export screen: who prints the book, what that printer asks for, what the app can't do
 // of it, and the book checked against its rules.
-import { useState, type ReactNode } from 'react'
+import { useRef, useState, type ReactNode } from 'react'
 import { CircleCheck, Info, TriangleAlert } from 'lucide-react'
 import type { Book } from '../core/model'
 import { setPrintMargins } from '../core/ops'
 import { coverPlan } from '../core/pdf/printerFiles'
 import type { PrintIssue } from '../core/printCheck'
-import { AT_HOME, MEASURE_LIMITS, measureFor, printerOf, rulesChanged, setMeasure, setPrinter, unknownPrinter, type ChosenPrinter } from '../core/printerChoice'
+import { AT_HOME, MEASURE_LIMITS, confirmSize, measureFor, printerOf, rulesChanged, setMeasure, setPrinter, sizeConfirmed, unknownPrinter, type ChosenPrinter } from '../core/printerChoice'
 import type { Finding } from '../core/printerCheck'
 import { NOT_OFFERED, PRINTERS, asksOf } from '../core/printers'
 import { PAGE_PRESETS } from '../core/units'
@@ -72,28 +72,44 @@ function ForPrinter({ chosen, disabled, findings, counts, onTrim, onShow, onPrin
   const { book, apply } = useBook()
   const { printer, kind } = chosen
   const against = findings.filter((f) => f.severity === 'against').length
+  const status = useRef<HTMLParagraphElement>(null)
+  /** For a button that goes away with what it puts right: the focus goes to the line that says how the book stands now. */
+  const settle = (act: () => void) => () => { act(); status.current?.focus() }
 
   const wayOut = (f: Finding): ReactNode => {
-    if (f.id === 'size') return onTrim && (
+    if (f.id === 'size' || f.id === 'size-own') return (
       <>
-        <SizeChange key={`${printer.id} ${kind.id}`} book={book} chosen={chosen} disabled={disabled} onTrim={onTrim} />
-        {book.safe < printer.safe && <span className="tb-hint">Set the safe margin to {printer.safe} mm first (below), so that the new pages keep to it.</span>}
-      </>
-    )
-    if (f.id === 'quality') return <Button size="sm" disabled={disabled} onClick={onPrintQuality}>Use Print quality</Button>
-    if (f.id !== 'edge') return null
-    return (
-      <>
-        {f.show && onShow && <Button size="sm" onClick={() => onShow(f.show!)}>Show the first</Button>}
-        {book.safe < printer.safe && (
+        <label className="tb-export__choice">
+          <input type="checkbox" checked={sizeConfirmed(book)} disabled={disabled} onChange={(e) => apply(confirmSize(e.target.checked))} />
+          <span>{+book.trim.w.toFixed(1)} × {+book.trim.h.toFixed(1)} mm is the size on {printer.name}’s own page</span>
+        </label>
+        {f.id === 'size' && onTrim && (
           <>
-            <Button size="sm" disabled={disabled} onClick={() => apply(setPrintMargins({ safe: printer.safe }))}>Set the safe margin to {printer.safe} mm</Button>
-            <span className="tb-hint">The pages stay as they are: it moves the guide lines in Edit, and counts when pages are laid out again.</span>
+            <SizeChange key={`${printer.id} ${kind.id}`} book={book} chosen={chosen} disabled={disabled} onTrim={onTrim} />
+            {book.safe < printer.safe && <span className="tb-hint">Set the safe margin to {printer.safe} mm first (below), so that the new pages keep to it.</span>}
           </>
         )}
       </>
     )
+    if (f.id === 'quality') return <Button size="sm" disabled={disabled} onClick={settle(onPrintQuality)}>Use Print quality</Button>
+    if (f.id === 'fold') {
+      const flat = printer.kinds.find((k) => !k.noSpreads)
+      return (
+        <>
+          {f.show && onShow && <Button size="sm" onClick={() => onShow(f.show!)}>Show the first</Button>}
+          {flat && <Button size="sm" disabled={disabled} onClick={settle(() => apply(setPrinter(printer.id, flat.id)))}>Choose {flat.label}</Button>}
+          <span className="tb-hint">{flat ? `${flat.label} books are made for such pictures. Or keep this kind of book: in` : 'In'} Edit, choose the picture and press “Back to one page”.</span>
+        </>
+      )
+    }
+    return f.id === 'edge' ? <EdgeWays finding={f} chosen={chosen} disabled={disabled} onShow={onShow} /> : null
   }
+  const cannot = (
+    <ul className="tb-printer__list" data-testid="printer-cannot">
+      {printer.cannot.map((a) => <li key={a}>{a}</li>)}
+      <li>How sharp your photos are is told under Check before printing, below. Faces near an edge or the fold are not looked for.</li>
+    </ul>
+  )
 
   return (
     <div className="tb-printer__part">
@@ -113,13 +129,16 @@ function ForPrinter({ chosen, disabled, findings, counts, onTrim, onShow, onPrin
       </fieldset>
 
       <h3>Your book against its rules</h3>
-      <p role="status" data-testid="printer-status" className="tb-printer__status">
-        {against ? `${plural(against, 'thing')} to put right for ${printer.name}` : <><CircleCheck className="tb-export__ok" aria-hidden="true" /> Nothing goes against the rules the app knows</>}
+      <p ref={status} tabIndex={-1} role="status" data-testid="printer-status" className="tb-printer__status">
+        {against ? `${plural(against, 'thing')} to put right for ${printer.name}`
+          : <><CircleCheck className="tb-export__ok" aria-hidden="true" /> <span>Nothing the app can check goes against the rules. It can’t meet or check these:</span></>}
       </p>
+      {!against && cannot}
       {findings.length > 0 && (
         <ul aria-label="Printer rules" className="tb-check__list">
           {findings.map((f, i) => (
-            <li key={`${f.id}${i}`} data-testid={`printer-${f.id}`} className={`tb-check__row tb-check__row--${f.severity === 'against' ? 'warn' : 'note'}`}>
+            // The tick for the page size is one box, whichever way it stands: it keeps its place and the focus.
+            <li key={f.id === 'size-own' ? 'size0' : `${f.id}${findings.slice(0, i).filter((x) => x.id === f.id).length}`} data-testid={`printer-${f.id}`} className={`tb-check__row tb-check__row--${f.severity === 'against' ? 'warn' : 'note'}`}>
               <span className="tb-check__severity">{f.severity === 'against' ? <><TriangleAlert aria-hidden="true" />Put right</> : <><Info aria-hidden="true" />Good to know</>}</span>
               <span className="tb-printer__text">{f.text}</span>
               <span className="tb-printer__ways">{wayOut(f)}</span>
@@ -127,17 +146,50 @@ function ForPrinter({ chosen, disabled, findings, counts, onTrim, onShow, onPrin
           ))}
         </ul>
       )}
+      {against > 0 && <><p className="tb-export__flat">The app can’t meet or check these:</p>{cannot}</>}
       {printer.cover && counts.map((pages) => <CoverFields key={pages} pages={pages} chosen={chosen} disabled={disabled} />)}
 
-      <h3>What the app does for {printer.name}</h3>
+      <h3>What {printer.name} asks for</h3>
+      <p className="tb-hint tb-export__note">The app makes the files in this form. The page size, things near an edge or the fold, photos that are too small and files that come out too big are yours to put right.</p>
       <ul className="tb-printer__list">{asksOf(printer, kind).map((a) => <li key={a}>{a}</li>)}</ul>
-      <h3>What it can’t do, or isn’t sure of</h3>
-      <ul className="tb-printer__list">{printer.cannot.map((a) => <li key={a}>{a}</li>)}</ul>
       <p className="tb-printer__source">
         Rules read on {day(printer.checked)}; they may have changed since. <strong>Check their page before you pay</strong>: {printer.links.map((l, i) => <span key={l.url}>{i > 0 && ', '}<Out url={l.url}>{l.label}</Out></span>)}.
       </p>
       <p className="tb-hint tb-export__note">Travel Book has nothing to do with {printer.name}, and nobody there has seen its files. Look at the printer’s own preview, and order one copy first.</p>
     </div>
+  )
+}
+
+/** Something too near an edge: the margin set for the pages to come, and what is too near now, page by page. */
+function EdgeWays({ finding, chosen: { printer, kind }, disabled, onShow }: { finding: Finding; chosen: ChosenPrinter; disabled: boolean; onShow?(issue: PrintIssue): void }) {
+  const { book, apply } = useBook()
+  const short = book.safe < printer.safe || book.gutterSafe < kind.fold
+  const [open, setOpen] = useState(!short), summary = useRef<HTMLElement>(null)
+  const set = () => {
+    apply(setPrintMargins({ safe: Math.max(book.safe, printer.safe), gutterSafe: Math.max(book.gutterSafe, kind.fold) }))
+    setOpen(true)
+    summary.current?.focus() // the button goes
+  }
+  return (
+    <>
+      {finding.show && onShow && <Button size="sm" onClick={() => onShow(finding.show!)}>Show the first</Button>}
+      {short && <Button size="sm" disabled={disabled} onClick={set}>Set the {book.gutterSafe < kind.fold ? 'margins' : 'safe margin'} to {printer.safe} mm</Button>}
+      <span className="tb-hint">
+        {short ? 'The pages stay as they are: it moves the guide lines in Edit, and counts when pages are laid out again.'
+          : 'The margin is set, but these are still too near. In Edit, move them inside the guide lines or make them smaller. Or press “Rebuild layout” in Pick: it lays out every page again and replaces your page edits.'}
+      </span>
+      <details className="tb-printer__where" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
+        <summary ref={summary}>What is too near, page by page</summary>
+        <ul>
+          {finding.where?.map(({ label, what, show }) => (
+            <li key={label}>
+              <span>{label}: {what}</span>
+              {show && onShow && <Button size="sm" aria-label={`Show ${label.replace(/^[A-Z]/, (c) => c.toLowerCase())}`} onClick={() => onShow(show)}>Show</Button>}
+            </li>
+          ))}
+        </ul>
+      </details>
+    </>
   )
 }
 
@@ -169,7 +221,7 @@ function CoverFields({ pages, chosen, disabled }: { pages: number; chosen: Chose
   return (
     <fieldset disabled={disabled} className="tb-export__fieldset tb-printer__cover">
       <legend>Cover for {pages} pages</legend>
-      <p className="tb-hint tb-export__note">Copy these from {chosen.printer.name}’s page once you have chosen size, paper and {pages} pages there. The cover file is now {+plan.sheet.w.toFixed(1)} × {+plan.sheet.h.toFixed(1)} mm.</p>
+      <p className="tb-hint tb-export__note">Copy these from {chosen.printer.name}’s page once you have chosen size, paper and {pages} pages there. They count for this page size and page count: when either changes, you are asked again. The cover file is now {+plan.sheet.w.toFixed(1)} × {+plan.sheet.h.toFixed(1)} mm.</p>
       <div className="tb-export__margins">
         {field('spineMm', 'Spine width (mm)', plan.spineMm)}
         {field('coverW', 'Cover file width (mm), if it differs', plan.sheet.w)}

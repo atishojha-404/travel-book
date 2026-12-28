@@ -9,6 +9,7 @@ import type { Book, Box, Element, FilterId, FrameId, HomePrint, Page, PageKind, 
 import { PIECE_FIELDS } from './pieces'
 import { uid, markUsed } from './model'
 import { samePaper, stylePaper } from './styles'
+import { printerForTrim } from './printerChoice'
 import { PRINT_MARGIN_LIMITS, REACH_MM } from './units'
 
 export { PRINT_MARGIN_LIMITS }
@@ -311,7 +312,7 @@ export const addUserSticker = (s: { id: string; relPath: string }): Op => b =>
 
 /** Page (trim) size. Does not touch the layout; re-run autoLayout for pages already built. */
 export const setTrim = (trim: Book['trim']): Op => b =>
-  b.trim.w === trim.w && b.trim.h === trim.h && b.trim.preset === trim.preset ? b : repairPanoramas({ ...withPageNoted(b), trim: { ...trim } }, true)
+  b.trim.w === trim.w && b.trim.h === trim.h && b.trim.preset === trim.preset ? b : repairPanoramas({ ...withPageNoted(b), trim: { ...trim }, ...(b.printer ? { printer: printerForTrim(b.printer, trim) } : {}) }, true)
 
 /** A book to go back or forth to, whether the step between it and the next was a choice of photos, and of which visit. */
 interface Step { book: Book; choice: boolean; visit?: object }

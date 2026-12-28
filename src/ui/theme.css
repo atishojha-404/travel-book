@@ -3988,7 +3988,7 @@ html:not([data-size='wide']) .tb-editor__main {
   padding: var(--tb-space-3) max(var(--tb-space-3), env(safe-area-inset-right)) max(var(--tb-space-5), env(safe-area-inset-bottom)) max(var(--tb-space-3), env(safe-area-inset-left));
 }
 
-[data-size='small'] .tb-export > .tb-card {
+[data-size='small'] :is(.tb-export, .tb-printer__booklet) > .tb-card {
   padding: var(--tb-space-4);
 }
 
@@ -4237,6 +4237,37 @@ html:not([data-size='wide']) .tb-editor__main {
 .tb-booklet__split { flex-wrap: wrap; align-items: center; margin-top: var(--tb-space-2); cursor: default; }
 .tb-booklet__split input[type='checkbox'] { margin: 0; }
 .tb-booklet__steps { margin: var(--tb-space-3) 0; padding-inline-start: var(--tb-space-5); }
+
+/* Where will you print this? (Export). */
+.tb-printer__part { margin-top: var(--tb-space-4); display: flex; flex-direction: column; align-items: flex-start; gap: var(--tb-space-3); }
+.tb-printer__part > * { box-sizing: border-box; max-width: 100%; }
+.tb-printer__part > :is(fieldset, ul, .tb-callout) { width: 100%; }
+.tb-printer__part h3 { margin: var(--tb-space-2) 0 0; font-size: var(--tb-fs-md); }
+.tb-printer .tb-callout__body { display: flex; flex-direction: column; align-items: flex-start; gap: var(--tb-space-2); }
+.tb-printer__status { display: flex; align-items: center; gap: var(--tb-space-2); margin: 0; }
+.tb-printer .tb-check__row { grid-template-columns: 8.5em minmax(0, 1fr); align-items: start; }
+.tb-printer__text { overflow-wrap: anywhere; }
+.tb-printer__ways { grid-column: 2; display: flex; flex-wrap: wrap; align-items: center; gap: var(--tb-space-2); }
+.tb-printer__ways:empty { display: none; }
+.tb-printer__ways .tb-select { max-width: 100%; }
+.tb-printer__ways > .tb-export__choice { width: 100%; }
+.tb-printer__status:focus:not(:focus-visible) { outline: none; }
+.tb-printer__where { width: 100%; }
+.tb-printer__where ul { margin: var(--tb-space-2) 0 0; padding: 0; list-style: none; display: grid; gap: var(--tb-space-2); }
+.tb-printer__where li { display: flex; align-items: center; justify-content: space-between; gap: var(--tb-space-3); }
+.tb-printer__where li > span { min-width: 0; overflow-wrap: anywhere; }
+[data-size='small'] .tb-printer .tb-check__row { grid-template-columns: minmax(0, 1fr); gap: var(--tb-space-2); }
+[data-size='small'] .tb-printer__ways { grid-column: 1; }
+.tb-printer__list { margin: 0; padding-inline-start: var(--tb-space-5); display: grid; gap: var(--tb-space-1); }
+.tb-printer__source { margin: 0; }
+.tb-printer__cover legend { padding: 0; font-weight: 600; }
+.tb-printer__cover .tb-export__margin { flex-wrap: wrap; gap: var(--tb-space-1) var(--tb-space-3); }
+.tb-printer__cover .tb-export__margin > span { min-width: min(260px, 100%); }
+.tb-printer__cover .tb-export__margins { margin-top: var(--tb-space-2); }
+.tb-printer__more { margin-top: var(--tb-space-4); }
+.tb-printer__more ul { margin: var(--tb-space-2) 0 0; padding-inline-start: var(--tb-space-5); }
+.tb-printer__against { font-weight: 600; }
+.tb-printer__booklet:focus { outline: none; }
 
 /* The More prompts dialog: one button per prompt. */
 .tb-prompts { display: flex; flex-direction: column; gap: 2px; margin: 8px 0; max-height: 50vh; overflow-y: auto; }
@@ -5095,6 +5126,17 @@ html:not([data-size='wide']) .tb-editor__main {
 /* ---------- Where a finger is the main way to point: everything pressed is at least 44 px ----------
    By the device, not by the last press: nothing may grow under a finger at its first touch. */
 @media (pointer: coarse) {
+  .tb-printer summary {
+    padding-block: 12px;
+  }
+
+  .tb-printer a {
+    display: inline-flex;
+    align-items: center;
+    min-width: 44px;
+    min-height: 44px;
+  }
+
   .tb-btn,
   .tb-step,
   .tb-input,

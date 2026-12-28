@@ -3,7 +3,7 @@
 // volumes, and each as one PDF or as an inside file plus a wide cover sheet for a print shop; written to
 // <trip>/exports/ or downloaded (several files as one zip). Runs entirely in the browser.
 import { Zip, ZipPassThrough } from 'fflate'
-import { PDFDocument } from 'pdf-lib'
+import { PDFDocument, type PDFPage } from 'pdf-lib'
 import type { Book, CrewMember, ExportSettings, Page } from '../model'
 import { mmToPt } from '../units'
 import { downloadBlob } from '../../platform/download'
@@ -21,7 +21,7 @@ export type { ExportProgress, ExportResult } from './plan'
 const abortError = () => new DOMException('Export cancelled', 'AbortError')
 
 /** `pages`: what to draw (default: `dedicateTo`'s copy of the book). */
-interface RunOptions { cache?: AssetCache; signal?: AbortSignal; onPage?(): void; pages?: Page[] }
+interface RunOptions { cache?: AssetCache; signal?: AbortSignal; onPage?(): void; pages?: Page[]; /** Run on each page once it is drawn. */ finish?(page: PDFPage, index: number): void }
 
 export async function buildPdf(book: Book, s: ExportSettings, deps: ExportDeps, dedicateTo: CrewMember | null, run: RunOptions = {}): Promise<Uint8Array> {
   const doc = await PDFDocument.create()
@@ -42,6 +42,7 @@ export async function buildPdf(book: Book, s: ExportSettings, deps: ExportDeps, 
     const ctx = { doc, page, pageIndex: i, book, deps, dpi: EXPORT_DPI[s.quality], quality: JPEG_QUALITY[s.quality], cache, embedded }
     await drawBackground(ctx, p)
     for (const el of p.elements) await drawElement(ctx, el)
+    run.finish?.(page, i)
     run.onPage?.()
   }
   if (run.signal?.aborted) throw abortError()

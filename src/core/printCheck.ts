@@ -3,7 +3,7 @@ import type { Book, Box, Element, Page } from './model'
 import { rotatedBounds } from './layout/diary'
 import { pageSide } from './layout/spreads'
 import { isPanoramaHalf } from './layout/panorama'
-import { coverForCopy } from './pdf/plan'
+import { copyPages, coverForCopy } from './pdf/plan'
 import { PT_TO_MM, pictureWindowBox } from './style'
 import { captionLook } from './styles'
 import { QR_QUIET, qrModules, qrScanWidth } from './qrCode'
@@ -107,8 +107,11 @@ function blurry(book: Book, at: Where, byId: Map<string, MediaItem>, photoId: st
   return null
 }
 
+/** For a printer's own distances: how far over the line is let pass, and whether tape and drawings are named too (as notes). */
+export interface Strict { distances?: Pick<Book, 'safe' | 'gutterSafe'>; slackMm?: number; decor?: boolean }
+
 /** The checks of one page, in page, element, then check order. `inside` is false for the cover and back, which have no fold. */
-function pageIssues(book: Book, page: Page, at: Where, side: 'left' | 'right', inside: boolean, byId: Map<string, MediaItem>, only: 'copy-cover' | 'all'): PrintIssue[] {
+function pageIssues(book: Book, page: Page, at: Where, side: 'left' | 'right', inside: boolean, byId: Map<string, MediaItem>, only: 'copy-cover' | 'all', { slackMm = TOLERANCE_MM, decor = false }: Strict = {}): PrintIssue[] {
   const out: PrintIssue[] = []
   const safe = inside ? safeBox(book, side) : { x: book.safe, y: book.safe, w: book.trim.w - 2 * book.safe, h: book.trim.h - 2 * book.safe }
   const all = only === 'all'
@@ -128,8 +131,8 @@ function pageIssues(book: Book, page: Page, at: Where, side: 'left' | 'right', i
       const reach = el.type === 'photo' && el.rotation === 0
         ? { l: b.x <= -book.bleed + REACH_MM, r: b.x + b.w >= book.trim.w + book.bleed - REACH_MM, t: b.y <= -book.bleed + REACH_MM, b: b.y + b.h >= book.trim.h + book.bleed - REACH_MM }
         : { l: false, r: false, t: false, b: false }
-      const left = b.x < safe.x - TOLERANCE_MM, right = b.x + b.w > safe.x + safe.w + TOLERANCE_MM
-      const edge = (b.y < safe.y - TOLERANCE_MM && !reach.t) || (b.y + b.h > safe.y + safe.h + TOLERANCE_MM && !reach.b)
+      const left = b.x < safe.x - slackMm, right = b.x + b.w > safe.x + safe.w + slackMm
+      const edge = (b.y < safe.y - slackMm && !reach.t) || (b.y + b.h > safe.y + safe.h + slackMm && !reach.b)
         || (inside ? (innerLeft ? right && !reach.r : left && !reach.l) : (left && !reach.l) || (right && !reach.r))
       if (edge) add(issue(at, 'edge', 'warn', el.id, `${what} runs into the edge and may be trimmed`, st))
       if (all && el.type === 'photo' && el.panorama?.half === 'left') {
@@ -148,6 +151,11 @@ function pageIssues(book: Book, page: Page, at: Where, side: 'left' | 'right', i
         const note = issue(at, 'edge', 'note', el.id, 'This book has no bleed, so a photo to the page edge may show a thin white line when trimmed', st)
         add({ ...note, key: `${note.key}:no-bleed` })
       }
+    }
+    if (decor && (el.type === 'tape' || el.type === 'doodle')) {
+      const b = rotatedBounds(el.box, el.rotation)
+      if (b.x < safe.x - slackMm || b.y < safe.y - slackMm || b.x + b.w > safe.x + safe.w + slackMm || b.y + b.h > safe.y + safe.h + slackMm)
+        add(issue(at, 'edge', 'note', el.id, `${el.type === 'tape' ? 'Tape' : 'A drawing'} runs into the edge and may be trimmed`, st))
     }
     if (el.type === 'qr') {
       // a code is checked wherever elements are, copy covers included
@@ -189,6 +197,13 @@ function copyCovers(book: Book): { page: Page; id: string; label: string }[] {
   })
 }
 
+/** The dedication page of each friend's copy: only what the export writes there, as the rest is on the book's own page. */
+function copyDedications(book: Book): { page: Page; index: number; id: string; label: string }[] {
+  return book.crew.flatMap((m) => copyPages(book, m).flatMap((page, index) => (page.kind !== 'dedication' ? [] : [{
+    page: { ...page, elements: page.elements.filter((e) => e.type === 'text' && e.role?.startsWith('dedication-')) }, index, id: m.id, label: `${m.name.trim() || 'Friend'}'s dedication`,
+  }])))
+}
+
 /** Cover photo ids, by element id ('' for the background), on the book's own cover. */
 function coverPhotos(book: Book): Map<string, string> {
   const own = book.pages.find((p) => p.kind === 'cover')
@@ -199,20 +214,24 @@ function coverPhotos(book: Book): Map<string, string> {
   return m
 }
 
-export function printCheck(book: Book, items: MediaItem[], opts: { copies: boolean }): PrintIssue[] {
+export function printCheck(book: Book, items: MediaItem[], opts: { copies: boolean } & Strict): PrintIssue[] {
   const byId = new Map(items.map((i) => [i.id, i]))
+  // Friends' covers are laid out by the book's own margins, whatever they are measured against.
+  const against = opts.distances ? { ...book, ...opts.distances } : book
   const out = book.pages.flatMap((page, index) =>
-    pageIssues(book, page, { pageId: page.id, label: pageLabel(book, index) }, pageSide(index), !isOuterPage(page), byId, 'all'))
+    pageIssues(against, page, { pageId: page.id, label: pageLabel(book, index) }, pageSide(index), !isOuterPage(page), byId, 'all', opts))
   if (!opts.copies) return out
 
   const own = book.pages.find((p) => p.kind === 'cover')
-  const ownIssues = own ? pageIssues(book, own, { pageId: own.id, label: 'Cover' }, 'right', false, byId, 'copy-cover') : []
+  const ownIssues = own ? pageIssues(against, own, { pageId: own.id, label: 'Cover' }, 'right', false, byId, 'copy-cover', opts) : []
   const same = new Set(ownIssues.map((i) => `${i.check}|${i.elId}|${i.message}`))
   for (const { page, label, id } of copyCovers(book)) {
-    for (const i of pageIssues(book, page, { pageId: null, label, copyId: id }, 'right', false, byId, 'copy-cover')) {
+    for (const i of pageIssues(against, page, { pageId: null, label, copyId: id }, 'right', false, byId, 'copy-cover', opts)) {
       if (!same.has(`${i.check}|${i.elId}|${i.message}`)) out.push(i)
     }
   }
+  // Written inside the book's own margins, so only a printer's distances can find anything there.
+  if (opts.distances) for (const { page, index, label, id } of copyDedications(book)) out.push(...pageIssues(against, page, { pageId: null, label, copyId: id }, pageSide(index), true, byId, 'all', opts))
   return out
 }
 

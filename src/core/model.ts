@@ -142,12 +142,21 @@ export const HOME_PAPERS = ['A4', 'Letter', 'A3', 'Tabloid'] as const
 export const HOME_TURNS = ['short', 'long', 'hand'] as const
 /** The booklet to print at home; what is missing means "work it out / use the default". */
 export interface HomePrint { paper?: (typeof HOME_PAPERS)[number]; turn?: (typeof HOME_TURNS)[number]; /** By hand: the stack goes back in as it lies, not turned over, so the last sheet's back comes first. */ stackAsItLies?: true }
+/** What a printer's page says for a book of `pages` pages of `w` × `h` mm: the spine, and the whole cover file where it is given. */
+export interface CoverMeasure { pages: number; w: Mm; h: Mm; spineMm?: Mm; coverW?: Mm; coverH?: Mm }
+/**
+ * Who prints the book (see printers.ts): `kind` of book there, and the number of the rules it was chosen by. `size`: the person
+ * said that this page size, which the app's rules don't list, is from the printer's own page.
+ */
+export interface BookPrinter { id: string; kind?: string; rules?: number; size?: { w: Mm; h: Mm }; measures?: CoverMeasure[] }
 export interface Book {
   version: 1; title: string; author: string; dateRange: [string, string] | null
   theme: StyleId; cover?: CoverChoice; backCover?: BackChoice; trim: { w: Mm; h: Mm; preset: string }; bleed: Mm; safe: Mm; gutterSafe: Mm
   copyNameOnCover?: boolean
   printShop?: PrintShop
   homePrint?: HomePrint
+  /** Absent: a printer the app has no rules for ("Another printer"). */
+  printer?: BookPrinter
   pageLook?: PageLook
   /** The book language; absent means English. */
   lang?: Exclude<LangId, 'en'>

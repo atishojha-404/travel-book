@@ -38,7 +38,7 @@ export function placePage(trim: { w: Mm; h: Mm }, paper: HomePaper): { scale: nu
 
 const endsWithBack = (pages: Page[]): boolean => pages.length > 1 && pages[pages.length - 1].kind === 'back'
 /** For splitting, which gives every volume the last page: a book without a back cover gets an empty one. */
-const withBack = (pages: Page[]): Page[] => (endsWithBack(pages) ? pages : [...pages, { id: uid(), kind: 'back', background: 'plain', elements: [] }])
+export const withBack = (pages: Page[]): Page[] => (endsWithBack(pages) ? pages : [...pages, { id: uid(), kind: 'back', background: 'plain', elements: [] }])
 
 /**
  * A copy's pages, booklet by booklet, each a multiple of 4: blanks go before the back cover, or at the end of a book

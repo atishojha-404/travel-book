@@ -1,6 +1,6 @@
 // Progress model for opening a trip folder: pure helpers, no UI. The phases carry fixed weights so the bar moves
 // steadily from listing through reading to thumbnails.
-export type OpenPhase = 'listing' | 'reading' | 'thumbnails' | 'done'
+export type OpenPhase = 'listing' | 'reading' | 'comparing' | 'thumbnails' | 'done'
 
 export interface OpenProgress {
   phase: OpenPhase
@@ -12,12 +12,16 @@ export interface OpenProgress {
 
 export const PHASE_WEIGHTS: Record<'listing' | 'reading' | 'thumbnails', number> = { listing: 5, reading: 15, thumbnails: 80 }
 
+/** The phase as a step of the way: comparing photos is a short part of reading, and moves only its own count. */
+export const stepOf = (phase: Exclude<OpenPhase, 'done'>) => (phase === 'comparing' ? 'reading' : phase)
+
 const ORDER = ['listing', 'reading', 'thumbnails'] as const
 
 /** 0..100 across all phases, or null while the listing total is still unknown (indeterminate). */
 export function overallPercent(p: OpenProgress): number | null {
   if (p.phase === 'done') return 100
   if (p.phase === 'listing' && p.total === null) return null
+  if (p.phase === 'comparing') return PHASE_WEIGHTS.listing
   let base = 0
   for (const ph of ORDER) {
     if (ph === p.phase) break

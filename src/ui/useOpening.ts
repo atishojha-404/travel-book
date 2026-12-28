@@ -13,7 +13,7 @@ import type { Incoming } from '../platform/incoming'
 import { askToKeepStorage } from '../platform/keepStorage'
 import { missingPart } from '../platform/missingPart'
 import { readFolderProject, readProjectText, restoreStickers, saveProject, SaveCancelled, type FolderProject } from '../platform/project'
-import { errorText, scanFolder, type ScanFailure, type ScanResult } from '../platform/scan'
+import { errorText, scanFolder, type ScanFailure, type ScanPhase, type ScanResult } from '../platform/scan'
 import { cacheThumb, clearAutosave, clearFolderAutosaves, dropLegacyThumbs, findAutosave, getThumb, loadAutosave, thumbKey, type FoundAutosave } from '../platform/store'
 import { ThumbnailQueue, type Thumb } from '../platform/thumbs'
 import { getTrip } from '../platform/trips'
@@ -98,8 +98,6 @@ export function useOpening() {
   const [key, setKey] = useState<string | null>(null)
   const [resume, setResume] = useState<Resume | null>(null)
   const [initial, setInitial] = useState<{ book: Book; auto: boolean; savedProject: Book | null; backup?: Backup; continued?: boolean } | null>(null)
-  /** What reading the trip has to say, until it is closed. */
-  const [said, setSaid] = useState<string | null>(null)
   const [relinkInfo, setRelinkInfo] = useState<RelinkInfo | null>(null)
   // Set while saving would replace a travelbook.json the user has not seen or chosen: asked once before the first save.
   const overwriteWarning = useRef<string | null>(null)
@@ -153,7 +151,7 @@ export function useOpening() {
     queue.current = new ThumbnailQueue()
     batches.current = 0
     setFolder(f); setItems([]); setVideos([]); setFailures([]); setPhase('scanning'); setThumbCount(0)
-    setKey(null); setResume(null); setInitial(null); setResumeError(null); setRelinkInfo(null); setSaid(null)
+    setKey(null); setResume(null); setInitial(null); setResumeError(null); setRelinkInfo(null)
     overwriteWarning.current = null
     counted.current = 0
     // Progress updates are throttled; a value still pending from an older open is dropped.
@@ -161,7 +159,7 @@ export function useOpening() {
     const scanSink = throttled<OpenProgress>((p) => { if (live()) setScanProgress(p) }, 100)
     let last: OpenProgress = { phase: 'listing', done: 0, total: null, phaseStartedAt: Date.now(), failures: 0 }
     setScanProgress(last); setNow(Date.now())
-    const onProgress = (ph: 'listing' | 'reading', done: number, total: number | null) => {
+    const onProgress = (ph: ScanPhase, done: number, total: number | null) => {
       if (ph !== last.phase) scanSink.flush() // the phase that ended shows its final count
       last = { phase: ph, done, total, phaseStartedAt: ph === last.phase ? last.phaseStartedAt : Date.now(), failures: 0 }
       scanSink.push(last)
@@ -182,7 +180,6 @@ export function useOpening() {
     setVideos(scan.videos)
     setFailures(scan.failures)
     setKey(scan.key)
-    if (scan.uncompared) setSaid(`${scan.uncompared === 1 ? '1 photo may be here twice: it is' : `${scan.uncompared} photos may be here twice: they are`} too large to compare, so both are offered.`)
     setPhase('thumbnails')
     // Someone who downloaded an album may open the folder its zips are in.
     if (!scan.items.length && scan.zips && !f.device && pickedFile === undefined && !(await f.getFile('travelbook.json').catch(() => null))) {
@@ -321,7 +318,7 @@ export function useOpening() {
     run.current++
     queue.current?.dispose()
     setFolder(null); setItems([]); setVideos([]); setFailures([]); setPhase('idle'); setError(null); setKey(null)
-    setResume(null); setInitial(null); setResumeError(null); setRelinkInfo(null); setSaid(null)
+    setResume(null); setInitial(null); setResumeError(null); setRelinkInfo(null)
   }
 
   // The opening view replaces the start card until the resume prompt or the workspace is ready to show.
@@ -338,7 +335,7 @@ export function useOpening() {
       : null
 
   return {
-    folder, items, videos, failures, phase, error, setError, resume, resumeError, initial, relinkInfo, said, setSaid, key, assets, features: features.current,
+    folder, items, videos, failures, phase, error, setError, resume, resumeError, initial, relinkInfo, key, assets, features: features.current,
     thumbCount, now, opening, progress, ask, setAsk, persist, openTrip, begin, startFresh, close, addPhotos,
   }
 }

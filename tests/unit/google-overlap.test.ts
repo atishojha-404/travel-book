@@ -7,7 +7,7 @@ import { copyPhotos, copySummary } from '../../src/platform/copyPhotos'
 import { deviceFolder } from '../../src/platform/deviceFolder'
 import { folderFromFiles } from '../../src/platform/folder'
 import { readZips } from '../../src/platform/incoming'
-import { scanFolder } from '../../src/platform/scan'
+import { scanFolder, type ScanProgress } from '../../src/platform/scan'
 import { createTrip, getPhoto, getTrip, type DeviceTrip } from '../../src/platform/trips'
 import { reset } from './idb-maps'
 import { sidecar } from '../fixtures/takeout'
@@ -100,17 +100,12 @@ describe('the same photo twice', () => {
     expect(Object.keys(all)).toEqual(['same'])
     expect(copySummary(r)).toContain('1 photo came more than once, and is used once.')
   })
-  it('in a folder contents are compared too; one too large for that is kept, and counted', async () => {
+  it('in a folder contents are compared too', async () => {
     const f = (a: string, b: string) => ({ [`${G}Goa/a.jpg`]: a, [`${G}Goa/a.jpg.json`]: sidecar('a.jpg', HIS), [`${G}Photos from 2024/a.jpg`]: b, [`${G}Photos from 2024/a.jpg.json`]: sidecar('a.jpg', HIS) })
     expect((await scanned(f('one', 'two'))).items.map((i) => i.standIn)).toEqual([undefined, undefined])
     expect((await scanned(f('one', 'one and more'))).items.map((i) => i.standIn)).toEqual([undefined, undefined])
     expect((await scanned(f('one and more', 'one'))).items.map((i) => i.standIn)).toEqual([undefined, undefined])
-    const same = await scanned(f('one', 'one'))
-    expect([same.items.map((i) => i.standIn), same.uncompared]).toEqual([[undefined, `${G}Goa/a.jpg`], 0])
-    const folder = unpacked(f('one', 'one')), list = folder.list.bind(folder)
-    folder.list = async function* () { for await (const e of list()) yield /jpg$/.test(e.relPath) ? { ...e, size: 60e6 } : e }
-    const large = await scanFolder(folder, async () => NONE)
-    expect([large.items.map((i) => i.standIn), large.uncompared]).toEqual([[undefined, undefined], 1])
+    expect((await scanned(f('one', 'one'))).items.map((i) => i.standIn)).toEqual([undefined, `${G}Goa/a.jpg`])
   })
   it('in a folder also when its name was cut short, if the title in the JSON bears it out', async () => {
     const long = 'Holiday_in_the_mountains_with_everyone_from_home', p = `${long.slice(0, 47)}.jpg`, j = `${long.slice(0, 46)}.json`
@@ -236,6 +231,40 @@ describe('an album and its year', () => {
     const e = ['Goa', 'Hampi', 'Nepal'].flatMap((d) => one(`${G}${d}/a.jpg`, 'a', HIS))
     const { all, left } = await brought([zipFile('t.zip', e)], ['Google Photos/Hampi', 'Google Photos/Nepal'])
     expect([all, left.twice]).toStrictEqual([{ a: ms(HIS) }, 1])
+  })
+})
+
+describe('comparing in an opened folder', () => {
+  const big = (n: number, at?: number) => { const b = new Uint8Array(n); if (at !== undefined) b[at] = 1; return b }
+  async function pair(x: Uint8Array<ArrayBuffer>, y: Uint8Array<ArrayBuffer>, onProgress?: ScanProgress) {
+    const j = sidecar('a.jpg', HIS)
+    let read = 0
+    const files = ([[`${G}Goa/a.jpg`, x], [`${G}Goa/a.jpg.json`, j], [`${G}Photos from 2024/a.jpg`, y], [`${G}Photos from 2024/a.jpg.json`, j]] as const).map(([path, body]) => {
+      const f = new File([body], path.split('/').pop()!), slice = f.slice.bind(f)
+      f.slice = (from = 0, to = f.size) => { read += Math.min(to, f.size) - from; return slice(from, to) }
+      Object.defineProperty(f, 'webkitRelativePath', { value: `Trip/${path}` })
+      return f
+    })
+    const r = await scanFolder(folderFromFiles(files), async () => NONE, onProgress)
+    return { twice: r.items.filter((i) => i.standIn).length, items: r.items.length, read }
+  }
+  const MB = 1 << 20
+  it('small ones whole; of others 16 samples, with the first and the last bytes', async () => {
+    expect((await pair(big(60_000), big(60_000, 30_001))).twice).toBe(0)
+    for (const at of [0, 5 * MB - 1, Math.round((5 * MB - 4096) / 15)]) expect((await pair(big(5 * MB), big(5 * MB, at))).twice, `${at}`).toBe(0)
+    expect(await pair(big(5 * MB), big(5 * MB))).toEqual({ twice: 1, items: 2, read: 2 * 16 * 4096 })
+    // A difference between the samples goes unseen: that photo is set aside, and still there to be picked.
+    expect(await pair(big(5 * MB), big(5 * MB, 5000))).toMatchObject({ twice: 1, items: 2 })
+  })
+  it('however large', async () => expect((await pair(big(60_000_000), big(60_000_000))).twice).toBe(1))
+  it('a count moves meanwhile', async () => {
+    const calls: [string, number, number | null][] = []
+    await pair(big(10), big(10), (...c) => calls.push(c))
+    expect(calls.filter(([p]) => p === 'comparing')).toEqual([['comparing', 0, 2], ['comparing', 1, 2], ['comparing', 2, 2]])
+    expect(calls.at(-1)).toEqual(['reading', 2, 2])
+    calls.length = 0
+    await scanFolder(unpacked({ 'a/x.jpg': 'x', 'b/x.jpg': 'x' }), async () => NONE, (...c) => calls.push(c))
+    expect(calls.some(([p]) => p === 'comparing')).toBe(false)
   })
 })
 

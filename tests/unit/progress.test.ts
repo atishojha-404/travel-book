@@ -6,6 +6,7 @@ const p = (o: Partial<OpenProgress>): OpenProgress => ({ phase: 'reading', done:
 describe('overallPercent', () => {
   test('listing with unknown total is indeterminate', () => expect(overallPercent(p({ phase: 'listing', total: null }))).toBeNull())
   test('reading 50/100 is 5 + 7.5', () => expect(overallPercent(p({ done: 50, total: 100 }))).toBe(12.5))
+  test('comparing photos keeps to where reading begins', () => expect([overallPercent(p({ phase: 'comparing', done: 90, total: 100 })), overallPercent(p({ done: 0, total: 100 }))]).toEqual([5, 5]))
   test('an empty finished phase counts as complete', () => expect(overallPercent(p({ phase: 'thumbnails', done: 0, total: 0 }))).toBe(100))
   test('thumbnails start at the 20 already earned by listing and reading', () => {
     expect(overallPercent(p({ phase: 'thumbnails', done: 0, total: 100 }))).toBe(20)

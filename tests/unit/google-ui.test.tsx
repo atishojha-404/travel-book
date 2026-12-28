@@ -13,7 +13,7 @@ import { PickScreen } from '../../src/ui/PickScreen'
 import { BookProvider, useBook } from '../../src/ui/useBook'
 import { Workspace } from '../../src/ui/Workspace'
 import { reset } from './idb-maps'
-import { sidecar, takeout } from '../fixtures/takeout'
+import { takeout } from '../fixtures/takeout'
 import { zipFile } from '../fixtures/zip'
 
 beforeEach(() => { reset(); (window as { showDirectoryPicker?: unknown }).showDirectoryPicker = () => new Promise(() => {}); vi.stubGlobal('fetch', async () => new Response('[]')) })
@@ -149,17 +149,5 @@ describe('what else is said', () => {
     await updateTrip(t.id, { incomplete: { chosen: 5 } })
     render(<PartNote tripId={t.id} photos={2} />)
     expect((await screen.findByText(/Not all photos/)).textContent).toContain('Press Add photos and choose them again: those')
-  })
-  it('photos too large to compare are said to be offered twice, until that is closed', async () => {
-    const file = (name: string, body: string, size?: number) => { const f = new File([body], name); if (size) Object.defineProperty(f, 'size', { value: size }); return { kind: 'file', name, getFile: async () => f } }
-    const dir = (name: string, all: { name: string }[]): object => ({ kind: 'directory', name, async *values() { yield* all }, async *entries() { for (const e of all) yield [e.name, e] },
-      getFileHandle: async () => { throw new DOMException('none', 'NotFoundError') }, getDirectoryHandle: async () => { throw new DOMException('none', 'NotFoundError') }, queryPermission: async () => 'granted', requestPermission: async () => 'granted' })
-    const album = (name: string) => dir(name, [file('a.jpg', 'a', 60e6), file('a.jpg.json', sidecar('a.jpg', '2024-11-05T04:15:00'))]) as { name: string }
-    ;(window as { showDirectoryPicker?: unknown }).showDirectoryPicker = async () => dir('Trip', [album('Goa'), album('Photos from 2024')])
-    render(<App />)
-    fireEvent.click(button('Open trip folder'))
-    const note = await screen.findByText('1 photo may be here twice: it is too large to compare, so both are offered.')
-    fireEvent.click(within(note.closest('.tb-notice') as HTMLElement).getByRole('button'))
-    expect(screen.queryByText(/too large to compare/)).toBeNull()
   })
 })

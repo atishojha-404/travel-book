@@ -14,7 +14,6 @@ export interface ScanResult {
   failures: ScanFailure[]
   videos: string[] // relPaths; shown dimmed on the pick screen, never used in the book
   zips: number // that lie in it as they are
-  uncompared: number // photos too large to tell whether they are there twice; both are kept
 }
 
 const EXIF_CONCURRENCY = 8
@@ -24,7 +23,8 @@ const HIDDEN = /(^|\/)\./
 
 export const errorText = (e: unknown): string => (e instanceof Error ? `${e.name}: ${e.message}` : String(e))
 
-export type ScanPhase = 'listing' | 'reading'
+/** `comparing`: photos of one name and size, in a folder from Google Photos; most folders have none. */
+export type ScanPhase = 'listing' | 'reading' | 'comparing'
 export type ScanProgress = (phase: ScanPhase, done: number, total: number | null) => void
 
 export async function scanFolder(folder: TripFolder, exif: (b: Blob) => Promise<ExifInfo> = readExif, onProgress?: ScanProgress): Promise<ScanResult> {
@@ -43,9 +43,10 @@ export async function scanFolder(folder: TripFolder, exif: (b: Blob) => Promise<
   onProgress?.('reading', 0, media.length) // switch phase at once, before the first file finishes
   const asFound = (e: TripFile): FolderFile => ({ path: e.relPath, size: e.size, file: e })
   const found = new Map(media.map((e) => [e, asFound(e)])), clips = all.filter((e) => isVideoPath(e.relPath)).map(asFound)
-  const google = await sortFolder([...found.values()], all.filter((e) => /\.json$/i.test(e.relPath) && e.size <= MAX_JSON).map(asFound), clips)
+  const google = await sortFolder([...found.values()], all.filter((e) => /\.json$/i.test(e.relPath) && e.size <= MAX_JSON).map(asFound), clips, (done, total) => onProgress?.('comparing', done, total))
   const factsFor = (e: TripFile): Promise<GoogleFacts | null> | GoogleFacts | null => e.google ?? factsOf(google.jsonOf.get(found.get(e)!) ?? [], jsonText)
   let processed = 0
+  onProgress?.('reading', 0, media.length)
 
   const items: MediaItem[] = []
   const failures: ScanFailure[] = []
@@ -82,5 +83,5 @@ export async function scanFolder(folder: TripFolder, exif: (b: Blob) => Promise<
     if (by) it.standIn = by.path
   }
   const videos = clips.filter((v) => !google.live.has(v)).map((v) => v.path).sort()
-  return { key: folder.key ?? folderKey(folder.name, media), items, files, failures, videos, zips: all.filter((e) => /\.zip$/i.test(e.relPath)).length, uncompared: google.uncompared }
+  return { key: folder.key ?? folderKey(folder.name, media), items, files, failures, videos, zips: all.filter((e) => /\.zip$/i.test(e.relPath)).length }
 }

@@ -4,11 +4,11 @@ import type { Book, ExportSettings } from './model'
 import { isPanoramaHalf } from './layout/panorama'
 import { coverPlan, printerCounts } from './pdf/printerFiles'
 import { coverForCopy, type ExportResult } from './pdf/plan'
-import { pageLabel, printCheck, type PrintIssue } from './printCheck'
-import type { ChosenPrinter } from './printerChoice'
+import { issue, pageLabel, printCheck, type PrintIssue } from './printCheck'
+import { sizeConfirmed, type ChosenPrinter } from './printerChoice'
 import type { PrinterSize } from './printers'
 
-export type FindingId = 'size' | 'size-unsure' | 'size-rounded' | 'long' | 'short' | 'quality' | 'edge' | 'fold' | 'crease' | 'spine' | 'cover-size'
+export type FindingId = 'size' | 'size-own' | 'size-unsure' | 'size-rounded' | 'long' | 'short' | 'quality' | 'edge' | 'decor' | 'fold' | 'crease' | 'spine' | 'cover-size'
 export interface Finding {
   id: FindingId
   /** `against`: goes against a rule; `note`: worth knowing. */
@@ -16,9 +16,13 @@ export interface Finding {
   text: string
   /** The first place it is about, for "Show me". */
   show?: PrintIssue
+  /** Every page it is about, and what is wrong there. */
+  where?: { label: string; what: string; show?: PrintIssue }[]
 }
 
 const SIZE_TOLERANCE_MM = 0.15
+/** Distances are the printer's own: only rounding is let pass. */
+const ROUNDING_MM = 0.05
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`
 const mm = (n: number) => +n.toFixed(1)
 
@@ -33,17 +37,27 @@ function places(labels: string[]): string {
 }
 const unique = (xs: string[]) => [...new Set(xs)]
 
+/** The issues page by page: "“Words” (2), A photo". */
+function byPage(issues: PrintIssue[]): NonNullable<Finding['where']> {
+  const name = (i: PrintIssue) => /^([^]*) runs into the /.exec(i.message)?.[1] ?? 'A photo'
+  return unique(issues.map((i) => i.label)).map((label) => {
+    const here = issues.filter((i) => i.label === label), names = unique(here.map((i) => i.elId ?? i.key)).map((id) => name(here.find((i) => (i.elId ?? i.key) === id)!))
+    const show = here.find((i) => i.pageId !== null)
+    return { label, what: unique(names).map((n) => { const k = names.filter((x) => x === n).length; return k > 1 ? `${n} (${k})` : n }).join(', '), ...(show ? { show } : {}) }
+  })
+}
+
 export function printerFindings(book: Book, s: Pick<ExportSettings, 'quality' | 'perPerson' | 'volumes'>, chosen: ChosenPrinter): Finding[] {
   if (!book.pages.length) return []
   const { printer, kind } = chosen, { name } = printer
   const out: Finding[] = []
 
   const size = sizeAt(book, chosen)
-  // Where the exact measurements are only shown while ordering, one typed from there is close to a listed size.
-  const close = printer.sizesRounded && book.trim.preset === 'custom' && kind.sizes.some((x) => Math.abs(x.w - book.trim.w) <= 5 && Math.abs(x.h - book.trim.h) <= 5)
-  if (!size && !close) out.push({ id: 'size', severity: 'against', text: `The book’s pages are ${mm(book.trim.w)} × ${mm(book.trim.h)} mm, which isn’t a size ${name} lists for this kind of book.` })
-  else if (size?.unsure) out.push({ id: 'size-unsure', severity: 'note', text: `${name}’s pages don’t clearly say that this kind of book comes in ${size.label}. Ask, or look when you order.` })
-  if (printer.sizesRounded && (size || close)) out.push({ id: 'size-rounded', severity: 'note', text: `${name} lists its sizes rounded and shows the exact ones only when you order. This file’s pages are ${mm(book.trim.w)} × ${mm(book.trim.h)} mm, plus bleed. If its page says otherwise, set that as a custom page size in Pick.` })
+  const its = `${mm(book.trim.w)} × ${mm(book.trim.h)} mm`
+  if (!size && sizeConfirmed(book)) out.push({ id: 'size-own', severity: 'note', text: `You said that ${its} is from ${name}’s own page. The app can’t check it.` })
+  else if (!size) out.push({ id: 'size', severity: 'against', text: `The book’s pages are ${its}, which isn’t a size ${name} lists for this kind of book.` })
+  else if (size.unsure) out.push({ id: 'size-unsure', severity: 'note', text: `${name}’s pages don’t clearly say that this kind of book comes in ${size.label}. Ask, or look when you order.` })
+  if (printer.sizesRounded && size) out.push({ id: 'size-rounded', severity: 'note', text: `${name} lists its sizes rounded and shows the exact ones only when you order. This file’s pages are ${its}, plus bleed. If its page says otherwise, set that as a custom page size in Pick, and say here that it is from its page.` })
 
   const counts = printerCounts(book, chosen, s.volumes ?? 1)
   const whose = (i: number) => (counts.length > 1 ? `Volume ${i + 1}` : 'The file')
@@ -54,20 +68,27 @@ export function printerFindings(book: Book, s: Pick<ExportSettings, 'quality' | 
 
   if (s.quality === 'screen') out.push({ id: 'quality', severity: 'against', text: `Screen quality has photos at 150 dpi; ${name} asks for ${printer.covers === 'inside' ? '300' : 'at least 180'}.` })
 
-  // The usual check, with this printer's distances. Its warnings about photos meant to run off the page are left out there.
-  const near = printCheck({ ...book, safe: printer.safe, gutterSafe: kind.fold }, [], { copies: s.perPerson })
-    .filter((i) => i.severity === 'warn' && (i.check === 'edge' || (i.check === 'fold' && kind.fold > 0)))
-  if (near.length) {
-    const at = unique(near.map((i) => i.label))
+  // The usual check, with this printer's distances and no slack. Its warnings about photos meant to run off the page are left out there.
+  const near = printCheck(book, [], { copies: s.perPerson, distances: { safe: printer.safe, gutterSafe: kind.fold }, slackMm: ROUNDING_MM, decor: true })
+    .filter((i) => i.check === 'edge' || (i.check === 'fold' && kind.fold > 0))
+  const edges = `the edge${kind.fold > 0 ? ' or the fold' : ''}`
+  const wrong = near.filter((i) => i.severity === 'warn'), decor = near.filter((i) => /^(Tape|A drawing) runs into the edge/.test(i.message))
+  if (wrong.length) {
+    const where = byPage(wrong)
     out.push({
-      id: 'edge', severity: 'against', show: near.find((i) => i.pageId !== null),
-      text: `Something is nearer than ${printer.safe} mm to the edge${kind.fold > 0 ? ' or the fold' : ''} on ${plural(at.length, 'page')}: ${places(at)}.`,
+      id: 'edge', severity: 'against', show: wrong.find((i) => i.pageId !== null), where,
+      text: `Something is nearer than ${printer.safe} mm to ${edges} on ${plural(where.length, 'page')}: ${places(where.map((w) => w.label))}.`,
     })
   }
+  if (decor.length) out.push({ id: 'decor', severity: 'note', text: `Tape or a drawing is nearer than ${printer.safe} mm to ${edges}, and may be cut or hidden there: ${places(unique(decor.map((i) => i.label)))}.` })
 
-  if (kind.lost > 0) {
-    const at = book.pages.flatMap((p, i) => (p.elements.some((e) => isPanoramaHalf(e) && e.type === 'photo' && e.panorama?.half === 'left') ? [pageLabel(book, i)] : []))
-    if (at.length) out.push({ id: 'fold', severity: 'note', text: `A picture goes across the fold (${places(at)}): about ${kind.lost} mm of its middle will be hidden.` })
+  if (kind.noSpreads) {
+    const at = book.pages.flatMap((p, i) => {
+      const half = p.elements.find((e) => isPanoramaHalf(e) && e.type === 'photo' && e.panorama?.half === 'left')
+      return half ? [{ i, show: issue({ pageId: p.id, label: pageLabel(book, i) }, 'fold', 'warn', half.id, 'This photo goes across two pages') }] : []
+    })
+    const pairs = at.map(({ i }) => `${i + 1} and ${i + 2}`).join(', ')
+    if (at.length) out.push({ id: 'fold', severity: 'against', show: at[0].show, text: `A picture goes across two pages, which ${name} says not to do in this kind of book: about ${kind.lost} mm of its middle is hidden at the fold. It is so on pages ${pairs}.` })
   }
 
   if (printer.cover) {

@@ -17,7 +17,7 @@ class FakeCanvas {
 
 /** Cover, two content pages (one with a missing photo) and the back: 4 pages, 3 spreads. */
 function book(): Book {
-  const b = newBook('Ladakh <2026>', 'Atish')
+  const b = newBook('Ladakh <2026>', 'Anita')
   b.photos = [{ id: 'gone', relPath: 'IMG_0009.JPG', size: 1, takenAt: null }]
   const page = (id: string, kind: Page['kind']): Page => ({ id, kind, background: 'plain', elements: [] })
   const content = page('c1', 'content')

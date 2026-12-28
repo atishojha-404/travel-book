@@ -21,7 +21,7 @@ const sticker = (id: string): Element => ({ id, type: 'sticker', box: { x: 30, y
 /** cover, crew, dedication, days 1-3 (day 1 followed by its friends' notes page), blank notes pages, back: 12 pages. */
 function book(over: Partial<Book> = {}, pages?: Page[]): Book {
   return {
-    ...newBook('Nepal', 'Atish'),
+    ...newBook('Nepal', 'Anita'),
     pages: pages ?? [pg('cover', 'cover'), pg('crew', 'crew'), pg('ded', 'dedication'),
       pg('d1', 'content', 1, [photo('e1')]), pg('f1', 'content', 1, [txt('fh', 'Notes from friends · Day 1', 'friends-heading'), txt('fn', 'Hi', 'friend-note')]),
       pg('d2', 'content', 2, [photo('e2')]), pg('d3', 'content', 3, [photo('e3')]),

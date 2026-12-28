@@ -20,7 +20,7 @@ function pagesOf(days: number, per: number, withDays = true): Page[] {
   return [page('cover'), page('crew'), page('dedication'), ...body, page('back')]
 }
 const bookOf = (pages: Page[], design: CoverDesign = 'kraft', trim = 'A5'): Book => {
-  const b = newBook('Goa 2024', 'Atish')
+  const b = newBook('Goa 2024', 'Anita')
   const { w, h } = PAGE_PRESETS[trim]
   return { ...b, trim: { w, h, preset: trim }, cover: { design }, pages }
 }

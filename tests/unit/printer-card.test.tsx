@@ -16,7 +16,7 @@ vi.mock('../../src/core/pdf/export', async (original) => ({ ...(await original<o
 vi.mock('../../src/ui/exportParts', async (original) => ({ ...(await original<object>()), withDeps: (_of: unknown, signal: AbortSignal, make: (deps: object, stop: AbortSignal) => unknown) => make({}, signal) }))
 
 function book(n = 24, trim = { w: 210, h: 297, preset: 'A4' }): Book {
-  const b = newBook('Langtang', 'Atish')
+  const b = newBook('Langtang', 'Anita')
   b.trim = trim
   b.pages = Array.from({ length: n }, (_, i) => ({ id: `p${i}`, kind: i === 0 ? 'cover' as const : i === n - 1 ? 'back' as const : 'content' as const, background: 'lined' as const, elements: [] }))
   return b

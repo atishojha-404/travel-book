@@ -22,7 +22,7 @@ function items(n: number): MediaItem[] {
 }
 function laidOut(n = 8, trim?: Book['trim']): Book {
   const its = items(n)
-  const b = newBook('Goa 2024', 'Atish')
+  const b = newBook('Goa 2024', 'Anita')
   return autoLayout({ ...b, trim: trim ?? b.trim, photos: its.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: its.map((i) => i.id) }, its)
 }
 const cover = (b: Book): Page => b.pages.find((p) => p.kind === 'cover')!

@@ -5,14 +5,14 @@ Status: approved 2026-12-09
 
 ## Why
 
-Atish has photos from ~20 trips, each now in its own folder on an external SSD
-(e.g. `2024-11 Langtang`, `Shey Phoksundo`). He wants a printed travel book for
+The owner has photos from ~20 trips, each now in its own folder on an external drive
+(e.g. `example/2024-11 Goa`, `example/Mountain trek`). They want a printed travel book for
 each trip as a keepsake: the best photos, captions, a page naming everyone who
-came, and a personal copy for each of those people. He wants to be able to edit
+came, and a personal copy for each of those people. They want to be able to edit
 a book later (add/remove photos, change text), to give the tool to friends for
-their own trips, and later to publish it publicly on his GitHub.
+their own trips, and later to publish it publicly on their GitHub.
 
-Success: he opens a trip folder, gets a good first draft of a book in minutes,
+Success: the owner opens a trip folder, gets a good first draft of a book in minutes,
 tweaks it, and hands a print shop PDFs that print correctly — one copy per
 person with their own dedication page.
 
@@ -43,7 +43,7 @@ person with their own dedication page.
 - A PDF a print shop rejects: low-resolution images, text or faces cut off at
   the trim, missing bleed, fonts not embedded.
 - Losing the user's edits (crash, closed tab, browser memory blow-up).
-- Choking on a large trip (Langtang: ~1,160 media files, ~19 GB, many HEIC).
+- Choking on a large trip (over 1,000 media files, ~19 GB, many HEIC).
 
 ## Constraints
 
@@ -69,7 +69,7 @@ person with their own dedication page.
 3. **Hosted service with uploads.** Rejected: hosting cost, stores private photos
    on a server, no benefit over 1.
 
-Style: **Travel diary** is the default theme (chosen by Atish from mockups,
+Style: **Travel diary** is the default theme (chosen by the owner from mockups,
 "select as you think"). **Classic** and **Magazine** are alternative themes,
 switchable per book. Themes only change styling and default layouts; the book
 content is the same.
@@ -159,7 +159,7 @@ stamps (editable stamp text) are sticker-like elements.
   a zip).
 - Optional "screen" quality preset for small shareable PDFs (e.g. WhatsApp).
 
-### Binding and spreads (Atish: "go with your pick"; binding not known yet)
+### Binding and spreads (the owner: "go with your pick"; binding not known yet)
 
 Binding-agnostic, so the shop can be chosen later:
 - The editor and auto-layout work in **two-page spreads** (left/right pages,
@@ -183,7 +183,7 @@ PDFs are sRGB, which most digital print shops accept. CMYK / PDF/X is out of
 scope for v1 (would need in-browser colour management); revisit only if a shop
 demands it.
 
-### Builder-check answers (Claude's calls, flagged for Atish)
+### Builder-check answers (Claude's calls, flagged for the owner)
 
 - **Faces:** no automatic face detection in v1. Auto-layout crops centre-weighted
   and conservatively; the safe-zone guide shows trim risk; the user adjusts
@@ -221,7 +221,7 @@ without it.
 ## Left to the builder
 
 - Exact scoring thresholds and layout templates per page (tune on the real trip
-  folders, especially Langtang and Besisahar — largest and smallest).
+  folders, especially the largest and the smallest).
 - Editor UI details (panels, shortcuts, undo/redo depth — undo/redo is
   expected).
 - How the editor renders (DOM vs canvas), as long as on-screen and PDF output

@@ -313,7 +313,7 @@ const trip: MediaItem[] = Array.from({ length: 12 }, (_, i) => ({
 }))
 const built = (n = 12, patch: Partial<Book> = {}): Book => {
   const photos = trip.slice(0, n)
-  return autoLayout({ ...newBook('Goa 2024', 'Atish'), photos: photos.map(({ id, relPath, takenAt }) => ({ id, relPath, size: 1, takenAt })), picks: photos.map((i) => i.id), ...patch }, photos)
+  return autoLayout({ ...newBook('Goa 2024', 'Anita'), photos: photos.map(({ id, relPath, takenAt }) => ({ id, relPath, size: 1, takenAt })), picks: photos.map((i) => i.id), ...patch }, photos)
 }
 const kindOf = (b: Book, kind: PageKind) => b.pages.find((p) => p.kind === kind)!
 

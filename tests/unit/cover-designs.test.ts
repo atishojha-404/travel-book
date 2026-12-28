@@ -35,7 +35,7 @@ const items = (n: number): MediaItem[] => Array.from({ length: n }, (_, i) => ({
 const its = items(8)
 function unbuilt(n = 8, patch: Partial<Book> = {}): Book {
   const photos = items(n)
-  return { ...newBook('Goa 2024', 'Atish'), photos: photos.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: photos.map((i) => i.id), ...patch }
+  return { ...newBook('Goa 2024', 'Anita'), photos: photos.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: photos.map((i) => i.id), ...patch }
 }
 const built = (n = 8, patch: Partial<Book> = {}) => autoLayout(unbuilt(n, patch), items(n))
 const trimOf = (preset: string): Book['trim'] => ({ w: PAGE_PRESETS[preset].w, h: PAGE_PRESETS[preset].h, preset })

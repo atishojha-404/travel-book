@@ -43,7 +43,7 @@ function recordedBook(): Book {
   ]
   const page: Page = { id: 'pg1', kind: 'content', background: 'lined', day: 1, elements }
   return {
-    ...newBook('Goa 2024', 'Atish'),
+    ...newBook('Goa 2024', 'Anita'),
     photos: [{ id: 'a', relPath: 'a.jpg', size: 1, takenAt: null }],
     pages: [page],
   }

@@ -25,7 +25,7 @@
 - Full feature set in Chrome/Edge (File System Access API). Other browsers: read-only folder via `<input webkitdirectory>`, project and PDFs downloaded.
 - Project file name `travelbook.json`, `"version": 1`. Exports go to `<trip>/exports/`.
 - Commit messages: short imperative subject, body explains why. **No `Co-Authored-By` trailer.**
-- **Never `git push`, add a remote, or change anything on GitHub (repos, PRs, Pages, Actions settings) without Atish's explicit permission for that specific action.** Local commits are fine.
+- **Never `git push`, add a remote, or change anything on GitHub (repos, PRs, Pages, Actions settings) without the owner's explicit permission for that specific action.** Local commits are fine.
 
 ## Review Focus
 
@@ -166,7 +166,7 @@ test('undated goes to Undated day', () => { const g = groupByDay([item(null,'x')
 - [ ] **Step 1: Failing tests:** `thumbnailQueue never holds more than 4 decoded full images` (fake decoder counting concurrent calls over 50 items); `applies orientation 6` (fixture rotated → thumb width < height); `dng without preview throws UnsupportedImage`.
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
 - [ ] **Step 5: e2e** `open-folder.spec.ts`: Playwright with `tests/fixtures/trip/` (6 JPG, 1 HEIC, 1 DNG, 1 MOV, 1 AAE) injected through the `<input webkitdirectory>` fallback; expect 8 thumbnails visible within 20 s. Run `npx playwright test open-folder` → PASS.
-- [ ] **Step 6: Manual check** on the real `2024-11 Langtang` folder (1,160 files) in Chrome: all thumbnails appear, tab memory stays under ~1.5 GB (Chrome task manager). Note result in the commit body.
+- [ ] **Step 6: Manual check** on a large real trip folder (over 1,000 files) in Chrome: all thumbnails appear, tab memory stays under ~1.5 GB (Chrome task manager). Note result in the commit body.
 - [ ] **Step 7: Commit** `Open trip folders and stream thumbnails in a worker`.
 
 ### Task 5: Photo scoring and auto-pick
@@ -180,7 +180,7 @@ test('undated goes to Undated day', () => { const g = groupByDay([item(null,'x')
 
 - [ ] **Step 1: Failing tests:** `blurry image rejected` (Gaussian-blurred synthetic checkerboard); `dark image rejected`; `burst keeps best of near-duplicates`; `similar photos far apart in time both kept when hamming 6`; `spreads picks across the day` (10 good photos at 08:00 and 1 at 17:00, target 3 → includes the 17:00 one); `undated never picked`; `screenshot rejected`.
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
-- [ ] **Step 5: Tune** thresholds by running `scripts/pick-report.ts` (Node, uses `sharp` dev-dependency) on `2024-11 Langtang` and `2023-12 Besisahar (Lamjung)`, writing a contact sheet of picks/rejects; adjust only the constants, keep tests green.
+- [ ] **Step 5: Tune** thresholds by running `scripts/pick-report.ts` (Node, uses `sharp` dev-dependency) on a large and a small real trip folder, writing a contact sheet of picks/rejects; adjust only the constants, keep tests green.
 - [ ] **Step 6: Commit** `Score photos and auto-pick the best per day`.
 
 ### Task 6: Diary auto-layout and spreads
@@ -258,7 +258,7 @@ test('shapes Devanagari conjunct', () => { const a = shapeToPath('क्ष', ka
 ```
 
 - [ ] **Step 2: Run** → FAIL. **Step 3: Implement.** **Step 4: Run** → PASS.
-- [ ] **Step 5: Manual print check:** export `2024-11 Langtang` at 8×8 in; open in a PDF viewer showing TrimBox/BleedBox (set both boxes in the PDF); confirm photos are sharp at 200 % zoom and nothing important crosses the safe-zone guides. Note result in the commit body.
+- [ ] **Step 5: Manual print check:** export a large real trip at 8×8 in; open in a PDF viewer showing TrimBox/BleedBox (set both boxes in the PDF); confirm photos are sharp at 200 % zoom and nothing important crosses the safe-zone guides. Note result in the commit body.
 - [ ] **Step 6: Commit** `Export print-ready PDFs with bleed and per-person dedications`.
 
 ### Task 10: Save, reopen and relink
@@ -279,7 +279,7 @@ test('shapes Devanagari conjunct', () => { const a = shapeToPath('क्ष', ka
 
 - [ ] **Step 1: e2e** `full.spec.ts`: fixture trip → pick → build → add crew of 2 → export (zip fallback) → zip contains 3 PDFs, each valid (`PDFDocument.load`) with page count % 4 === 0. Run `npx playwright test` → PASS.
 - [ ] **Step 2: Workflow:** on push to `main`: `npm ci`, `npm test`, `npm run build`, deploy `dist/` with `actions/deploy-pages`. Verify `npm run build && npx vite preview` serves the app from a sub-path (`/travel-book/`).
-- [ ] **Step 3: Commit** `Deploy to GitHub Pages`. (Pushing to GitHub is a separate step Atish does or asks for; the repo has no remote yet.)
+- [ ] **Step 3: Commit** `Deploy to GitHub Pages`. (Pushing to GitHub is a separate step the owner does or asks for; the repo has no remote yet.)
 
 ---
 

@@ -24,7 +24,7 @@ const photo = (id: string, frame: FrameId, extra: Partial<PhotoEl> = {}): PhotoE
 const page = (id: string, kind: Page['kind'], paper: Partial<Page>, elements: Element[] = []): Page =>
   ({ id, kind, background: 'lined', ...paper, elements })
 const book = (pages: Page[], patch: Partial<Book> = {}): Book => ({
-  ...newBook('Goa 2024', 'Atish'),
+  ...newBook('Goa 2024', 'Anita'),
   photos: [{ id: 'a', relPath: 'a.jpg', size: 1, takenAt: null }],
   pages, ...patch,
 })
@@ -38,7 +38,7 @@ function items(n: number): MediaItem[] {
 }
 function laidOut(n = 8): Book {
   const its = items(n)
-  const b = newBook('Goa 2024', 'Atish')
+  const b = newBook('Goa 2024', 'Anita')
   return autoLayout({ ...b, photos: its.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: its.map((i) => i.id) }, its)
 }
 
@@ -150,7 +150,7 @@ describe('lookOf', () => {
 
 describe('applyLook', () => {
   test('applyLook on a pageless book stores theme, cover (with clothColor), size and pageLook', () => {
-    const b = newBook('Next trip', 'Atish')
+    const b = newBook('Next trip', 'Anita')
     const out = applyLook(baseLook(), { pageSize: true })(b)
     expect(out.theme).toBe('minimal')
     expect(out.cover).toEqual({ design: 'cloth', clothColor: CLOTH_COLOURS.navy })
@@ -210,7 +210,7 @@ describe('applyLook', () => {
   })
 
   test('applyLook is one Op and never touches title, crew, captions or texts other than restyling', () => {
-    const b0 = { ...laidOut(), crew: [{ id: 'm', name: 'Asha', note: 'Hi' }], title: 'Goa', author: 'Atish' }
+    const b0 = { ...laidOut(), crew: [{ id: 'm', name: 'Asha', note: 'Hi' }], title: 'Goa', author: 'Anita' }
     const h = new History(b0)
     h.apply(applyLook(baseLook(), { pageSize: true }))
     const out = h.current
@@ -350,7 +350,7 @@ describe('both covers in a look', () => {
   const its = items(12)
   const trip = (prefix: string, n = 12): Book => {
     const own = its.slice(0, n).map((i) => ({ ...i, id: i.id.replace('p', prefix), relPath: `${prefix}${i.relPath}` }))
-    return autoLayout({ ...newBook('Goa 2024', 'Atish'), crew: [{ id: 'm', name: 'Asha' }], photos: own.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: own.map((i) => i.id) }, own)
+    return autoLayout({ ...newBook('Goa 2024', 'Anita'), crew: [{ id: 'm', name: 'Asha' }], photos: own.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: own.map((i) => i.id) }, own)
   }
   const use = (look: Look, pageSize = false) => applyLook(look, { pageSize, items: its })
   const chain = (b: Book, ...ops: Op[]) => ops.reduce((x, op) => op(x), b)

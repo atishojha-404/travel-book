@@ -49,7 +49,7 @@ const items: MediaItem[] = Array.from({ length: 8 }, (_, i) => ({
 
 function build(style: StyleId, design: CoverDesign): Book {
   const b: Book = {
-    ...newBook('Goa 2024', 'Atish'), theme: style,
+    ...newBook('Goa 2024', 'Anita'), theme: style,
     cover: { design, ...(design === 'cloth' ? { clothColor: '#6e2a35' } : {}), ...(design === 'illustrated' ? { illustration: 'beach' as const } : {}) },
     crew: [{ id: 'c1', name: 'Asha' }, { id: 'c2', name: 'Ben' }],
     photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: items.map((i) => i.id),

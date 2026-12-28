@@ -29,7 +29,7 @@ const its: MediaItem[] = Array.from({ length: 8 }, (_, i) => ({
   camera: 'cam', orientation: 1, width: 4000, height: 3000,
 }))
 function built(title: string, patch: Partial<Book> = {}): Book {
-  return autoLayout({ ...newBook(title, 'Atish'), photos: its.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: its.map((i) => i.id), ...patch }, its)
+  return autoLayout({ ...newBook(title, 'Anita'), photos: its.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: its.map((i) => i.id), ...patch }, its)
 }
 const trimOf = (preset: string): Book['trim'] => ({ w: PAGE_PRESETS[preset].w, h: PAGE_PRESETS[preset].h, preset })
 const cover = (b: Book): Page => b.pages.find((p) => p.kind === 'cover')!

@@ -15,7 +15,7 @@ const pg = (id: string, day?: number, elements: Element[] = [], kind: Page['kind
   ({ id, kind, background: 'lined', elements, ...(day !== undefined ? { day } : {}) })
 function book(over: Partial<Book> = {}, days = 3): Book {
   return {
-    ...newBook('Nepal', 'Atish'),
+    ...newBook('Nepal', 'Anita'),
     photos: DATES.map((d, i) => ({ id: `p${i + 1}`, relPath: `p${i + 1}.jpg`, size: 1, takenAt: `${d}T10:00:00` })),
     picks: ['p1', 'p2', 'p3'],
     pages: [pg('cover', undefined, [], 'cover'), ...Array.from({ length: days }, (_, i) => pg(`d${i + 1}`, i + 1))],

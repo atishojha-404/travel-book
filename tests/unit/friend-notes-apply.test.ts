@@ -16,7 +16,7 @@ const DATES = ['2024-11-03', '2024-11-04', '2024-11-05']
 /** cover, crew, dedication, then days 1-3 (one photo page each), blank notes pages, back: 12 pages. */
 function book(over: Partial<Book> = {}, pages?: Page[]): Book {
   return {
-    ...newBook('Nepal', 'Atish'), crew: [{ id: 'a', name: 'Asha' }, { id: 'b', name: 'Ben' }],
+    ...newBook('Nepal', 'Anita'), crew: [{ id: 'a', name: 'Asha' }, { id: 'b', name: 'Ben' }],
     photos: DATES.map((d, i) => ({ id: `p${i + 1}`, relPath: `p${i + 1}.jpg`, size: 1, takenAt: `${d}T10:00:00` })), picks: ['p1', 'p2', 'p3'],
     pages: pages ?? [pg('cover', 'cover'), pg('crew', 'crew'), pg('ded', 'dedication'),
       pg('d1', 'content', 1, [photo('e1', 'p1')]), pg('d2', 'content', 2, [photo('e2', 'p2')]), pg('d3', 'content', 3, [photo('e3', 'p3')]),

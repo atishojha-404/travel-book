@@ -11,7 +11,7 @@ import { BookProvider, useBook } from '../../src/ui/useBook'
 afterEach(() => cleanup())
 
 function book(n: number, homePrint: HomePrint = { paper: 'A4' }): Book {
-  const b = newBook('Langtang', 'Atish')
+  const b = newBook('Langtang', 'Anita')
   b.crew = [{ id: 'a', name: 'Sita' }]
   b.pages = Array.from({ length: n }, (_, i): Page => ({ id: `p${i}`, kind: i === 0 ? 'cover' : i === n - 1 ? 'back' : 'content', background: 'plain', day: 1 + Math.floor(i / 8),
     elements: [{ id: `e${i}`, type: 'text', box: { x: 0, y: 0, w: 50, h: 10 }, rotation: 0, text: 'x', font: 'caveat', sizePt: 12, color: '#222222', align: 'left' }] }))

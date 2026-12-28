@@ -169,7 +169,7 @@ describe("friends' notes in the book language", () => {
   const photo = (id: string, photoId: string): Element =>
     ({ id, type: 'photo', photoId, box: { x: 0, y: 0, w: 10, h: 10 }, rotation: 0, crop: { x: 0, y: 0, w: 1, h: 1 }, frame: 'none' })
   const notesBook = (lang: LangId): Book => ({
-    ...newBook('Nepal', 'Atish'), ...(lang !== 'en' ? { lang: lang as Exclude<LangId, 'en'> } : {}),
+    ...newBook('Nepal', 'Anita'), ...(lang !== 'en' ? { lang: lang as Exclude<LangId, 'en'> } : {}),
     crew: [{ id: 'a', name: 'Asha' }],
     photos: DATES.map((d, i) => ({ id: `p${i + 1}`, relPath: `p${i + 1}.jpg`, size: 1, takenAt: `${d}T10:00:00` })), picks: ['p1', 'p2', 'p3'],
     pages: [pg('cover', 'cover'), pg('crew', 'crew'), pg('ded', 'dedication'),
@@ -291,7 +291,7 @@ function deps(events: TraceEvent[]): ExportDeps {
   return { loadImage, loadSticker, fonts, trace: (e) => events.push(e) }
 }
 function pdfBook(lang: LangId): Book {
-  const b = { ...newBook('Langtang 2024', 'Atish'), ...(lang !== 'en' ? { lang: lang as Exclude<LangId, 'en'> } : {}) }
+  const b = { ...newBook('Langtang 2024', 'Anita'), ...(lang !== 'en' ? { lang: lang as Exclude<LangId, 'en'> } : {}) }
   b.photos = [{ id: 'p1', relPath: 'a.jpg', size: 1, takenAt: null }, { id: 'gone', relPath: 'b.jpg', size: 1, takenAt: null }]
   b.crew = [{ id: 'a', name: 'Asha' }]
   const full = { x: 0, y: 0, w: 1, h: 1 }

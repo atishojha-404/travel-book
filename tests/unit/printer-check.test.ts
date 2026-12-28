@@ -5,7 +5,7 @@ import { printerFindings, tooBig } from '../../src/core/printerCheck'
 
 const page = (i: number, kind: Page['kind'], elements: Element[] = []): Page => ({ id: `p${i}`, kind, background: 'plain', elements })
 function book(n: number, trim: { w: number; h: number }, id: string, kind?: string): Book {
-  const b = newBook('Trip', 'Atish')
+  const b = newBook('Trip', 'Anita')
   b.trim = { ...trim, preset: 'custom' }
   b.pages = Array.from({ length: n }, (_, i) => page(i, i === 0 ? 'cover' : i === n - 1 ? 'back' : 'content'))
   return setPrinter(id, kind)(b)

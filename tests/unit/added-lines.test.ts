@@ -44,7 +44,7 @@ function made(design: CoverDesign, trim: { w: number; h: number } = PAGE_PRESETS
   return books.get(key)!
 }
 function laidOut(trim: { w: number; h: number }, theme: StyleId, title: string): Book {
-  const b: Book = { ...newBook(title, 'Atish'), theme, trim: { w: trim.w, h: trim.h, preset: 'custom' }, cover: { design: 'kraft' },
+  const b: Book = { ...newBook(title, 'Anita'), theme, trim: { w: trim.w, h: trim.h, preset: 'custom' }, cover: { design: 'kraft' },
     photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: items.map((i) => i.id) }
   return autoLayout(b, items)
 }

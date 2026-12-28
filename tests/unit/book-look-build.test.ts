@@ -17,7 +17,7 @@ function items(n: number): MediaItem[] {
 }
 const its = items(8)
 const start = (patch: Partial<Book> = {}): Book => ({
-  ...newBook('Goa 2024', 'Atish'),
+  ...newBook('Goa 2024', 'Anita'),
   photos: its.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: its.map((i) => i.id), ...patch,
 })
 const photosOf = (b: Book) => b.pages.flatMap((p) => p.elements.filter((e): e is PhotoEl => e.type === 'photo'))

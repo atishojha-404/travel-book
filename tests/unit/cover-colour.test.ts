@@ -179,9 +179,9 @@ describe('words on a colour design', () => {
   })
 
   it('text made for a book\'s cover reads its colour from the book', () => {
-    const book = { ...newBook('Goa', 'Atish'), cover: { design: 'plain' as const, color: '#ffffff' } }
+    const book = { ...newBook('Goa', 'Anita'), cover: { design: 'plain' as const, color: '#ffffff' } }
     expect(coverChoice(book)).toBe(book.cover)
-    expect(coverChoice(newBook('Goa', 'Atish'))).toEqual({ design: 'kraft' })
+    expect(coverChoice(newBook('Goa', 'Anita'))).toEqual({ design: 'kraft' })
     expect(text(book, { x: 0, y: 0, w: 50, h: 10 }, 'Goa', 'title', 40, {}, coverChoice(book)).color).toBe(STYLES.diary.ink)
   })
 
@@ -199,7 +199,7 @@ describe('words on a colour design', () => {
       }
     }
     for (const design of COLOUR_DESIGNS) for (const color of ['#ffffff', '#2c3e5c']) {
-      const built = autoLayout({ ...newBook('Goa', 'Atish'), cover: { design, color } }, [])
+      const built = autoLayout({ ...newBook('Goa', 'Anita'), cover: { design, color } }, [])
       expect(built.pages[0].paperColor).toBe(color)
       expect(built.pages.at(-1)!.paperColor).toBe(color)
       wordsRead(built)

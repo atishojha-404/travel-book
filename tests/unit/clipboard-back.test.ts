@@ -16,7 +16,7 @@ const items: MediaItem[] = Array.from({ length: 8 }, (_, i) => ({
   id: `p${i}`, relPath: `p${i}.jpg`, size: 1, kind: 'jpg' as const, takenAt: `2024-11-0${5 + Math.floor(i / 4)}T1${i}:00:00`, camera: 'cam', orientation: 1, width: 4000, height: 3000,
 }))
 const crew = [{ id: '1', name: 'Asha' }, { id: '2', name: 'Ben' }]
-const built = (): Book => autoLayout({ ...newBook('Goa', 'Atish'), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: items.map((i) => i.id), crew }, items)
+const built = (): Book => autoLayout({ ...newBook('Goa', 'Anita'), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: items.map((i) => i.id), crew }, items)
 const on = (b: Book, fn: (p: Page) => boolean) => b.pages.find(fn)!
 const kind = (k: string) => (p: Page) => p.kind === k
 const role = (r: string, text?: string) => (e: Element) => 'role' in e && e.role === r && (text === undefined || (e.type === 'text' && e.text === text))

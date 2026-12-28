@@ -8,7 +8,7 @@ import { cleanPrinter, confirmSize, measureFor, printerOf, rulesChanged, setMeas
 import { NOT_OFFERED, PRINTERS, asksOf } from '../../src/core/printers'
 import { cleanLook, fromJson, toJson } from '../../src/core/serialize'
 
-const book = (more: Partial<Book> = {}): Book => ({ ...newBook('Trip', 'Atish'), ...more })
+const book = (more: Partial<Book> = {}): Book => ({ ...newBook('Trip', 'Anita'), ...more })
 
 describe('the rules', () => {
   // A book remembers the number of the rules it was made for. When this fails: raise `rules` of that printer, say in

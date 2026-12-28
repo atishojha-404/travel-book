@@ -12,7 +12,7 @@ const words = (text: string): Element => ({ id: uid(), type: 'text', box: { x: 2
 const half = (id: string, side: 'left' | 'right'): Element => ({ id: uid(), type: 'photo', box: { x: 0, y: 0, w: 400, h: 200 }, rotation: 0, photoId: 'x', crop: { x: 0, y: 0, w: 1, h: 1 }, frame: 'none', panorama: { id, half: side } })
 /** `n` pages: a cover, content with a word on it, and a back when asked for. */
 function bookOf(n: number, back = true): Book {
-  const b = newBook('Trip', 'Atish')
+  const b = newBook('Trip', 'Anita')
   b.pages = Array.from({ length: n }, (_, i) => (i === 0 ? page('cover', [words('Trip')]) : back && i === n - 1 ? page('back', [words('end')]) : page('content', [words(`p${i}`)], { day: 1 + Math.floor(i / 6) })))
   return b
 }

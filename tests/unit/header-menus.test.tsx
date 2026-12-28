@@ -22,7 +22,7 @@ function setup(at: Arrangement, { built = false, persist = vi.fn(async () => ({ 
   const onChangeFolder = vi.fn()
   const view = (a: Arrangement) => (
     <ArrangementContext.Provider value={a}>
-      <BookProvider initial={{ ...newBook('Goa', 'Atish'), pages: built ? pages : [] }} folderKey="k" save={async () => {}} persist={persist} newestVersionAt={async () => null}>
+      <BookProvider initial={{ ...newBook('Goa', 'Anita'), pages: built ? pages : [] }} folderKey="k" save={async () => {}} persist={persist} newestVersionAt={async () => null}>
         <Probe />
         <Workspace assets={assets} items={[]} videos={[]} features={new Map()} phase="done" autoPick={false} onChangeFolder={onChangeFolder}
           status={<div data-testid="status">status</div>} folder={{ name: 'Goa trip', canWrite: true } as never} folderKey="k" />

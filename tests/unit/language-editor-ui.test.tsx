@@ -15,7 +15,7 @@ const assets: AssetSource = { photoUrl: async () => null, userStickerUrl: async 
 const pg = (id: string): Page => ({ id, kind: 'content', background: 'lined', elements: [] })
 
 function setup(lang: LangId) {
-  const book: Book = { ...newBook('Annapurna', 'Atish'), ...(lang !== 'en' ? { lang: lang as Exclude<LangId, 'en'> } : {}), pages: [pg('p1'), pg('p2'), pg('p3'), pg('p4')] }
+  const book: Book = { ...newBook('Annapurna', 'Anita'), ...(lang !== 'en' ? { lang: lang as Exclude<LangId, 'en'> } : {}), pages: [pg('p1'), pg('p2'), pg('p3'), pg('p4')] }
   let api!: ReturnType<typeof useBook>
   function Probe() { api = useBook(); return null }
   const r = render(

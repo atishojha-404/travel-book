@@ -265,7 +265,7 @@ digits 0–9, `,` thousands and `.` decimal) with its own words. The formats are
   `हरेक पाना हामीले बिर्सन नचाहने एउटा दिन हो।` · until `अर्को यात्रासम्म` · made with `Travel Bookबाट बनाइएको` ·
   facts with the one/many words above
 
-The Nepali possessive `को` joins the name with no space (`रामको प्रति`, `Atishको यात्रा`), and so does `बाट`
+The Nepali possessive `को` joins the name with no space (`रामको प्रति`, `Anitaको यात्रा`), and so does `बाट`
 (`Travel Bookबाट`). No word uses a joiner
 character (U+200D), so the text shapes the same everywhere.
 
@@ -329,7 +329,7 @@ file look with an unknown language drops it (see "Calls after the final review" 
   undo step; French → German → English returns the original English text.
 - An older book (no recorded keys) shows the rebuild note and is not changed.
 - A look carries the language; a file with `lang: 'xx'` loads as English.
-- A Nepali book: day line `बिही 14 नोभेम्बर 2024`, back cover for one person `Atishको यात्रा।`, every key
+- A Nepali book: day line `बिही 14 नोभेम्बर 2024`, back cover for one person `Anitaको यात्रा।`, every key
   present.
 - e2e: pick Hindi in Book style on a built book; the day heading reads `दिन 1`; undo returns `Day 1`.
 

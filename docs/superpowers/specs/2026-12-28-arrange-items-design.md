@@ -91,7 +91,7 @@ would be off the page (another page size since) is brought back onto it.
 
 **The clipboard is the app's own.** It lives as long as the trip is open, through Pick, Crew and Export, and goes with it.
 Nothing is read from or put on the system's. In text fields Ctrl + C, X, V and A are the browser's, and so is Ctrl + C while
-words are marked; what was marked before something was selected no longer is. The keys go by the letter, and where the letters
+words are marked; what was marked before something was selected, or in a dialog, no longer is. The keys go by the letter, and where the letters
 are not Latin by the place of the key.
 
 **Fingers.** Nothing about them changes until Select several is pressed. Then a tap adds or takes out; swipes, zooming and

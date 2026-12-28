@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react'
+import { isTyping } from './keys'
 import { Button } from './kit'
 
 interface Props {
@@ -14,7 +15,11 @@ interface Props {
 /** A small modal question; every use confirms a destructive step, so the confirm button is styled as danger. Cancel is focused first so Enter never confirms a destructive action by accident. */
 export function ConfirmDialog({ title, message, confirmLabel, cancelLabel = 'Cancel', onConfirm, onCancel }: Props) {
   const cancel = useRef<HTMLButtonElement>(null)
-  useEffect(() => { cancel.current?.focus() }, [])
+  useEffect(() => {
+    cancel.current?.focus()
+    // As in Modal: what Ctrl + A marked in here goes with it.
+    return () => { if (!isTyping(document.activeElement)) window.getSelection()?.removeAllRanges() }
+  }, [])
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onCancel() }
     window.addEventListener('keydown', onKey)

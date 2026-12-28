@@ -188,6 +188,20 @@ test('the browser\'s marked words don\'t stand in for the selected things', asyn
   await page.context().close()
 })
 
+test('nor do those marked in a dialog while a photo is selected', async ({ browser }, info) => {
+  const page = await openAt(browser, info.outputPath('trip'), [1440, 900])
+  await page.mouse.click(...(await middle(page, 'p')))
+  await page.getByRole('button', { name: 'Replace photo' }).click()
+  await expect(page.getByRole('dialog')).toBeVisible()
+  await page.keyboard.press('Control+a')
+  expect(await page.evaluate(() => String(getSelection()).length)).toBeGreaterThan(100)
+  await page.keyboard.press('Escape')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await page.keyboard.press('Control+c')
+  await expect(said(page)).toHaveText('1 item copied')
+  await page.context().close()
+})
+
 test('the keyboard keeps its place on a phone and a tablet when what it was on goes', async ({ browser }, info) => {
   for (const [n, size] of ([[390, 844], [820, 1180]] as const).entries()) {
     const page = await openAt(browser, info.outputPath(`trip${n}`), size), focused = () => page.evaluate(() => document.activeElement?.closest('.tb-bar') ? document.activeElement.textContent : document.activeElement?.tagName)

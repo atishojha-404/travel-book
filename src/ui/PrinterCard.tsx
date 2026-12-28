@@ -81,7 +81,7 @@ function ForPrinter({ chosen, disabled, findings, counts, onTrim, onShow, onPrin
       <>
         <label className="tb-export__choice">
           <input type="checkbox" checked={sizeConfirmed(book)} disabled={disabled} onChange={(e) => apply(confirmSize(e.target.checked))} />
-          <span>{+book.trim.w.toFixed(1)} × {+book.trim.h.toFixed(1)} mm is the size on {printer.name}’s own page</span>
+          <span>I have seen {+book.trim.w.toFixed(1)} × {+book.trim.h.toFixed(1)} mm on {printer.name}’s own page</span>
         </label>
         {f.id === 'size' && onTrim && (
           <>
@@ -153,8 +153,9 @@ function ForPrinter({ chosen, disabled, findings, counts, onTrim, onShow, onPrin
       <p className="tb-hint tb-export__note">The app makes the files in this form. The page size, things near an edge or the fold, photos that are too small and files that come out too big are yours to put right.</p>
       <ul className="tb-printer__list">{asksOf(printer, kind).map((a) => <li key={a}>{a}</li>)}</ul>
       <p className="tb-printer__source">
-        Rules read on {day(printer.checked)}; they may have changed since. <strong>Check their page before you pay</strong>: {printer.links.map((l, i) => <span key={l.url}>{i > 0 && ', '}<Out url={l.url}>{l.label}</Out></span>)}.
+        Rules read on {day(printer.checked)}; they may have changed since. <strong>Check their page before you pay</strong>:
       </p>
+      <ul className="tb-printer__list">{printer.links.map((l) => <li key={l.url}><Out url={l.url}>{l.label}</Out></li>)}</ul>
       <p className="tb-hint tb-export__note">Travel Book has nothing to do with {printer.name}, and nobody there has seen its files. Look at the printer’s own preview, and order one copy first.</p>
     </div>
   )

@@ -50,6 +50,8 @@ describe('the rules', () => {
   })
   test('where the printer’s pages differ, that is said, and the page with the number is linked', () => {
     const w = PRINTERS.find((p) => p.id === 'whitewall')!, urls = w.links.map((l) => l.url).join(' ')
+    // Its pages don't ask for these: it is how the app fills the sheets.
+    expect(asksOf(w, w.kinds[0])[0]).toContain('The app leaves the first and the last page blank.')
     expect(asksOf(w, w.kinds[0]).join(' ')).toContain('Files up to 1 GB for the pages and 250 MB for the cover. (Another of its pages says 1.5 GB for the pages; the app goes by the smaller.)')
     expect(urls).toContain('/4411222658321-05-'); expect(urls).toContain('/4411250911377-03-')
   })

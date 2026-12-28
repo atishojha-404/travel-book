@@ -107,8 +107,8 @@ export const NOT_OFFERED: readonly { name: string; why: string; url: string; che
 export function asksOf(p: Printer, k: PrinterKind): string[] {
   const inside = p.covers === 'inside'
   return [
-    inside ? 'One PDF, with the front cover first and the back cover last. A blank page follows the front cover and one comes before the back cover, as the insides of the covers can’t be printed: so pages that face each other still do.'
-      : 'Two PDFs: the pages, and the cover as one sheet with back, spine and front. The first and the last page are blank.',
+    inside ? 'One PDF, with the front cover first and the back cover last. The insides of the covers can’t be printed, so the app puts a blank page after the front cover and one before the back cover: pages that face each other still do.'
+      : 'Two PDFs: the pages, and the cover as one sheet with back, spine and front. The app leaves the first and the last page blank.',
     p.bleed === 0 ? 'Pages of exactly the book’s size, without bleed or cut marks.'
       : `${p.bleed} mm of bleed at the top, bottom and outside${p.foldBleed ? '' : ', none at the fold'}${p.cover ? `; ${p.cover.bleed} mm around the cover` : ''}. No cut marks.`,
     `${k.least} to ${k.most} pages${k.mostNote ? ` (${k.mostNote})` : ''}, ${p.step === 2 ? 'an even number' : 'in steps of 4'}${inside ? ', covers and blanks included' : ', not counting the cover'}.`,

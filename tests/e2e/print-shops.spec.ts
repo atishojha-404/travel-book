@@ -62,7 +62,7 @@ test('a real trip for each printer: the page size is changed by the app’s own 
   await card.getByRole('radio', { name: /^WhiteWall/ }).check()
   // A4 is no size of theirs, until the person says that it is.
   await expect(card.getByTestId('printer-size')).toBeVisible()
-  const tick = card.getByRole('checkbox', { name: '210 × 297 mm is the size on WhiteWall’s own page' })
+  const tick = card.getByRole('checkbox', { name: 'I have seen 210 × 297 mm on WhiteWall’s own page' })
   await tick.focus(); await page.keyboard.press('Space')
   await expect(tick).toBeChecked(); await expect(tick).toBeFocused()
   await expect(card.getByTestId('printer-size')).toHaveCount(0)

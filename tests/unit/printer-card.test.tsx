@@ -105,7 +105,7 @@ describe('Where will you print this?', () => {
   it('a size its page doesn’t list passes only when the person says it is from that page', () => {
     const t = setup(setPrinter('whitewall')(book(28, { w: 210, h: 210, preset: 'custom' })))
     expect(screen.getByTestId('printer-size').textContent).toContain('210 × 210 mm, which isn’t a size WhiteWall lists')
-    const tick = () => screen.getByRole<HTMLInputElement>('checkbox', { name: '210 × 210 mm is the size on WhiteWall’s own page' })
+    const tick = () => screen.getByRole<HTMLInputElement>('checkbox', { name: 'I have seen 210 × 210 mm on WhiteWall’s own page' })
     expect(tick().checked).toBe(false)
     const was = tick()
     fireEvent.click(was)

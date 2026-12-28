@@ -3,6 +3,7 @@
 import type { DragEvent, Ref } from 'react'
 import type { StrokeMm } from '../../core/doodle'
 import type { Book, Element, Page } from '../../core/model'
+import { meets } from '../../core/arrange'
 import { isPanoramaHalf } from '../../core/layout/panorama'
 import { PageView, PRINT_PREVIEW_FILTER } from '../render/PageView'
 import { STICKER_MIME } from '../stickers'
@@ -60,6 +61,9 @@ export function SpreadView({ book, sheet, spread, scale, showGuides, selection, 
   const dim = printPreview ? PRINT_PREVIEW_FILTER : undefined
   const blank = <div style={{ width: book.trim.w * scale, height: book.trim.h * scale, flex: 'none' }} />
 
+  const isSelected = (page: Page, el: Element) => selection?.pageId === page.id && selection.elId === el.id
+  /** Something in front of it lies over it. */
+  const covered = (page: Page, el: Element) => page.elements.slice(page.elements.indexOf(el) + 1).some((o) => meets(el, o))
   const view = (page: Page) => (
     <PageView key={page.id} page={page} book={book} scale={scale} showGuides={showGuides} dim={dim} data-active={active === page.id || undefined}
       style={{ boxShadow: 'var(--tb-spread-shadow)', outline: active === page.id ? '2px solid #2f6fd6aa' : undefined }}
@@ -83,7 +87,7 @@ export function SpreadView({ book, sheet, spread, scale, showGuides, selection, 
       }}
       renderElement={(el, content) => (
         <ElementBox el={el} pageId={page.id} scale={scale}
-          selected={selection?.pageId === page.id && selection.elId === el.id} keepShape={keepShape && canKeepShape(el)} lineUp={lineUp} drawing={!!drawing} dim={dim} autoEdit={autoEdit === el.id} onAutoEdit={onAutoEdit} onEditText={onEditText && (() => onEditText(el))}
+          selected={isSelected(page, el)} covered={isSelected(page, el) && covered(page, el)} keepShape={keepShape && canKeepShape(el)} lineUp={lineUp} drawing={!!drawing} dim={dim} autoEdit={autoEdit === el.id} onAutoEdit={onAutoEdit} onEditText={onEditText && (() => onEditText(el))}
           onSelect={() => onSelect({ pageId: page.id, elId: el.id })}
           onFinishAnswer={onFinishAnswer && ((v) => onFinishAnswer(page.id, el.id, v))}>
           {content}

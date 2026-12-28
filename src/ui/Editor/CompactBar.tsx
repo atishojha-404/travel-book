@@ -5,8 +5,8 @@ import { IconButton } from '../kit'
 import type { EditorActions, EditorView } from './actions'
 
 /** The drawers: the bar's, then those about the selected element. One is open at a time. */
-export type DrawerId = 'add' | 'stickers' | 'page' | 'more' | 'text' | 'look' | 'crop'
-export const isAboutElement = (d: DrawerId | null): boolean => d === 'text' || d === 'look' || d === 'crop'
+export type DrawerId = 'add' | 'stickers' | 'page' | 'more' | 'text' | 'look' | 'crop' | 'arrange'
+export const isAboutElement = (d: DrawerId | null): boolean => d === 'text' || d === 'look' || d === 'crop' || d === 'arrange'
 
 /** Previous, which page, next. */
 export function PageTurner({ actions, view }: { actions: EditorActions; view: EditorView }) {

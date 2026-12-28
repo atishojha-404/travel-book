@@ -2994,6 +2994,50 @@ html:not([data-size='wide']) .tb-editor__main {
   border-radius: 22px;
 }
 
+/* What was done, at the foot of the pages: left of the zoom on phones, over a finger's bar on a laptop. */
+.tb-said {
+  position: absolute;
+  left: max(8px, env(safe-area-inset-left));
+  right: max(104px, env(safe-area-inset-right));
+  bottom: 12px;
+  z-index: 4;
+  pointer-events: none;
+}
+
+[data-size='wide'] .tb-said {
+  left: 248px;
+  right: 272px;
+  text-align: center;
+}
+
+.tb-touchbar ~ .tb-said {
+  bottom: 72px;
+}
+
+.tb-said__words {
+  display: inline-block;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 6px var(--tb-space-3);
+  border: 1px solid var(--tb-border);
+  border-radius: 14px;
+  background: var(--tb-surface);
+  color: var(--tb-ink);
+  box-shadow: var(--tb-shadow-md);
+  font-size: var(--tb-fs-sm);
+}
+
+.tb-arrange {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(100px, 1fr));
+  gap: var(--tb-space-2);
+  margin-bottom: var(--tb-space-3);
+}
+
+.tb-arrange .tb-btn {
+  justify-content: flex-start;
+}
+
 /* What a thing that is dragged has caught on. The pale edge keeps the lines seen on a photo of any colour. */
 .tb-marks {
   position: absolute;

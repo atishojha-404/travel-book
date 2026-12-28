@@ -129,21 +129,23 @@ function shifted(e: Element, dx: number): Element {
  * `from`: which page of `before` a new one is a copy of.
  */
 export function keepSides(b: Book, before: Page[], after: Page[], from: ReadonlyMap<string, string> = new Map()): Page[] {
-  const shift = b.gutterSafe - b.safe
-  if (!shift) return after
-  const wide = (e: Element) => rotatedBounds(e.box, e.rotation).w >= b.trim.w - 2 * REACH_MM
-  const slid = (e: Element, dx: number) => {
-    const r = rotatedBounds(e.box, e.rotation)
-    return e.type === 'photo' && Math.abs(r.x + dx + b.bleed) < 1e-6 && Math.abs(r.w - b.trim.w - 2 * b.bleed) < 1e-6
-  }
+  if (b.gutterSafe === b.safe) return after
   const was = new Map(before.map((p, i) => [p.id, pageSide(i)]))
   return after.map((p, i) => {
     const old = was.get(from.get(p.id) ?? p.id)
     const now = pageSide(i)
     if (!old || old === now || !p.elements.length) return p
-    const dx = now === 'right' ? shift : -shift
-    return { ...p, elements: p.elements.map(e => (isPanoramaHalf(e) || (wide(e) && !slid(e, dx)) ? e : shifted(e, dx))) }
+    return { ...p, elements: p.elements.map(e => forSide(b, e, now)) }
   })
+}
+
+/** An element of a page of the other side as it goes on one of side `now`; the rule is keepSides'. */
+export function forSide(b: Book, e: Element, now: 'left' | 'right'): Element {
+  const shift = b.gutterSafe - b.safe, dx = now === 'right' ? shift : -shift
+  const r = rotatedBounds(e.box, e.rotation)
+  const wide = r.w >= b.trim.w - 2 * REACH_MM
+  const slid = e.type === 'photo' && Math.abs(r.x + dx + b.bleed) < 1e-6 && Math.abs(r.w - b.trim.w - 2 * b.bleed) < 1e-6
+  return !shift || isPanoramaHalf(e) || (wide && !slid) ? e : shifted(e, dx)
 }
 
 const PAPER_KEYS = ['background', 'paperColor', 'bgPhotoId', 'bgFade'] as const

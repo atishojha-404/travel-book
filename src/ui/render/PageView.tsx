@@ -146,8 +146,8 @@ function PhotoPaper({ book, scale, photo, band }: { book: Book; scale: number; p
 }
 
 /** Draws its children cut off at the trim, along the box's (live) position and rotation. Visual only. */
-export function TrimClip({ box, rotation, trim, scale, dim, children }: { box: Box; rotation: number; trim: { w: number; h: number }; scale: number; dim?: string; children: ReactNode }) {
-  return <div data-testid="el-clip" data-print-dim={dim ? 'element' : undefined} style={{ position: 'absolute', inset: 0, clipPath: trimClipPath(box, rotation, trim, scale), filter: dim }}>{children}</div>
+export function TrimClip({ box, rotation, trim, scale, dim, turn, children }: { /** It turns itself: what it is in is not turned. */ turn?: string; box: Box; rotation: number; trim: { w: number; h: number }; scale: number; dim?: string; children: ReactNode }) {
+  return <div data-testid="el-clip" data-print-dim={dim ? 'element' : undefined} style={{ position: 'absolute', inset: 0, clipPath: trimClipPath(box, rotation, trim, scale), filter: dim, transform: turn }}>{children}</div>
 }
 
 interface Props extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {

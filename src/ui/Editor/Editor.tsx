@@ -36,6 +36,7 @@ import { ConfirmDialog } from '../ConfirmDialog'
 import { PagesView } from '../PagesView'
 import { dialogOpen, isTyping } from '../keys'
 import type { EditorActions, EditorView } from './actions'
+import { ArrangeFields } from './ArrangeFields'
 import { BookStylePanel } from './BookStylePanel'
 import { DrawBar, penHex, type PenWidthId } from './DrawBar'
 import { CompactBar, PageTurner, isAboutElement, type DrawerId } from './CompactBar'
@@ -53,6 +54,8 @@ import { SelectionBar, selectionActions, textLabel } from './SelectionBar'
 import { TouchBar } from './TouchBar'
 import { SpreadView, spreadCount, spreadPages, type Selection } from './SpreadView'
 import { StickerTray } from './StickerTray'
+import { SaidLine } from './SaidLine'
+import { useArrange, useSaid } from './useArrange'
 
 export const STICKER_SIZE_MM = 24
 /** Room (px) kept around the pages on each side; in step with .tb-editor__stage. */
@@ -77,7 +80,7 @@ interface Props {
 }
 
 const DRAWER_TITLE: Record<DrawerId, (page: number) => string> = {
-  add: (n) => `Add to page ${n}`, stickers: () => 'Stickers', page: (n) => `Page ${n}`, more: () => 'More', text: () => 'Text', look: () => 'Look', crop: () => 'Crop',
+  add: (n) => `Add to page ${n}`, stickers: () => 'Stickers', page: (n) => `Page ${n}`, more: () => 'More', text: () => 'Text', look: () => 'Look', crop: () => 'Crop', arrange: () => 'Arrange',
 }
 const SPECIAL_KINDS: SpecialKind[] = ['stats', 'packing', 'moments', 'awards', 'map']
 const NO_ITEMS: MediaItem[] = []
@@ -462,6 +465,10 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   }
   const selectedEl = selected && book.pages.find((p) => p.id === selected.pageId)?.elements.find((e) => e.id === selected.elId)
 
+  const [said, say] = useSaid()
+  const arrange = useArrange({ selected, say })
+  const arrangeFields = selectedEl && !isPanoramaHalf(selectedEl) && <ArrangeFields arrange={arrange} />
+
   const choosePaperPhoto = (opener: HTMLElement) => { if (target) { paperPage.current = target.id; openPicker('paper', opener) } }
   function deleteSelected() {
     if (!selected) return
@@ -473,7 +480,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   function select(s: Selection | null) {
     if (drawing) return
     const el = s && book.pages.find((p) => p.id === s.pageId)?.elements.find((e) => e.id === s.elId)
-    if (!(el && isAboutElement(drawer) && (selectionActions(el) as string[]).includes(drawer!))) setDrawer(null)
+    if (!(el && isAboutElement(drawer) && (drawer === 'arrange' ? !isPanoramaHalf(el) : (selectionActions(el) as string[]).includes(drawer!)))) setDrawer(null)
     setSelection(s)
     if (s) setActivePage(s.pageId)
   }
@@ -541,7 +548,8 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
               onEditText={() => { if (selected) setAutoEdit(selected.elId) }} onReplace={(opener) => openPicker('replace', opener)} onDelete={deleteSelected} onDone={() => setSelection(null)} />}
             {!compact && <Inspector selection={selected} onReplacePhoto={(opener) => openPicker('replace', opener)}
               page={target} pageNumber={targetNo} onOpenBookStyle={(opener) => openBookStyle(opener, true)} items={items} onFinishAnswer={finishWriting}
-              onChoosePaperPhoto={choosePaperPhoto} onDelete={deleteSelected} />}
+              onChoosePaperPhoto={choosePaperPhoto} onDelete={deleteSelected} arrange={arrangeFields} />}
+            <SaidLine said={said} />
           </div>
           {open && (
             <Drawer key={open} tall={open === 'crop' && size === 'small'} onResize={() => showSelected()}
@@ -557,6 +565,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
                 <Inspector part={open} selection={selected} onDelete={deleteSelected} items={items} onFinishAnswer={finishWriting}
                   takeFocus={open === 'text' && typeInto.current === selected?.elId} />
               )}
+              {open === 'arrange' && arrangeFields}
               {open === 'more' && <MoreDrawer actions={actions} view={view} canShowOne={size === 'small'} />}
             </Drawer>
           )}

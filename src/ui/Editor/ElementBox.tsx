@@ -29,6 +29,7 @@ export const DRAG_THRESHOLD_PX = 3
 const HANDLE_PX = 10
 /** A finger's handle: a clear box to hold, with what is seen of it in the middle. */
 const HIT = { display: 'grid', placeItems: 'center' } as const
+const RING = '0 0 0 1.5px #2f6fd6'
 const LOOK = { width: HANDLE_LOOK, height: HANDLE_LOOK, background: '#fff', border: '1.5px solid #2f6fd6', boxSizing: 'border-box' } as const
 
 
@@ -67,6 +68,8 @@ interface Props {
   pageId: string
   scale: number
   selected: boolean
+  /** Something else lies over it: it stays behind that while it is selected. */
+  covered?: boolean
   /** A finger's resize keeps its proportions (a mouse has Shift). */
   keepShape?: boolean
   /** It catches on what is beside it while it is dragged or resized. */
@@ -87,7 +90,7 @@ interface Props {
   children: ReactNode
 }
 
-export function ElementBox({ el, pageId, scale, selected, keepShape = false, lineUp = false, drawing = false, dim, autoEdit = false, onAutoEdit, onEditText, onSelect, onFinishAnswer, children }: Props) {
+export function ElementBox({ el, pageId, scale, selected, covered = false, keepShape = false, lineUp = false, drawing = false, dim, autoEdit = false, onAutoEdit, onEditText, onSelect, onFinishAnswer, children }: Props) {
   const { apply, book } = useBook()
   const touch = useTouch()
   const root = useRef<HTMLDivElement>(null)
@@ -205,6 +208,10 @@ export function ElementBox({ el, pageId, scale, selected, keepShape = false, lin
   const away = HANDLE_HIT + outY
   const turnAt = touch ? rotateSide(box, rotation, scale, book.trim, away) : 'top'
 
+  // A turned box is a layer of its own, which its handles can't leave to be over what covers it. So the box is left as it
+  // is, and what is in it is turned.
+  const under = selected && covered && !locked, turn = rotation ? `rotate(${rotation}deg)` : undefined
+
   const handle = (corner: Corner) => {
     const [sx, sy] = CORNER_SIGN[corner]
     const px = touch ? HANDLE_HIT : HANDLE_PX, x = -px / 2 - outX, y = -px / 2 - outY
@@ -229,24 +236,13 @@ export function ElementBox({ el, pageId, scale, selected, keepShape = false, lin
       onDoubleClick={(e) => { if (onEditText) { e.stopPropagation(); onEditText() } else if (canEditInline) { e.stopPropagation(); setEditing(true) } }}
       style={{
         ...boxStyle(box, rotation, scale), cursor: editing ? 'text' : locked ? 'pointer' : 'move', touchAction: 'none', outline: 'none',
-        pointerEvents: drawing ? 'none' : undefined,
+        pointerEvents: drawing || under ? 'none' : undefined, ...(under ? { transform: undefined } : {}),
         // A half's box spans both pages: cut its hit area at its own page, so it does not cover the neighbour's elements.
         // Its selection ring is drawn separately (below), inside that cut.
         ...(locked ? { clipPath: trimClipPath(box, rotation, book.trim, scale) } : {}),
-        boxShadow: selected && !locked ? '0 0 0 1.5px #2f6fd6' : undefined, zIndex: selected && !locked ? 1 : undefined,
+        boxShadow: selected && !locked && !under ? RING : undefined, zIndex: selected && !locked && !under ? 1 : undefined,
       }}>
-      <TrimClip box={box} rotation={rotation} trim={book.trim} scale={scale} dim={dim}>{children}</TrimClip>
-      {editing && <InlineEditor el={el} scale={scale} theme={book.theme} onDone={(v) => {
-        setEditing(false)
-        if (el.type === 'text' && el.role === 'prompt-answer') {
-          if (onFinishAnswer) onFinishAnswer(v)
-          else apply(finishAnswer(pageId, el.id, v))
-          return
-        }
-        if (v === null) return
-        if (el.type === 'text' && v !== el.text) apply(updateElement(pageId, el.id, { text: v }))
-        if (el.type === 'photo' && v !== (el.caption ?? '')) apply(updateElement(pageId, el.id, { caption: v }))
-      }} />}
+      <TrimClip box={box} rotation={rotation} trim={book.trim} scale={scale} dim={dim} turn={under ? turn : undefined}>{children}</TrimClip>
       {selected && locked && (
         // The half's box runs into the bleed and the other page; the ring hugs the part on this page (box meets trim).
         <div data-testid="half-ring" style={{
@@ -256,22 +252,38 @@ export function ElementBox({ el, pageId, scale, selected, keepShape = false, lin
           height: (Math.min(box.h, book.trim.h - box.y) - Math.max(0, -box.y)) * scale,
         }} />
       )}
-      {selected && !editing && !locked && (
-        <>
-          {(['nw', 'ne', 'sw', 'se'] as Corner[]).map(handle)}
-          <div data-handle="rotate" title="Rotate (Shift snaps to 15°)"
-            onPointerDown={(e) => {
-              const r = root.current!.getBoundingClientRect()
-              startHandle(e, { kind: 'rotate', cx: r.left + r.width / 2, cy: r.top + r.height / 2, from: turnAt === 'bottom' ? 180 : 0 })
-            }}
-            onPointerMove={onPointerMove} onPointerUp={onPointerUp}
-            style={{
-              position: 'absolute', left: '50%', cursor: 'grab', touchAction: 'none', boxSizing: 'border-box',
-              ...(touch
-                ? { ...HIT, width: HANDLE_HIT, height: HANDLE_HIT, marginLeft: -HANDLE_HIT / 2, [turnAt]: -away - HANDLE_HIT / 2 }
-                : { top: -28, width: 14, height: 14, marginLeft: -7, borderRadius: '50%', background: '#fff', border: '1.5px solid #2f6fd6' }),
-            }}>{touch && <span aria-hidden="true" style={{ ...LOOK, borderRadius: '50%' }} />}</div>
-        </>
+      {(selected || editing) && (
+        // What is held is over everything on the page, also where the thing itself is behind another.
+        <div data-front="" style={{ position: 'absolute', inset: 0, ...(under ? { zIndex: 1, transform: turn, boxShadow: RING, pointerEvents: drawing ? 'none' : 'auto' } : {}) }}>
+          {editing && <InlineEditor el={el} scale={scale} theme={book.theme} onDone={(v) => {
+            setEditing(false)
+            if (el.type === 'text' && el.role === 'prompt-answer') {
+              if (onFinishAnswer) onFinishAnswer(v)
+              else apply(finishAnswer(pageId, el.id, v))
+              return
+            }
+            if (v === null) return
+            if (el.type === 'text' && v !== el.text) apply(updateElement(pageId, el.id, { text: v }))
+            if (el.type === 'photo' && v !== (el.caption ?? '')) apply(updateElement(pageId, el.id, { caption: v }))
+          }} />}
+          {!editing && !locked && (
+            <>
+              {(['nw', 'ne', 'sw', 'se'] as Corner[]).map(handle)}
+              <div data-handle="rotate" title="Rotate (Shift snaps to 15°)"
+                onPointerDown={(e) => {
+                  const r = root.current!.getBoundingClientRect()
+                  startHandle(e, { kind: 'rotate', cx: r.left + r.width / 2, cy: r.top + r.height / 2, from: turnAt === 'bottom' ? 180 : 0 })
+                }}
+                onPointerMove={onPointerMove} onPointerUp={onPointerUp}
+                style={{
+                  position: 'absolute', left: '50%', cursor: 'grab', touchAction: 'none', boxSizing: 'border-box',
+                  ...(touch
+                    ? { ...HIT, width: HANDLE_HIT, height: HANDLE_HIT, marginLeft: -HANDLE_HIT / 2, [turnAt]: -away - HANDLE_HIT / 2 }
+                    : { top: -28, width: 14, height: 14, marginLeft: -7, borderRadius: '50%', background: '#fff', border: '1.5px solid #2f6fd6' }),
+                }}>{touch && <span aria-hidden="true" style={{ ...LOOK, borderRadius: '50%' }} />}</div>
+            </>
+          )}
+        </div>
       )}
     </div>
   )

@@ -1,7 +1,7 @@
 // Properties of the selected element. Typed fields commit on blur / Enter (not per keystroke),
 // so each edit is one undo step.
 import { Crop, MousePointerClick, Replace, Trash2 } from 'lucide-react'
-import { useId, useState, type CSSProperties } from 'react'
+import { useId, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Box, DoodleEl, QrEl, Element, FontId, Page, StyleId } from '../../core/model'
 import type { MediaItem } from '../../core/media'
 import { isPanoramaHalf, makePanorama, unmakePanorama } from '../../core/layout/panorama'
@@ -62,6 +62,8 @@ interface InspectorProps {
   items?: MediaItem[]
   /** Stores a writing prompt's edited answer (see finishAnswer); without it the answer is finished here. */
   onFinishAnswer?(pageId: string, elId: string, value: string, opts?: ApplyOptions): void
+  /** The buttons for the selected element as a whole, in the panel. */
+  arrange?: ReactNode
   /** Only these controls of the selected element, for a drawer; without it all of them, in the panel. */
   part?: FieldsPart
   /** The part's first field takes the focus. */
@@ -81,7 +83,7 @@ export function PagePanel({ page, pageNumber, items, onChoosePaperPhoto, onOpenB
   )
 }
 
-export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumber, onChoosePaperPhoto, onOpenBookStyle, items, onFinishAnswer, part, takeFocus }: InspectorProps) {
+export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumber, onChoosePaperPhoto, onOpenBookStyle, items, onFinishAnswer, arrange, part, takeFocus }: InspectorProps) {
   const { book } = useBook()
   const el = selection ? book.pages.find((p) => p.id === selection.pageId)?.elements.find((e) => e.id === selection.elId) : undefined
 
@@ -97,15 +99,15 @@ export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumbe
             </div>
             {page && <PagePanel page={page} pageNumber={pageNumber} items={items} onChoosePaperPhoto={onChoosePaperPhoto} onOpenBookStyle={onOpenBookStyle} />}
           </>
-        : <SelectedFields key={el.id} {...{ el, selection, items, onDelete, onReplacePhoto, onFinishAnswer }} />}
+        : <SelectedFields key={el.id} {...{ el, selection, items, onDelete, onReplacePhoto, onFinishAnswer, arrange }} />}
     </aside>
   )
 }
 
-function SelectedFields({ el, selection, onDelete, onReplacePhoto, onFinishAnswer, part, takeFocus }: Omit<InspectorProps, 'selection'> & { el: Element; selection: Selection }) {
+function SelectedFields({ el, selection, onDelete, onReplacePhoto, onFinishAnswer, arrange, part, takeFocus }: Omit<InspectorProps, 'selection'> & { el: Element; selection: Selection }) {
   const { book, apply } = useBook()
   return (
-    <Fields el={el} patch={(p, opts) => apply(updateElement(selection.pageId, el.id, p), opts)} onDelete={onDelete} part={part} takeFocus={takeFocus}
+    <Fields el={el} patch={(p, opts) => apply(updateElement(selection.pageId, el.id, p), opts)} onDelete={onDelete} arrange={arrange} part={part} takeFocus={takeFocus}
       onText={el.type === 'text' && el.role === 'prompt-answer'
         // An answer's text restacks its page (and a blank one removes its block), as typing it in place does.
         ? (text, opts) => (onFinishAnswer ? onFinishAnswer(selection.pageId, el.id, text, opts) : apply(finishAnswer(selection.pageId, el.id, text), opts))
@@ -134,11 +136,12 @@ interface FieldsProps {
   look: Omit<PhotoLookProps, 'el'>
   /** Stores edited text in place of patch({ text }). */
   onText?(text: string, opts?: ApplyOptions): void
+  arrange?: ReactNode
   part?: FieldsPart
   takeFocus?: boolean
 }
 
-function Fields({ el, theme, onRecolour, patch, onPieceField, onDelete, onBackToOnePage, onReplacePhoto, onCrop, look, onText, part, takeFocus }: FieldsProps) {
+function Fields({ el, theme, onRecolour, patch, onPieceField, onDelete, onBackToOnePage, onReplacePhoto, onCrop, look, onText, arrange, part, takeFocus }: FieldsProps) {
   const half = isPanoramaHalf(el)
   const [cropping, setCropping] = useState(part === 'crop')
   const text = !part || part === 'text', lookPart = !part || part === 'look'
@@ -192,6 +195,7 @@ function Fields({ el, theme, onRecolour, patch, onPieceField, onDelete, onBackTo
       {lookPart && el.type === 'doodle' && <DoodleColour el={el} theme={theme} onPick={onRecolour} />}
       {lookPart && !half && <Field label="Rotation (°)" type="number" min={-180} max={180} step={0.5} value={String(el.rotation)}
         onCommit={(v) => { const n = num(v, -180, 180); if (n !== null) patch({ rotation: n }) }} />}
+      {!part && arrange && <><h3 className="tb-editor__section">Arrange</h3>{arrange}</>}
       {!part && <div className="tb-editor__foot">
         <Button size="sm" variant="ghost" icon={<Trash2 />} className="tb-editor__delete" onClick={onDelete}>Delete element</Button>
       </div>}

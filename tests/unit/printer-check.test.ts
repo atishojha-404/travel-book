@@ -96,6 +96,16 @@ describe('printerFindings', () => {
     expect(ids(creased)).toEqual(['size-rounded:note'])
     expect(ids(creased, { perPerson: true })).toEqual(['size-rounded:note', 'crease:note'])
   })
+  test('a friend’s dedication, which only the export writes, counts too, and only what is not in the book already', () => {
+    const b: Book = { ...book(24, A4, 'prodigi', 'hardcover'), crew: [{ id: 'a', name: 'Sita' }], safe: 5, gutterSafe: 15, copyNameOnCover: false }
+    b.pages[2] = page(2, 'dedication')
+    expect(ids(b)).toEqual([])
+    expect(find(b, { perPerson: true })).toMatchObject([{ id: 'edge', where: [{ label: 'Sita\'s dedication' }] }])
+    expect(ids({ ...b, safe: 10, gutterSafe: 20 }, { perPerson: true })).toEqual([])
+    // Something of the person's own there is in every copy: it is told of once, on the book's page.
+    b.pages[2].elements = [text(6)]
+    expect(find({ ...b, safe: 10, gutterSafe: 20 }, { perPerson: true })[0].where!.map((w) => w.label)).toEqual(['Page 3'])
+  })
   test('WhiteWall: the spine is a guess until typed for this page count; words by the crease; a cover size of another book', () => {
     const b = book(28, WW, 'whitewall')
     expect(find(b).map((f) => f.id)).toEqual(['size-rounded', 'spine'])

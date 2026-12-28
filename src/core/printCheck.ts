@@ -3,7 +3,7 @@ import type { Book, Box, Element, Page } from './model'
 import { rotatedBounds } from './layout/diary'
 import { pageSide } from './layout/spreads'
 import { isPanoramaHalf } from './layout/panorama'
-import { coverForCopy } from './pdf/plan'
+import { copyPages, coverForCopy } from './pdf/plan'
 import { PT_TO_MM, pictureWindowBox } from './style'
 import { captionLook } from './styles'
 import { QR_QUIET, qrModules, qrScanWidth } from './qrCode'
@@ -198,6 +198,13 @@ function copyCovers(book: Book): { page: Page; id: string; label: string }[] {
   })
 }
 
+/** The dedication page of each friend's copy: only what the export writes there, as the rest is on the book's own page. */
+function copyDedications(book: Book): { page: Page; index: number; id: string; label: string }[] {
+  return book.crew.flatMap((m) => copyPages(book, m).flatMap((page, index) => (page.kind !== 'dedication' ? [] : [{
+    page: { ...page, elements: page.elements.filter((e) => e.type === 'text' && e.role?.startsWith('dedication-')) }, index, id: m.id, label: `${m.name.trim() || 'Friend'}'s dedication`,
+  }])))
+}
+
 /** Cover photo ids, by element id ('' for the background), on the book's own cover. */
 function coverPhotos(book: Book): Map<string, string> {
   const own = book.pages.find((p) => p.kind === 'cover')
@@ -224,6 +231,8 @@ export function printCheck(book: Book, items: MediaItem[], opts: { copies: boole
       if (!same.has(`${i.check}|${i.elId}|${i.message}`)) out.push(i)
     }
   }
+  // Written inside the book's own margins, so only a printer's distances can find anything there.
+  if (opts.distances) for (const { page, index, label, id } of copyDedications(book)) out.push(...pageIssues(against, page, { pageId: null, label, copyId: id }, pageSide(index), true, byId, 'all', opts))
   return out
 }
 

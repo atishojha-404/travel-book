@@ -88,6 +88,29 @@ test('a part that came first alone gets its dates when the other is added', asyn
   await page.context().close()
 })
 
+test('a copy from zips that was cut short names the button that goes on, and that button does', async ({ browser }, info) => {
+  const page = await start(browser), files = await zips(info)
+  await page.addInitScript(() => { // from the next load on each photo takes a while, as on a slow phone
+    const read = Blob.prototype.arrayBuffer
+    Blob.prototype.arrayBuffer = async function (this: Blob) { if (this.size <= 16) await new Promise((ok) => setTimeout(ok, 700)); return read.call(this) }
+  })
+  await page.reload()
+  await guide(page); await chooseZips(page, files)
+  await page.getByRole('button', { name: 'Make this trip' }).click()
+  await expect(page.getByText(/^[1-4] of 5 photos copied/)).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: 'Continue' }).click(); await opened(page)
+  const note = page.getByText('Not all photos of this trip were copied.')
+  await expect(note).toHaveText('Not all photos of this trip were copied. Press Add from a zip and choose it again: those already here are skipped.')
+  await chooseZips(page, files, 'Add from a zip')
+  await page.getByRole('dialog', { name: 'Add from a zip' }).getByRole('button', { name: 'Add these photos' }).click()
+  await expect(page.getByTestId('copy-notice')).toContainText(/(was|were) there already/, { timeout: 15_000 })
+  await expect(note).toHaveCount(0)
+  await opened(page)
+  await expect.poll(() => days(page)).toEqual(NEPAL)
+  await page.context().close()
+})
+
 test('parts unpacked beside each other open as a folder, without a copy; originals are offered apart', async ({ browser }, info) => {
   const page = await start(browser), { one, two } = await download(info), dir = info.outputPath('My download')
   for (const [part, entries] of [['part 1', one], ['part 2', two]] as const) for (const e of entries) {

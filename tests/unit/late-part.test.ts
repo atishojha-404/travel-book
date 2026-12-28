@@ -4,7 +4,7 @@ import type { MediaItem } from '../../src/core/media'
 import { newBook, type FontId } from '../../src/core/model'
 import type { TripFolder } from '../../src/platform/folder'
 import { loadPart } from '../../src/platform/latePart'
-import { isMissingPart } from '../../src/platform/missingPart'
+import { isMissingPart, missingPart } from '../../src/platform/missingPart'
 import { ThumbnailQueue } from '../../src/platform/thumbs'
 import { withDeps } from '../../src/ui/exportParts'
 import { FakeWorker } from './fakeWorker'
@@ -123,6 +123,24 @@ describe('files', () => {
     const font = watch(loadFont('amatic'))
     await minutes(10)
     expect([...new Uint8Array(font.done!)]).toEqual(Array.from({ length: 20 }, (_, i) => i + 1)); expect(asked).toHaveLength(1)
+  })
+})
+
+/** What is told of a part that gave no answer. */
+describe('the words', () => {
+  const kept = (all: boolean) => {
+    vi.stubEnv('BASE_URL', '/travel-book/')
+    vi.stubGlobal('document', { baseURI: 'https://example.org/travel-book/', querySelector: () => ({ content: 'A' }) })
+    vi.stubGlobal('navigator', { onLine: false, serviceWorker: { controller: {} } })
+    vi.stubGlobal('caches', { has: async () => all, open: async () => ({ match: async () => (all ? new Response('1') : undefined) }) })
+  }
+  afterEach(() => { vi.unstubAllEnvs() })
+  test('are to reload, also offline, when all files are in the browser', async () => {
+    kept(true); expect(await missingPart('Could not load the PDF writer: no answer')).toBe('A part of the app did not load. Your book is safe: reload the page, then export again.')
+    expect(await missingPart('Failed to fetch')).toContain('needs internet')
+  })
+  test('are never to reload offline when they are not', async () => {
+    kept(false); expect(await missingPart('Could not load the PDF writer: no answer')).toContain('keep this window open')
   })
 })
 

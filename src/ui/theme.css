@@ -2655,6 +2655,19 @@ input[type='radio'] {
   transition: background-color var(--tb-duration) ease;
 }
 
+/* The row has to hold the save message too on a 1366 px tablet, or the pages jump as it comes and goes. */
+.tb-editor__toggle + .tb-editor__toggle {
+  padding-inline-start: 0;
+}
+
+/* In two lines, no higher than the buttons: the row is then as long as it was, and the pages stay where they are. */
+.tb-editor__note {
+  max-width: 108px;
+  padding-inline-start: 6px;
+  font-size: var(--tb-fs-xs);
+  line-height: 1.2;
+}
+
 .tb-editor__toggle:hover {
   background: var(--tb-surface-2);
 }
@@ -2720,6 +2733,11 @@ input[type='radio'] {
 
 .tb-bar__btn--danger {
   color: var(--tb-danger-ink);
+}
+
+/* Delete and Done: buttons like the others, but for a phone held sideways. */
+.tb-bar__end {
+  display: contents;
 }
 
 [data-size='medium'] .tb-bar {
@@ -2794,6 +2812,23 @@ input[type='radio'] {
 
 [data-size='small'][data-sideways] .tb-bar {
   width: calc(64px + env(safe-area-inset-left));
+}
+
+/* Always whole at the foot of the rail, where a finger finds them whatever the others are; those scroll above. */
+[data-size='small'][data-sideways] .tb-bar__end {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  margin-top: auto;
+  border-top: 1px solid var(--tb-border);
+  background: var(--tb-surface);
+}
+
+[data-size='small'][data-sideways] .tb-bar__btn:has(~ .tb-bar__end) {
+  flex: none;
+  scroll-margin-bottom: 92px;
 }
 
 [data-size='small'][data-sideways] .tb-editor__main {
@@ -3089,6 +3124,173 @@ html:not([data-size='wide']) .tb-editor__main {
   width: 44px;
   min-height: 44px;
   border-radius: 22px;
+}
+
+/* What was done, at the foot of the pages: left of the zoom on phones, over a finger's bar on a laptop. */
+.tb-said {
+  position: absolute;
+  left: max(8px, env(safe-area-inset-left));
+  right: max(104px, env(safe-area-inset-right));
+  bottom: 12px;
+  z-index: 4;
+  pointer-events: none;
+}
+
+[data-size='wide'] .tb-said {
+  left: 248px;
+  right: 272px;
+  text-align: center;
+}
+
+.tb-touchbar ~ .tb-said {
+  bottom: 72px;
+}
+
+.tb-said__words {
+  display: inline-block;
+  max-width: 100%;
+  box-sizing: border-box;
+  padding: 6px var(--tb-space-3);
+  border: 1px solid var(--tb-border);
+  border-radius: 14px;
+  background: var(--tb-surface);
+  color: var(--tb-ink);
+  box-shadow: var(--tb-shadow-md);
+  font-size: var(--tb-fs-sm);
+}
+
+.tb-arrange {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--tb-space-2);
+  margin: var(--tb-space-2) 0 var(--tb-space-3);
+}
+
+.tb-arrange .tb-btn {
+  justify-content: flex-start;
+  padding-inline: 8px;
+  white-space: nowrap;
+}
+
+.tb-arrange > .tb-btn:only-child {
+  grid-column: 1 / -1;
+  justify-self: start;
+}
+
+[data-size='medium'] .tb-arrange--two {
+  grid-template-columns: repeat(4, minmax(0, 160px));
+}
+
+.tb-arrange__title {
+  margin: var(--tb-space-1) 0 0;
+  font-size: var(--tb-fs-xs);
+  font-weight: 600;
+}
+
+/* On a laptop each picture says its name to the mouse. */
+[data-size='wide'] .tb-arrange__title {
+  display: none;
+}
+
+.tb-arrange__title + .tb-arrange {
+  margin-top: var(--tb-space-1);
+}
+
+.tb-arrange--icons {
+  grid-template-columns: repeat(3, minmax(44px, 72px));
+}
+
+.tb-arrange--icons .tb-iconbtn {
+  justify-content: center;
+  width: auto;
+}
+
+.tb-bar__count {
+  align-self: center;
+  padding: 0 var(--tb-space-2);
+  font-size: var(--tb-fs-xs);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+[data-size='small'][data-sideways] .tb-bar__count {
+  padding: 2px 0;
+  line-height: 1.2;
+  text-align: center;
+  white-space: normal;
+}
+
+/* An element on the page, reached with the Tab key. */
+.tb-el {
+  outline: none;
+}
+
+.tb-el:focus-visible {
+  outline: 2px dashed #2f6fd6;
+  outline-offset: 4px;
+}
+
+/* What a thing that is dragged has caught on. The pale edge keeps the lines seen on a photo of any colour. */
+.tb-marks {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.tb-marks__line,
+.tb-marks__gap {
+  position: absolute;
+  background: #e0218a;
+  box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.7);
+}
+
+.tb-marks__line[data-axis='x'],
+.tb-marks__gap[data-axis='y'] {
+  width: 1px;
+  margin-left: -0.5px;
+}
+
+.tb-marks__line[data-axis='y'],
+.tb-marks__gap[data-axis='x'] {
+  height: 1px;
+  margin-top: -0.5px;
+}
+
+.tb-marks__lasso {
+  border: 1px solid #2f6fd6;
+  background: rgb(47 111 214 / 0.12);
+}
+
+.tb-marks__on {
+  box-shadow: 0 0 0 1.5px #2f6fd6;
+}
+
+/* The ends of an equal distance. */
+.tb-marks__gap::before,
+.tb-marks__gap::after {
+  content: '';
+  position: absolute;
+  background: inherit;
+}
+
+.tb-marks__gap[data-axis='x']::before,
+.tb-marks__gap[data-axis='x']::after {
+  top: -4px;
+  width: 1px;
+  height: 9px;
+}
+
+.tb-marks__gap[data-axis='y']::before,
+.tb-marks__gap[data-axis='y']::after {
+  left: -4px;
+  width: 9px;
+  height: 1px;
+}
+
+.tb-marks__gap::after {
+  right: 0;
+  bottom: 0;
 }
 
 /* In the middle of the stage's foot: between the two panels. */

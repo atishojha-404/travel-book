@@ -84,7 +84,7 @@ describe('the bar about the selected thing', () => {
   it('takes the place of the bar until Done', () => {
     setup(PHONE, [E.text])
     tap('text')
-    expect(within(bar()).getAllByRole('button').map((b) => b.textContent)).toEqual(['Edit text', 'Look', 'Delete', 'Done'])
+    expect(within(bar()).getAllByRole('button').map((b) => b.textContent)).toEqual(['Edit text', 'Look', 'Arrange', 'Delete', 'Done'])
     expect(screen.queryByRole('toolbar', { name: 'Editor' })).toBeNull()
     press('Done')
     expect(screen.queryByRole('toolbar', { name: 'Selected' })).toBeNull()

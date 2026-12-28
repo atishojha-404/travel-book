@@ -22,7 +22,7 @@ function without<T extends object, K extends keyof T>(o: T, k: K): Omit<T, K> {
 }
 
 /** One element with its recorded values in `to`; the same element when it records nothing. */
-function rewriteElement(e: Element, from: LangId, to: LangId): Element {
+export function rewriteElement(e: Element, from: LangId, to: LangId): Element {
   switch (e.type) {
     case 'text': {
       if (!e.said) return e

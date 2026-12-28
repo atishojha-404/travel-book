@@ -8,6 +8,7 @@ import { autoLayout } from '../core/layout/autoLayout'
 import { dayOf, groupByDay, type MediaItem } from '../core/media'
 import { spreadOf } from '../core/layout/spreads'
 import type { Book } from '../core/model'
+import type { Clip } from '../core/clipboard'
 import { begun, perDayOf, rePick, settledIn, untracked } from '../core/choose'
 import { setTrim } from '../core/ops'
 import { withPhotos } from '../core/serialize'
@@ -116,6 +117,7 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
   const tab: Tab = (chosen === 'edit' || chosen === 'export') && !hasPages ? 'pick' : chosen
   const [perDay, setPerDay] = useState(() => savedPerDay(items, book))
   const [spread, setSpread] = useState(0)
+  const [clip, setClip] = useState<Clip | null>(null) // what was copied in the editor, kept while other screens are shown
   const [page, setPage] = useState<number | undefined>(undefined) // the page last used, where one is shown at a time
   // Where "Show me" sends Edit (the page, and the element to select if any); cleared once handed over, so a later
   // visit to Edit starts unselected.
@@ -323,7 +325,7 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
               onBuild={() => (hasPages ? setConfirmRebuild(true) : build())} onTrim={changeTrim} onAddPhotos={onAddPhotos} onAddZip={onAddZip} />
           )}
           {tab === 'crew' && <CrewScreen items={items} />}
-          {tab === 'edit' && hasPages && <Editor assets={assets} items={items} initialSpread={spread} onSpreadChange={setSpread}
+          {tab === 'edit' && hasPages && <Editor clip={clip} onClip={setClip} assets={assets} items={items} initialSpread={spread} onSpreadChange={setSpread}
             initialPage={size === 'small' ? page : undefined} onPageChange={setPage} initialSelection={showSelection} />}
           {/* Kept mounted once opened, so a running export survives a look at another tab. */}
           {exportOpened && hasPages && (

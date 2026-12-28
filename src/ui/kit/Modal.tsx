@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, type CSSProperties, type KeyboardEvent, type ReactNode, type RefObject } from 'react'
+import { isTyping } from '../keys'
 import { cx } from './cx'
 
 const FOCUSABLE = 'button:not(:disabled), input:not(:disabled), select:not(:disabled), textarea:not(:disabled), a[href], [tabindex="0"]'
@@ -44,6 +45,8 @@ export function Modal({ label, labelledBy, className, backdropClassName, backdro
       const r = returnTo.current
       const el = r instanceof HTMLElement ? r : r?.current
       if (el?.isConnected) el.focus()
+      // What Ctrl + A marked in here must not stand in for what is selected behind it.
+      if (!isTyping(document.activeElement)) window.getSelection()?.removeAllRanges()
     }
   }, [])
 

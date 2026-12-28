@@ -7,6 +7,7 @@ import {
   savedChoice, shownChoice, withLook, type CoverSlots, type PhotoEl,
 } from './coverPhotos'
 import { isBackStale, relayBack, restyleBackElement, withBackChoice } from './layout/backCover'
+import { isTaped } from './layout/backStrip'
 import {
   collageCount, cornerStickers, coverHero, coverPhotoEl, coverSpots, hasNoPhoto, hasPolaroid, photoBoxes, titleAtOf, titlePlaces, type CoverSide,
 } from './layout/coverLayout'
@@ -17,6 +18,7 @@ import type { BackChoice, Book, Box, CoverChoice, CoverDesign, Element, Illustra
 import { FULL_CROP, setPagePaper, withPaper, type Op } from './ops'
 import { CLOTH_COLOURS } from './style'
 import { STYLES, coverChoice, coverPaper, effectiveBack, patternOf, pickTapeColor, placeOf, restyleText, samePaper, splitBack, stylePaper } from './styles'
+import { renewed } from './stack'
 import { near, onPage, sameBox } from './units'
 
 
@@ -25,14 +27,16 @@ export { coverHeroId, coverPhotoIds, designProblem }
 /** How far (mm) beyond the hero's rotated bounds the centre of its tape may lie. */
 const TAPE_REACH = 10
 
-/** Index of the hero's tape: the element right after the hero, if it is tape centred on (or near) the hero. */
+/** Index of the hero's tape: the element right after the hero, if it is tape centred on (or near) the hero; else, as the order may have been changed, one just as the app puts it there. */
 function heroTapeIndex(els: Element[], heroIdx: number): number {
-  const t = els[heroIdx + 1]
-  if (heroIdx < 0 || !t || t.type !== 'tape') return -1
+  if (heroIdx < 0) return -1
+  const t = els[heroIdx + 1], hero = els[heroIdx] as PhotoEl
+  const onTop = () => els.findIndex((e) => e.type === 'tape' && isTaped(hero, e))
+  if (t?.type !== 'tape') return onTop()
   const r = rotatedBounds(els[heroIdx].box, els[heroIdx].rotation)
   const cx = t.box.x + t.box.w / 2, cy = t.box.y + t.box.h / 2
   const ok = cx >= r.x - TAPE_REACH && cx <= r.x + r.w + TAPE_REACH && cy >= r.y - TAPE_REACH && cy <= r.y + r.h + TAPE_REACH
-  return ok ? heroIdx + 1 : -1
+  return ok ? heroIdx + 1 : onTop()
 }
 
 /** Where new cover photos go in the stack: just above the title and dates, below everything else. */
@@ -42,6 +46,14 @@ function aboveTexts(els: Element[]): number {
   return at
 }
 
+/**
+ * A cover about to lose its photos: what the person put behind them all goes behind the last of the words, above which
+ * the photos of the next design come, and so stays behind those. Nothing else tells later where it was.
+ */
+function keptBehind(els: Element[], isPhotos: (e: Element) => boolean): Element[] {
+  const at = aboveTexts(els), first = els.findIndex(isPhotos)
+  return !at || first <= at ? els : [...els.slice(0, at - 1), ...els.slice(at, first), els[at - 1], ...els.slice(first)]
+}
 
 /** The corner stickers still exactly where the app put them on this cover: per corner, the sticker or undefined. */
 function untouchedStickers(b: Book, els: Element[], cover: CoverChoice): (Element | undefined)[] {
@@ -104,22 +116,21 @@ function relayout(b: Book, page: Page, slots: CoverSlots, from: CoverChoice, to:
     placed = placedPhotos(slots.els, ids, coverSpots(b, to, hasDates).photos, to.design, from.design, 'front', from.photoLooks)
   }
 
-  // The photos take the place in the stack of the first one there was.
+  // The photos take the place in the stack of those there were.
   const out: Element[] = []
   const fitted: NonNullable<CoverChoice['fitted']> = {}
-  let at = -1
-  els.forEach((e, i) => {
-    if (i === tapeIdx) return
-    if (isCoverPhoto(e)) { if (at < 0) at = out.length; return }
+  const isPlaced = (e: Element) => isCoverPhoto(e) || (tapeIdx >= 0 && e === els[tapeIdx])
+  els.forEach((e) => {
+    if (isPlaced(e)) { out.push(e); return }
     if (!isCoverText(e)) { out.push(e); return }
     const text = relaidText(b, e, from, to, hasDates)
     if (text.fitted !== undefined) fitted[e.role] = text.fitted
     out.push(text.e)
   })
-  if (at < 0) at = aboveTexts(out)
-  out.splice(at, 0, ...placed)
+  const at = aboveTexts(out)
+  const all = out.some(isPlaced) ? renewed(placed.length ? out : keptBehind(out, isPlaced), isPlaced, placed) : [...out.slice(0, at), ...placed, ...out.slice(at)]
 
-  return { ...relaidStickers(b, out, from, to), gone: goneFrom(old, ids), ...(Object.keys(fitted).length ? { fitted } : {}) }
+  return { ...relaidStickers(b, all, from, to), gone: goneFrom(old, ids), ...(Object.keys(fitted).length ? { fitted } : {}) }
 }
 
 /** The cover's app-coloured words for another cover colour; the same array when none changes. */
@@ -442,7 +453,7 @@ function putPhoto(b: Book, side: CoverSide, photoId: string, slot: number): Book
   // The photos are stacked in the order of their slots.
   const rest = page.elements.filter((e) => e !== other)
   const under = els.findLast((e, i) => i < slot && e && e !== other), over = els.find((e, i) => i > slot && e && e !== other)
-  const at = under ? rest.indexOf(under) + 1 : over ? rest.indexOf(over) : side === 'back' ? 0 : aboveTexts(rest)
+  const at = under ? rest.indexOf(under) + 1 : over ? rest.indexOf(over) : side === 'back' ? Math.max(0, rest.findIndex(isBackElement)) : aboveTexts(rest)
   return withPick(b, { ...page, elements: [...rest.slice(0, at), ...made, ...rest.slice(at)] }, looks)
 }
 /** A side's remembered looks, as part of a choice. */

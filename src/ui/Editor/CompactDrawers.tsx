@@ -1,5 +1,5 @@
 // What is in the Add, Page and More drawers of phones and tablets: everything the laptop's toolbar offers.
-import { Bandage, FileMinus2, FilePlus2, ImagePlus, LayoutGrid, NotebookPen, PenLine, QrCode, Stamp, Ticket, Type } from 'lucide-react'
+import { Bandage, ClipboardPaste, FileMinus2, FilePlus2, ImagePlus, LayoutGrid, ListChecks, NotebookPen, PenLine, QrCode, Stamp, Ticket, Type } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
 import { Button } from '../kit'
 import { guardPress } from '../pressGuard'
@@ -41,7 +41,7 @@ function Choices<K extends string>({ items, onChoose }: { items: MenuItem<K>[]; 
   )
 }
 
-export function AddDrawer({ actions, view, onDone, opener }: Props) {
+export function AddDrawer({ actions, view, onDone, opener, onPaste }: Props & { /** Set once something was copied. */ onPaste?(): void }) {
   const then = (f: () => void) => () => { onDone(); f() }
   return (
     <>
@@ -52,6 +52,7 @@ export function AddDrawer({ actions, view, onDone, opener }: Props) {
         <Tile icon={<Bandage />} label="Tape" onClick={then(actions.addTape)} />
         <Tile icon={<QrCode />} label="QR code" onClick={then(() => opener && actions.addQr(opener))} />
         <Tile icon={<PenLine />} label="Draw" onClick={then(actions.toggleDraw)} />
+        {onPaste && <Tile icon={<ClipboardPaste />} label="Paste" onClick={then(onPaste)} />}
       </div>
       <h3 className="tb-editor__section">Travel pieces</h3>
       <div className="tb-tiles">
@@ -65,7 +66,7 @@ export function AddDrawer({ actions, view, onDone, opener }: Props) {
   )
 }
 
-export function PageDrawer({ actions, view, onDone, opener, children }: Props & { /** The page's layout and paper. */ children?: ReactNode }) {
+export function PageDrawer({ actions, view, onDone, opener, onPickSeveral, children }: Props & { onPickSeveral(): void; /** The page's layout and paper. */ children?: ReactNode }) {
   const why = useId()
   return (
     <>
@@ -73,6 +74,7 @@ export function PageDrawer({ actions, view, onDone, opener, children }: Props & 
         <Button size="sm" icon={<LayoutGrid />} onClick={(e) => { guardPress(e); onDone(); if (opener) actions.allPages(opener) }}>All pages</Button>
         <Button size="sm" icon={<FilePlus2 />} onClick={() => { onDone(); actions.addPage() }}>Add page</Button>
         <Button size="sm" icon={<FileMinus2 />} disabled={view.fixed} aria-describedby={view.fixed ? why : undefined} onClick={actions.askDeletePage}>Delete page {view.targetNo}</Button>
+        <Button size="sm" icon={<ListChecks />} onClick={(e) => { guardPress(e); onPickSeveral() }}>Select several</Button>
       </div>
       {view.fixed && <p id={why} className="tb-hint">{deleteHint(view)}</p>}
       {children}
@@ -90,6 +92,7 @@ export function MoreDrawer({ actions, view, canShowOne }: { actions: EditorActio
     <>
       {canShowOne && check('Both pages', view.show === 'both', (on) => actions.setShow(on ? 'both' : 'one'))}
       {check('Guides', view.guides, actions.setGuides)}
+      {check('Line up while dragging', view.lineUp, actions.setLineUp)}
       {check('How it will print', view.printPreview, actions.setPrintPreview)}
       {view.printPreview && <p className="tb-hint">Roughly how it will look on paper</p>}
       {view.saveState !== 'error' && <SaveState state={view.saveState} />}

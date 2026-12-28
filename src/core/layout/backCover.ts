@@ -8,6 +8,7 @@ import type { MediaItem } from '../media'
 import { sameColour } from '../coverColour'
 import { BACK_LINES, type BackChoice, type BackPage, type BackPart, type Book, type Box, type CoverChoice, type Element, type Stroke } from '../model'
 import type { Op } from '../ops'
+import { renewed } from '../stack'
 import { coverChoice, effectiveBack, restyleText, roleDefault, sizeFactor, type StyledCover } from '../styles'
 import { middle, near, onPage, pageOf, safeBox, sameBox, samePage } from '../units'
 import { backElements, barStrokes, isWanted, makePart, showsPhoto, stripPhotos } from './backMake'
@@ -318,9 +319,9 @@ export function relayBack(old: Book, b: Book, photos: Element[] | null, items: M
   let { strip: hasStrip, keptStrip, keptOn } = saved
 
   let els = page.els
-  const at = els.findIndex(isCoverPhoto)
-  els = els.filter((e) => !isCoverPhoto(e))
-  els.splice(Math.max(0, at), 0, ...photos)
+  // The first photos go below the app's parts, but above what the person put behind those.
+  const at = Math.max(0, els.findIndex((e) => pieces.has(e) || isBackElement(e)))
+  els = els.some(isCoverPhoto) ? renewed(els, isCoverPhoto, photos) : [...els.slice(0, at), ...photos, ...els.slice(at)]
 
   // Between two designs that leave the whole page, a strip has no place only because the blurb has longer words now:
   // both stay as they are then, unless the page itself has changed.
@@ -436,7 +437,7 @@ export function withKeptStrip(b: Book): Book {
 /**
  * Fill the back page from the trip, as one op: what an earlier fill made (back roles, the tapes of the back photos
  * it removes and any back tape left without its photo) goes, and a fresh set of every part the owner has not
- * unticked goes in beneath the owner's elements, which stay as they are. A strip that was put away comes back if there
+ * unticked goes in beneath the owner's elements, which stay as they are, or over those put behind them. A strip that was put away comes back if there
  * is room for it, else it stays so. The photos of the back's design stay too.
  * No back page returns the same book.
  */
@@ -460,7 +461,7 @@ export const fillBackCover = (items: MediaItem[]): Op => b => {
   const room = keptStrip && isWanted(b, choice, 'photos') ? backSpots(b, choice, side, appWords(b)).photos : null
   const back = keptStrip && room ? broughtBack(b, keptStrip, keptOn, choice, room, side) : null
   const parts = backElements(withPhotos, items, side, back?.els)
-  const filled = withElements(b, i, [...photos, ...parts, ...kept])
+  const filled = withElements(b, i, renewed(page.elements, (e) => !kept.includes(e), [...photos, ...parts]))
   const next: BackChoice = { ...saved, laidOn: pageOf(b), ...(!back || back.keep ? { keptStrip, keptOn } : {}) }
   if (!own) return b.backCover ? withBackChoice(filled, next) : filled
   // What a design leaves out may come back with another; a part with nothing to show was not taken.

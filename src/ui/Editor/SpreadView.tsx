@@ -3,16 +3,21 @@
 import type { DragEvent, Ref } from 'react'
 import type { StrokeMm } from '../../core/doodle'
 import type { Book, Element, Page } from '../../core/model'
+import { meets, type Placed } from '../../core/arrange'
 import { isPanoramaHalf } from '../../core/layout/panorama'
 import { PageView, PRINT_PREVIEW_FILTER } from '../render/PageView'
 import { STICKER_MIME } from '../stickers'
 import { isFinger } from '../touch'
 import { DrawLayer } from './DrawLayer'
-import { ElementBox } from './ElementBox'
+import { ElementBox, isAdding } from './ElementBox'
+import { PageMarks } from './PageMarks'
 import { spreadPages } from './paging'
 import { canKeepShape } from './SelectionBar'
+import { useLassoDrag } from './useLassoDrag'
 
 export interface Selection { pageId: string; elId: string }
+/** Everything selected: one thing, or several of one page. */
+export interface Picked { pageId: string; ids: readonly string[] }
 
 /** Draw mode: the pen, and where a finished stroke goes. */
 export interface Drawing { color: string; widthMm: number; onStroke(pageId: string, s: StrokeMm): void }
@@ -30,12 +35,20 @@ interface Props {
   /** Shows this page of the spread by itself (a page id). */
   only?: string | null
   showGuides: boolean
-  selection: Selection | null
+  selection: Picked | null
+  /** Each press on a thing adds it to the selection or takes it out. */
+  picking?: boolean
   /** The page toolbar actions apply to (outlined). */
   active?: string | null
   onSelect(s: Selection | null): void
+  /** Adds a thing to the selection, or takes it out. */
+  onToggle(s: Selection): void
+  /** A box was drawn round things; `add`: they come to those selected. */
+  onLasso(pageId: string, ids: string[], add: boolean): void
   /** A click on a page (its background or an element). */
   onPageDown?(pageId: string): void
+  /** Things catch on each other while they are dragged. */
+  lineUp?: boolean
   /** A finger's resize keeps the proportions of what has them to keep. */
   keepShape?: boolean
   onDropSticker(pageId: string, stickerId: string, xMm: number, yMm: number): void
@@ -52,16 +65,30 @@ interface Props {
   printPreview?: boolean
 }
 
-export function SpreadView({ book, sheet, spread, scale, showGuides, selection, active = null, onSelect, onPageDown, onDropSticker, drawing = null, printPreview = false, only = null, autoEdit = null, onAutoEdit, onEditText, onFinishAnswer, keepShape = false }: Props) {
+export function SpreadView({ book, sheet, spread, scale, showGuides, selection, picking = false, active = null, onSelect, onToggle, onLasso, onPageDown, onDropSticker, drawing = null, printPreview = false, only = null, autoEdit = null, onAutoEdit, onEditText, onFinishAnswer, keepShape = false, lineUp = false }: Props) {
   const [l, r] = spreadPages(book.pages.length, spread)
   const dim = printPreview ? PRINT_PREVIEW_FILTER : undefined
   const blank = <div style={{ width: book.trim.w * scale, height: book.trim.h * scale, flex: 'none' }} />
 
+  const isSelected = (page: Page, el: Element) => selection?.pageId === page.id && selection.ids.includes(el.id)
+  const group = selection && (picking || selection.ids.length > 1) ? selection.ids : null
+  const lasso = useLassoDrag(scale, onLasso)
+  /** Whether something in front of it lies over it where it is now; those selected with it have come the same way. */
+  const covered = (page: Page, el: Element) => (at: Placed, by: { dx: number; dy: number } | null) => page.elements.slice(page.elements.indexOf(el) + 1)
+    .some((o) => meets(at, by && isSelected(page, o) ? { ...o, box: { ...o.box, x: o.box.x + by.dx, y: o.box.y + by.dy } } : o))
   const view = (page: Page) => (
     <PageView key={page.id} page={page} book={book} scale={scale} showGuides={showGuides} dim={dim} data-active={active === page.id || undefined}
       style={{ boxShadow: 'var(--tb-spread-shadow)', outline: active === page.id ? '2px solid #2f6fd6aa' : undefined }}
-      overlay={drawing && <DrawLayer pageId={page.id} scale={scale} trim={book.trim} color={drawing.color} widthMm={drawing.widthMm} onStroke={drawing.onStroke} />}
-      onPointerDown={(e) => { if (e.button === 0 && !isFinger(e)) { onSelect(null); onPageDown?.(page.id) } }}
+      overlay={<>
+        <PageMarks pageId={page.id} scale={scale} />
+        {drawing && <DrawLayer pageId={page.id} scale={scale} trim={book.trim} color={drawing.color} widthMm={drawing.widthMm} onStroke={drawing.onStroke} />}
+      </>}
+      onPointerDown={(e) => { if (e.button === 0 && !isFinger(e)) {
+        const add = picking || isAdding(e)
+        if (!add) onSelect(null)
+        onPageDown?.(page.id)
+        if (!drawing) lasso(e, page, add)
+      } }}
       onDragOver={(e: DragEvent) => {
         if (e.dataTransfer?.types && Array.from(e.dataTransfer.types).includes(STICKER_MIME)) {
           e.preventDefault()
@@ -77,8 +104,9 @@ export function SpreadView({ book, sheet, spread, scale, showGuides, selection, 
       }}
       renderElement={(el, content) => (
         <ElementBox el={el} pageId={page.id} scale={scale}
-          selected={selection?.pageId === page.id && selection.elId === el.id} keepShape={keepShape && canKeepShape(el)} drawing={!!drawing} dim={dim} autoEdit={autoEdit === el.id} onAutoEdit={onAutoEdit} onEditText={onEditText && (() => onEditText(el))}
+          selected={isSelected(page, el)} group={isSelected(page, el) ? group : null} picking={picking} covered={covered(page, el)} keepShape={keepShape && canKeepShape(el)} lineUp={lineUp} drawing={!!drawing} dim={dim} autoEdit={autoEdit === el.id} onAutoEdit={onAutoEdit} onEditText={onEditText && (() => onEditText(el))}
           onSelect={() => onSelect({ pageId: page.id, elId: el.id })}
+          onToggle={() => onToggle({ pageId: page.id, elId: el.id })}
           onFinishAnswer={onFinishAnswer && ((v) => onFinishAnswer(page.id, el.id, v))}>
           {content}
         </ElementBox>

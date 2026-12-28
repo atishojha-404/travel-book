@@ -1,5 +1,5 @@
 // The bar about the selected element on phones and tablets, in place of the editor's bar while something is selected.
-import { Check, Crop, PencilLine, Proportions, Replace, SlidersHorizontal, Trash2 } from 'lucide-react'
+import { Check, Crop, Layers, PencilLine, Proportions, Replace, SlidersHorizontal, Trash2 } from 'lucide-react'
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import type { Element } from '../../core/model'
 import { isPanoramaHalf } from '../../core/layout/panorama'
@@ -60,9 +60,12 @@ export function SelectionBar({ el, open, onOpen, onReplace, keepShape, onKeepSha
       {can.has('replace') && <BarButton icon={<Replace />} label="Replace" onClick={onReplace} />}
       <BarButton icon={<SlidersHorizontal />} label="Look" expanded={open === 'look'} onClick={(b) => onOpen('look', b)} />
       {can.has('crop') && <BarButton icon={<Crop />} label="Crop" expanded={open === 'crop'} onClick={(b) => onOpen('crop', b)} />}
+      <BarButton icon={<Layers />} label="Arrange" expanded={open === 'arrange'} onClick={(b) => onOpen('arrange', b)} />
       {touch && canKeepShape(el) && <BarButton icon={<Proportions />} label="Shape" name="Keep shape" pressed={keepShape} onClick={() => onKeepShape(!keepShape)} />}
-      <BarButton icon={<Trash2 />} label="Delete" danger onClick={onDelete} />
-      <BarButton icon={<Check />} label="Done" onClick={onDone} />
+      <div className="tb-bar__end">
+        <BarButton icon={<Trash2 />} label="Delete" danger onClick={onDelete} />
+        <BarButton icon={<Check />} label="Done" onClick={onDone} />
+      </div>
     </div>
   )
 }

@@ -313,6 +313,33 @@ describe('copy, cut, paste and duplicate', () => {
     key('v', ctrl); expect(t.ids()).toBe('abc')
     key('c', ctrl); key('v', { ...ctrl, repeat: true }); expect(t.ids()).toBe('abc')
   })
+  it.each([['ф', 'KeyA', 'с', 'KeyC', 'м', 'KeyV'], ['α', 'KeyA', 'ψ', 'KeyC', 'ω', 'KeyV'], ['ो', 'KeyA', 'म', 'KeyC', 'न', 'KeyV']])('the keys work where the letters are not Latin: %s', (a, a2, c, c2, v, v2) => {
+    const t = setup(FREE)
+    key(a, { ...ctrl, code: a2 }); expect(t.selected()).toBe('abc')
+    key(c, { ...ctrl, code: c2 }); expect(said()).toBe('3 items copied')
+    key(v, { ...ctrl, code: v2 }); expect(t.els('p3')).toHaveLength(6)
+  })
+  it('and go by the letter, not by its place, where they are', () => {
+    const t = setup(FREE)
+    key('q', { ...ctrl, code: 'KeyA' }); expect(t.selected()).toBe('') // AZERTY
+    key('a', { ...ctrl, code: 'KeyQ' }); expect(t.selected()).toBe('abc')
+    key('j', { ...ctrl, code: 'KeyC' }); expect(said()).toBe('3 selected') // Dvorak
+    key('c', { ...ctrl, code: 'KeyI' }); expect(said()).toBe('3 items copied')
+    key('.', { ...ctrl, code: 'KeyV' }); expect(t.els('p3')).toHaveLength(3)
+  })
+  it('what the browser had marked goes when things are selected', () => {
+    const t = setup(FREE), clear = vi.fn()
+    const marked = vi.spyOn(window, 'getSelection').mockReturnValue({ isCollapsed: false, toString: () => 'words', removeAllRanges: clear } as unknown as Selection)
+    t.click('a'); expect(clear).toHaveBeenCalledTimes(1)
+    key('a', ctrl); expect(clear.mock.calls.length).toBeGreaterThan(1)
+    marked.mockRestore()
+  })
+  it('the hints name the keys as the rest of the app does', () => {
+    const t = setup(FREE)
+    expect(screen.getByText('Line up').closest('label')!.title).toContain('Hold Ctrl, Cmd or Alt')
+    t.click('a'); press('Copy')
+    expect(['Copy', 'Cut', 'Paste'].map((n) => screen.getByRole('button', { name: n }).title)).toEqual(['Ctrl/Cmd+C', 'Ctrl/Cmd+X', 'Ctrl/Cmd+V'])
+  })
   it('never touches the system\'s clipboard', () => {
     const write = vi.fn(), read = vi.fn()
     const get = vi.spyOn(navigator, 'clipboard', 'get').mockReturnValue({ write, writeText: write, read, readText: read } as never)

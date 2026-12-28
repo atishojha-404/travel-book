@@ -36,7 +36,7 @@ import { useStageGestures, type Point } from './useStageGestures'
 import { ZoomButtons } from './ZoomButtons'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { PagesView } from '../PagesView'
-import { dialogOpen, isTyping } from '../keys'
+import { dialogOpen, isTyping, letterOf } from '../keys'
 import type { EditorActions, EditorView } from './actions'
 import { ArrangeFields } from './ArrangeFields'
 import { BookStylePanel } from './BookStylePanel'
@@ -102,7 +102,10 @@ export function Editor({ clip: givenClip, onClip, assets, scale: fixedScale, sti
   // The selection as last set, before React renders it: an answer's blur commit runs in the same event as the press
   // elsewhere that changed it (see finishWriting).
   const chosenRef = useRef(chosen)
-  const pick = useCallback((p: Picked | null) => { const now = p?.ids.length ? p : null; chosenRef.current = now; setChosen(now) }, [])
+  const pick = useCallback((p: Picked | null) => { const now = p?.ids.length ? p : null; chosenRef.current = now; setChosen(now)
+    // What the browser had marked before is not what Ctrl + C is about now.
+    if (now && !isTyping(document.activeElement)) window.getSelection()?.removeAllRanges()
+  }, [])
   const setSelection = useCallback((s: Selection | null) => pick(s && { pageId: s.pageId, ids: [s.elId] }), [pick])
   // "Select several": each tap or click adds a thing or takes it out.
   const [picking, setPicking] = useState(false)
@@ -281,7 +284,12 @@ export function Editor({ clip: givenClip, onClip, assets, scale: fixedScale, sti
   const target = targetPage()
   const [said, say] = useSaid()
   const [ownClip, setOwnClip] = useState<Clip | null>(null)
-  const arrange = useArrange({ picked, target, onPick: pick, clip: onClip ? givenClip ?? null : ownClip, onClip: onClip ?? setOwnClip, say })
+  /** The things chosen by what was done with the selected ones; none is left after Delete and Cut, whose buttons then go. */
+  const pickDone = (p: Picked | null) => {
+    if (!p && document.activeElement?.closest('.tb-drawer, .tb-bar')) takeFocus.current = true // for the bar there is then
+    pick(p)
+  }
+  const arrange = useArrange({ picked, target, onPick: pickDone, clip: onClip ? givenClip ?? null : ownClip, onClip: onClip ?? setOwnClip, say })
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -289,11 +297,11 @@ export function Editor({ clip: givenClip, onClip, assets, scale: fixedScale, sti
       if (e.key === 'Escape' && drawing) { stopDrawing(); return }
       if (e.key === 'Escape' && isDragging()) { window.dispatchEvent(new Event(CANCEL)); return }
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && !drawing) {
-        const k = e.key.toLowerCase(), marked = window.getSelection()
+        const k = letterOf(e), marked = window.getSelection()
         const act = k === 'a' ? arrange.all : k === 'v' ? arrange.paste
           // Marked words are copied by the browser.
           : (k === 'c' || k === 'x') && picked && (!marked || marked.isCollapsed || !marked.toString()) ? (k === 'c' ? arrange.copy : arrange.cut) : null
-        if (act) { e.preventDefault(); if (!e.repeat && !isDragging()) act(); return }
+        if (act) { e.preventDefault(); if (k === 'a') marked?.removeAllRanges(); if (!e.repeat && !isDragging()) act(); return }
       }
       // The panel's controls own their keys, but for the buttons that do something with the selected things.
       if (e.target instanceof Element && e.target.closest('[aria-label="Inspector"], .tb-drawer') && !e.target.closest('[aria-label="Inspector"] .tb-arrange')) return

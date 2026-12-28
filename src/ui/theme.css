@@ -2563,6 +2563,14 @@ input[type='radio'] {
   padding-inline-start: 0;
 }
 
+/* In two lines, no higher than the buttons: the row is then as long as it was, and the pages stay where they are. */
+.tb-editor__note {
+  max-width: 108px;
+  padding-inline-start: 6px;
+  font-size: var(--tb-fs-xs);
+  line-height: 1.2;
+}
+
 .tb-editor__toggle:hover {
   background: var(--tb-surface-2);
 }
@@ -3054,6 +3062,21 @@ html:not([data-size='wide']) .tb-editor__main {
   grid-template-columns: repeat(4, minmax(0, 160px));
 }
 
+.tb-arrange__title {
+  margin: var(--tb-space-1) 0 0;
+  font-size: var(--tb-fs-xs);
+  font-weight: 600;
+}
+
+/* On a laptop each picture says its name to the mouse. */
+[data-size='wide'] .tb-arrange__title {
+  display: none;
+}
+
+.tb-arrange__title + .tb-arrange {
+  margin-top: var(--tb-space-1);
+}
+
 .tb-arrange--icons {
   grid-template-columns: repeat(3, minmax(44px, 72px));
 }
@@ -3069,6 +3092,13 @@ html:not([data-size='wide']) .tb-editor__main {
   font-size: var(--tb-fs-xs);
   font-weight: 600;
   white-space: nowrap;
+}
+
+[data-size='small'][data-sideways] .tb-bar__count {
+  padding: 2px 0;
+  line-height: 1.2;
+  text-align: center;
+  white-space: normal;
 }
 
 /* An element on the page, reached with the Tab key. */

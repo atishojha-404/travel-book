@@ -165,6 +165,69 @@ test('by finger: with Select several, what lies on a selected photo is added to 
   await page.context().close()
 })
 
+test('the browser\'s marked words don\'t stand in for the selected things', async ({ browser }, info) => {
+  const page = await openAt(browser, info.outputPath('trip'), [1440, 900])
+  const bar = page.getByRole('toolbar', { name: 'Editor' })
+  await bar.getByRole('button', { name: 'Draw' }).click()
+  await page.keyboard.press('Control+a')
+  expect(await page.evaluate(() => String(getSelection()).length)).toBeGreaterThan(100)
+  await page.keyboard.press('Escape')
+  await page.mouse.click(...(await middle(page, 's')))
+  await page.keyboard.press('Control+c')
+  await expect(said(page)).toHaveText('1 item copied')
+  await page.context().close()
+})
+
+test('the keyboard keeps its place on a phone and a tablet when what it was on goes', async ({ browser }, info) => {
+  for (const [n, size] of ([[390, 844], [820, 1180]] as const).entries()) {
+    const page = await openAt(browser, info.outputPath(`trip${n}`), size), focused = () => page.evaluate(() => document.activeElement?.closest('.tb-bar') ? document.activeElement.textContent : document.activeElement?.tagName)
+    await el(page, 'p').focus(); await page.keyboard.press('Enter')
+    await page.getByRole('button', { name: 'Arrange' }).focus(); await page.keyboard.press('Enter')
+    await page.getByRole('button', { name: 'Cut' }).focus(); await page.keyboard.press('Enter')
+    await expect(selected(page)).toHaveCount(0)
+    await expect.poll(focused, `${size} cut`).toMatch(/Add/)
+    await page.getByRole('toolbar').getByRole('button', { name: 'Page', exact: true }).click()
+    await page.getByRole('button', { name: 'Select several' }).click()
+    for (const what of ['delete', 'cut']) {
+      await page.getByRole('button', { name: 'Select all' }).click()
+      if (what === 'delete') { await page.getByRole('button', { name: 'Delete' }).focus(); await page.keyboard.press('Enter') }
+      else { await page.getByRole('button', { name: 'Arrange' }).focus(); await page.keyboard.press('Enter'); await page.getByRole('button', { name: 'Cut' }).focus(); await page.keyboard.press('Enter') }
+      await expect(selected(page)).toHaveCount(0)
+      await expect.poll(focused, `${size} several, ${what}`).toBe('All')
+      await page.keyboard.press('Control+z')
+    }
+    await page.context().close()
+  }
+})
+
+test('the count is whole in the side bar', async ({ browser }, info) => {
+  const page = await openAt(browser, info.outputPath('trip'), [844, 390], Array.from({ length: 120 }, (_, i) => sticker(i ? `s${i}` : 's', 20 + (i % 12) * 12, 20 + Math.floor(i / 12) * 12)))
+  await page.touchscreen.tap(...(await middle(page, 's')))
+  await page.keyboard.press('Control+a')
+  await expect(selected(page)).toHaveCount(120)
+  const [text, bar] = await page.locator('.tb-bar__count').evaluate((e) => { const r = document.createRange(); r.selectNodeContents(e); return [r.getBoundingClientRect(), e.closest('.tb-bar')!.getBoundingClientRect()].map((b) => [b.left, b.right]) })
+  expect(text[0]).toBeGreaterThanOrEqual(bar[0]); expect(text[1]).toBeLessThanOrEqual(bar[1])
+  if (process.env.ARRANGE_SHOTS) await page.screenshot({ path: join(process.env.ARRANGE_SHOTS, 'count.png') })
+  await page.context().close()
+})
+
+test('the pages stay where they are when the print view comes on, on the usual laptops', async ({ browser }, info) => {
+  const page = await openAt(browser, info.outputPath('trip'), [1366, 768]), tops: Record<string, number[]> = {}
+  await expect(page.getByTestId('save-status')).toHaveAttribute('data-state', 'saved')
+  for (const width of [1200, 1280, 1320, 1366, 1440]) {
+    await page.setViewportSize({ width, height: 768 })
+    const top = async () => (await page.locator('.tb-editor__stage').boundingBox())!.y, print = page.getByRole('button', { name: 'How it will print' })
+    const off = await top(); await print.click(); const on = await top()
+    if (process.env.ARRANGE_SHOTS) await page.screenshot({ path: join(process.env.ARRANGE_SHOTS, `print-${width}.png`) })
+    await print.click()
+    tops[width] = [off, on]
+  }
+  for (const width of [1280, 1320, 1366, 1440]) expect(tops[width][1], `${width}`).toBe(tops[width][0])
+  // Narrower they moved before too, by a row's 21.4 px.
+  expect(tops[1200][1] - tops[1200][0]).toBeLessThan(22)
+  await page.context().close()
+})
+
 test('a flat thing beside a photo is made longer evenly, by mouse and by finger', async ({ browser }, info) => {
   const flat = (type: 'doodle' | 'tape'): Element => ({ id: 'f', type, rotation: 0, box: { x: 30, y: 21, w: 60, h: 6 }, ...(type === 'doodle' ? { strokes: [{ color: '#222222', width: 0.02, pts: [0, 0.5, 1, 0.5] }] } : { color: '#f4d03f' }) } as Element)
   for (const [n, size] of ([[1440, 900], [390, 844]] as const).entries()) {

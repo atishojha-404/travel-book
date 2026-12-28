@@ -114,7 +114,7 @@ export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumbe
               <MousePointerClick aria-hidden="true" className="tb-editor__empty-icon" />
               <p className="tb-hint">Click an element on the page to edit it. Double-click text to type in place.</p>
               {onPickSeveral && <Button size="sm" icon={<ListChecks />} onClick={onPickSeveral} title="Or Shift + click them, or draw a box round them on empty paper">Select several</Button>}
-              {onPaste && <Button size="sm" icon={<ClipboardPaste />} title="Ctrl + V" onClick={onPaste}>Paste</Button>}
+              {onPaste && <Button size="sm" icon={<ClipboardPaste />} title="Ctrl/Cmd+V" onClick={onPaste}>Paste</Button>}
             </div>
             {page && <PagePanel page={page} pageNumber={pageNumber} items={items} onChoosePaperPhoto={onChoosePaperPhoto} onOpenBookStyle={onOpenBookStyle} />}
           </>

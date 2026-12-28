@@ -23,6 +23,12 @@ export function SeveralBar({ arrange, open, onOpen, onDone, takeFocus, children 
     return () => { if (bar?.contains(document.activeElement)) takeFocus.current = true }
   }, [takeFocus])
   const some = arrange.count > 0
+  // The buttons that need something selected go with the last of it.
+  useLayoutEffect(() => {
+    if (some || !takeFocus.current) return
+    box.current?.querySelector<HTMLElement>('.tb-bar__btn')?.focus()
+    takeFocus.current = false
+  }, [some, takeFocus])
   return (
     <div ref={box} role="toolbar" aria-label="Selected" className="tb-bar">
       {children}

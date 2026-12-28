@@ -24,6 +24,7 @@ export function ArrangeFields({ arrange, wide = false, onPickSeveral }: Props) {
     <>
       {count > 1 && (
         <>
+          <p className="tb-arrange__title" aria-hidden="true">Line up</p>
           <div role="group" aria-label="Line up" className="tb-arrange tb-arrange--icons">
             {ALIGN.map(([to, label, icon]) => <IconButton key={to} variant="secondary" label={label} icon={icon} onClick={() => arrange.align(to)} />)}
           </div>
@@ -35,9 +36,9 @@ export function ArrangeFields({ arrange, wide = false, onPickSeveral }: Props) {
         </>
       )}
       <div role="group" aria-label="Copy" className="tb-arrange tb-arrange--two">
-        <Button size="sm" icon={<Copy />} title="Ctrl + C" onClick={arrange.copy}>Copy</Button>
-        {!wide && <Button size="sm" icon={<Scissors />} title="Ctrl + X" onClick={arrange.cut}>Cut</Button>}
-        {arrange.canPaste && <Button size="sm" icon={<ClipboardPaste />} title="Ctrl + V" onClick={arrange.paste}>Paste</Button>}
+        <Button size="sm" icon={<Copy />} title="Ctrl/Cmd+C" onClick={arrange.copy}>Copy</Button>
+        {!wide && <Button size="sm" icon={<Scissors />} title="Ctrl/Cmd+X" onClick={arrange.cut}>Cut</Button>}
+        {arrange.canPaste && <Button size="sm" icon={<ClipboardPaste />} title="Ctrl/Cmd+V" onClick={arrange.paste}>Paste</Button>}
         <Button size="sm" icon={<CopyPlus />} title="A copy beside it" onClick={arrange.duplicate}>Duplicate</Button>
       </div>
       {!wide && <div role="group" aria-label="Order" className="tb-arrange tb-arrange--two">

@@ -55,14 +55,14 @@ export function EditorToolbar({ actions, view, drawButton }: Props) {
           <input type="checkbox" checked={view.guides} onChange={(e) => actions.setGuides(e.target.checked)} />
           <Ruler aria-hidden="true" className="tb-icon" /> Guides
         </label>
-        <label className="tb-editor__toggle" title="While you drag, things catch on each other's edges and middles. Hold Ctrl or Alt to move freely.">
+        <label className="tb-editor__toggle" title="While you drag, things catch on each other's edges and middles. Hold Ctrl, Cmd or Alt to move freely.">
           <input type="checkbox" checked={view.lineUp} onChange={(e) => actions.setLineUp(e.target.checked)} />
           Line up
         </label>
       </div>
       <div className="tb-editor__group">
         <Button size="sm" variant="ghost" icon={<Printer />} aria-pressed={printPreview} onClick={() => actions.setPrintPreview(!printPreview)}>How it will print</Button>
-        {printPreview && <span className="tb-muted">Roughly how it will look on paper</span>}
+        {printPreview && <span className="tb-muted tb-editor__note">Roughly how it will look on paper</span>}
       </div>
       <SaveState state={view.saveState} />
     </div>

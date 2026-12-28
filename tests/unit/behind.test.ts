@@ -100,6 +100,11 @@ describe('what was put behind the photos, through a design without any', () => {
     }
     const split = setBackDesign('split', items)(behind(built(), 'back')), hero = page(split, 'back').elements.find((e) => name(e) === 'back-hero')!
     expect(order(setBackPhoto('p5')(removeElement(page(split, 'back').id, hero.id)(split)), 'back').slice(0, 2)).toEqual(['MINE', 'back-hero'])
+    // The tape of a strip photo deleted by itself is still the app's.
+    const strip = built(), p = page(strip, 'back'), first = p.elements.find((e) => name(e) === 'back-photo')!
+    const left = { ...strip, pages: strip.pages.map((x) => (x === p ? { ...p, elements: p.elements.filter((e) => e !== first).sort((x, y) => Number(y.id === `${first.id}.tape`) - Number(x.id === `${first.id}.tape`)) } : x)) }
+    expect(page(left, 'back').elements[0].type).toBe('tape')
+    expect(order(setBackDesign('split', items)(left), 'back')[0]).toBe('back-hero')
     const b = built(), els = order(setBackDesign('split', items)(addElement(page(b, 'back').id, mine())(b)), 'back')
     expect(els[0]).toBe('back-hero'); expect(els.at(-1)).toBe('MINE')
   })

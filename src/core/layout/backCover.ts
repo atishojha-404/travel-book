@@ -320,7 +320,7 @@ export function relayBack(old: Book, b: Book, photos: Element[] | null, items: M
 
   let els = page.els
   // The first photos go below the app's parts, but above what the person put behind those.
-  const at = Math.max(0, els.findIndex((e) => pieces.has(e)))
+  const at = Math.max(0, els.findIndex((e) => pieces.has(e) || isBackElement(e)))
   els = els.some(isCoverPhoto) ? renewed(els, isCoverPhoto, photos) : [...els.slice(0, at), ...photos, ...els.slice(at)]
 
   // Between two designs that leave the whole page, a strip has no place only because the blurb has longer words now:

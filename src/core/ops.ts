@@ -124,19 +124,25 @@ function shifted(e: Element, dx: number): Element {
  * the gutter difference, so each item keeps its place relative to the safe area: nothing that sat by the outer
  * edge ends up in the binding, and the page looks the same. What is as wide as the page (as it is turned, and by the
  * print check's tolerance) stays: it has no place in the safe area, and one that covers the page would leave a white strip.
- * That goes by its width and not by where it is, which a shift changes: so a page there and back is the same page. `from`: which page of `before` a new one is a copy of.
+ * That goes by its width and not by where it is, which a shift changes: so a page there and back is the same page. Only a photo from bleed
+ * to bleed that lies off the page by exactly this shift, as versions before 2026-12-28 left it, is put back.
+ * `from`: which page of `before` a new one is a copy of.
  */
 export function keepSides(b: Book, before: Page[], after: Page[], from: ReadonlyMap<string, string> = new Map()): Page[] {
   const shift = b.gutterSafe - b.safe
   if (!shift) return after
   const wide = (e: Element) => rotatedBounds(e.box, e.rotation).w >= b.trim.w - 2 * REACH_MM
+  const slid = (e: Element, dx: number) => {
+    const r = rotatedBounds(e.box, e.rotation)
+    return e.type === 'photo' && Math.abs(r.x + dx + b.bleed) < 1e-6 && Math.abs(r.w - b.trim.w - 2 * b.bleed) < 1e-6
+  }
   const was = new Map(before.map((p, i) => [p.id, pageSide(i)]))
   return after.map((p, i) => {
     const old = was.get(from.get(p.id) ?? p.id)
     const now = pageSide(i)
     if (!old || old === now || !p.elements.length) return p
     const dx = now === 'right' ? shift : -shift
-    return { ...p, elements: p.elements.map(e => (isPanoramaHalf(e) || wide(e) ? e : shifted(e, dx))) }
+    return { ...p, elements: p.elements.map(e => (isPanoramaHalf(e) || (wide(e) && !slid(e, dx)) ? e : shifted(e, dx))) }
   })
 }
 

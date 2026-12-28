@@ -56,6 +56,18 @@ describe('movePages', () => {
     const inside = (x: Book, id: string) => { const i = ids(x).indexOf(id); return x.pages[i].elements[0].box.x - safeBox(x, pageSide(i)).x }
     for (const id of ['c1', 'c2', 'c3', 'c4']) expect(inside(out, id)).toBeCloseTo(inside(b, id), 9)
   })
+  it('a photo from edge to edge that an earlier version slid off the page is put back when its page changes side', () => {
+    const b = plain(), full = { x: -b.bleed, y: -b.bleed, w: b.trim.w + 2 * b.bleed, h: b.trim.h + 2 * b.bleed }, slid = b.gutterSafe - b.safe
+    const set = (id: string, x: number): Book => ({ ...b, pages: b.pages.map((p) => (p.id === id ? { ...p, elements: [photo('f', { box: { ...full, x } })] } : p)) })
+    const x = (o: Book, id: string) => (o.pages.find((p) => p.id === id)!.elements[0]).box.x
+    for (const id of ['c1', 'c2']) {
+      const right = pageSide(ids(b).indexOf(id)) === 'right', wrong = -b.bleed + (right ? slid : -slid)
+      const other = movePages(['c1'], 'c3')(set(id, wrong))
+      expect(x(other, id)).toBeCloseTo(-b.bleed, 9)
+      // Anywhere else the person put it there.
+      expect(x(movePages(['c1'], 'c3')(set(id, wrong + 1)), id)).toBe(wrong + 1)
+    }
+  })
   it('a photo from edge to edge stays so', () => {
     const b = plain(), full = { x: -b.bleed, y: -b.bleed, w: b.trim.w + 2 * b.bleed, h: b.trim.h + 2 * b.bleed }
     b.pages[3] = pg('c1', 'content', [photo('ec1', { box: full })])

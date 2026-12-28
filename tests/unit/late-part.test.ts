@@ -1,0 +1,149 @@
+// Parts of the app that are loaded when first needed, and do not come: nobody waits for one without an end.
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+import type { MediaItem } from '../../src/core/media'
+import { newBook, type FontId } from '../../src/core/model'
+import { createExportDeps, loadFont } from '../../src/platform/exportDeps'
+import type { TripFolder } from '../../src/platform/folder'
+import { loadScript } from '../../src/platform/latePart'
+import { isMissingPart } from '../../src/platform/missingPart'
+import { ThumbnailQueue } from '../../src/platform/thumbs'
+import { withDeps } from '../../src/ui/exportParts'
+import { FakeWorker } from './fakeWorker'
+
+const never = new Promise<never>(() => {})
+const fonts = {} as Record<FontId, ArrayBuffer>
+const item = (id: string): MediaItem => ({ id, relPath: id, size: 3, kind: 'jpg', takenAt: null, camera: null, orientation: 1, width: 4000, height: 3000 })
+const file = new File(['abc'], 'a.jpg')
+const folder = { name: 'T', canWrite: false, getFile: async () => file } as unknown as TripFolder
+const crop = { x: 0, y: 0, w: 1, h: 1 }, target = { w: 30, h: 20 }
+const JPEG = new Uint8Array([0xff, 0xd8, 1])
+
+let workers: Fake[], starts: (n: number) => boolean, asked: string[]
+let answer: (url: string, signal?: AbortSignal) => Promise<Response>
+class Fake extends FakeWorker {
+  runs: boolean
+  constructor() { const runs = starts(workers.length); super(runs); this.runs = runs; workers.push(this) }
+  postMessage(m: { jobId: number }) { if (this.runs) queueMicrotask(() => this.say({ jobId: m.jobId, bytes: JPEG, made: new Blob() })) }
+}
+/** As fetch: what is given up rejects at once. */
+const given = <T,>(p: Promise<T>, signal?: AbortSignal) => new Promise<T>((ok, no) => { p.then(ok, no); signal?.addEventListener('abort', () => no(new DOMException('', 'AbortError'))) })
+beforeEach(() => {
+  vi.useFakeTimers()
+  workers = []; asked = []; starts = () => true; answer = async () => new Response('script')
+  vi.stubGlobal('Worker', Fake)
+  vi.stubGlobal('fetch', (url: string, init?: RequestInit) => { asked.push(url); return given(answer(url), init?.signal ?? undefined) })
+})
+afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
+const minutes = (n: number) => vi.advanceTimersByTimeAsync(n * 60_000)
+/** What became of it so far. */
+const watch = <T,>(p: Promise<T>) => { const o: { done?: T; error?: Error } = {}; p.then((v) => { o.done = v }, (e) => { o.error = e }); return o }
+
+describe('the export worker', () => {
+  const deps = (o: { signal?: AbortSignal; onLacking?(e: Error): void } = {}) => createExportDeps({ book: newBook('T', ''), items: [item('a.jpg')], folder, folderKey: 'k', fonts, ...o })
+  test('whose request was lost is made once more, and the photo is drawn', async () => {
+    starts = (n) => n > 0
+    const photo = watch((await deps()).loadImage('a.jpg', crop, target, 0.9))
+    await minutes(1)
+    expect(photo.done).toEqual(JPEG)
+    expect(workers.map((w) => w.terminated)).toEqual([true, false])
+  })
+  test('that never starts is a lacking part', async () => {
+    starts = () => false
+    const lacking: Error[] = [], photo = watch((await deps({ onLacking: (e) => lacking.push(e) })).loadImage('a.jpg', crop, target, 0.9))
+    await minutes(2)
+    expect(photo.done).toBeNull(); expect(lacking).toHaveLength(1); expect(isMissingPart(lacking[0].message)).toBe(true)
+    expect(workers).toHaveLength(2); expect(workers.every((w) => w.terminated)).toBe(true)
+  })
+  test('that a server never sends is a lacking part', async () => {
+    starts = () => false; answer = () => never
+    const lacking: Error[] = [], photo = watch((await deps({ onLacking: (e) => lacking.push(e) })).loadImage('a.jpg', crop, target, 0.9))
+    await minutes(2)
+    expect(photo.done).toBeNull(); expect(lacking).toHaveLength(1)
+  })
+  test('is waited for as long as its script is moving', async () => {
+    starts = () => false
+    let n = 0
+    answer = async () => new Response(new ReadableStream({ async pull(c) { await new Promise((ok) => setTimeout(ok, 20_000)); if (++n > 30) c.close(); else c.enqueue(new Uint8Array(1000)) } }))
+    const lacking: Error[] = [], photo = watch((await deps({ onLacking: (e) => lacking.push(e) })).loadImage('a.jpg', crop, target, 0.9))
+    await minutes(9); expect(lacking).toEqual([]); expect(workers[0].terminated).toBe(false)
+    workers[0].runs = true; workers[0].say('started'); await minutes(0.1); expect(photo.done).toEqual(JPEG); expect(workers).toHaveLength(1)
+  })
+  test('that has started may take as long as it likes', async () => {
+    vi.spyOn(Fake.prototype, 'postMessage').mockImplementation(function (this: Fake, m) { setTimeout(() => this.say({ jobId: (m as { jobId: number }).jobId, bytes: JPEG }), 30 * 60_000) })
+    const photo = watch((await deps()).loadImage('a.jpg', crop, target, 0.9))
+    await minutes(29); expect(photo).toEqual({})
+    await minutes(2); expect(photo.done).toEqual(JPEG)
+    vi.restoreAllMocks()
+  })
+  test('is not waited for after Cancel', async () => {
+    starts = () => false
+    const ac = new AbortController(), photo = watch((await deps({ signal: ac.signal })).loadImage('a.jpg', crop, target, 0.9))
+    await minutes(0.05); ac.abort(); await vi.advanceTimersByTimeAsync(0)
+    expect(photo.done).toBeNull(); expect(workers[0].terminated).toBe(true)
+  })
+})
+
+describe('files', () => {
+  test('a font whose request was lost is asked for once more, and comes', async () => {
+    answer = () => (asked.length === 1 ? never : Promise.resolve(new Response('font')))
+    const font = watch(loadFont('nunito'))
+    await minutes(0.25); expect(font.done?.byteLength).toBe(4)
+  })
+  test('a font that never comes is asked for once more, and then is a lacking part', async () => {
+    answer = () => never
+    const font = watch(loadFont('kalam'))
+    await minutes(2)
+    expect(isMissingPart(font.error!.message)).toBe(true); expect(asked).toHaveLength(2)
+  })
+  test('one that is slow but moves is left alone, and comes whole', async () => {
+    let n = 0
+    answer = async () => new Response(new ReadableStream({ async pull(c) { await new Promise((ok) => setTimeout(ok, 25_000)); if (++n > 20) c.close(); else c.enqueue(new Uint8Array([n])) } }))
+    const font = watch(loadFont('amatic'))
+    await minutes(10)
+    expect([...new Uint8Array(font.done!)]).toEqual(Array.from({ length: 20 }, (_, i) => i + 1)); expect(asked).toHaveLength(1)
+  })
+})
+
+describe('scripts', () => {
+  /** All of version A is in the browser, or nothing. */
+  const browser = (kept: boolean) => {
+    vi.stubEnv('BASE_URL', '/travel-book/')
+    vi.stubGlobal('document', { baseURI: 'https://example.org/travel-book/', querySelector: () => ({ content: 'A' }) })
+    vi.stubGlobal('navigator', { serviceWorker: { controller: {} } })
+    const at = 'travel-book-offline|/travel-book/|A'
+    vi.stubGlobal('caches', { has: async (n: string) => kept && n === at, open: async () => ({ match: async (u: string) => (u === 'https://example.org/travel-book/?complete' ? new Response('1') : undefined) }) })
+  }
+  afterEach(() => { vi.unstubAllEnvs() })
+  test('that do not come though all files are in the browser are given up soon', async () => {
+    browser(true); const part = watch(loadScript(never, 'the PDF writer'))
+    await minutes(0.4); expect(part).toEqual({})
+    await minutes(0.2); expect(isMissingPart(part.error!.message)).toBe(true)
+  })
+  test('that may be on a slow way get minutes, but not for ever', async () => {
+    browser(false); const part = watch(loadScript(never, 'the PDF writer')), slow = watch(loadScript(new Promise((ok) => setTimeout(() => ok('here'), 150_000)), 'the PDF writer'))
+    await minutes(2.6); expect(slow.done).toBe('here'); expect(part).toEqual({})
+    await minutes(0.5); expect(isMissingPart(part.error!.message)).toBe(true)
+  })
+  test('are not waited for after Cancel', async () => {
+    const ac = new AbortController(), part = watch(loadScript(never, 'the PDF writer', ac.signal))
+    ac.abort(); await vi.advanceTimersByTimeAsync(0); expect(part.error?.name).toBe('AbortError')
+  })
+})
+
+test('Cancel ends an export whose parts are still loading', async () => {
+  answer = () => never
+  const ac = new AbortController(), made = watch(withDeps({ book: newBook('T', ''), items: [], folder, folderKey: 'k' }, ac.signal, async () => 'made'))
+  await minutes(0.1); expect(made).toEqual({})
+  ac.abort(); await vi.advanceTimersByTimeAsync(0)
+  expect(made.error?.name).toBe('AbortError')
+})
+
+test('photos whose worker never starts fail together, not one after another', async () => {
+  starts = () => false
+  const q = new ThumbnailQueue(2), all = Array.from({ length: 40 }, (_, i) => watch(q.enqueue(item(`${i}.jpg`), async () => file)))
+  await minutes(2)
+  expect(all.every((o) => o.error && isMissingPart(o.error.message))).toBe(true)
+  starts = () => true; await minutes(1) // and later ones are tried again
+  const next = watch(q.enqueue(item('x.jpg'), async () => file)); await minutes(0.1); expect(next.done).toBeTruthy()
+  q.dispose()
+})

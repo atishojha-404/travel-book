@@ -1,24 +1,25 @@
 // HEIC/HEIF decoding through libheif-js (LGPL-3.0). Loaded lazily by decode.ts: the JS glue and
 // the ~1.4 MB WASM binary are separate files that are only fetched when the first HEIC appears.
 import factory, { type HeifImage, type LibHeif } from 'libheif-js/libheif-wasm/libheif.js'
+import { inTime, loadFile } from './latePart'
 import wasmUrl from 'libheif-js/libheif-wasm/libheif.wasm?url'
 
 let lib: Promise<LibHeif> | null = null
 
 function load(): Promise<LibHeif> {
   lib ??= (async () => {
-    const res = await fetch(wasmUrl)
+    const res = await loadFile(wasmUrl)
     if (!res.ok) throw new Error(`could not load libheif.wasm (${res.status})`)
     const wasmBinary = await res.arrayBuffer()
     // Emscripten uses the options object as the module and may call onRuntimeInitialized
     // synchronously (wasmBinary given), before factory() has returned.
-    return await new Promise<LibHeif>((resolve) => {
+    return await inTime(new Promise<LibHeif>((resolve) => {
       let ready = false
       let mod: LibHeif | null = null
       const opts = { wasmBinary, onRuntimeInitialized: () => { ready = true; if (mod) resolve(mod) } }
       mod = factory(opts)
       if (ready) resolve(mod)
-    })
+    }), 'the HEIC reader')
   })()
   lib.catch(() => { lib = null })
   return lib

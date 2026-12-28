@@ -8,19 +8,21 @@ const pdfjs = vi.hoisted(() => ({
 }))
 vi.mock('pdfjs-dist/legacy/build/pdf.mjs', () => pdfjs)
 
+import { isMissingPart } from '../../src/platform/missingPart'
 import { openPdfRenderer } from '../../src/platform/share'
 
 class FakeWorker extends EventTarget {
   static made: FakeWorker[] = []
+  static starts = true
   terminate = vi.fn()
   url: string
   options: unknown
-  constructor(url: URL, options: unknown) { super(); this.url = String(url); this.options = options; FakeWorker.made.push(this) }
+  constructor(url: URL, options: unknown) { super(); this.url = String(url); this.options = options; FakeWorker.made.push(this); if (FakeWorker.starts) queueMicrotask(() => this.dispatchEvent(new Event('message'))) }
 }
 const open = () => openPdfRenderer(new Uint8Array([1]), newBook('T', 'A'))
 const opens = (destroy = vi.fn(async () => {})) => { pdfjs.getDocument.mockReturnValue({ promise: Promise.resolve({ numPages: 3 }), destroy }); return destroy }
 
-beforeEach(() => { FakeWorker.made = []; vi.stubGlobal('Worker', FakeWorker) })
+beforeEach(() => { FakeWorker.made = []; FakeWorker.starts = true; vi.stubGlobal('Worker', FakeWorker) })
 afterEach(() => { vi.unstubAllGlobals(); pdfjs.getDocument.mockReset() })
 
 describe('openPdfRenderer', () => {
@@ -68,6 +70,21 @@ describe('openPdfRenderer', () => {
     FakeWorker.made[0].dispatchEvent(new Event('error'))
     await expect(opening).rejects.toThrow('The PDF reader could not start')
     await vi.waitFor(() => expect(FakeWorker.made[0].terminate).toHaveBeenCalledTimes(1))
+  })
+
+  test('fails when there is no sign of the worker, and at once when it is cancelled', async () => {
+    vi.useFakeTimers()
+    try {
+      FakeWorker.starts = false; opens(); vi.stubGlobal('fetch', async () => new Response('script'))
+      let error: Error | null = null
+      open().catch((e) => { error = e })
+      await vi.advanceTimersByTimeAsync(120_000)
+      expect(isMissingPart(error!.message)).toBe(true); expect(FakeWorker.made).toHaveLength(2); for (const w of FakeWorker.made) expect(w.terminate).toHaveBeenCalled()
+      const ac = new AbortController(); error = null
+      openPdfRenderer(new Uint8Array([1]), newBook('T', 'A'), ac.signal).catch((e) => { error = e })
+      await vi.advanceTimersByTimeAsync(1000); ac.abort(); await vi.advanceTimersByTimeAsync(0)
+      expect(error!.name).toBe('AbortError')
+    } finally { vi.useRealTimers() }
   })
 
   test("says the worker's own reason when it gives one", async () => {

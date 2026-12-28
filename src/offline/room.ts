@@ -19,6 +19,14 @@ export const onGivenUp = (f: () => void): void => { heard.add(f) }
 /** Told when another window did so, by the note it leaves. */
 export const onGivenUpElsewhere = (f: () => void): void => window.addEventListener('storage', (e) => { if (e.key === key()) f() })
 
+/** Whether this page gets its files from the browser and all of its version are there, by the worker's own record (worker.ts). */
+export async function allKept(): Promise<boolean> {
+  if (typeof document === 'undefined' || typeof caches === 'undefined' || !navigator.serviceWorker?.controller) return false
+  const version = document.querySelector<HTMLMetaElement>('meta[name="travel-book-version"]')?.content
+  const name = storePrefix(appScope()) + version
+  return !!version && await caches.has(name) && !!(await (await caches.open(name)).match(`${appScope()}?complete`))
+}
+
 const keptNames = async () => (await caches.keys()).filter((n) => n.startsWith(storePrefix(appScope())))
 /** A hotel's network can be slow to say anything. */
 const REACH_MS = 4000

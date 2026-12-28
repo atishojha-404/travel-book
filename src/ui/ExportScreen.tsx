@@ -16,6 +16,7 @@ import { maxPrinterVolumes, plannedPrinterFiles, printerCounts, printerPages, su
 import { PAGE_PRESETS, PRINT_SHOP_LIMITS } from '../core/units'
 import type { TripFolder } from '../platform/folder'
 import { keepAwake } from '../platform/keepAwake'
+import { loadScript } from '../platform/latePart'
 import type { ShareKind, ShareResult } from '../platform/share'
 import { BookOpen, CircleCheck, FileDown, Images } from 'lucide-react'
 import { BookletCard, type RunBooklet } from './BookletCard'
@@ -50,12 +51,12 @@ interface Props {
 }
 
 const browserRun = (items: MediaItem[], folder: TripFolder | null, folderKey: string): RunExport => async (book, s, onProgress, signal) => {
-  const make = printerOf(book) ? (await import('../core/pdf/printerPdf')).exportForPrinter : (await import('../core/pdf/export')).exportAll
+  const make = printerOf(book) ? (await loadScript(import('../core/pdf/printerPdf'), 'the PDF writer', signal)).exportForPrinter : (await loadScript(import('../core/pdf/export'), 'the PDF writer', signal)).exportAll
   return withDeps({ book, items, folder, folderKey }, signal, (deps, stop) => make(book, s, deps, folder, onProgress, { signal: stop }))
 }
 
 const browserShare = (items: MediaItem[], folder: TripFolder | null, folderKey: string): RunShare => async (kind, book, onProgress, signal) => {
-  const { makeShare } = await import('../platform/share')
+  const { makeShare } = await loadScript(import('../platform/share'), 'the PDF writer', signal)
   return withDeps({ book, items, folder, folderKey }, signal, (deps, stop) => makeShare(kind, book, deps, folder, onProgress, { signal: stop }))
 }
 

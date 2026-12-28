@@ -6,17 +6,18 @@ import type { Book } from '../core/model'
 import type { ExportDeps } from '../core/pdf/draw'
 import type { ExportResult } from '../core/pdf/plan'
 import type { TripFolder } from '../platform/folder'
+import { loadScript } from '../platform/latePart'
 import { missingPart } from '../platform/missingPart'
 
 /** Runs with what an export needs; a part of the app found lacking half-way ends it, rather than leaving holes in the book. */
 export async function withDeps<T>(o: { book: Book; items: MediaItem[]; folder: TripFolder | null; folderKey: string }, signal: AbortSignal, run: (deps: ExportDeps, signal: AbortSignal) => Promise<T>): Promise<T> {
-  const { createExportDeps } = await import('../platform/exportDeps')
+  const { createExportDeps } = await loadScript(import('../platform/exportDeps'), 'the PDF writer', signal)
   const stop = new AbortController(), cancel = () => stop.abort()
   let lacking: Error | null = null
   if (signal.aborted) cancel()
   signal.addEventListener('abort', cancel)
   try {
-    const deps = await createExportDeps({ ...o, onLacking: (e) => { lacking ??= e; stop.abort() } })
+    const deps = await createExportDeps({ ...o, signal: stop.signal, onLacking: (e) => { lacking ??= e; stop.abort() } })
     return await run(deps, stop.signal)
   } catch (e) { throw lacking ?? e } finally { signal.removeEventListener('abort', cancel) }
 }

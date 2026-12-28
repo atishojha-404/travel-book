@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type Ref, type RefObject } from 'react'
+import { loadFile } from '../platform/latePart'
 import { publicUrl } from '../platform/publicUrl'
 import { Button, Modal } from './kit'
 
@@ -25,7 +26,7 @@ export function CreditsDialog({ opener, onClose }: { opener: RefObject<HTMLButto
   const [failed, setFailed] = useState(false)
   useEffect(() => {
     let live = true
-    fetch(`${dir}THIRD-PARTY.md`).then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
+    loadFile(`${dir}THIRD-PARTY.md`).then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
       .then((t) => { if (live) setText(t) }, () => { if (live) setFailed(true) })
     return () => { live = false }
   }, [])

@@ -2,7 +2,10 @@
 // Each worker handles one photo at a time, so at most `concurrency` full-size decodes exist.
 import type { MediaItem } from '../core/media'
 import { UnsupportedImage } from './decode'
+import { startWorker } from './latePart'
+import { isMissingPart } from './missingPart'
 import type { Thumb } from './thumbnail'
+import thumbsWorkerUrl from './thumbs.worker.ts?worker&url'
 
 export type { Thumb } from './thumbnail'
 
@@ -101,10 +104,19 @@ function toError(e: { name: string; message: string }): Error {
   return err
 }
 
+/** Long enough for a part that did not come not to have been refused at once, but waited for. */
+const WAITED_MS = 5000
+/** So long the photos after one that waited for a part in vain are not made to wait for it too. */
+const GIVEN_UP_MS = 60_000
+
 class WorkerPool {
   private idle: Worker[] = []
   private all = new Set<Worker>()
+  private starting = 0
+  private stop = new AbortController()
   private pending = new Map<number, { resolve: (made: Thumb | Blob) => void; reject: (e: Error) => void; worker: Worker }>()
+  /** By the kind of photo, as HEIC needs a part of its own. */
+  private lacking = new Map<MediaItem['kind'], { error: Error; until: number }>()
   private nextId = 1
   private readonly size: number
 
@@ -112,8 +124,15 @@ class WorkerPool {
     this.size = size
   }
 
-  private spawn(): Worker {
-    const w = new Worker(new URL('./thumbs.worker.ts', import.meta.url), { type: 'module', name: 'thumbs' })
+  private async spawn(): Promise<Worker> {
+    this.starting++
+    let w: Worker
+    try {
+      w = await startWorker(() => new Worker(thumbsWorkerUrl, { type: 'module', name: 'thumbs' }), thumbsWorkerUrl, 'The thumbnail worker', this.stop.signal)
+    } catch (e) {
+      throw this.stop.signal.aborted ? new Error('thumbnail queue disposed') : e
+    } finally { this.starting-- }
+    if (this.stop.signal.aborted) { w.terminate(); throw new Error('thumbnail queue disposed') }
     w.onmessage = (e: MessageEvent<ThumbResult>) => {
       const p = this.pending.get(e.data.jobId)
       if (!p) return
@@ -134,17 +153,30 @@ class WorkerPool {
     return w
   }
 
-  run(item: MediaItem, file: File, edge?: number): Promise<Thumb | Blob> {
-    const w = this.idle.pop() ?? (this.all.size < this.size ? this.spawn() : null)
-    if (!w) return Promise.reject(new Error('worker pool exhausted')) // the queue never lets this happen
-    const jobId = this.nextId++
+  async run(item: MediaItem, file: File, edge?: number): Promise<Thumb | Blob> {
+    const known = this.lacking.get(item.kind), from = Date.now()
+    if (known && from < known.until) throw known.error
+    try { return await this.work(item, file, edge) } catch (e) {
+      if (e instanceof Error && isMissingPart(e.message) && Date.now() - from > WAITED_MS) this.lacking.set(item.kind, { error: e, until: Date.now() + GIVEN_UP_MS })
+      throw e
+    }
+  }
+
+  private async work(item: MediaItem, file: File, edge?: number): Promise<Thumb | Blob> {
+    let w = this.idle.pop()
+    if (!w) {
+      if (this.all.size + this.starting >= this.size) throw new Error('worker pool exhausted') // the queue never lets this happen
+      w = await this.spawn()
+    }
+    const worker = w, jobId = this.nextId++
     return new Promise<Thumb | Blob>((resolve, reject) => {
-      this.pending.set(jobId, { resolve, reject, worker: w })
-      w.postMessage({ jobId, item, file, ...(edge ? { edge } : {}) } satisfies ThumbJob)
+      this.pending.set(jobId, { resolve, reject, worker })
+      worker.postMessage({ jobId, item, file, ...(edge ? { edge } : {}) } satisfies ThumbJob)
     })
   }
 
   dispose(): void {
+    this.stop.abort()
     for (const w of this.all) w.terminate()
     for (const p of this.pending.values()) p.reject(new Error('thumbnail queue disposed'))
     this.pending.clear()

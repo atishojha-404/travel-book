@@ -33,16 +33,21 @@ that stays. The page must not wait for ever, whatever the reason.
 - **Workers** (photos of the export, thumbnails, the flipbook's PDF reader) say a first word when their script runs.
   Without it for 10 s the script is fetched, which shows whether it can be had and whether it moves; while it moves,
   nothing is given up. Then a second worker is made.
-- **Files** (fonts, stickers, papers, pictures, places, the HEIC decoder, credits) are read piece by piece. Nothing at
-  all for 10 s, or nothing more for 30 s: asked for once more, then given up after 30 s without movement.
-- **Scripts** (`import()`) can't be seen to move, and asking again joins the request that is lost. Where all files of the
-  version are in the browser they are given up after 30 s; else after 3 minutes, which is less than 4 kB a second for the
-  largest part.
+- **Files** (fonts, stickers, papers, pictures, places, the HEIC decoder, credits) are read piece by piece. With no
+  answer for 10 s a file is asked for a second time, and the first to answer is taken. The first request goes on, as on a
+  slow line it may only be waiting for its turn: an export asks for 8 fonts at once, and a server may send them one after
+  another. Giving it up would cost it its place, and gain nothing.
+- **How long nothing may come**, for a file or its next piece: 30 s where all files of the version are in the browser,
+  else 3 minutes.
+- **Scripts** (`import()`) can't be seen to move, and asking again joins the request that is lost. They have the same two
+  limits, for all of their coming: 3 minutes is less than 4 kB a second for the largest part.
+- **A file that breaks off** half-way is a lacking part too, however the browser words it, so no book is made with holes.
 - What is given up is a lacking part, with the words there were for it: "Your book is safe: reload the page, then
-  export again.", or that it needs internet.
+  export again.", or that it needs internet. Only where there was no answer though all files are in the browser it says to
+  reload also without internet, as that is what helps.
 - **Cancel** ends the wait for any of them at once, and ends the export worker with the photo it is at.
-- **Thumbnails:** when one photo waited for a part in vain, those of its kind fail with it for a minute, rather than each
-  waiting in its turn.
+- **Thumbnails:** when a part gave one photo no answer at all, those of its kind fail with it for a minute, rather than
+  each waiting in its turn. A refused or broken download costs only the photos in work: the next one tries again.
 
 **Two repairs in the service worker**, both proved earlier on real builds. An open page could lose its files:
 

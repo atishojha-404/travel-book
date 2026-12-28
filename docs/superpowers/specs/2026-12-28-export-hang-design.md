@@ -61,8 +61,8 @@ that stays. The page must not wait for ever, whatever the reason.
 ## What stays
 
 - The service worker otherwise: its rules, messages, stores, name and address, and withdrawal.
-- A lost `import()` costs a reload. HEIC's script in a worker can take the whole 3 minutes, as a worker can't look up
-  whether everything is kept.
+- A lost `import()` costs a reload. The HEIC decoder can take the whole 3 minutes to be given up, as it is loaded in
+  a worker, which can't look up whether everything is kept.
 - Pictures and fonts that the browser itself loads for the screen are not watched.
 - A sticker, paper or illustration of the app that the server answers with a 404 is still left out of the PDF; only the
   stickers are reported.

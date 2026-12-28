@@ -1,7 +1,7 @@
 // Decodes any supported photo to an upright ImageBitmap. Works on the main thread and in workers.
 import type { MediaItem } from '../core/media'
 import { findDngPreview } from './dng'
-import { loadScript } from './latePart'
+import { loadPart } from './latePart'
 
 export class UnsupportedImage extends Error {
   constructor(message: string) {
@@ -65,7 +65,7 @@ export async function decodeOriented(file: Blob, kind: MediaItem['kind'], maxEdg
     return { bitmap: await shrink(full, maxEdgePx), width, height }
   }
   if (kind === 'heic') {
-    const { decodeHeic } = await loadScript(import('./heic'), 'the HEIC reader') // lazy: pulls in the libheif WASM only when needed
+    const { decodeHeic } = await loadPart(import('./heic'), 'the HEIC reader') // lazy: pulls in the libheif WASM only when needed
     const img = await decodeHeic(await file.arrayBuffer()) // libheif applies irot/imir itself
     const size = fit(img.width, img.height, maxEdgePx)
     const bitmap = await createImageBitmap(img, size ? { resizeWidth: size[0], resizeHeight: size[1], resizeQuality: 'high' } : {})

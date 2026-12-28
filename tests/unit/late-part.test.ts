@@ -2,9 +2,8 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { MediaItem } from '../../src/core/media'
 import { newBook, type FontId } from '../../src/core/model'
-import { createExportDeps, loadFont } from '../../src/platform/exportDeps'
 import type { TripFolder } from '../../src/platform/folder'
-import { loadScript } from '../../src/platform/latePart'
+import { loadPart } from '../../src/platform/latePart'
 import { isMissingPart } from '../../src/platform/missingPart'
 import { ThumbnailQueue } from '../../src/platform/thumbs'
 import { withDeps } from '../../src/ui/exportParts'
@@ -18,6 +17,8 @@ const folder = { name: 'T', canWrite: false, getFile: async () => file } as unkn
 const crop = { x: 0, y: 0, w: 1, h: 1 }, target = { w: 30, h: 20 }
 const JPEG = new Uint8Array([0xff, 0xd8, 1])
 
+/** Anew for each test, as fonts that came are kept. */
+let createExportDeps: typeof import('../../src/platform/exportDeps').createExportDeps, loadFont: typeof import('../../src/platform/exportDeps').loadFont, loadFonts: typeof import('../../src/platform/exportDeps').loadFonts
 let workers: Fake[], starts: (n: number) => boolean, asked: string[]
 let answer: (url: string, signal?: AbortSignal) => Promise<Response>
 class Fake extends FakeWorker {
@@ -27,7 +28,8 @@ class Fake extends FakeWorker {
 }
 /** As fetch: what is given up rejects at once. */
 const given = <T,>(p: Promise<T>, signal?: AbortSignal) => new Promise<T>((ok, no) => { p.then(ok, no); signal?.addEventListener('abort', () => no(new DOMException('', 'AbortError'))) })
-beforeEach(() => {
+beforeEach(async () => {
+  vi.resetModules(); ({ createExportDeps, loadFont, loadFonts } = await import('../../src/platform/exportDeps'))
   vi.useFakeTimers()
   workers = []; asked = []; starts = () => true; answer = async () => new Response('script')
   vi.stubGlobal('Worker', Fake)
@@ -57,7 +59,7 @@ describe('the export worker', () => {
   test('that a server never sends is a lacking part', async () => {
     starts = () => false; answer = () => never
     const lacking: Error[] = [], photo = watch((await deps({ onLacking: (e) => lacking.push(e) })).loadImage('a.jpg', crop, target, 0.9))
-    await minutes(2)
+    await minutes(4)
     expect(photo.done).toBeNull(); expect(lacking).toHaveLength(1)
   })
   test('is waited for as long as its script is moving', async () => {
@@ -84,6 +86,26 @@ describe('the export worker', () => {
 })
 
 describe('files', () => {
+  test('that a slow line brings one after another all come, however long the last ones wait', async () => {
+    let line: Promise<unknown> = Promise.resolve()
+    answer = () => { const mine = line.then(() => new Promise((ok) => setTimeout(ok, 20_000))); line = mine; return mine.then(() => new Response('font')) }
+    const fonts = watch(loadFonts())
+    await minutes(3); expect(fonts.error).toBeUndefined(); expect(Object.keys(fonts.done!)).toHaveLength(8)
+  })
+  /** A connection that goes in the middle, in the words of Chrome's reader. */
+  const broken = () => { let n = 0; return new Response(new ReadableStream({ pull(c) { if (n++) c.error(new TypeError('network error')); else c.enqueue(new Uint8Array(10)) } })) }
+  test('a font whose connection breaks in the middle is a lacking part', async () => {
+    answer = async () => broken()
+    const font = watch(loadFont('kalam')); await minutes(0.1)
+    expect(isMissingPart(font.error!.message)).toBe(true)
+  })
+  test('so is the HEIC decoder: no book is made with holes', async () => {
+    answer = async () => broken(); vi.stubGlobal('Worker', undefined)
+    const lacking: Error[] = [], deps = await createExportDeps({ book: newBook('T', ''), items: [{ ...item('a.heic'), kind: 'heic' }], folder, folderKey: 'k', fonts, onLacking: (e) => lacking.push(e) })
+    vi.useRealTimers()
+    expect(await deps.loadImage('a.heic', crop, target, 0.9)).toBeNull()
+    expect(asked.some((u) => u.includes('libheif'))).toBe(true); expect(lacking.map((e) => e.message)).toEqual([expect.stringContaining('network error')])
+  })
   test('a font whose request was lost is asked for once more, and comes', async () => {
     answer = () => (asked.length === 1 ? never : Promise.resolve(new Response('font')))
     const font = watch(loadFont('nunito'))
@@ -92,7 +114,7 @@ describe('files', () => {
   test('a font that never comes is asked for once more, and then is a lacking part', async () => {
     answer = () => never
     const font = watch(loadFont('kalam'))
-    await minutes(2)
+    await minutes(3.5)
     expect(isMissingPart(font.error!.message)).toBe(true); expect(asked).toHaveLength(2)
   })
   test('one that is slow but moves is left alone, and comes whole', async () => {
@@ -115,17 +137,17 @@ describe('scripts', () => {
   }
   afterEach(() => { vi.unstubAllEnvs() })
   test('that do not come though all files are in the browser are given up soon', async () => {
-    browser(true); const part = watch(loadScript(never, 'the PDF writer'))
+    browser(true); const part = watch(loadPart(never, 'the PDF writer'))
     await minutes(0.4); expect(part).toEqual({})
     await minutes(0.2); expect(isMissingPart(part.error!.message)).toBe(true)
   })
   test('that may be on a slow way get minutes, but not for ever', async () => {
-    browser(false); const part = watch(loadScript(never, 'the PDF writer')), slow = watch(loadScript(new Promise((ok) => setTimeout(() => ok('here'), 150_000)), 'the PDF writer'))
+    browser(false); const part = watch(loadPart(never, 'the PDF writer')), slow = watch(loadPart(new Promise((ok) => setTimeout(() => ok('here'), 150_000)), 'the PDF writer'))
     await minutes(2.6); expect(slow.done).toBe('here'); expect(part).toEqual({})
     await minutes(0.5); expect(isMissingPart(part.error!.message)).toBe(true)
   })
   test('are not waited for after Cancel', async () => {
-    const ac = new AbortController(), part = watch(loadScript(never, 'the PDF writer', ac.signal))
+    const ac = new AbortController(), part = watch(loadPart(never, 'the PDF writer', ac.signal))
     ac.abort(); await vi.advanceTimersByTimeAsync(0); expect(part.error?.name).toBe('AbortError')
   })
 })
@@ -136,6 +158,19 @@ test('Cancel ends an export whose parts are still loading', async () => {
   await minutes(0.1); expect(made).toEqual({})
   ac.abort(); await vi.advanceTimersByTimeAsync(0)
   expect(made.error?.name).toBe('AbortError')
+})
+
+test.each([['refused late', 'Error', 2], ['never answered', 'NoAnswer', 12]])('photos after one whose HEIC decoder was %s', async (_, name, fail) => {
+  let jobs = 0
+  vi.spyOn(Fake.prototype, 'postMessage').mockImplementation(function (this: Fake, m) {
+    const { jobId } = m as { jobId: number }
+    if (jobs++ < 2) setTimeout(() => this.say({ jobId, error: { name, message: 'Could not load libheif.wasm: no answer' } }), 7000)
+    else queueMicrotask(() => this.say({ jobId, made: new Blob() }))
+  })
+  const q = new ThumbnailQueue(2), all = Array.from({ length: 12 }, (_, i) => watch(q.enqueue({ ...item(`${i}.heic`), kind: 'heic' }, async () => file)))
+  await minutes(0.5)
+  expect(all.filter((o) => o.error)).toHaveLength(fail)
+  q.dispose(); vi.restoreAllMocks()
 })
 
 test('photos whose worker never starts fail together, not one after another', async () => {

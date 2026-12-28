@@ -3,7 +3,6 @@
 import type { MediaItem } from '../core/media'
 import { UnsupportedImage } from './decode'
 import { startWorker } from './latePart'
-import { isMissingPart } from './missingPart'
 import type { Thumb } from './thumbnail'
 import thumbsWorkerUrl from './thumbs.worker.ts?worker&url'
 
@@ -104,8 +103,6 @@ function toError(e: { name: string; message: string }): Error {
   return err
 }
 
-/** Long enough for a part that did not come not to have been refused at once, but waited for. */
-const WAITED_MS = 5000
 /** So long the photos after one that waited for a part in vain are not made to wait for it too. */
 const GIVEN_UP_MS = 60_000
 
@@ -154,10 +151,11 @@ class WorkerPool {
   }
 
   async run(item: MediaItem, file: File, edge?: number): Promise<Thumb | Blob> {
-    const known = this.lacking.get(item.kind), from = Date.now()
-    if (known && from < known.until) throw known.error
+    const known = this.lacking.get(item.kind)
+    if (known && Date.now() < known.until) throw known.error
     try { return await this.work(item, file, edge) } catch (e) {
-      if (e instanceof Error && isMissingPart(e.message) && Date.now() - from > WAITED_MS) this.lacking.set(item.kind, { error: e, until: Date.now() + GIVEN_UP_MS })
+      // Only when there was no answer: after a refusal the next one may well get it.
+      if (e instanceof Error && e.name === 'NoAnswer') this.lacking.set(item.kind, { error: e, until: Date.now() + GIVEN_UP_MS })
       throw e
     }
   }

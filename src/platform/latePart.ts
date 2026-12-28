@@ -9,15 +9,16 @@ import { allKept } from '../offline/room'
  * version of the service worker takes over from another can be lost in Chrome; the next one is answered at once.
  */
 export const LOST_MS = 10_000
-/** After so long without anything more of a part, nothing more is expected. */
+/** After so long without anything more of a part nothing more is expected, where all files are in the browser. */
 export const SILENT_MS = 30_000
 /**
- * For import() when it may be on a slow way, as nothing can be seen of it until it is there. The largest part, with all
- * it needs, is 0.6 MB to download: this is less than 4 kB a second.
+ * And where it may be on a slow way. Nothing can be seen of an import() until it is there: the largest, with all it needs,
+ * is 0.6 MB to download, so this is less than 4 kB a second. A file may have to wait for the others before it comes.
  */
 export const UNSEEN_MS = 180_000
 
-class NoAnswer extends Error {}
+/** Told by its name, which also comes across from a worker. */
+class NoAnswer extends Error { name = 'NoAnswer' }
 const cancelled = () => new DOMException('Cancelled', 'AbortError')
 
 /** `p`, but no longer than `ms`, nor than until `signal`. */
@@ -32,41 +33,48 @@ export function inTime<T>(p: Promise<T>, what: string, signal?: AbortSignal, ms 
 }
 
 /**
- * A script of the app, from import(). There is no second try: the browser joins it to the first for as long as that has
- * no answer. Where all files are in the browser none can be on a slow way, and it is given up sooner.
+ * A script of the app, from import(), or the next piece of a file. Where all files are in the browser none can be on a
+ * slow way, and it is given up sooner. For a script there is no second try: the browser joins it to the first for as long
+ * as that has no answer.
  */
-export async function loadScript<T>(p: Promise<T>, what: string, signal?: AbortSignal): Promise<T> {
+export async function loadPart<T>(p: Promise<T>, what: string, signal?: AbortSignal): Promise<T> {
   try { return await inTime(p, what, signal, SILENT_MS) } catch (e) {
     if (!(e instanceof NoAnswer) || await inTime(allKept(), 'the store', signal, LOST_MS).catch(() => false)) throw e
     return inTime(p, what, signal, UNSEEN_MS - SILENT_MS)
   }
 }
 
-/** A file of the app, all of it here when this resolves; as fetch, also with an answer such as 404. */
+/**
+ * A file of the app, all of it here when this resolves; as fetch, also with an answer such as 404. After a while without
+ * an answer it is asked for a second time, and the first to answer is taken: the first request is not given up, as it
+ * may only be waiting for its turn on a slow line, behind the other files.
+ */
 export async function loadFile(url: string, signal?: AbortSignal): Promise<Response> {
-  for (let again = false; ; again = true) {
+  const asked: AbortController[] = []
+  const ask = async () => { const stop = new AbortController(); asked.push(stop); return { r: await fetch(url, { signal: stop.signal }), stop } }
+  const endAll = (but?: AbortController) => { for (const a of asked) if (a !== but) a.abort() }
+  try {
+    const first = ask()
+    const { r, stop } = await inTime(first, url, signal, LOST_MS).catch((e) => {
+      if (!(e instanceof NoAnswer)) throw e
+      return loadPart(Promise.any([first, ask()]), url, signal)
+    })
+    endAll(stop)
+    if (!r.ok || !r.body) return r
+    const parts: Uint8Array<ArrayBuffer>[] = [], reader = r.body.getReader()
+    for (;;) {
+      const { done, value } = await loadPart(reader.read(), url, signal)
+      if (done) break
+      parts.push(value)
+    }
+    return new Response(new Blob(parts), { status: r.status, headers: { 'Content-Type': r.headers.get('Content-Type') ?? '' } })
+  } catch (e) {
+    endAll()
     if (signal?.aborted) throw cancelled()
-    const stop = new AbortController(), cancel = () => stop.abort()
-    signal?.addEventListener('abort', cancel, { once: true })
-    let silent = false
-    const quiet = (ms = SILENT_MS) => setTimeout(() => { silent = true; stop.abort() }, ms)
-    let timer = quiet(again ? SILENT_MS : LOST_MS)
-    try {
-      const r = await fetch(url, { signal: stop.signal })
-      if (!r.ok || !r.body) return r
-      const parts: Uint8Array<ArrayBuffer>[] = [], reader = r.body.getReader()
-      for (;;) {
-        clearTimeout(timer); timer = quiet()
-        const { done, value } = await reader.read()
-        if (done) break
-        parts.push(value)
-      }
-      return new Response(new Blob(parts), { status: r.status, headers: { 'Content-Type': r.headers.get('Content-Type') ?? '' } })
-    } catch (e) {
-      if (signal?.aborted) throw cancelled()
-      if (!silent) throw e
-      if (again) throw new Error(`Could not load ${url}: no answer`)
-    } finally { clearTimeout(timer); signal?.removeEventListener('abort', cancel) }
+    if (e instanceof NoAnswer) throw e
+    // Browsers have many words for a connection that breaks, and other ones in the middle of a file.
+    const why = e instanceof AggregateError ? e.errors[0] : e
+    throw new Error(`Could not load ${url}: ${why instanceof Error ? why.message : String(why)}`)
   }
 }
 

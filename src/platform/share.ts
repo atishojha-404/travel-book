@@ -10,7 +10,7 @@ import { flipbookParts, type FlipbookSpread } from '../core/share/flipbook'
 import { groupSpreads, qrLinks, spreadFileNames, type Spread } from '../core/share/spreads'
 import { downloadBlob } from './download'
 import type { TripFolder } from './folder'
-import { loadScript, startWorker } from './latePart'
+import { loadPart, startWorker } from './latePart'
 import pdfjsWorkerUrl from './pdfjsWorker.ts?worker&url'
 
 export type ShareKind = 'flipbook' | 'spreads'
@@ -57,7 +57,7 @@ const abortError = () => new DOMException('Export cancelled', 'AbortError')
 export async function openPdfRenderer(bytes: Uint8Array, book: Book, signal?: AbortSignal): Promise<PageRenderer> {
   // The legacy build runs in the older Firefox and Safari the app supports, given oldBrowsers.ts; the modern one needs
   // the newest JavaScript built-ins.
-  const pdfjs = await loadScript(import('pdfjs-dist/legacy/build/pdf.mjs'), 'the PDF reader', signal)
+  const pdfjs = await loadPart(import('pdfjs-dist/legacy/build/pdf.mjs'), 'the PDF reader', signal)
   // A worker of our own, so that it too gets oldBrowsers.ts. pdf.js neither ends such a worker nor notices when it
   // cannot start, so both are done here; each renderer has its own.
   const port = await startWorker(() => new Worker(pdfjsWorkerUrl, { type: 'module', name: 'pdfjs' }), pdfjsWorkerUrl, 'The PDF reader', signal)

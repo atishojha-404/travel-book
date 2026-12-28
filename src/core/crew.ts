@@ -28,12 +28,14 @@ const isDedicationGenerated = (e: Element): boolean =>
 
 /**
  * A stamp of the app's that the person reworded lies over the one the app makes in its place, as it always has. It is
- * still where the app put it, right after the title: one moved behind that is where the person wants it.
+ * still where the app put it, right after the title: one moved behind that is where the person wants it. In an old book,
+ * or after a change of language, it has no record, and is known by the app's own stamp not being there.
  */
 function rewordedOnTop(els: Element[], isApps: (e: Element) => boolean, fresh: readonly Element[]): Element[] {
   const isTitle = (e: Element | undefined) => e?.type === 'text' && e.role === 'title'
   const made = fresh.find((e) => e.type === 'stamp'), last = els.findLastIndex(isApps)
-  const i = els.findIndex((e) => e.type === 'stamp' && !isApps(e) && !isOwnStamp(e) && (e.said?.key === 'crewStamp' || (!!made && sameBox(e.box, made.box))))
+  const hasOwn = els.some((e) => e.type === 'stamp' && isApps(e))
+  const i = els.findIndex((e) => e.type === 'stamp' && !isApps(e) && !isOwnStamp(e) && (e.said?.key === 'crewStamp' || !hasOwn || (!!made && sameBox(e.box, made.box))))
   if (i < 0 || i > last || !(i ? isTitle(els[i - 1]) : !els.some(isTitle))) return els
   return [...els.slice(0, i), ...els.slice(i + 1, last + 1), els[i], ...els.slice(last + 1)]
 }

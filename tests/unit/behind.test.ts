@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { orderElements } from '../../src/core/arrange'
 import { applyCrew, setBookInfo } from '../../src/core/crew'
+import { setLanguage } from '../../src/core/language'
 import { autoLayout } from '../../src/core/layout/autoLayout'
 import { fillBackCover } from '../../src/core/layout/backCover'
 import { setBackDesign, setCoverDesign, setCoverPhoto, setTitlePlace } from '../../src/core/look'
@@ -84,3 +85,15 @@ describe('the crew stamp', () => {
     expect(page(applyCrew([m('1', 'Zoe')])(orderElements(id, [own.id], 'back')(b1)), 'crew').elements[0].id).toBe(own.id)
   })
 })
+  it('reworded lies over the new one too when it was moved and has no record', () => {
+    const b0 = built(), id = page(b0, 'crew').id, own = stamp(b0)[0]
+    const b = updateElement(id, own.id, { lines: ['US TWO'], said: undefined, box: { ...own.box, x: own.box.x - 1 } })(b0)
+    expect(page(applyCrew([m('1', 'Zoe')])(b), 'crew').elements.at(-1)!.id).toBe(own.id)
+    const gone = updateElement(id, own.id, { lines: ['US TWO'], box: { ...own.box, x: own.box.x - 1 } })(b0)
+    expect(page(applyCrew([m('1', 'Zoe')])(setLanguage('de')(gone)), 'crew').elements.at(-1)!.id).toBe(own.id)
+  })
+  it('another stamp put behind it stays there', () => {
+    const b0 = built(), p = page(b0, 'crew'), other = { ...stamp(b0)[0], id: 'mine', said: undefined, lines: ['HI'], box: { x: 20, y: 200, w: 30, h: 15 } } as Element
+    const b = { ...b0, pages: b0.pages.map((x) => (x === p ? { ...p, elements: [p.elements[0], other, ...p.elements.slice(1)] } : x)) }
+    expect(page(applyCrew([m('1', 'Zoe')])(b), 'crew').elements[1].id).toBe('mine')
+  })

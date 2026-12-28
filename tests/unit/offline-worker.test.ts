@@ -54,12 +54,13 @@ function worker(release: Release) {
     clients: { claim: async () => { calls.claimed++ }, matchAll: async () => windows },
     caches, fetch: fakeFetch, crypto: globalThis.crypto,
     estimate: async () => ({ quota: free, usage: 0 }),
-    now: () => clock, sleep: () => new Promise((ok) => { if (hang || late || dead) setTimeout(ok, 30) }),
+    now: () => clock, sleep: (ms: number) => new Promise((ok) => { if (hang || late || dead) setTimeout(ok, ms > WAIT_MS ? 300 : 30) }),
   } as never, release)
   const life = async (k: 'install' | 'activate') => { let p: Promise<unknown> = Promise.resolve(); on[k]?.({ waitUntil: (q: Promise<unknown>) => { p = q } } as never); await p }
-  const send = async (type: string, version: string): Promise<Status> => {
+  /** `from`: the window that says it. */
+  const send = async (type: string, version: string, from = windows.length === 1 ? windows[0].id : 'w1'): Promise<Status> => {
     let out: Status | null = null, p: Promise<unknown> = Promise.resolve()
-    on.message({ data: { type, version }, ports: [{ postMessage: (s: Status) => { out = s } }], waitUntil: (q: Promise<unknown>) => { p = q } } as never)
+    on.message({ data: { type, version }, source: { id: from }, ports: [{ postMessage: (s: Status) => { out = s } }], waitUntil: (q: Promise<unknown>) => { p = q } } as never)
     await p
     return out as unknown as Status
   }
@@ -284,6 +285,19 @@ describe('doubt', () => {
       expect(await got).toBe('app A')
     } finally { caches.has = has }
   })
+  it('waits for a slow store after all when the server has the file no more', async () => {
+    const a = await keptA(), has = caches.has, { p, ok } = promised(); dead = true; site = siteOf('B')
+    caches.has = async (n) => { await p; return has(n) }
+    try {
+      const got = a.get('assets/index-A.js'); await new Promise((r) => setTimeout(r, 80)); ok()
+      expect(await got).toBe('app A')
+    } finally { caches.has = has }
+  })
+  it('passes on that the server has a file no more when the store never answers', async () => {
+    const a = await keptA(), has = caches.has; dead = true; site = siteOf('B')
+    caches.has = () => new Promise<never>(() => {})
+    try { expect(await a.get('assets/index-A.js')).toBe('not found') } finally { caches.has = has }
+  })
   it('does not take a store that fails for one that is full, unless it was to keep something', async () => {
     const a = await keptA(), has = caches.has; caches.has = async () => { throw new DOMException('', 'UnknownError') }
     try { for (const t of ['state', 'started', 'distrust', 'tidy']) expect((await a.send(t, 'A')).failed, t).toBeUndefined() } finally { caches.has = has }
@@ -326,6 +340,14 @@ describe('a new version', () => {
     await keptA(); site = siteOf('B')
     const b = worker(B()); await b.keep('A'); await b.send('tidy', 'A')
     expect([...boxes.keys()]).toEqual([NAME('A'), NAME('B')])
+  })
+  it('keeps the files of the only window left, when the one that asked has closed since', async () => {
+    await keptA(); site = siteOf('B')
+    const b = worker(B()); await b.keep('A'); await b.send('started', 'B', 'w2')
+    await b.send('tidy', 'B', 'w2') // and only w1, on A, is among the windows
+    expect(boxes.has(NAME('A'))).toBe(true)
+    windows = [{ id: 'w3', url: SCOPE }]; await b.send('tidy', 'B', 'w3') // A's window is gone too
+    expect([...boxes.keys()]).toEqual([NAME('B')])
   })
   it('removes nothing while a page is on its way', async () => {
     await keptA(); site = siteOf('B')
@@ -381,6 +403,13 @@ describe('withdrawing it all', () => {
     expect(await w.get('assets/index-A.js')).toBe('app A'); expect(w.calls.unregistered).toBe(0)
     await w.send('tidy', '') // the page without a worker, alone
     expect([...boxes.keys()]).toEqual(['someone else']); expect(w.calls.unregistered).toBe(1)
+  })
+  it('leaves the only window left its files, when the one that asked has closed since', async () => {
+    await keptA(); const w = worker(W()); await w.life('activate')
+    await w.send('tidy', '', 'w2')
+    expect(boxes.has(NAME('A'))).toBe(true); expect(w.calls.unregistered).toBe(0)
+    windows = [{ id: 'w3', url: SCOPE }]; await w.send('tidy', '', 'w3')
+    expect(boxes.size).toBe(0); expect(w.calls.unregistered).toBe(1)
   })
   it('goes at once where no window is open', async () => {
     await keptA(); windows = []

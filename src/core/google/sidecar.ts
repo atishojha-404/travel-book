@@ -71,19 +71,32 @@ export interface Match<T> {
   sure: boolean
   /** The title has to be the very name, as another photo's differs only in upper and lower case. */
   strict?: true
+  /** Names of other photos that a file with this cut name may be of: the title has to be more this one's than theirs. */
+  rivals?: ReadonlySet<string>
 }
 
-/** Whether the title in a JSON file is this photo's; the photo's own name may have been cut. */
-export function titleFits(title: string | null, path: string): boolean {
+/** Whether the title in a JSON file is this photo's; the photo's own name may have been cut, or got a number from Google.
+ * `perhaps`: also where that is too unsure to go by, but enough to doubt another photo's claim. */
+export function titleFits(title: string | null, path: string, perhaps = false): boolean {
   if (!title) return false
   const plain = (s: string) => s.normalize('NFC').toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, '_')
-  const whole = plain(title.replace(/\.[A-Za-z0-9]{2,5}$/, '')), own = plain(nameParts(path).stem)
-  return whole === own || (own.length >= CUT && whole.startsWith(own))
+  const { stem, n } = nameParts(path), whole = plain(title.replace(ENDING, '')), own = plain(stem)
+  if (whole === own || whole === plain(stem + n)) return true
+  // One that goes on with nothing but a number is another photo's, itself called so.
+  return own.length >= CUT && whole.startsWith(own) && (perhaps || !/^_\d+_$/.test(whole.slice(own.length)))
 }
+const ENDING = /\.[A-Za-z0-9]{2,5}$/
+/** 0 for a title that is not this photo's, 2 where the ending is the same too. */
+const nearness = (title: string | null, path: string, perhaps = false): number =>
+  !titleFits(title, path, perhaps) ? 0 : ENDING.exec(title!)?.[0].toLowerCase() === nameParts(path).ext.toLowerCase() ? 2 : 1
 
 /** Whether what a JSON file says is of the photo it was found for. */
-export const fits = (m: Match<unknown>, title: string | null): boolean =>
-  (m.strict ? title?.normalize('NFC') === baseOf(m.of).normalize('NFC') : m.sure || titleFits(title, m.of))
+export function fits(m: Match<unknown>, title: string | null): boolean {
+  if (m.strict) return title?.normalize('NFC') === baseOf(m.of).normalize('NFC')
+  if (m.sure) return true
+  const near = nearness(title, m.of)
+  return near > 0 && ![...m.rivals ?? []].some((r) => r !== nameParts(m.of).base && nearness(title, r, true) >= near)
+}
 
 /** The facts of a photo from the first of its files that is readable and its own. */
 export async function factsOf<T>(matches: readonly Match<T>[], read: (json: T) => Promise<string | null>): Promise<GoogleFacts | null> {

@@ -28,6 +28,8 @@ const HAS_YEAR = /(?:^|\D)(?:19|20)\d\d(?:\D|$)/
 const STAMP = /^(.*?\d{8}T\d{6}Z)(?:[-_ .(]|$)/i
 /** So many files that differ only in case, or that a photo may get its facts from, are looked at. */
 const VARIANTS = 8, TRIES = 30
+/** `beach(1)` as `beach` and `(1)`. */
+const NUMBERED = /^([^]*?)(\(\d+\))$/
 
 export interface Sorted<T> {
   /** The JSON files that may be of a photo, the likeliest first: its own, then those of the same photo elsewhere. */
@@ -54,6 +56,9 @@ function add<K, T extends Found>(m: Map<K, One<T>>, k: K, it: T): void {
   if (!o) m.set(k, { it, many: false })
   else if (!o.many && differ(o.it, it)) o.many = true
 }
+
+/** The photos whose names begin alike, and whether these are more than one name with numbers. */
+interface Claims { name: string; names: Set<string>; mixed: boolean }
 
 interface Known<T> { it: T; folder: string; base: string; stem: string; ext: string; n: string; /** The nearest first: its zip or Takeout folder, its download, anything. */ scopes: string[]; stamp: string | null }
 
@@ -88,12 +93,15 @@ export function sortGoogle<T extends Found>(photos: readonly T[], jsons: readonl
     add(kinds, p.ext, p.it)
   }
 
+  /** Bodies of JSON names, by folder, that may be a part of a photo's name only; and the photos they may be of. */
+  const shared = new Map<string, Claims | null>()
   const index = new Map<string, Map<string, One<T>>>(), stampOf = new Map<T, string | null>()
   const albums = new Set<string>()
   for (const it of jsons) {
     const j = know(it), m = /^([^]*?)(\(\d+\))?\.json$/i.exec(j.base)
     if (!m) continue
     stampOf.set(it, j.stamp)
+    shared.set(key(j.folder, m[1].toLowerCase()), null)
     for (const s of j.scopes) {
       const k = key(s, j.folder, m[1].toLowerCase(), m[2] ?? ''), cases = index.get(k) ?? new Map<string, One<T>>()
       index.set(k, cases)
@@ -101,6 +109,21 @@ export function sortGoogle<T extends Found>(photos: readonly T[], jsons: readonl
     }
     // metadata.json, in the person's language: an album's
     if (m[1].length < CUT && !m[1].includes('.') && !stems.has(key('a', j.folder, m[1], m[2] ?? ''))) albums.add(j.folder)
+  }
+
+  const edited = (stem: string) => { const dash = stem.lastIndexOf('-'); return dash > 0 && EDITED.has(stem.slice(dash + 1).toLowerCase()) }
+  /** All parts of a photo's name that a JSON file's name may have been cut to, but for the usual ones with the ending. */
+  const cuts = (p: Known<T>): string[] => {
+    const name = p.stem + p.ext, all = [p.stem]
+    for (let to = Math.min(CUT_MOST, name.length - 1); to >= CUT; to--) if (to !== p.stem.length) all.push(name.slice(0, to))
+    return all
+  }
+  for (const p of all) if (!edited(p.stem)) for (const cut of cuts(p)) {
+    const k = key(p.folder, cut.toLowerCase()), was = shared.get(k), name = (p.stem + p.ext).toLowerCase()
+    if (was === undefined) continue
+    if (was === null) { shared.set(k, { name, names: new Set([p.base]), mixed: false }); continue }
+    if (was.name !== name) was.mixed = true
+    if (was.names.size <= TRIES) was.names.add(p.base)
   }
 
   function matchesOf(p: Known<T>): Match<T>[] {
@@ -112,10 +135,13 @@ export function sortGoogle<T extends Found>(photos: readonly T[], jsons: readonl
       const look = (body: string, n: string, sure: boolean): boolean => {
         const cases = index.get(key(s, p.folder, body.toLowerCase(), n))
         if (!cases) return false
+        // Where names of several photos were cut alike, Google's numbers tell those apart, and not the photos of one name.
+        const claims = sure ? null : shared.get(key(p.folder, body.toLowerCase()))
+        if (claims?.mixed && (p.n || claims.names.size > TRIES)) return false
         const put = (o: One<T>, sure: boolean, strict = false) => {
           const theirs = stampOf.get(o.it)
           if (o.many || (s === 'a' && p.stamp && theirs && theirs !== p.stamp)) return // of another download, surely
-          if (!found.some((f) => f.json === o.it)) found.push({ json: o.it, of: p.it.path, sure, ...(strict ? { strict } : {}) })
+          if (!found.some((f) => f.json === o.it)) found.push({ json: o.it, of: p.it.path, sure, ...(strict ? { strict } : {}), ...(claims?.mixed ? { rivals: claims.names } : {}) })
         }
         const mine = cases.get(body)
         if (mine) { put(mine, sure); return true }
@@ -125,7 +151,8 @@ export function sortGoogle<T extends Found>(photos: readonly T[], jsons: readonl
       }
       let any = false
       for (const [name, n] of names) for (let to = ADDED.length; to >= 0; to--) if (look(name + ADDED.slice(0, to), n, true)) any = true
-      for (const [name, n] of names) for (let to = Math.min(CUT_MOST, name.length - 1); to >= CUT; to--) look(name.slice(0, to), n, false)
+      // A numbered photo's own number is never cut away: without it the file is of the one that has none.
+      for (const [name, n] of names) for (let to = Math.min(CUT_MOST, name.length - 1), least = n === p.n ? CUT : Math.max(CUT, (p.stem + p.n).length); to >= least; to--) look(name.slice(0, to), n, false)
       look(p.stem, p.n, false)
       if (p.n) look(p.stem + p.n, '', false)
       if (any) break
@@ -142,17 +169,20 @@ export function sortGoogle<T extends Found>(photos: readonly T[], jsons: readonl
   }
 
   /** The photos of a name without its ending in the same download (or zip), by their endings. */
-  const stills = (p: Known<T>, stem: string) => stems.get(key(p.scopes[p.scopes.length - 2], p.folder, stem, p.n))
+  const stills = (p: Known<T>, stem: string, n = p.n) => stems.get(key(p.scopes[p.scopes.length - 2], p.folder, stem, n))
+  const originalOf = new Map<T, T>()
   for (const p of all) {
-    const dash = p.stem.lastIndexOf('-')
-    if (dash < 1 || !EDITED.has(p.stem.slice(dash + 1).toLowerCase())) continue
-    const found = stills(p, p.stem.slice(0, dash))
+    if (!edited(p.stem)) continue
+    // The number is at the end, as Google gives it; or before the word, as of a photo that is itself called `beach(1)`.
+    const rest = p.stem.slice(0, p.stem.lastIndexOf('-')), inner = p.n ? null : NUMBERED.exec(rest), stem = inner?.[1] ?? rest, n = inner?.[2] ?? p.n
+    const found = stills(p, stem, n)
     if (!found) continue
-    // `IMG_1-edited.JPG` is of `IMG_1.JPG` and not of `IMG_1.jpg`; but a HEIC may have become a JPG.
-    const others = [...found.values()].filter((o) => kindFromPath(o.it.path) !== kindFromPath(p.it.path))
+    // `IMG_1-edited.JPG` is of `IMG_1.JPG` and not of `IMG_1.jpg`; but a HEIC may have become a JPG, if there is no such JPG anywhere.
+    const others = kindFromPath(p.it.path) === 'jpg' && !stems.get(key('a', p.folder, stem, n))?.has(p.ext) ? [...found.values()].filter((o) => kindFromPath(o.it.path) !== 'jpg') : []
     const o = found.get(p.ext) ?? (others.length === 1 ? others[0] : undefined)
     if (!o || o.many || bornOut(own.get(p.it)) || !(google || bornOut(own.get(o.it)))) continue
     out.insteadOf.set(o.it, { by: p.it, as: 'edited' })
+    originalOf.set(p.it, o.it)
   }
   for (const it of videos) {
     const v = know(it), found = stills(v, v.stem)
@@ -163,8 +193,10 @@ export function sortGoogle<T extends Found>(photos: readonly T[], jsons: readonl
   const namesakes = new Map<string, T[]>()
   for (const p of all) if (p.it.size) { const k = key(p.base, String(p.it.size)), l = namesakes.get(k); if (l) l.push(p.it); else namesakes.set(k, [p.it]) }
   const groups: T[][] = []
+  /** An edited copy has no JSON: its original's says as much of it. */
+  const isGoogles = (it: T) => { const from = originalOf.get(it); return bornOut(own.get(it)) || (from !== undefined && bornOut(own.get(from))) }
   for (const l of namesakes.values()) {
-    if (l.length < 2 || !(google || l.map((it) => bornOut(own.get(it))).includes(true))) continue
+    if (l.length < 2 || !(google || l.map(isGoogles).includes(true))) continue
     const byContent = new Map<number, T[]>(), unknown: T[] = []
     for (const it of l) {
       if (it.content === undefined) { unknown.push(it); continue }

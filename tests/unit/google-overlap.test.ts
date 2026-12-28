@@ -175,6 +175,59 @@ describe('whole years and albums', () => {
   })
 })
 
+describe('names alike for 46 letters, and numbered ones', () => {
+  const L = 'Holiday_in_the_mountains_with_everyone_from_hom', C = L.slice(0, 46) // 47 letters, as Google leaves of a longer name
+  const js = (name: string, title: string, when: string): Entry => ({ name: `${G}Goa/${name}.json`, data: sidecar(title, when) })
+  const pic = (name: string, data = name): Entry => ({ name: `${G}Goa/${name}`, data })
+  /** Zipped, then in a folder: the time each photo gets. */
+  const times = async (...e: Entry[]) => {
+    reset(); trip = await createTrip('Goa')
+    const zipped = (await brought([zipFile('t.zip', e)])).all
+    const items = (await scanned(Object.fromEntries(e.map((x) => [x.name as string, x.data as string])))).items
+    expect(Object.fromEntries(items.map((i) => [i.id.slice(i.id.lastIndexOf('/') + 1), i.google?.utc]))).toStrictEqual(zipped)
+    return zipped
+  }
+  it('a numbered photo never has the JSON of the name without its number', async () => {
+    expect(await times(pic(`${L}.jpg`), pic(`${L}(1).jpg`), js(C, `${L}e.jpg`, HIS))).toStrictEqual({ [`${L}.jpg`]: ms(HIS), [`${L}(1).jpg`]: undefined })
+    expect(await times(pic(`${L}.jpg`), pic(`${L}(1).jpg`), js(C, `${L}e.jpg`, HIS), js(`${C}(1)`, `${L}e.jpg`, HERS))).toStrictEqual({ [`${L}.jpg`]: ms(HIS), [`${L}(1).jpg`]: ms(HERS) })
+    // Nor the other way round.
+    expect(await times(pic(`${L}.jpg`), js(C, `${L}(1).jpg`, HERS))).toStrictEqual({ [`${L}.jpg`]: undefined })
+  })
+  it('one that has a number of its own may still have a JSON that says so', async () => {
+    expect(await times(pic('beach(1).jpg'), js('beach(1)', 'beach(1).jpg', HIS))).toStrictEqual({ 'beach(1).jpg': ms(HIS) })
+  })
+  it('of several names that a cut one may be of, the title has to tell; numbers say nothing then', async () => {
+    const a = `${C}a.jpg`, b = `${C}b.jpg`, b1 = `${C}b(1).jpg`, c = `${C}.jpg`
+    expect(await times(pic(a), pic(b), pic(b1), js(C, a, HIS), js(`${C}(1)`, b, HERS))).toStrictEqual({ [a]: ms(HIS), [b]: undefined, [b1]: undefined })
+    expect(await times(pic(a), pic(c), js(C, a, HIS))).toStrictEqual({ [a]: undefined, [c]: undefined })
+    expect(await times(pic(a), pic(c), js(C, c, HIS))).toStrictEqual({ [a]: undefined, [c]: ms(HIS) })
+  })
+  it('of a JPG and a HEIC of one name only the one the JSON names', async () => {
+    expect(await times(pic(`${L}.jpg`), pic(`${L}.heic`), js(C, `${L}e.jpg`, HIS))).toStrictEqual({ [`${L}.jpg`]: ms(HIS), [`${L}.heic`]: undefined })
+    expect(await times(pic('a.jpg'), pic('a.heic'), js('a', 'a.heic', HIS))).toStrictEqual({ 'a.jpg': undefined, 'a.heic': ms(HIS) })
+  })
+  it('an edit of a photo that is itself called "beach(1)" is one, and has its date', async () => {
+    const e = [...one(`${G}Goa/beach(1).jpg`, 'original', HIS), pic('beach(1)-edited.jpg', 'edited'), ...one(`${G}Goa/beach.jpg`, 'other', HERS)]
+    const { all, left } = await brought([zipFile('t.zip', e)])
+    expect([all, left.edited]).toStrictEqual([{ edited: ms(HIS), other: ms(HERS) }, 1])
+    const r = await scanned(Object.fromEntries(e.map((x) => [x.name as string, x.data as string])))
+    expect(r.items.map((i) => [i.id.slice(i.id.lastIndexOf('/') + 1), i.google?.utc, i.standIn])).toEqual([
+      ['beach.jpg', ms(HERS), undefined], ['beach(1)-edited.jpg', ms(HIS), undefined], ['beach(1).jpg', ms(HIS), `${G}Goa/beach(1)-edited.jpg`],
+    ])
+  })
+})
+
+describe('an album and its year', () => {
+  it('an edited copy in both is offered once in a folder, with its original\'s date', async () => {
+    const files = Object.fromEntries(['Goa', 'Photos from 2024'].flatMap((d) => [[`${G}${d}/a.jpg`, 'original'], [`${G}${d}/a.jpg.json`, sidecar('a.jpg', HIS)], [`${G}${d}/a-edited.jpg`, 'edited']]))
+    const { items } = await scanned(files)
+    expect(items.filter((i) => !i.standIn).map((i) => i.id)).toEqual([`${G}Goa/a-edited.jpg`])
+    expect(items.map((i) => i.google?.utc)).toEqual(Array(4).fill(ms(HIS)))
+    // Not where nothing of Google's says that it is an edited copy.
+    expect((await scanned(Object.fromEntries(Object.entries(files).filter(([p]) => !/json$/.test(p))))).items.filter((i) => i.standIn)).toEqual([])
+  })
+})
+
 /** The same numbers each time. */
 function random(seed: number) {
   let s = seed
@@ -227,6 +280,66 @@ describe('many made-up downloads', () => {
     }
     expect([dated > 1000, edits > 30, twins > 30]).toEqual([true, true, true]) // that it was no empty exercise
   }, 120_000)
+  it('also with long names cut alike, numbers, edits of numbered photos, and albums that repeat in their year', async () => {
+    const L = 'Holiday_in_the_mountains_with_everyone_from_ho' // 46 letters
+    const seen = { dated: 0, numbered: 0, long: 0, edits: 0, editedTwice: 0, unticked: 0 }
+    for (let seed = 1; seed <= 400; seed++) {
+      reset(); trip = await createTrip('Goa')
+      const rnd = random(seed * 104729), files: File[] = [], truth = new Map<string, number>(), editOf = new Map<string, string>(), tree: Record<string, string> = {}
+      for (let who = 0; who < 1 + rnd(2); who++) {
+        const parts: Entry[][] = Array.from({ length: 1 + rnd(3) }, () => []), stamped = rnd(2) === 0, taken = new Set<string>()
+        // Nobody knows for sure how Google numbers JSON files with cut names: as their photos, or one after another.
+        const inARow = rnd(2) === 0, added = rnd(2) === 0 ? '.supplemental-metadata' : ''
+        const put = (name: string, data: string) => { taken.add(name); parts[rnd(parts.length)].push({ name, data }) }
+        const free = (make: (n: string) => string) => { for (let i = 0; ; i++) { const n = i ? `(${i})` : ''; if (!taken.has(make(n))) return n } }
+        const store = (dir: string, title: string, body: string, utc: number, edited: boolean) => {
+          const dot = title.lastIndexOf('.'), ext = title.slice(dot), stem = title.slice(0, dot).slice(0, 47)
+          const n = free((x) => `${dir}${stem}${x}${ext}`), whole = `${title}${added}`.slice(0, 46)
+          put(`${dir}${stem}${n}${ext}`, body)
+          const j = inARow ? free((x) => `${dir}${whole}${x}.json`) : n
+          // Its place in the row is taken also when the file itself is missing.
+          if (rnd(4)) { if (!taken.has(`${dir}${whole}${j}.json`)) put(`${dir}${whole}${j}.json`, sidecar(title, new Date(utc).toISOString().slice(0, 19))) } else taken.add(`${dir}${whole}${j}.json`)
+          if (edited) put(`${dir}${stem}-edited${n}${ext}`, `${body} edited`)
+        }
+        for (let n = 0; n < 2 + rnd(5); n++) {
+          const title = [`${L}`, `${L}m`, `${L}me`, `${L}n`, `${L}m(1)`, 'IMG_1', 'beach', 'temple(1)', 'temple(1)'][rnd(9)] + ['.jpg', '.jpg', '.heic'][rnd(3)]
+          const body = `${who}/${seed}/${n}`.padEnd(24, '.'), utc = ms(HIS) + (seed * 100 + who * 10 + n) * 60_000, edited = rnd(3) === 0
+          truth.set(body, utc)
+          if (edited) { truth.set(`${body} edited`, utc); editOf.set(body, `${body} edited`) }
+          store(`${G}${['Goa', 'Nepal'][rnd(2)]}/`, title, body, utc, edited)
+          if (rnd(2)) store(`${G}Photos from 2024/`, title, body, utc, edited)
+        }
+        parts.forEach((p, i) => {
+          const base = stamped ? `takeout-2025011${who}T101500Z-00${i + 1}` : `w${who}p${i}`
+          files.push(zipFile(`${base}.zip`, p))
+          for (const e of p) tree[`${base}/${e.name as string}`] = e.data as string
+        })
+      }
+      const check = (body: string, utc: number | undefined, path = '') => {
+        if (utc === undefined) return
+        seen.dated++; if (/\(\d\)\./.test(path)) seen.numbered++; if (path.includes(L)) seen.long++; if (body.endsWith('edited')) seen.edits++
+        expect(utc, `seed ${seed}: ${body} ${path}`).toBe(truth.get(body))
+      }
+      const { all, r } = await brought(files)
+      for (const [body, utc] of Object.entries(all)) check(body, utc)
+      for (const b of truth.keys()) if (!(b in all)) expect(editOf.get(b)! in all, `seed ${seed}: ${b} is lost`).toBe(true)
+      expect(r.failed).toEqual([])
+      // Without the year.
+      reset(); trip = await createTrip('Goa')
+      const some = await brought(files, ['Google Photos/Goa'])
+      for (const [body, utc] of Object.entries(some.all)) { check(body, utc); if (utc !== undefined) seen.unticked++ }
+      const folder = await scanned(tree)
+      expect(folder.items.length).toBe(Object.keys(tree).filter((p) => !/json$/.test(p)).length)
+      for (const i of folder.items) {
+        const body = tree[i.id]
+        check(body, i.google?.utc, i.id)
+        if (i.standIn === undefined) continue
+        expect([body, editOf.get(body)], `seed ${seed}: ${i.id}`).toContain(tree[i.standIn])
+        if (body.endsWith('edited')) seen.editedTwice++
+      }
+    }
+    for (const [what, n] of Object.entries(seen)) expect(n, what).toBeGreaterThan(100)
+  }, 240_000)
   it('a great many of one name take no time that grows with their square', async () => {
     const at = async (n: number) => {
       const e = Array.from({ length: n }, (_, i): Entry[] => [{ name: `${G}Goa/a.jpg.json`, data: `${i}` }, { name: `${G}Goa/a.jpg`, data: `p${i}` }, { name: `${G}Goa/a-edited.jpg`, data: `e${i}` }]).flat()

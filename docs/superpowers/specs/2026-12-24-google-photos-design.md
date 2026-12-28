@@ -80,7 +80,7 @@ not taken.
 **Edited copies** are told by Google's own words for them (`-edited`, `-bearbeitet`, …), with the original in the same download.
 `beach-edited(1)` is of `beach(1)`, and so is `beach(1)-edited`. One with a JSON of its own, cut or beside the same photo
 elsewhere, is no edited copy. It is paired only when there is one photo it can be of: with a HEIC and a JPG of that name, or a JSON file
-that says there was another, all are kept and the copy has no date. Of another kind than its original it has to be a JPG, and beside it in every
+that says there was another, all are kept and the copy has no date. Such a copy does get the day and place when every photo it can be of has a JSON file that is surely its own and all say the very same, as of one taken as JPG and DNG. Of another kind than its original it has to be a JPG, and beside it in every
 folder. If the copy turns out to be damaged, the original comes instead. In a folder the original stays available, so no old book changes.
 
 **The same photo twice** is one of the same name (whatever number Google gave it there), size and contents: by the checksum in a zip's list, and in a folder by
@@ -92,9 +92,11 @@ that would be one more store to keep true and to clear, to save a few seconds.
 **A part that comes later.** The trip's record keeps for each photo which zip and path it came from, and the names of the zips.
 So the JSON files of a part added by itself date the photos that are here, by the same rules, and never over what is known; an edited copy
 takes the place of an original that came before, which goes to "Other versions" unless it is picked. A copy that was cut short stays marked
-until those very photos are here (kept as numbers made of name and size), not just as many.
+until those very photos are here (kept as numbers made of name and size), not just as many. For chosen photos only their sizes are kept, and counted, as a
+phone may give them other names the second time. A mark of an earlier version, with only a count, works as it did. A part can also be used for its dates alone, without a photo from it.
 
-**Books of a zip trip and the unpacked download** fit together: where a book's photo could be several files, the one that others stand back for is meant.
+**Books of a zip trip and the unpacked download** fit together: where a book's photo could be several files that
+all lead to one, by standing back for each other or for the same edited copy, the one nearest to it is meant: the album's. Files of ordinary folders lead nowhere, and are matched as ever.
 
 **Not holding the page.** Reading the list and sorting stop every 40 ms or so to let the page draw and Cancel be pressed; no worker.
 At 50,000 files the longest stretch was under 0.15 s, and ticking a folder takes at most 0.2 s.
@@ -114,7 +116,7 @@ grows more than 200-fold beyond 50 MB, or is over 500 MB, is left out from the s
 Checksums tell the same photo twice, but photos are not checked against them: reading every photo twice would take minutes, and a photo that is broken is named when drawn.
 
 **What cannot be used** (videos, pictures of other kinds, zips inside the zip) is counted and named wherever it lies; folders with nothing
-else are named in the dialog. A folder dropped with files is named too, with what to do. More files can be dropped on the open Name dialog.
+else are named in the dialog. With no photo at all, that is said first, with the kinds that work. A folder dropped with files is named too, with what to do. More files can be dropped on the open Name dialog.
 
 ## Left out
 
@@ -123,6 +125,13 @@ else are named in the dialog. A folder dropped with files is named too, with wha
 - `.tgz`: said, with what to do.
 - Descriptions, people and album titles from the JSON.
 - Moving pictures from live or motion photos.
+
+## Known and left
+
+- Photos whose long names are alike in their first 46 letters (a photographer's numbered set) mostly get no date from Google's files,
+  as these are cut to one name. None is better than another's.
+- Should Google number JSON files in a row of their own, which it is not known to do, a second `IMG_1.jpg` can get the day of a photo
+  that is itself called `IMG_1(1).jpg`; and of two renamed zips, a photo called `beach-edited(1)` can lose its own file to another's.
 
 ## Edge cases
 

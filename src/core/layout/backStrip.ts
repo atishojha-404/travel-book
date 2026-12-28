@@ -61,7 +61,7 @@ export function findRow(strip: readonly Element[], pages: readonly Book[], side:
 }
 
 /** Whether the tape is on its photo as the app puts it. */
-function isTaped(e: PhotoEl, tape: Element | undefined): boolean {
+export function isTaped(e: PhotoEl, tape: Element | undefined): boolean {
   const { x, y } = middle(e.box), at = tapeFit(x, y, e.box.w, e.box.h, e.rotation)
   return !!tape && near(tape.rotation, at.rotation) && sameBox(tape.box, at.box)
 }

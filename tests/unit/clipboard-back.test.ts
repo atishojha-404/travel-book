@@ -8,6 +8,7 @@ import { setLanguage } from '../../src/core/language'
 import { autoLayout } from '../../src/core/layout/autoLayout'
 import { setBackPart } from '../../src/core/layout/backCover'
 import { setCoverDesign, setCoverPhoto } from '../../src/core/look'
+import { addElement } from '../../src/core/ops'
 import type { MediaItem } from '../../src/core/media'
 import { newBook, type Book, type Element, type Page } from '../../src/core/model'
 
@@ -114,5 +115,11 @@ describe('the tape of the cover photo', () => {
       const moved = tapes(setCoverDesign('cloth', { items })(b)), plain = tapes(setCoverDesign('cloth', { items })(b0))
       expect(moved.map((e) => e.box)).toEqual(plain.map((e) => e.box)); expect(moved).toHaveLength(1)
     }
+  })
+  it('is not one the person put there instead', () => {
+    const b0 = kraft(), tape = tapes(b0)[0], id = cover(b0).id, x = tape.box.x + tape.box.w / 2 - 18, y = tape.box.y + tape.box.h / 2 - 3.5
+    const own = { ...tape, id: 'own', rotation: -6, box: { x, y, w: 36, h: 7 } } as Element
+    const b = addElement(id, own)(removeElements(id, [tape.id])(b0))
+    for (const design of ['split', 'photo', 'cloth', 'illustrated'] as const) expect(tapes(setCoverDesign(design, { items })(b)).find((e) => e.id === 'own')?.box, design).toEqual(own.box)
   })
 })

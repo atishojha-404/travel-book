@@ -7,12 +7,12 @@ import {
   savedChoice, shownChoice, withLook, type CoverSlots, type PhotoEl,
 } from './coverPhotos'
 import { isBackStale, relayBack, restyleBackElement, withBackChoice } from './layout/backCover'
+import { isTaped } from './layout/backStrip'
 import {
   collageCount, cornerStickers, coverHero, coverPhotoEl, coverSpots, hasNoPhoto, hasPolaroid, photoBoxes, titleAtOf, titlePlaces, type CoverSide,
 } from './layout/coverLayout'
 import { isCoverText, refitWords, relaidText } from './layout/coverWords'
 import { rotatedBounds } from './layout/diary'
-import { tapeOwner } from './layout/pageLayouts'
 import type { MediaItem } from './media'
 import type { BackChoice, Book, Box, CoverChoice, CoverDesign, Element, IllustrationId, Page, PatternId, StyleId, TitlePlace } from './model'
 import { FULL_CROP, setPagePaper, withPaper, type Op } from './ops'
@@ -27,11 +27,11 @@ export { coverHeroId, coverPhotoIds, designProblem }
 /** How far (mm) beyond the hero's rotated bounds the centre of its tape may lie. */
 const TAPE_REACH = 10
 
-/** Index of the hero's tape: the element right after the hero, if it is tape centred on (or near) the hero; else, as the order may have been changed, the tape on its top. */
+/** Index of the hero's tape: the element right after the hero, if it is tape centred on (or near) the hero; else, as the order may have been changed, one just as the app puts it there. */
 function heroTapeIndex(els: Element[], heroIdx: number): number {
   if (heroIdx < 0) return -1
-  const t = els[heroIdx + 1], photos = els.filter((e): e is PhotoEl => e.type === 'photo')
-  const onTop = () => els.findIndex((e) => e.type === 'tape' && tapeOwner(e.box, photos) === els[heroIdx])
+  const t = els[heroIdx + 1], hero = els[heroIdx] as PhotoEl
+  const onTop = () => els.findIndex((e) => e.type === 'tape' && isTaped(hero, e))
   if (t?.type !== 'tape') return onTop()
   const r = rotatedBounds(els[heroIdx].box, els[heroIdx].rotation)
   const cx = t.box.x + t.box.w / 2, cy = t.box.y + t.box.h / 2

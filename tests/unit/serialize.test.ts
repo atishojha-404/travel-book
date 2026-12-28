@@ -295,6 +295,12 @@ describe('hostile or malformed projects', () => {
 })
 
 describe('relink', () => {
+  it('of the same photo in an album and its year takes the one that stands for both; without that sign neither', () => {
+    const b = sample(), rest = [item('sub/b.jpg', 200, null), item('c.jpg', 300, null)]
+    const both = (standIn?: string) => relink(b, [item('Goa/a.jpg', 100, null), { ...item('Photos from 2024/a.jpg', 100, null), ...(standIn ? { standIn } : {}) }, ...rest])
+    expect(both('Goa/a.jpg').relinked).toEqual([{ from: 'a.jpg', to: 'Goa/a.jpg' }])
+    expect([both().relinked, both().ambiguous]).toEqual([[], ['a.jpg']])
+  })
   it('leaves a book alone when every photo is where it was', () => {
     const b = sample()
     const r = relink(b, [item('a.jpg', 100, '2024-11-02T08:00:00'), item('sub/b.jpg', 200, '2024-11-03T09:00:00'), item('c.jpg', 300, null)])

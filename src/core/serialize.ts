@@ -626,7 +626,7 @@ const baseName = (p: string): string => p.slice(p.lastIndexOf('/') + 1).toLowerC
 /**
  * Matches the book's photos to the files now in the folder: same relPath first (any size), then same file name
  * + size, then same takenAt + size, then (when neither has a time) the same size and kind. All but the first only accept a one-to-one match: when several files fit one
- * photo, or several photos fit one file, nothing is guessed and the photo is listed as ambiguous. A file is
+ * photo (and not just one of them is without another that stands in for it), or several photos fit one file, nothing is guessed and the photo is listed as ambiguous. A file is
  * claimed by at most one photo. Photos that match nothing keep their id; they render as "Photo missing".
  */
 export function relink(book: Book, items: MediaItem[]): RelinkResult {
@@ -650,7 +650,12 @@ export function relink(book: Book, items: MediaItem[]): RelinkResult {
   ]
   for (const rule of fuzzy) {
     const pending = book.photos.filter((p) => !matched.has(p))
-    const cands = new Map(pending.map((p) => [p, [...free].filter((it) => rule(p, it))]))
+    const cands = new Map(pending.map((p) => {
+      const fit = [...free].filter((it) => rule(p, it))
+      // In a download from Google Photos a photo is in its album and in its year: the one that stands for both is meant.
+      const real = fit.length > 1 ? fit.filter((it) => it.standIn === undefined) : fit
+      return [p, real.length === 1 ? real : fit]
+    }))
     const uses = new Map<MediaItem, number>()
     for (const list of cands.values()) for (const it of list) uses.set(it, (uses.get(it) ?? 0) + 1)
     for (const [p, list] of cands) {

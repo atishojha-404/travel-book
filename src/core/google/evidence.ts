@@ -63,7 +63,12 @@ const same = (a: GoogleFacts, b: GoogleFacts) => (a.utc === undefined || b.utc =
  * What the files that may be a photo's say of it. Of those that say different things one has to be better in some way and
  * worse in none: better borne out, or nearer, or else beside this very photo. Otherwise nobody can say, and it is null.
  */
-export async function factsOf<T>(claims: readonly Claim<T>[], read: (json: T) => Promise<string | null>): Promise<GoogleFacts | null> {
+export async function factsOf<T>(claims: readonly Claim<T>[], read: Read<T>): Promise<GoogleFacts | null> {
+  return (await weigh(claims, read))?.facts ?? null
+}
+
+type Read<T> = (json: T) => Promise<string | null>
+async function weigh<T>(claims: readonly Claim<T>[], read: Read<T>): Promise<{ how: number; c: Claim<T>; facts: GoogleFacts } | null> {
   const got: { how: number; c: Claim<T>; facts: GoogleFacts }[] = []
   for (const c of claims.filter((c) => !c.doubt).sort((a, b) => a.near - b.near || Number(b.mine) - Number(a.mine))) {
     // Nothing further away can be better than the very name.
@@ -80,5 +85,20 @@ export async function factsOf<T>(claims: readonly Claim<T>[], read: (json: T) =>
     const text = await read(c.json).catch(() => null), it = text === null ? null : readSidecar(text)
     if (it?.title != null && agrees(it.title, c.of, c.given, true) && !same(it.facts, best.facts)) return null
   }
-  return best?.facts ?? null
+  return best ?? null
+}
+
+/**
+ * What is said of an edited copy that may be of several photos: whichever it is of, when every one has a file that is surely
+ * its own (in its download, and with its name for a title) and all say the very same time and place.
+ */
+export async function factsOfAll<T>(photos: readonly (readonly Claim<T>[])[], read: Read<T>): Promise<GoogleFacts | null> {
+  let all: GoogleFacts | null = null
+  for (const claims of photos) {
+    const w = await weigh(claims, read), f = w?.facts
+    if (!w || !f || w.how < 3 || w.c.near > 1 || f.utc === undefined) return null
+    if (all && (all.utc !== f.utc || !all.uploaded !== !f.uploaded || String(all.gps) !== String(f.gps))) return null
+    all ??= f
+  }
+  return all
 }

@@ -1,6 +1,6 @@
 // Scans a trip folder: lists every file, keeps the photos and reads their EXIF.
 // A file that cannot be read is skipped and reported, never aborting the scan.
-import { factsOf } from '../core/google/evidence'
+import { factsOf, factsOfAll } from '../core/google/evidence'
 import { MAX_JSON, type GoogleFacts } from '../core/google/sidecar'
 import { isMediaPath, isVideoPath, kindFromPath, readExif, type ExifInfo, type MediaItem } from '../core/media'
 import { jsonText, sortFolder, type FolderFile } from './googleFolder'
@@ -45,7 +45,8 @@ export async function scanFolder(folder: TripFolder, exif: (b: Blob) => Promise<
   const asFound = (e: TripFile): FolderFile => ({ path: e.relPath, size: e.size, file: e })
   const found = new Map(media.map((e) => [e, asFound(e)])), clips = all.filter((e) => isVideoPath(e.relPath)).map(asFound)
   const google = await sortFolder([...found.values()], all.filter((e) => /\.json$/i.test(e.relPath) && e.size <= MAX_JSON).map(asFound), clips, (done, total) => onProgress?.('comparing', done, total))
-  const factsFor = (e: TripFile): Promise<GoogleFacts | null> | GoogleFacts | null => e.google ?? factsOf(google.claims.get(found.get(e)!) ?? [], jsonText)
+  const factsFor = async (e: TripFile): Promise<GoogleFacts | null> =>
+    e.google ?? await factsOf(google.claims.get(found.get(e)!) ?? [], jsonText) ?? await factsOfAll(google.either.get(found.get(e)!) ?? [], jsonText)
   let processed = 0
   onProgress?.('reading', 0, media.length)
 

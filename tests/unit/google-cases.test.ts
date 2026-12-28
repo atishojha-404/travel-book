@@ -3,7 +3,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('idb-keyval', () => import('./idb-maps'))
 import type { MediaItem } from '../../src/core/media'
+import { newBook } from '../../src/core/model'
 import { datedItems } from '../../src/core/photoDates'
+import { relink } from '../../src/core/serialize'
 import { copyPhotos } from '../../src/platform/copyPhotos'
 import { deviceFolder } from '../../src/platform/deviceFolder'
 import { folderFromFiles } from '../../src/platform/folder'
@@ -64,6 +66,20 @@ cases.push(['names cut alike whose endings differ in case only', [[
   pic(A, `${L.slice(0, 47)}.JPG`, 'one'), pic(A, `${L.slice(0, 47)}.jpg`, 'two'), json(A, `${L}a.JPG`, NOV, KTM), { ...json(A, `${L}b.jpg`, JUNE, MAD), name: `${A}${L.slice(0, 46)}(1).json` },
 ]], { one: ['2024-11-05', 'KTM'], two: [null, null] }])
 
+const LONG = 'original_1b2c3d4e-5f60-7a8b-9c0d-1e2f3a4b5c6666_P'
+cases.push(['the edited copy of a photo with a very long name has the original\'s day', [[
+  pic(A, `${LONG.slice(0, 47)}.jpg`, 'original'), json(A, `${LONG.slice(0, 47)}.jpg`, NOV, KTM), pic(A, `${LONG.slice(0, 47)}-edited.jpg`, 'edit'),
+]], { edit: ['2024-11-05', 'KTM'] }])
+const raw = (...more: Entry[]) => [[pic(A, 'DSC_1.jpg', 'jpg'), pic(A, 'DSC_1.dng', 'dng'), pic(A, 'DSC_1-edited.jpg', 'edit'), json(A, 'DSC_1.jpg', NOV, KTM), ...more]]
+cases.push(
+  ['the edit of a photo taken as JPG and DNG has the day both have, and hides neither', raw(json(A, 'DSC_1.dng', NOV, KTM)), { edit: ['2024-11-05', 'KTM'], jpg: ['2024-11-05', 'KTM'], dng: ['2024-11-05', 'KTM'] }],
+  ['but none when they say another time', raw(json(A, 'DSC_1.dng', JUNE, KTM)), { edit: [null, null], jpg: ['2024-11-05', 'KTM'] }],
+  ['nor another place, or one says none', raw(json(A, 'DSC_1.dng', NOV)), { edit: [null, null] }],
+  ['nor when one of them has no JSON', raw(), { edit: [null, null] }],
+  ['nor when a JSON speaks of a third', raw(json(A, 'DSC_1.dng', NOV, KTM), json(A, 'DSC_1.png', NOV, KTM)), { edit: [null, null] }],
+  ['nor when the JSON is there by its name alone', raw(json(A, 'something else.dng', NOV, KTM, 'DSC_1.dng.supplemental-metadata')), { edit: [null, null] }],
+)
+
 describe.each([['from zips', fromZips], ['unpacked', unpacked]] as const)('%s', (_n, run) => {
   it.each(cases)('%s', async (_c, zips, want) => {
     const got = await run(...zips)
@@ -74,6 +90,19 @@ describe.each([['from zips', fromZips], ['unpacked', unpacked]] as const)('%s', 
     const got = await run([zero('a.jpg'), json(A, 'a.jpg', NOV, KTM), zero('b.jpg', '2024:11:07 09:00:00'), json(A, 'b.jpg', NOV, MAD), zero('c.jpg'), json(A, 'c.jpg', NOV)])
     expect(got).toEqual({ 'a.jpg': ['2024-11-05', 'KTM'], 'b.jpg': [null, 'MAD'], 'c.jpg': ['2024-11-05', [0, 0]] })
   })
+})
+
+it('a book with an original finds it in the unpacked download, though its edited copy came later', async () => {
+  const all = [A, Y].flatMap((d) => [pic(d, 'lake.jpg', 'lake'), json(d, 'lake.jpg', NOV), pic(d, 'lake-edited.jpg', 'edited, and longer')])
+  const { items } = await scanFolder(folderFromFiles(all.map((x) => {
+    const f = new File([x.data as BlobPart], (x.name as string).split('/').pop()!)
+    Object.defineProperty(f, 'webkitRelativePath', { value: `Trip/${x.name as string}` })
+    return f
+  })))
+  expect(items.filter((i) => !i.standIn).map((i) => i.id)).toEqual([`${A}lake-edited.jpg`])
+  const lake = items.find((i) => i.id === `${A}lake.jpg`)!
+  const r = relink({ ...newBook('T', ''), photos: [{ id: 'lake.jpg', relPath: 'lake.jpg', size: lake.size, takenAt: null }] }, items)
+  expect([r.relinked, r.ambiguous]).toEqual([[{ from: 'lake.jpg', to: `${A}lake.jpg` }], []])
 })
 
 describe('the nearest photo', () => {

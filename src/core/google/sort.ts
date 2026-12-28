@@ -36,6 +36,8 @@ export type StandIns<T> = Map<T, { by: T; as: 'edited' | 'twice' }>
 export interface Sorted<T> {
   /** The JSON files that may be a photo's: beside it, beside the same photo elsewhere, and beside its original. */
   claims: Map<T, Claim<T>[]>
+  /** For an edited copy that may be of several photos, so that it is paired with none: the JSON files of each. */
+  either: Map<T, Claim<T>[][]>
   /** The file that stands in for a photo, among those there are: its edited copy, or the same one in another place. That may have one itself. */
   standIns(among?: (it: T) => boolean): StandIns<T>
   /** The same photos, itself among them; and their edited copies. */
@@ -82,7 +84,7 @@ interface Known<T> { it: T; folder: string; base: string; stem: string; ext: str
 const STRIDE = 100
 
 function* steps<T extends Found>(photos: readonly T[], jsons: readonly T[], videos: readonly T[], { google = false, read }: SortOptions<T>): Generator<void, Sorted<T>> {
-  const claims = new Map<T, Claim<T>[]>(), live = new Set<T>(), years = new Set<string>(), again = new Set<string>(), unread = new Set<T>(), unsettled: T[][] = []
+  const claims = new Map<T, Claim<T>[]>(), either = new Map<T, Claim<T>[][]>(), live = new Set<T>(), years = new Set<string>(), again = new Set<string>(), unread = new Set<T>(), unsettled: T[][] = []
   const groupOf = new Map<T, T[]>(), editOf = new Map<T, T>(), originalOf = new Map<T, T>()
   const sameAs = (it: T): readonly T[] => groupOf.get(it) ?? [it]
   const editsOf = (it: T): T[] => sameAs(it).flatMap((o) => { const e = editOf.get(o); return e ? sameAs(e) : [] })
@@ -98,7 +100,7 @@ function* steps<T extends Found>(photos: readonly T[], jsons: readonly T[], vide
     }
     return out
   }
-  const groups: T[][] = [], result: Sorted<T> = { claims, standIns, sameAs, editsOf, live, years, again, unread, unsettled }
+  const groups: T[][] = [], result: Sorted<T> = { claims, either, standIns, sameAs, editsOf, live, years, again, unread, unsettled }
   if (!google && !jsons.length) return result
   let done = 0
   const tired = () => ++done % STRIDE === 0
@@ -287,11 +289,22 @@ function* steps<T extends Found>(photos: readonly T[], jsons: readonly T[], vide
   }
   /** Whether there may be originals of an edited copy with other endings. */
   const others = (e: Known<T>, ext: string) => { const [stem, n] = originalName(e); return perhaps(e).some((s) => [...endings.get(key(s, e.folder, stem, n)) ?? []].some((x) => x !== ext)) }
+  /** All photos that a copy may be of, when all that there may be are here and each has a JSON file; otherwise null. */
+  const possible = (e: Known<T>): T[] | null => {
+    const all = new Set<T>()
+    for (const x of sameAs(e.it).slice(0, ALIKE)) {
+      const found = stillsOf.get(x), k = known.get(x)!, [stem, n] = originalName(k)
+      if (!found?.size || perhaps(k).some((s) => [...endings.get(key(s, k.folder, stem, n)) ?? []].some((x) => !found.has(x)))) return null
+      for (const o of found.values()) { if (o.many || !hasOwn(o.it)) return null; all.add(sameAs(o.it)[0]) }
+    }
+    return all.size > 1 ? [...all] : null
+  }
   const claimed = new Map<T, T[]>()
   for (const p of edited) {
     if (tired()) yield
     const found = stillsOf.get(p.it)
-    if (found?.size !== 1 || unsure.has(p.it) || hasOwn(p.it)) continue
+    if (!found || unsure.has(p.it) || hasOwn(p.it)) continue
+    if (found.size > 1) { const all = possible(p); if (all) either.set(p.it, all.map((o) => sameAs(o).slice(0, ALIKE).flatMap((x) => own.get(x) ?? []))); continue }
     const [[ext, o]] = found
     if (ext !== p.ext && !inEvery(p, o.it)) continue
     if (o.many || others(p, ext) || !(google || hasOwn(o.it))) continue
@@ -323,7 +336,7 @@ function* steps<T extends Found>(photos: readonly T[], jsons: readonly T[], vide
     if (tired()) yield
     const l = [...own.get(it) ?? []], from = new Set<T>(sameAs(it).slice(0, ALIKE))
     for (const e of [...from]) { const o = originalOf.get(e); if (o) for (const x of sameAs(o).slice(0, ALIKE)) from.add(x) }
-    for (const o of from) if (o !== it) for (const c of own.get(o) ?? []) if (l.length < ALIKE && !l.some((x) => x.json === c.json)) l.push({ ...c, mine: false })
+    for (const o of from) if (o !== it) for (const c of own.get(o) ?? []) if (l.length < ALIKE && !l.some((x) => x.json === c.json && x.of === c.of)) l.push({ ...c, mine: false })
     if (l.length) claims.set(it, l)
   }
   return result

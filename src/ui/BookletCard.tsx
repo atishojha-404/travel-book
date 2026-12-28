@@ -10,6 +10,7 @@ import { STACK_NAME, TURN_NAMES, bookletSteps, handCures, turnHint } from '../co
 import type { ExportProgress, ExportResult } from '../core/pdf/plan'
 import { volumeLabel } from '../core/pdf/volumes'
 import type { TripFolder } from '../platform/folder'
+import { loadPart } from '../platform/latePart'
 import { LimitedNumber, ResultSummary, failure, plural, withDeps, type Failure } from './exportParts'
 import { Button, Callout, Card, ProgressBar } from './kit'
 import { mainlyTouch } from './touch'
@@ -32,7 +33,7 @@ interface Props {
 }
 
 const browserRun = (items: MediaItem[], folder: TripFolder | null, folderKey: string): RunBooklet => async (kind, book, s, onProgress, signal) => {
-  const { exportBooklets, exportBookletTest } = await import('../core/pdf/bookletPdf')
+  const { exportBooklets, exportBookletTest } = await loadPart(import('../core/pdf/bookletPdf'), 'the PDF writer', signal)
   return withDeps({ book, items, folder, folderKey }, signal, (deps, stop) => (kind === 'test' ? exportBookletTest : exportBooklets)(book, s, deps, folder, onProgress, { signal: stop }))
 }
 

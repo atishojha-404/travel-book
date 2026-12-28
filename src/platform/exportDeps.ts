@@ -8,10 +8,12 @@ import type { ExportDeps, StickerSource } from '../core/pdf/draw'
 import { encodeWindow, type ExportImageJob, type ExportImageResult } from './exportImage'
 import type { TripFolder } from './folder'
 import { deviceLetters } from './letters'
+import { inTime, loadFile, startWorker } from './latePart'
 import { isMissingPart } from './missingPart'
 import { publicUrl } from './publicUrl'
 import { illustrationUrl, paperUrl } from '../ui/render/paperAssets'
 import { getUserSticker } from './store'
+import exportWorkerUrl from './export.worker.ts?worker&url'
 
 export const FONT_FILES: Record<FontId, string> = {
   caveat: 'Caveat-VariableFont_wght.ttf',
@@ -25,7 +27,7 @@ export const FONT_FILES: Record<FontId, string> = {
 }
 
 async function fetchBytes(url: string): Promise<ArrayBuffer> {
-  const r = await fetch(url)
+  const r = await loadFile(url)
   if (!r.ok) throw new Error(`Could not load ${url} (${r.status})`)
   return r.arrayBuffer()
 }
@@ -56,6 +58,8 @@ export interface ExportDepsOptions {
   folderKey: string
   getSticker?: (folderKey: string, id: string) => Promise<Blob | null>
   fonts?: Record<FontId, ArrayBuffer>
+  /** Ends the wait for a part that is still loading, and for the photo in work. */
+  signal?: AbortSignal
   /** Told when a part of the app could not be loaded, such as the HEIC decoder: not the fault of a photo. */
   onLacking?(e: Error): void
 }
@@ -63,18 +67,18 @@ export interface ExportDepsOptions {
 const blobBytes = async (b: Blob) => new Uint8Array(await b.arrayBuffer())
 
 export async function createExportDeps(o: ExportDepsOptions): Promise<ExportDeps> {
-  const fonts = o.fonts ?? await loadFonts()
+  const fonts = o.fonts ?? await inTime(loadFonts(), 'the fonts', o.signal, Infinity)
   const byId = new Map(o.items.map((i) => [i.id, i]))
   const fileAt = async (relPath: string): Promise<File | null> => (o.folder ? o.folder.getFile(relPath) : null)
   const letters = deviceLetters()
   const lacking = (e: unknown) => { if (e instanceof Error && isMissingPart(e.message)) o.onLacking?.(e) }
   /** A file of the app itself. */
-  const part = (url: string) => fetch(url).catch((e) => { lacking(e); throw e })
-  const worker = typeof Worker === 'undefined' ? null : exportWorker()
+  const part = (url: string) => loadFile(url, o.signal).catch((e) => { lacking(e); throw e })
+  const worker = typeof Worker === 'undefined' ? null : exportWorker(o.signal)
 
   return {
     fonts,
-    letters,
+    letters: { ...letters, ready: (text, font) => inTime(letters.ready(text, font), 'the fonts', o.signal) },
     // One photo at a time, decoded in a worker: the full-resolution bitmap is closed before the next one.
     async loadImage(photoId: string, crop: Box, target: { w: number; h: number }, quality: number, filter?: FilterId, brighten?: boolean) {
       const item = byId.get(photoId)
@@ -125,31 +129,41 @@ export async function createExportDeps(o: ExportDepsOptions): Promise<ExportDeps
 }
 
 /** The export worker, created on first use; jobs are answered by id. */
-function exportWorker() {
-  let w: Worker | null = null
+function exportWorker(signal?: AbortSignal) {
+  let w: Promise<Worker> | null = null
   let next = 1
+  const stop = new AbortController()
   const pending = new Map<number, { resolve(b: Uint8Array): void; reject(e: Error): void }>()
   const failAll = (e: Error) => { for (const p of pending.values()) p.reject(e); pending.clear() }
+  const start = async () => {
+    const worker = await startWorker(() => new Worker(exportWorkerUrl, { type: 'module', name: 'export' }), exportWorkerUrl, 'The export worker', stop.signal)
+    worker.onmessage = (e: MessageEvent<ExportImageResult>) => {
+      const p = pending.get(e.data.jobId)
+      if (!p) return
+      pending.delete(e.data.jobId)
+      if (e.data.error !== undefined) p.reject(new Error(e.data.error))
+      else p.resolve(e.data.bytes)
+    }
+    worker.onerror = (e) => { e.preventDefault?.(); w = null; worker.terminate(); failAll(new Error(e.message ? `export worker failed: ${e.message}` : 'Could not load the export worker')) }
+    const end = () => { worker.terminate(); failAll(new Error('export finished')) }
+    if (stop.signal.aborted) end()
+    else stop.signal.addEventListener('abort', end, { once: true })
+    return worker
+  }
+  const dispose = () => { signal?.removeEventListener('abort', dispose); stop.abort() }
+  if (signal?.aborted) stop.abort()
+  else signal?.addEventListener('abort', dispose, { once: true })
   return {
-    run(job: Omit<ExportImageJob, 'jobId'>): Promise<Uint8Array> {
-      if (!w) {
-        w = new Worker(new URL('./export.worker.ts', import.meta.url), { type: 'module', name: 'export' })
-        w.onmessage = (e: MessageEvent<ExportImageResult>) => {
-          const p = pending.get(e.data.jobId)
-          if (!p) return
-          pending.delete(e.data.jobId)
-          if (e.data.error !== undefined) p.reject(new Error(e.data.error))
-          else p.resolve(e.data.bytes)
-        }
-        w.onerror = (e) => { e.preventDefault?.(); failAll(new Error(e.message ? `export worker failed: ${e.message}` : 'Could not load the export worker')); w?.terminate(); w = null }
-      }
+    async run(job: Omit<ExportImageJob, 'jobId'>): Promise<Uint8Array> {
+      const worker = await (w ??= start().catch((e) => { w = null; throw e }))
+      if (stop.signal.aborted) throw new Error('export finished')
       const jobId = next++
       return new Promise((resolve, reject) => {
         pending.set(jobId, { resolve, reject })
-        w!.postMessage({ jobId, ...job } satisfies ExportImageJob)
+        worker.postMessage({ jobId, ...job } satisfies ExportImageJob)
       })
     },
-    dispose() { w?.terminate(); w = null; failAll(new Error('export finished')) },
+    dispose,
   }
 }
 

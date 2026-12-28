@@ -1,5 +1,6 @@
 // Bundled Twemoji stickers (public/stickers/, CC-BY 4.0) and the drag-and-drop payload type.
 import { useEffect, useState } from 'react'
+import { loadFile } from '../platform/latePart'
 import { publicUrl } from '../platform/publicUrl'
 
 export interface StickerDef { id: string; label: string; category: string; file: string }
@@ -16,7 +17,7 @@ export function bundledStickerUrl(stickerId: string): string | null {
 let manifest: Promise<StickerDef[]> | null = null
 
 export function loadStickerManifest(): Promise<StickerDef[]> {
-  manifest ??= fetch(publicUrl('stickers/index.json'))
+  manifest ??= loadFile(publicUrl('stickers/index.json'))
     .then((r) => (r.ok ? (r.json() as Promise<StickerDef[]>) : []))
     .catch(() => { manifest = null; return [] })
   return manifest

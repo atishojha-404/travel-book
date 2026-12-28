@@ -51,6 +51,8 @@ export interface Status {
 export const STEP_MS = 3000
 /** How long the internet has to answer with the page when a good one is here, and the store with anything. */
 export const WAIT_MS = 4000
+/** And the store once more, when the server has the file no more. */
+const LATE_MS = 20_000
 const FETCH_MS = 60_000
 const LANES = 4
 /** What only this app's page has, in releases with a worker or without: a login page put in its place has not. */
@@ -62,7 +64,7 @@ const ARRIVING_MS = 10_000
 
 interface Waits { waitUntil(p: Promise<unknown>): void }
 interface Fetching extends Waits { request: Request; resultingClientId?: string; respondWith(r: Promise<Response>): void }
-interface Asked extends Waits { data: unknown; ports: readonly { postMessage(s: Status): void }[] }
+interface Asked extends Waits { data: unknown; source?: { id: string } | null; ports: readonly { postMessage(s: Status): void }[] }
 /** What the worker needs of its surroundings. */
 export interface WorkerWorld {
   addEventListener(type: 'install' | 'activate', f: (e: Waits) => void): void
@@ -121,7 +123,11 @@ export function startWorker(sw: WorkerWorld, release: Release): void {
     }
     // A store that can't be read: as if there were none. One that is only slow is all there is without internet.
     const hit = kept().catch(() => undefined)
-    return await limited(hit).catch(() => undefined) ?? sw.fetch(r).catch(async (e) => {
+    return await limited(hit).catch(() => undefined) ?? sw.fetch(r).then(async (answer) => {
+      // The file of an older version, which the server has no more: then too the store is all there is.
+      if (answer.status !== 404) return answer
+      return await Promise.race([hit, sw.sleep(LATE_MS).then(() => undefined)]) ?? answer
+    }, async (e) => {
       const late = await hit
       if (late) return late
       throw e
@@ -235,11 +241,12 @@ export function startWorker(sw: WorkerWorld, release: Release): void {
   /** The last window that was sent its page: it may not be among the windows yet. */
   let sent = { id: '', at: -Infinity }
 
-  /** Removes the versions no window uses. `asking`: the version of the window that asks; null when none does. */
-  async function tidy(asking: string | null): Promise<void> {
+  /** Removes the versions no window uses. `asking`: the version of the window that asks, null when none does; `asker`: which it is. */
+  async function tidy(asking: string | null, asker?: string): Promise<void> {
     const windows = (await sw.clients.matchAll({ type: 'window', includeUncontrolled: true })).filter((w) => w.url.startsWith(scope))
     const arriving = sw.now() - sent.at < ARRIVING_MS && !!sent.id && !windows.some((w) => w.id === sent.id)
-    const alone = !arriving && windows.length <= (asking === null ? 0 : 1)
+    // The one that asks may have closed since: another that is left has its own version.
+    const alone = !arriving && windows.every((w) => asking !== null && w.id === asker)
     if (release.withdrawn && !alone) return
     const stay = new Set(asking ? [prefix + asking] : [])
     if (!release.withdrawn) {
@@ -287,7 +294,7 @@ export function startWorker(sw: WorkerWorld, release: Release): void {
     e.waitUntil((async () => {
       const status: Status = { version: release.version, ready: false, kept: false, bytes: 0, ...(release.withdrawn ? { withdrawn: true } : {}) }
       try {
-        if (type === 'tidy') await tidy(version)
+        if (type === 'tidy') await tidy(version, e.source?.id)
         if (!release.withdrawn) {
           if (type === 'keep') {
             const failed = await (stepping ??= step().finally(() => { stepping = null }))

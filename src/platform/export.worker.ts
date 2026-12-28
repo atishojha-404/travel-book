@@ -12,3 +12,5 @@ self.onmessage = async (e: MessageEvent<ExportImageJob>) => {
   }
   ;(self as unknown as Worker).postMessage(msg, msg.bytes ? [msg.bytes.buffer] : [])
 }
+// It has started (latePart.ts).
+;(self as unknown as Worker).postMessage('started')

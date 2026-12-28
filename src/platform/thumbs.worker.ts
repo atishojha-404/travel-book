@@ -15,3 +15,5 @@ ctx.onmessage = async (e: MessageEvent<ThumbJob>) => {
   }
   ctx.postMessage(msg)
 }
+// It has started (latePart.ts).
+ctx.postMessage('started')

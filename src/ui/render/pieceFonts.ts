@@ -7,6 +7,7 @@ import type { FontId, StyleId } from '../../core/model'
 import { STYLES } from '../../core/styles'
 import type { FittedText, PieceFonts } from '../../core/pieceText'
 import type { Part } from '../../core/pieces'
+import { loadPart } from '../../platform/latePart'
 
 type Slot = Extract<Part, { shape: 'slot' }>
 type Fit = typeof import('../../core/pieceText').fitSlot
@@ -24,7 +25,7 @@ const changed = () => { for (const l of listeners) l() }
 
 // One import for all fonts (the export's font loader and its cache).
 let deps: Promise<typeof import('../../platform/exportDeps')> | null = null
-const exportDeps = () => (deps ??= import('../../platform/exportDeps').catch((e) => { deps = null; throw e }))
+const exportDeps = () => (deps ??= loadPart(import('../../platform/exportDeps'), 'the fonts').catch((e) => { deps = null; throw e }))
 
 /** The fonts a style's pieces use: heading, body, and Kalam as the fallback (as in the PDF). */
 const fontsOf = (theme: StyleId): FontId[] => [...new Set<FontId>([STYLES[theme].headingFont, STYLES[theme].bodyFont, 'kalam'])]
@@ -32,7 +33,7 @@ const fontsOf = (theme: StyleId): FontId[] => [...new Set<FontId>([STYLES[theme]
 /** Starts loading HarfBuzz and the style's piece fonts, if not already loaded or on their way. */
 export function ensurePieceFonts(theme: StyleId): void {
   const at = session
-  fitLoading ??= Promise.all([import('../../core/pieceText'), import('../../platform/letters')])
+  fitLoading ??= loadPart(Promise.all([import('../../core/pieceText'), import('../../platform/letters')]), 'the fonts')
     .then(([m, l]) => { if (at === session) { fit = m.fitSlot; letters = l.deviceLetters(); changed() } })
     .catch(() => { if (at === session) fitLoading = null })
   for (const id of fontsOf(theme)) {

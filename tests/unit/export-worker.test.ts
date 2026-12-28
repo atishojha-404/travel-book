@@ -3,6 +3,7 @@ import { afterEach, describe, expect, test, vi } from 'vitest'
 import { newBook, type FontId } from '../../src/core/model'
 import type { MediaItem } from '../../src/core/media'
 import type { TripFolder } from '../../src/platform/folder'
+import { FakeWorker } from './fakeWorker'
 import { BRIGHTEN_TABLE, FILTERS, applyMatrix } from '../../src/core/filters'
 
 // happy-dom has no createImageBitmap / OffscreenCanvas: decoding gives a fake bitmap and the canvas a solid image.
@@ -24,18 +25,13 @@ describe('createExportDeps.loadImage', () => {
   test('sends the file and the window to a worker and returns its JPEG bytes; dispose ends the worker', async () => {
     const posted: unknown[] = []
     const workers: FakeWorker[] = []
-    class FakeWorker {
-      onmessage: ((e: MessageEvent) => void) | null = null
-      onerror: ((e: ErrorEvent) => void) | null = null
-      terminated = false
-      constructor() { workers.push(this) }
+    vi.stubGlobal('Worker', class extends FakeWorker {
+      constructor() { super(); workers.push(this) }
       postMessage(msg: { jobId: number }) {
         posted.push(msg)
-        queueMicrotask(() => this.onmessage?.({ data: { jobId: msg.jobId, bytes: new Uint8Array([0xff, 0xd8, 1]) } } as MessageEvent))
+        queueMicrotask(() => this.say({ jobId: msg.jobId, bytes: new Uint8Array([0xff, 0xd8, 1]) }))
       }
-      terminate() { this.terminated = true }
-    }
-    vi.stubGlobal('Worker', FakeWorker)
+    })
     const { createExportDeps } = await import('../../src/platform/exportDeps')
     const deps = await createExportDeps({ book: newBook('T', ''), items: [item], folder, folderKey: 'k', fonts })
     const crop = { x: 0, y: 0, w: 1, h: 1 }
@@ -48,10 +44,8 @@ describe('createExportDeps.loadImage', () => {
   })
 
   test('a photo the worker cannot decode is null (drawn as "Photo missing")', async () => {
-    vi.stubGlobal('Worker', class {
-      onmessage: ((e: MessageEvent) => void) | null = null
-      postMessage(msg: { jobId: number }) { queueMicrotask(() => this.onmessage?.({ data: { jobId: msg.jobId, error: 'UnsupportedImage: no preview' } } as MessageEvent)) }
-      terminate() {}
+    vi.stubGlobal('Worker', class extends FakeWorker {
+      postMessage(msg: { jobId: number }) { queueMicrotask(() => this.say({ jobId: msg.jobId, error: 'UnsupportedImage: no preview' })) }
     })
     const { createExportDeps } = await import('../../src/platform/exportDeps')
     const deps = await createExportDeps({ book: newBook('T', ''), items: [item], folder, folderKey: 'k', fonts })
@@ -62,13 +56,11 @@ describe('createExportDeps.loadImage', () => {
 describe('filters in the export', () => {
   test('the filter is passed to the worker job, and left out when there is none', async () => {
     const posted: Record<string, unknown>[] = []
-    vi.stubGlobal('Worker', class {
-      onmessage: ((e: MessageEvent) => void) | null = null
+    vi.stubGlobal('Worker', class extends FakeWorker {
       postMessage(msg: { jobId: number }) {
         posted.push(msg)
-        queueMicrotask(() => this.onmessage?.({ data: { jobId: msg.jobId, bytes: new Uint8Array([0xff, 0xd8]) } } as MessageEvent))
+        queueMicrotask(() => this.say({ jobId: msg.jobId, bytes: new Uint8Array([0xff, 0xd8]) }))
       }
-      terminate() {}
     })
     const { createExportDeps } = await import('../../src/platform/exportDeps')
     const deps = await createExportDeps({ book: newBook('T', ''), items: [item], folder, folderKey: 'k', fonts })
@@ -120,13 +112,11 @@ describe('filters in the export', () => {
 
   test('brighten is passed to the worker job only when on', async () => {
     const posted: Record<string, unknown>[] = []
-    vi.stubGlobal('Worker', class {
-      onmessage: ((e: MessageEvent) => void) | null = null
+    vi.stubGlobal('Worker', class extends FakeWorker {
       postMessage(msg: { jobId: number }) {
         posted.push(msg)
-        queueMicrotask(() => this.onmessage?.({ data: { jobId: msg.jobId, bytes: new Uint8Array([0xff, 0xd8]) } } as MessageEvent))
+        queueMicrotask(() => this.say({ jobId: msg.jobId, bytes: new Uint8Array([0xff, 0xd8]) }))
       }
-      terminate() {}
     })
     const { createExportDeps } = await import('../../src/platform/exportDeps')
     const deps = await createExportDeps({ book: newBook('T', ''), items: [item], folder, folderKey: 'k', fonts })

@@ -10,6 +10,8 @@ import { flipbookParts, type FlipbookSpread } from '../core/share/flipbook'
 import { groupSpreads, qrLinks, spreadFileNames, type Spread } from '../core/share/spreads'
 import { downloadBlob } from './download'
 import type { TripFolder } from './folder'
+import { loadPart, startWorker } from './latePart'
+import pdfjsWorkerUrl from './pdfjsWorker.ts?worker&url'
 
 export type ShareKind = 'flipbook' | 'spreads'
 
@@ -52,19 +54,20 @@ const FLIPBOOK_SETTINGS = [
 const abortError = () => new DOMException('Export cancelled', 'AbortError')
 
 /** Opens the PDF with pdf.js, loaded on first use. Text is drawn as paths, so no fonts, CMaps or WASM are fetched. */
-export async function openPdfRenderer(bytes: Uint8Array, book: Book): Promise<PageRenderer> {
+export async function openPdfRenderer(bytes: Uint8Array, book: Book, signal?: AbortSignal): Promise<PageRenderer> {
   // The legacy build runs in the older Firefox and Safari the app supports, given oldBrowsers.ts; the modern one needs
   // the newest JavaScript built-ins.
-  const pdfjs = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  const pdfjs = await loadPart(import('pdfjs-dist/legacy/build/pdf.mjs'), 'the PDF reader', signal)
   // A worker of our own, so that it too gets oldBrowsers.ts. pdf.js neither ends such a worker nor notices when it
   // cannot start, so both are done here; each renderer has its own.
-  const port = new Worker(new URL('./pdfjsWorker.ts', import.meta.url), { type: 'module', name: 'pdfjs' })
+  const port = await startWorker(() => new Worker(pdfjsWorkerUrl, { type: 'module', name: 'pdfjs' }), pdfjsWorkerUrl, 'The PDF reader', signal)
   let opened = false
   const broken = new Promise<never>((_, fail) => {
     port.addEventListener('error', (e) => {
       const what = opened ? 'The PDF reader stopped' : 'The PDF reader could not start'
       fail(new Error(e.message ? `${what}: ${e.message}` : what))
     }, { once: true })
+    signal?.addEventListener('abort', () => fail(abortError()), { once: true })
   })
   broken.catch(() => {}) // it may break when nothing is waiting
   const orBroken = <T>(p: Promise<T>): Promise<T> => Promise.race([p, broken])
@@ -170,7 +173,7 @@ export async function makeShare(
     const pdf = await buildPdf(book, { quality: 'screen', coverMode: 'same-pdf', perPerson: false, includePlainCopy: true }, runDeps, null,
       { pages, signal, onPage: tick })
     if (signal?.aborted) throw abortError()
-    const renderer = await (opts.openRenderer ?? openPdfRenderer)(pdf, book)
+    const renderer = await (opts.openRenderer ?? openPdfRenderer)(pdf, book, signal)
     try {
       // Each spread rendered, joined, encoded at every setting and freed in turn: only one spread's pixels are held
       // at a time (the JPEGs of every setting are kept until the pass ends).

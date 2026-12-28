@@ -13,11 +13,13 @@ Found with probes that start workers and fetch files all the time while a new re
 - **Proved: Chrome can lose a request made in that moment.** It gets no answer and no error (watched for 30 s). The same
   request made again right afterwards is answered in a few milliseconds.
 - **It is not the withdrawal.** An ordinary new release does it as well.
+- **It is not our worker.** One of a few lines, which answers every request and does nothing else of note, does both of
+  the following too.
 - **Worker scripts** were lost only with a debugger attached to the service worker, as Playwright does: in 12 of 45
-  take-overs with nothing else attached, in none of about 330 without a debugger. A service worker of four lines
-  does it too, so it is not something ours does. This is what the test met.
-- **Plain fetches** were lost in Chrome without any debugger, with an ordinary release on a busy computer: in 4 of 187
-  take-overs, all made within about 13 ms before the new worker had taken over. So people can meet it too, rarely.
+  take-overs of ours with nothing else attached, in none of over 400 without a debugger. This is what the test met.
+- **Plain fetches** were lost without any debugger, on a busy computer: in 5 of 423 take-overs by an ordinary release of
+  ours, and in 1 of 551 by the simple worker. All were made within about 13 ms before the page heard of the new worker.
+  So people can meet it too, rarely.
 - **Not proved:** where in Chrome it is lost, and whether `import()` is lost the same way; it goes the same way as a
   fetch, so it is taken to be. Firefox and Safari were not tried.
 

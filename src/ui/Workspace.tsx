@@ -337,11 +337,11 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
         )}
         {confirmRebuild && (
           <ConfirmDialog title="Rebuild the layout?" confirmLabel="Replace my layout" onCancel={() => setConfirmRebuild(false)} onConfirm={build}
-            message={`This replaces your page layout: the pages are laid out again from the picked photos and your edits on them are lost. The crew, title and picks stay. You can undo it from the editor.${noDateWarning}${friendsNotesWarning}`} />
+            message={`This replaces your page layout: the pages are laid out again from the picked photos, day by day, and your edits on them and your order of them are lost. The crew, title and picks stay. You can undo it from the editor.${noDateWarning}${friendsNotesWarning}`} />
         )}
         {pendingTrim && (
           <ConfirmDialog title="Change the page size?" confirmLabel="Change size and replace my layout" onCancel={() => setPendingTrim(null)} onConfirm={rebuildAtNewSize}
-            message={`Changing the page size lays the pages out again at the new size: your edits on the pages are lost. The crew, title and picks stay. You can undo it from the editor.${noDateWarning}${friendsNotesWarning}`} />
+            message={`Changing the page size lays the pages out again at the new size, day by day: your edits on them and your order of them are lost. The crew, title and picks stay. You can undo it from the editor.${noDateWarning}${friendsNotesWarning}`} />
         )}
       </div>
     </AssetContext.Provider>

@@ -2,13 +2,14 @@ import { isBackText, partOfText } from './backRoles'
 import { isColourDesign } from './coverColour'
 import { withPageNoted } from './layout/backCover'
 import { refitWords } from './layout/coverWords'
+import { rotatedBounds } from './layout/diary'
 import { fillForPanoramas, isPanoramaHalf, panoramaPartner, startsPair, repairPanoramas } from './layout/panorama'
 import { pageSide, repad } from './layout/spreads'
 import type { Book, Box, Element, FilterId, FrameId, HomePrint, Page, PageKind, PrintShop } from './model'
 import { PIECE_FIELDS } from './pieces'
 import { uid, markUsed } from './model'
 import { samePaper, stylePaper } from './styles'
-import { PRINT_MARGIN_LIMITS } from './units'
+import { PRINT_MARGIN_LIMITS, REACH_MM } from './units'
 
 export { PRINT_MARGIN_LIMITS }
 
@@ -108,21 +109,40 @@ export const moveElement = (pageId: string, elId: string, dx: number, dy: number
 /** Pages the book always has, which the editor never deletes. */
 export const FIXED_PAGE_KINDS: readonly PageKind[] = ['cover', 'crew', 'dedication', 'back']
 
+/** What a shifted element was before, so that shifting it back gives that very one, not one a last digit off. */
+const shiftedFrom = new WeakMap<Element, Element>()
+function shifted(e: Element, dx: number): Element {
+  const x = e.box.x + dx, was = shiftedFrom.get(e)
+  if (was && Math.abs(was.box.x - x) < 1e-6) return was
+  const out = { ...e, box: { ...e.box, x } }
+  shiftedFrom.set(out, e)
+  return out
+}
+
 /**
  * After pages were inserted or deleted, every page that changed side (left <-> right) has its contents shifted by
  * the gutter difference, so each item keeps its place relative to the safe area: nothing that sat by the outer
- * edge ends up in the binding, and the page looks the same.
+ * edge ends up in the binding, and the page looks the same. What is as wide as the page (as it is turned, and by the
+ * print check's tolerance) stays: it has no place in the safe area, and one that covers the page would leave a white strip.
+ * That goes by its width and not by where it is, which a shift changes: so a page there and back is the same page. Only a photo from bleed
+ * to bleed that lies off the page by exactly this shift, as versions before 2026-12-28 left it, is put back.
+ * `from`: which page of `before` a new one is a copy of.
  */
-export function keepSides(b: Book, before: Page[], after: Page[]): Page[] {
+export function keepSides(b: Book, before: Page[], after: Page[], from: ReadonlyMap<string, string> = new Map()): Page[] {
   const shift = b.gutterSafe - b.safe
   if (!shift) return after
+  const wide = (e: Element) => rotatedBounds(e.box, e.rotation).w >= b.trim.w - 2 * REACH_MM
+  const slid = (e: Element, dx: number) => {
+    const r = rotatedBounds(e.box, e.rotation)
+    return e.type === 'photo' && Math.abs(r.x + dx + b.bleed) < 1e-6 && Math.abs(r.w - b.trim.w - 2 * b.bleed) < 1e-6
+  }
   const was = new Map(before.map((p, i) => [p.id, pageSide(i)]))
   return after.map((p, i) => {
-    const old = was.get(p.id)
+    const old = was.get(from.get(p.id) ?? p.id)
     const now = pageSide(i)
     if (!old || old === now || !p.elements.length) return p
     const dx = now === 'right' ? shift : -shift
-    return { ...p, elements: p.elements.map(e => (isPanoramaHalf(e) ? e : { ...e, box: { ...e.box, x: e.box.x + dx } })) }
+    return { ...p, elements: p.elements.map(e => (isPanoramaHalf(e) || (wide(e) && !slid(e, dx)) ? e : shifted(e, dx))) }
   })
 }
 
@@ -162,7 +182,7 @@ export function insertIndex(b: Book, afterIndex: number): number {
 function insertedPaper(b: Book, at: number): PaperPatch { return paperAfter(b, b.pages.slice(0, at)) }
 
 /** The paper of a page that follows `before`: copied from the nearest content page among them, else the style's content paper. */
-function paperAfter(b: Book, before: Page[]): PaperPatch {
+export function paperAfter(b: Book, before: Page[]): PaperPatch {
   const prev = before.slice().reverse().find(p => p.kind === 'content')
   return prev ? paperOf(prev) : stylePaper(b.theme, 'content')
 }
@@ -184,14 +204,14 @@ function placePages(b: Book, at: number, pages: Page[]): Book {
 }
 
 /** A content page with nothing on it; a photo as its paper counts as something (the print check agrees). */
-const isEmptyContent = (p: Page | undefined) =>
+export const isEmptyContent = (p: Page | undefined) =>
   !!p && p.kind === 'content' && !p.elements.length && !(p.background === 'photo' && p.bgPhotoId)
 
 /**
  * A pair pushed onto a right page would get a filler before it; an empty filler page (one the app made, `filler`) already there (not one of
  * `keep`, the pages just added) goes instead, so pages added before a pair never pile up blank fillers.
  */
-function dropFillers(pages: Page[], keep: Set<string> = new Set()): Page[] {
+export function dropFillers(pages: Page[], keep: Set<string> = new Set()): Page[] {
   const out = pages.slice()
   for (let i = 1; i < out.length; i++) {
     if (pageSide(i) === 'right' && startsPair(out, i) && out[i - 1].filler && isEmptyContent(out[i - 1]) && !keep.has(out[i - 1].id)) { out.splice(i - 1, 1); i-- }
@@ -218,7 +238,7 @@ export const insertPagesAfter = (afterIndex: number, pages: Page[], keepPaper = 
   return placePages(b, at, keepPaper ? pages : pages.map(p => withPaper(p, paper)))
 }
 
-const isBlankNotes = (p: Page) => p.kind === 'notes' && !p.elements.length
+export const isBlankNotes = (p: Page) => p.kind === 'notes' && !p.elements.length
 
 /**
  * Whether deleting the page changes the book: never the cover, crew, dedication or back page, not an empty page before a

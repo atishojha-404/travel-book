@@ -33,6 +33,7 @@ import { useKeyboardInset } from '../useKeyboardInset'
 import { useStageGestures, type Point } from './useStageGestures'
 import { ZoomButtons } from './ZoomButtons'
 import { ConfirmDialog } from '../ConfirmDialog'
+import { PagesView } from '../PagesView'
 import { dialogOpen, isTyping } from '../keys'
 import type { EditorActions, EditorView } from './actions'
 import { BookStylePanel } from './BookStylePanel'
@@ -110,8 +111,10 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const [bookStyle, setBookStyle] = useState<{ at: CoverSide | null; inView: CoverSide } | null>(null)
   const bookStyleOpener = useRef<HTMLElement | null>(null)
   const [qrForm, setQrForm] = useState(false)
-  // What opened the QR code form or the list of prompts.
+  // What opened the QR code form, the list of prompts or the view of all pages.
   const formOpener = useRef<HTMLElement | null>(null)
+  // The view of all pages, and the page it was opened from.
+  const [allPages, setAllPages] = useState<{ from: string | null } | null>(null)
   const [promptsOpen, setPromptsOpen] = useState(false)
   // The answer whose inline editor should open (set when a prompt is chosen; cleared by its ElementBox).
   const [autoEdit, setAutoEdit] = useState<string | null>(null)
@@ -321,6 +324,14 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
     setActivePage(book.pages[i].id)
   }
 
+  /** To a page by its id, wherever it is now. */
+  function goToPage(id: string | null) {
+    const i = book.pages.findIndex((p) => p.id === id)
+    if (i < 0) return
+    go(spreadOf(i))
+    setActivePage(id)
+  }
+
   /** Insert pages after the current spread (before the back page at the latest) with `make`; shows the first new one. */
   function insertAfterSpread(make: (after: number) => Op) {
     const [a, b] = spreadPages(book.pages.length, cur)
@@ -434,6 +445,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
     addSpecial,
     askDeletePage: () => { stopDrawing(); if (target) setConfirmDelete({ id: target.id, number: targetNo }) },
     bookStyle: (opener) => { stopDrawing(); openBookStyle(opener, false) },
+    allPages: (opener) => { stopDrawing(); endTyping(); setSelection(null); formOpener.current = opener; setAllPages({ from: target?.id ?? null }) },
     setGuides: setShowGuides,
     setPrintPreview,
     setShow: (s) => setShowOn((on) => ({ ...on, [sideways ? 'sideways' : 'upright']: s })),
@@ -534,7 +546,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
               {open === 'add' && <AddDrawer actions={actions} view={view} opener={drawerOpener.current} onDone={() => setDrawer(null)} />}
               {open === 'stickers' && <StickerTray bare stickers={stickers} userStickers={book.userStickers} onAdd={(id) => { setDrawer(null); addSticker(id) }} onUpload={async (f) => { await upload(f); setDrawer(null) }} />}
               {open === 'page' && (
-                <PageDrawer actions={actions} view={view} onDone={() => setDrawer(null)}>
+                <PageDrawer actions={actions} view={view} opener={drawerOpener.current} onDone={() => setDrawer(null)}>
                   {target && <PagePanel page={target} pageNumber={targetNo} items={items} onChoosePaperPhoto={choosePaperPhoto} onOpenBookStyle={(opener) => openBookStyle(opener, true)} />}
                 </PageDrawer>
               )}
@@ -557,6 +569,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
         {promptsOpen && day !== undefined && <PromptDialog prompts={prompts.all} returnFocusTo={formOpener} onCancel={() => setPromptsOpen(false)}
           onChoose={(p) => { setPromptsOpen(false); writePrompt(day, p) }} />}
         {bookStyle && <BookStylePanel items={items} at={bookStyle.at} inView={bookStyle.inView} onUseCover={showCover} onClose={() => setBookStyle(null)} returnFocusTo={bookStyleOpener} />}
+        {allPages && <PagesView current={allPages.from} returnFocusTo={formOpener} onGo={(id) => { setAllPages(null); goToPage(id) }} onClose={() => { setAllPages(null); goToPage(allPages.from) }} />}
         {confirmDelete && (
           <ConfirmDialog title={`Delete page ${confirmDelete.number}?`} confirmLabel="Delete page"
             message={`Page ${confirmDelete.number} and everything on it is removed. The book stays a multiple of 4 pages (blank notes pages are added or dropped at the end). You can undo it.`}

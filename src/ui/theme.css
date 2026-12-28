@@ -4714,6 +4714,384 @@ html:not([data-size='wide']) .tb-editor__main {
   }
 }
 
+/* ---------- All pages (PagesView), over the whole screen ---------- */
+/* The button to it makes the toolbar's row longer: the reason beside Delete page takes two lines, not another row. */
+.tb-editor__bar [aria-label='Pages'] > .tb-why {
+  max-width: 200px;
+  line-height: 1.25;
+  white-space: normal;
+}
+
+.tb-pages-backdrop,
+[data-size='small'] .tb-pages-backdrop:has(> [role='dialog']) {
+  place-items: stretch;
+  padding: 0;
+  background: var(--tb-bg);
+  backdrop-filter: none;
+}
+
+.tb-dialog.tb-pages,
+[data-size='small'] .tb-dialog.tb-pages[role='dialog'] {
+  display: block;
+  width: 100%;
+  height: 100svh;
+  height: 100dvh;
+  max-height: none;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  background: var(--tb-bg);
+  overflow: hidden;
+}
+
+.tb-pages:focus {
+  outline: none;
+}
+
+.tb-pages__in {
+  display: grid;
+  grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr);
+  grid-template-areas: 'head' 'order' 'book' 'foot';
+  height: 100%;
+}
+
+.tb-pages__head {
+  grid-area: head;
+  display: flex;
+  align-items: center;
+  min-height: 48px;
+  padding: max(2px, env(safe-area-inset-top)) max(var(--tb-space-2), env(safe-area-inset-right)) 2px max(var(--tb-space-2), env(safe-area-inset-left));
+}
+
+.tb-pages .tb-pages__head h2 {
+  flex: 1;
+  min-width: 0;
+  margin: 0 var(--tb-space-1);
+  overflow: hidden;
+  font-size: var(--tb-fs-md);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tb-pages__head h2 > span {
+  font-weight: 400;
+}
+
+.tb-pages__order {
+  grid-area: order;
+  margin: 0;
+  padding: 0 var(--tb-space-4) var(--tb-space-1);
+  color: var(--tb-muted);
+  font-size: var(--tb-fs-sm);
+}
+
+.tb-pages__scroll {
+  grid-area: book;
+  position: relative;
+  min-height: 0;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  background: var(--tb-canvas);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.tb-pages__in[data-dragging] {
+  cursor: grabbing;
+}
+
+.tb-pages__book {
+  position: relative;
+}
+
+.tb-pages__book > ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.tb-pages__spread,
+.tb-pages__tile,
+.tb-pages__mark {
+  position: absolute;
+  top: 0;
+  left: 0;
+}
+
+.tb-pages__spread {
+  border-radius: 2px;
+  box-shadow: 0 1px 3px rgb(58 40 22 / 0.35);
+}
+
+.tb-pages__tile {
+  contain: layout style;
+}
+
+.tb-pages__go {
+  position: relative;
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+
+.tb-pages__sheet {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  background: #fbf7ee;
+  contain: strict;
+  pointer-events: none;
+}
+
+/* The fold: the inner edge of each page a little darker. */
+[data-index] > .tb-pages__go::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  box-shadow: inset 0 0 0 0.5px rgb(58 40 22 / 0.18);
+  pointer-events: none;
+}
+
+.tb-pages__go:focus-visible {
+  z-index: 3;
+  outline: 3px solid var(--tb-focus);
+  outline-offset: 2px;
+}
+
+.tb-pages__tile:has(> .tb-pages__go:focus-visible) {
+  z-index: 3;
+}
+
+.tb-pages__tile.is-on {
+  z-index: 2;
+}
+
+.tb-pages__tile.is-on > .tb-pages__go::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  box-shadow: inset 0 0 0 3px var(--tb-accent);
+  pointer-events: none;
+}
+
+.tb-pages__tile.is-lifted > .tb-pages__go {
+  opacity: 0.4;
+}
+
+.tb-pages__day {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  z-index: 1;
+  padding: 0 5px;
+  border-radius: var(--tb-radius-pill);
+  background: var(--tb-surface);
+  color: var(--tb-ink);
+  box-shadow: 0 0 0 1px var(--tb-border-strong);
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 15px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+/* On the canvas, which is a mid grey in both modes: ink that reads on it. */
+.tb-pages__tick,
+.tb-pages__name {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tb-ink);
+  font: 600 var(--tb-fs-xs) / 1 var(--tb-font-sans);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.tb-pages__tick {
+  cursor: pointer;
+}
+
+.tb-pages__name {
+  font-weight: 400;
+  font-size: 11px;
+}
+
+.tb-pages__box {
+  display: grid;
+  place-items: center;
+  flex: none;
+  box-sizing: border-box;
+  width: 18px;
+  height: 18px;
+  border: 1.5px solid var(--tb-muted);
+  border-radius: 5px;
+  background: var(--tb-surface);
+}
+
+.is-on .tb-pages__box {
+  border-color: var(--tb-accent);
+  background: var(--tb-accent);
+  color: var(--tb-on-accent);
+}
+
+.tb-pages__box svg {
+  width: 12px;
+  height: 12px;
+}
+
+.is-current > :is(.tb-pages__tick, .tb-pages__name) {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.tb-pages__mark {
+  z-index: 4;
+  width: 0;
+  pointer-events: none;
+}
+
+.tb-pages__mark::before {
+  content: '';
+  position: absolute;
+  inset: -5px -3px;
+  border: 1.5px solid var(--tb-surface);
+  border-radius: 4px;
+  background: var(--tb-accent);
+}
+
+.tb-pages__ghost {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 5;
+  pointer-events: none;
+}
+
+.tb-pages__ghost > div {
+  position: absolute;
+  overflow: hidden;
+  opacity: 0.85;
+  box-shadow: var(--tb-shadow-md);
+  transform: translate(-50%, -60%) rotate(-3deg) scale(0.9);
+}
+
+.tb-pages__ghost > span {
+  position: absolute;
+  min-width: 14px;
+  padding: 4px 7px;
+  border-radius: var(--tb-radius-pill);
+  background: var(--tb-accent);
+  color: var(--tb-on-accent);
+  font-size: var(--tb-fs-sm);
+  font-weight: 700;
+  line-height: 1;
+  text-align: center;
+  transform: translate(-50%, -50%);
+}
+
+.tb-pages__foot {
+  grid-area: foot;
+  display: grid;
+  gap: 2px;
+  padding: var(--tb-space-1) max(var(--tb-space-2), env(safe-area-inset-right)) max(var(--tb-space-1), env(safe-area-inset-bottom)) max(var(--tb-space-2), env(safe-area-inset-left));
+  background: var(--tb-surface);
+  border-top: 1px solid var(--tb-border);
+}
+
+.tb-pages__say {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--tb-space-2);
+  min-height: 44px;
+  padding-inline: var(--tb-space-2);
+  font-size: var(--tb-fs-sm);
+  line-height: 1.3;
+}
+
+.tb-pages__say > p {
+  margin: 0;
+}
+
+.tb-pages__say > .tb-btn {
+  flex: none;
+}
+
+.tb-pages__acts {
+  display: flex;
+  justify-content: center;
+}
+
+.tb-pages__acts > .tb-bar__btn[aria-disabled='true'] {
+  opacity: 0.5;
+}
+
+.tb-pages__place .tb-row {
+  margin-top: var(--tb-space-3);
+}
+
+/* Room for what a move has to say, so that the book doesn't jump. */
+[data-size='small']:not([data-sideways]) .tb-pages__say {
+  min-height: 58px;
+}
+
+@media (max-width: 359px) {
+  .tb-pages__head h2 > span {
+    display: none;
+  }
+}
+
+/* A phone on its side: what can be done stands beside the book. */
+[data-size='small'][data-sideways] .tb-pages__in {
+  grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) 216px;
+  grid-template-areas: 'book head' 'book order' 'book foot';
+}
+
+[data-size='small'][data-sideways] .tb-pages__head {
+  flex-wrap: wrap;
+  padding-inline-start: 0;
+  background: var(--tb-surface);
+}
+
+[data-size='small'][data-sideways] .tb-pages__head > h2 {
+  flex-basis: calc(100% - 60px);
+}
+
+[data-size='small'][data-sideways] .tb-pages__order {
+  padding-top: 2px;
+}
+
+[data-size='small'][data-sideways] .tb-pages__foot {
+  grid-template-rows: minmax(0, 1fr) auto;
+  border-top: 0;
+}
+
+[data-size='small'][data-sideways] .tb-pages__say {
+  flex-wrap: wrap;
+  overflow-y: auto;
+}
+
+[data-size='small'][data-sideways] .tb-pages__acts {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+
 /* ---------- Where a finger is the main way to point: everything pressed is at least 44 px ----------
    By the device, not by the last press: nothing may grow under a finger at its first touch. */
 @media (pointer: coarse) {

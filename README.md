@@ -22,6 +22,8 @@ account to make, and your photos are never uploaded.
   and a dedication note. Each person gets their own copy with their own dedication page.
 - **Lets you edit everything.** Drag, resize and rotate photos; write captions and notes; add
   stickers, stamps and washi tape; add or delete pages; undo and redo.
+- **All pages at a glance.** See the whole book as small pages in its printed spreads, go to one, and
+  move, copy, add or delete pages by dragging or with plain buttons. A photo across two pages stays whole.
 - **Gives the book its own look.**
   - Four whole-book styles: Diary, Minimal, Vintage and Scrapbook.
   - Ten cover designs: kraft, cloth, a plain colour, a full-page photo, colour and photo, a framed or
@@ -126,6 +128,9 @@ app; the browser asks whether to delete its data as well.
    stamps and tape; undo/redo. Save with the Save button or Ctrl+S (autosave also runs).
    - **Book style** (toolbar) changes the whole book's style, and the design, colours and photos of
      the front and back covers. Text and colours you changed by hand are kept.
+   - **All pages** (toolbar, or **Page** on a phone) shows the whole book. Press a page to go to it. Drag a page to
+     move it (on a phone, hold it first), or tick pages and use **Earlier**, **Later**, **Move to…**, **Duplicate**,
+     **Add page** and **Delete**. A page keeps its day and heading when it moves.
    - To change one page's paper, click an empty part of the page: the paper choices appear in
      the panel on the right, with a button to use the same paper on every page of that kind.
 5. **Export**: choose the quality and whether to make one PDF per person and/or a plain copy.

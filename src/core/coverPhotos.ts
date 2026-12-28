@@ -292,10 +292,10 @@ export function rememberLooks(looks: CoverChoice['photoLooks'], gone: readonly P
 
 // ---- A rebuild -------------------------------------------------------------------------------------
 
-/** The first trip photo on the pages: what the last build took as the cover photo when the owner had picked none. */
+/** The first trip photo on the pages of the first day, wherever these are now: what the last build took as the cover photo when the owner had picked none. */
 function lastAutoPhoto(b: Book): string | undefined {
-  for (const p of b.pages) {
-    if (p.kind !== 'content' || p.day === undefined) continue
+  const ofDays = b.pages.filter((p) => p.kind === 'content' && p.day !== undefined).sort((p, q) => p.day! - q.day!)
+  for (const p of ofDays) {
     const first = p.elements.find((e): e is PhotoEl => e.type === 'photo' && !e.role)
     if (first) return first.photoId
   }

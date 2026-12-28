@@ -29,7 +29,7 @@ const features = new Map<string, Features>(items.map((it, i) => [it.id, {
 const assets: AssetSource = { photoUrl: async () => 'data:image/png;base64,AAAA', userStickerUrl: async () => null, saveUserSticker: async () => ({ id: 'x', relPath: 'x' }) }
 
 function setup(opts: { book?: Book; phase?: 'thumbnails' | 'done'; autoPick?: boolean; status?: ReactNode; folder?: { name: string; canWrite: boolean } } = {}) {
-  const book = opts.book ?? { ...newBook('Goa', 'Atish'), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })) }
+  const book = opts.book ?? { ...newBook('Goa', 'Anita'), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })) }
   let api!: ReturnType<typeof useBook>
   function Probe() { api = useBook(); return null }
   const onChangeFolder = vi.fn()
@@ -292,7 +292,7 @@ describe('Workspace', () => {
   })
 
   it('keeps the crew when the layout is rebuilt', async () => {
-    const book = { ...newBook('Goa', 'Atish'), photos: [], crew: [{ id: '1', name: 'Asha' }] }
+    const book = { ...newBook('Goa', 'Anita'), photos: [], crew: [{ id: '1', name: 'Asha' }] }
     const w = setup({ book, autoPick: true })
     await waitFor(() => expect(w.api().book.picks.length).toBe(8))
     fireEvent.click(screen.getByRole('button', { name: 'Build book' }))
@@ -318,7 +318,7 @@ describe('Workspace', () => {
   })
 
   it('Undo on the Pick screen restores manual picks after the slider re-picked', () => {
-    const w = setup({ book: { ...newBook('Goa', 'Atish'), picks: ['p0.jpg'] } })
+    const w = setup({ book: { ...newBook('Goa', 'Anita'), picks: ['p0.jpg'] } })
     fireEvent.change(screen.getByRole('slider', { name: /per day/i }), { target: { value: '5' } })
     expect(w.api().book.picks).not.toEqual(['p0.jpg'])
     fireEvent.click(screen.getByRole('button', { name: 'Undo' }))
@@ -337,7 +337,7 @@ describe('Workspace', () => {
   })
 
   it('removing a crew member is undone with Ctrl+Z on the Crew screen', () => {
-    const w = setup({ book: { ...newBook('Goa', 'Atish'), crew: [{ id: '1', name: 'Asha' }, { id: '2', name: 'Ben' }] } })
+    const w = setup({ book: { ...newBook('Goa', 'Anita'), crew: [{ id: '1', name: 'Asha' }, { id: '2', name: 'Ben' }] } })
     fireEvent.click(tab('Crew'))
     fireEvent.click(screen.getAllByRole('button', { name: 'Remove' })[0])
     expect(w.api().book.crew.map((c) => c.name)).toEqual(['Ben'])
@@ -346,7 +346,7 @@ describe('Workspace', () => {
   })
 
   it('Ctrl+Z typed in a text field is left to the field', () => {
-    const w = setup({ book: { ...newBook('Goa', 'Atish'), picks: ['p0.jpg'] } })
+    const w = setup({ book: { ...newBook('Goa', 'Anita'), picks: ['p0.jpg'] } })
     fireEvent.change(screen.getByRole('slider', { name: /per day/i }), { target: { value: '5' } })
     fireEvent.click(tab('Crew'))
     fireEvent.keyDown(screen.getByRole('textbox', { name: 'Title' }), { key: 'z', ctrlKey: true })
@@ -354,7 +354,7 @@ describe('Workspace', () => {
   })
 
   it('the slider starts at the saved picks per day instead of 8', () => {
-    setup({ book: { ...newBook('Goa', 'Atish'), picks: ['p0.jpg', 'p1.jpg', 'p2.jpg', 'p16.jpg'] } })
+    setup({ book: { ...newBook('Goa', 'Anita'), picks: ['p0.jpg', 'p1.jpg', 'p2.jpg', 'p16.jpg'] } })
     expect((screen.getByRole('slider', { name: /per day/i }) as HTMLInputElement).value).toBe('3')
   })
 
@@ -442,7 +442,7 @@ describe('Workspace', () => {
       id: `h${i}.jpg`, relPath: `h${i}.jpg`, size: 1, kind: 'jpg' as const, takenAt: `2024-11-05T${p2(8 + i)}:00:00`,
       camera: 'c', orientation: 1, width: 4000, height: 3000,
     }))
-    const bigBook = (): Book => ({ ...newBook('Goa', 'Atish'), photos: big.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: big.map((i) => i.id) })
+    const bigBook = (): Book => ({ ...newBook('Goa', 'Anita'), photos: big.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: big.map((i) => i.id) })
     const heroPages = (b: Book) => b.pages.filter((p) => p.kind === 'content' && p.elements.length === 1 && p.elements[0].type === 'photo' && p.elements[0].frame === 'none')
 
     function mount() {

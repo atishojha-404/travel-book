@@ -192,7 +192,7 @@ describe('pickPhotos', () => {
   })
 })
 
-describe('reject thresholds (validated on Langtang and Besisahar)', () => {
+describe('reject thresholds (validated on two real trips)', () => {
   test('the constants', () => {
     expect([MIN_LUMA, MAX_LUMA, MAX_CLIPPED]).toEqual([45, 200, 0.25])
   })

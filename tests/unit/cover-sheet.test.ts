@@ -28,7 +28,7 @@ const titleEl: TextEl = { id: 't', type: 'text', box: { x: 20, y: 20, w: 160, h:
 
 /** Cover (with a title), `n - 2` content pages over 10 days, back. */
 function bookOf(n: number): Book {
-  const b = newBook('Trip', 'Atish')
+  const b = newBook('Trip', 'Anita')
   const body = Array.from({ length: n - 2 }, (_, i) => page('content', Math.floor(i / ((n - 2) / 10)) + 1, [
     { id: uid(), type: 'text', box: { x: 20, y: 20, w: 100, h: 10 }, rotation: 0, text: `p${i}`, font: 'caveat', sizePt: 12, color: '#222222', align: 'left' },
   ]))

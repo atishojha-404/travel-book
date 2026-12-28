@@ -6,7 +6,7 @@ import { newBook, PIECE_KINDS, type Book, type Element, type Page, type PieceEl,
 import { icon, MOOD, newPiece, PIECE_FIELDS, PIECE_LABEL, PIECE_SIZE, pieceParts, tint, WEATHER, type Part } from '../../src/core/pieces'
 import { FONT_SCALE, STYLES } from '../../src/core/styles'
 
-const book = (over: Partial<Book> = {}): Book => ({ ...newBook('Goa 2024', 'Atish'), dateRange: ['2024-11-02', '2024-11-04'], ...over })
+const book = (over: Partial<Book> = {}): Book => ({ ...newBook('Goa 2024', 'Anita'), dateRange: ['2024-11-02', '2024-11-04'], ...over })
 const page = (over: Partial<Page> = {}): Page => ({ id: 'p', kind: 'content', background: 'plain', elements: [], ...over })
 const centre = { x: 50, y: 60 }
 
@@ -14,7 +14,7 @@ describe('newPiece', () => {
   it('boarding pass on day 2 uses that day\'s date and the author', () => {
     const el = newPiece('boarding', book(), page({ day: 2 }), centre)
     expect(el.fields.date).toBe(shortDate('2024-11-03'))
-    expect(el.fields.name).toBe('Atish')
+    expect(el.fields.name).toBe('Anita')
     expect(el.fields).toMatchObject({ from: 'KTM', to: 'PKR', flight: 'YT 671', seat: '12A' })
   })
   it('day arithmetic rolls over month ends', () => {
@@ -84,7 +84,7 @@ describe('newPiece', () => {
   })
   it('postcard and tag use the title; day card has weather and mood only', () => {
     expect(newPiece('postcard', book(), page(), centre).fields).toEqual({ place: 'Goa 2024', message: 'Wish you were here!', to: 'Everyone at home' })
-    expect(newPiece('tag', book(), page(), centre).fields).toEqual({ name: 'Atish', from: 'Home', to: 'Goa 2024' })
+    expect(newPiece('tag', book(), page(), centre).fields).toEqual({ name: 'Anita', from: 'Home', to: 'Goa 2024' })
     const day = newPiece('day', book(), page(), centre)
     expect(day.fields).toEqual({ weather: 'sunny', mood: 'happy' })
     expect('place' in day.fields).toBe(false)
@@ -105,9 +105,9 @@ describe('piece constants', () => {
 describe('pieceParts (the one description both renderers draw)', () => {
   const full: Record<PieceKind, Record<string, string>> = {
     ticket: { title: 'Train', place: 'Kathmandu', date: '2 Nov', number: '042' },
-    boarding: { from: 'KTM', to: 'PKR', flight: 'YT 671', seat: '12A', date: '3 Nov', name: 'Atish' },
+    boarding: { from: 'KTM', to: 'PKR', flight: 'YT 671', seat: '12A', date: '3 Nov', name: 'Anita' },
     postcard: { place: 'Goa 2024', message: 'Wish you were here!', to: 'Everyone at home' },
-    tag: { name: 'Atish', from: 'Home', to: 'Goa' },
+    tag: { name: 'Anita', from: 'Home', to: 'Goa' },
     day: { place: 'Pokhara', weather: 'rain', mood: 'thoughtful', distance: '12 km' },
   }
   const piece = (kind: PieceKind, scale = 1, fields = full[kind], color = '#2a8c82'): PieceEl => ({
@@ -246,7 +246,7 @@ describe('pieceParts (the one description both renderers draw)', () => {
       expect(slot(t, '042').font).toBe(body)
       const b = pieceParts(piece('boarding'), theme)
       for (const v of ['KTM', 'PKR', 'BOARDING PASS']) expect(slot(b, v).font).toBe(heading)
-      for (const v of ['YT 671', 'Atish', 'FLIGHT']) expect(slot(b, v).font).toBe(body)
+      for (const v of ['YT 671', 'Anita', 'FLIGHT']) expect(slot(b, v).font).toBe(body)
       const p = pieceParts(piece('postcard'), theme)
       expect(slot(p, 'Goa 2024').font).toBe(heading)
       expect(slot(p, 'Wish you were here!').font).toBe(body)

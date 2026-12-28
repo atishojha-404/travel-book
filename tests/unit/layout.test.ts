@@ -21,7 +21,7 @@ function items(n: number, perDay = 4): MediaItem[] {
   })
 }
 function bookWith(n: number, preset = '8in'): Book {
-  const b = newBook('Goa 2024', 'Atish')
+  const b = newBook('Goa 2024', 'Anita')
   const its = items(n)
   return { ...b, trim: preset === 'A5' ? { w: 148, h: 210, preset } : b.trim, photos: its.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: its.map((i) => i.id) }
 }
@@ -196,7 +196,7 @@ describe('layoutDedicationPage', () => {
     expect(t.find((e) => !e.role)?.text).toBe('This copy belongs to')
     expect(t.find((e) => e.role === 'dedication-name')?.text).toBe('Person 1')
     expect(t.find((e) => e.role === 'dedication-note')?.text).toBe('Thanks!')
-    expect(t.find((e) => e.role === 'dedication-signature')?.text).toBe('— Atish')
+    expect(t.find((e) => e.role === 'dedication-signature')?.text).toBe('— Anita')
   })
   test('empty note omitted; null member', () => {
     expect(texts(layoutDedicationPage(bookWith(1), member(1))).some((e) => e.role === 'dedication-note')).toBe(false)

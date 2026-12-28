@@ -26,7 +26,7 @@ const assets: AssetSource = { photoUrl: async () => 'data:image/png;base64,AAAA'
 const m = (id: string, name: string, extra: Partial<CrewMember> = {}): CrewMember => ({ id, name, ...extra })
 
 function setup(opts: { crew?: CrewMember[]; built?: boolean; author?: string; assets?: AssetSource; extraItems?: MediaItem[] } = {}) {
-  let book: Book = { ...newBook('Goa', opts.author ?? 'Atish'), crew: opts.crew ?? [], picks: items.map((i) => i.id), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })) }
+  let book: Book = { ...newBook('Goa', opts.author ?? 'Anita'), crew: opts.crew ?? [], picks: items.map((i) => i.id), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })) }
   if (opts.built) book = autoLayout(book, items)
   let api!: ReturnType<typeof useBook>
   function Probe() { api = useBook(); return null }
@@ -51,7 +51,7 @@ describe('CrewScreen previews', () => {
   const width = (at: Arrangement, room: number) => {
     Object.defineProperty(HTMLElement.prototype, 'clientWidth', { get: () => room, configurable: true })
     try {
-      const book = newBook('Goa', 'Atish')
+      const book = newBook('Goa', 'Anita')
       render(<ArrangementContext.Provider value={at}><AssetContext.Provider value={assets}><BookProvider initial={book} folderKey="k" save={async () => {}}><CrewScreen items={items} /></BookProvider></AssetContext.Provider></ArrangementContext.Provider>)
       return [parseFloat(within(screen.getByTestId('crew-preview')).getByTestId('page').style.width), book.trim.w]
     } finally { Reflect.deleteProperty(HTMLElement.prototype, 'clientWidth'); cleanup() }
@@ -152,7 +152,7 @@ describe('dedication notes', () => {
     fireEvent.focus(within(rows()[1]).getByRole('textbox', { name: 'Dedication note' }))
     expect(preview.textContent).toContain('सुमन')
     expect(preview.textContent).toContain('Dhanyabad')
-    expect(preview.textContent).toContain('— Atish')
+    expect(preview.textContent).toContain('— Anita')
   })
 
   it('omits the signature when the author is empty', () => {

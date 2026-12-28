@@ -16,7 +16,7 @@ const txt = (id: string, text: string, role: 'prompt' | 'prompt-answer', block: 
   ({ id, type: 'text', box: { x: 10, y: 10, w: 100, h: 10 }, rotation: 0, text, font: 'kalam', sizePt: 14, color: '#000', align: 'left', role, block })
 
 function setup(pages?: Page[], initialSelection: { pageId: string; elId: string | null } | null = null) {
-  const book: Book = { ...newBook('Nepal', 'Atish'), pages: pages ?? [pg('cover', undefined, [], 'cover'), pg('a', 1), pg('b', 1), pg('c', 2), pg('d', 2), pg('e', 2), pg('f', 2), pg('back', undefined, [], 'back')] }
+  const book: Book = { ...newBook('Nepal', 'Anita'), pages: pages ?? [pg('cover', undefined, [], 'cover'), pg('a', 1), pg('b', 1), pg('c', 2), pg('d', 2), pg('e', 2), pg('f', 2), pg('back', undefined, [], 'back')] }
   let api!: ReturnType<typeof useBook>
   function Probe() { api = useBook(); return null }
   const r = render(

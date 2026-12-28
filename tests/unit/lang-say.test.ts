@@ -103,7 +103,7 @@ describe('say: back cover blurb and facts', () => {
   })
 
   test('Nepali one person joins the name', () => {
-    expect(say('ne', { key: 'blurb', args: [0, null, null, 1, 'Atish'] }).startsWith('Atishको यात्रा।')).toBe(true)
+    expect(say('ne', { key: 'blurb', args: [0, null, null, 1, 'Anita'] }).startsWith('Anitaको यात्रा।')).toBe(true)
   })
 })
 

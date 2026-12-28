@@ -29,7 +29,7 @@ const crewOf = (n: number) => crew(...Array.from({ length: n }, (_, i) => `Membe
 
 function built(days = 6, extra: Partial<Book> = {}): Book {
   const its = items(days)
-  const b = newBook('Goa 2024', 'Atish')
+  const b = newBook('Goa 2024', 'Anita')
   return autoLayout({ ...b, ...extra, photos: its.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: its.map((i) => i.id) }, its)
 }
 const backOf = (b: Book): Page => b.pages.find((p) => p.kind === 'back')!

@@ -24,7 +24,7 @@ const settings: ExportSettings = { quality: 'print', coverMode: 'same-pdf', perP
 const page = (i: number, kind: Page['kind'], elements: Element[] = []): Page => ({ id: `p${i}`, kind, background: 'plain', paperColor: `#${(0x100000 + i * 7).toString(16)}`, elements })
 const indexOf = (p: ReadPage): number | null => { const c = p.fills[0]?.color; return /^#1[0-9a-f]{5}$/.test(c) ? (parseInt(c.slice(1), 16) - 0x100000) / 7 : null }
 function bookOf(n: number, trim: { w: number; h: number }, id: string, kind?: string): Book {
-  const b = newBook('Trip', 'Atish')
+  const b = newBook('Trip', 'Anita')
   b.trim = { w: trim.w, h: trim.h, preset: 'custom' }
   b.pages = Array.from({ length: n }, (_, i) => page(i, i === 0 ? 'cover' : i === n - 1 ? 'back' : 'content'))
   return setPrinter(id, kind)(b)

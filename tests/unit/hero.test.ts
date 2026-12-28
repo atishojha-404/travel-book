@@ -61,7 +61,7 @@ describe('containBox', () => {
 function setup(counts: number[]) {
   const all: MediaItem[] = []
   counts.forEach((n, d) => { for (let i = 0; i < n; i++) all.push(mk(`d${d}p${i}`, { takenAt: `2024-11-${p2(5 + d)}T${p2(9 + i)}:00:00` })) })
-  const b = newBook('Goa 2024', 'Atish')
+  const b = newBook('Goa 2024', 'Anita')
   const book: Book = { ...b, photos: all.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: all.map((i) => i.id) }
   return { all, book }
 }

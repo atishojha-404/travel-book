@@ -10,7 +10,7 @@ const items: MediaItem[] = Array.from({ length: 6 }, (_, i) => ({
   id: `p${i}`, relPath: `p${i}.jpg`, size: 1, kind: 'jpg' as const, takenAt: `2024-11-0${5 + Math.floor(i / 3)}T1${i}:00:00`,
   camera: 'cam', orientation: 1, width: 4000, height: 3000,
 }))
-function built(crew: CrewMember[] = [], author = 'Atish'): Book {
+function built(crew: CrewMember[] = [], author = 'Anita'): Book {
   const b = { ...newBook('Goa', author), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: items.map((i) => i.id), crew }
   return autoLayout(b, items)
 }
@@ -95,7 +95,7 @@ describe('setBookInfo', () => {
   })
   test('same values return the same book (no-op, nothing to undo)', () => {
     const b = built()
-    expect(setBookInfo({ title: 'Goa', author: 'Atish' })(b)).toBe(b)
+    expect(setBookInfo({ title: 'Goa', author: 'Anita' })(b)).toBe(b)
   })
 })
 

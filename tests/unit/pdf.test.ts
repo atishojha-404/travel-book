@@ -43,7 +43,7 @@ const photo = (id: string, photoId: string, box: Element['box'], extra: Partial<
 
 /** Cover, dedication placeholder (plus a user sticker), a busy content page and the back: 4 pages. */
 function sampleBook(): Book {
-  const b = newBook('Langtang 2024', 'Atish')
+  const b = newBook('Langtang 2024', 'Anita')
   b.photos = [
     { id: 'p1', relPath: 'IMG_0001.JPG', size: 1, takenAt: null },
     { id: 'p2', relPath: 'IMG_0002.JPG', size: 1, takenAt: null },
@@ -863,7 +863,7 @@ describe('travel pieces', () => {
   const boarding = (extra: Partial<PieceEl> = {}): PieceEl => ({
     id: 'bp', type: 'piece', kind: 'boarding', rotation: 0, color: '#2a8c82',
     box: { x: 20, y: 30, w: PIECE_SIZE.boarding.w, h: PIECE_SIZE.boarding.h },
-    fields: { from: 'KTM', to: 'PKR', flight: 'YT 671', seat: '12A', date: '3 Nov', name: 'Atish' }, ...extra,
+    fields: { from: 'KTM', to: 'PKR', flight: 'YT 671', seat: '12A', date: '3 Nov', name: 'Anita' }, ...extra,
   })
 
   async function drawOne(el: Element, theme: Book['theme'] = 'diary') {
@@ -884,7 +884,7 @@ describe('travel pieces', () => {
     const events: TraceEvent[] = []
     await buildPdf(b, print, fakeDeps((e) => events.push(e)).deps, null)
     const texts = events.filter((e) => e.page === 2 && e.type === 'text').map((e) => e.text)
-    for (const t of ['KTM', 'PKR', 'YT 671', '12A', '3 Nov', 'Atish', 'BOARDING PASS', 'FLIGHT']) expect(texts).toContain(t)
+    for (const t of ['KTM', 'PKR', 'YT 671', '12A', '3 Nov', 'Anita', 'BOARDING PASS', 'FLIGHT']) expect(texts).toContain(t)
   })
 
   test('the plane is the bundled 2708 sticker, loaded once and drawn as vectors', async () => {
@@ -949,7 +949,7 @@ describe('travel pieces', () => {
   test('every kind draws, with icons through loadSticker', async () => {
     for (const kind of ['ticket', 'boarding', 'postcard', 'tag', 'day'] as const) {
       const el: PieceEl = { id: kind, type: 'piece', kind, rotation: 0, color: '#a23b2a', box: { x: 10, y: 10, ...PIECE_SIZE[kind] },
-        fields: { title: 'Train', place: 'Pokhara', date: '3 Nov', number: '042', message: 'Hi', to: 'Home', name: 'Atish', from: 'KTM', weather: 'rain', mood: 'tired', distance: '12 km' } }
+        fields: { title: 'Train', place: 'Pokhara', date: '3 Nov', number: '042', message: 'Hi', to: 'Home', name: 'Anita', from: 'KTM', weather: 'rain', mood: 'tired', distance: '12 km' } }
       const { events, text } = await drawOne(el)
       expect(text, kind).toMatch(/\nf\n|\nB\n/)
       expect(events.some((e) => e.type === 'text'), kind).toBe(true)

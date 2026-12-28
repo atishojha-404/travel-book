@@ -79,7 +79,7 @@ describe('format details', () => {
     expect(km('es', 86.4)).toBe('86 km')
   })
   test('copy, volume and photo missing lines', () => {
-    expect(copyLine('ne', 'Atish')).toBe('Atishको प्रति')
+    expect(copyLine('ne', 'Anita')).toBe('Anitaको प्रति')
     expect(copyLine('hi', 'Asha')).toBe('Asha की प्रति')
     expect(copyLine('fr', 'Asha')).toBe('Exemplaire de Asha')
     expect(volumeLine('es', 2, 7, 12)).toBe('Volumen 2 · Días 7–12')

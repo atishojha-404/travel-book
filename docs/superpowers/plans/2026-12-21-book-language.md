@@ -58,7 +58,7 @@ expect(chapterRange('de', '2024-11-03', '2024-11-05')).toBe('3.–5. Nov.')
 expect(dayLineText('fr', '2024-11-14', 4380)).toBe('jeu. 14 nov. 2024 · jusqu\'à 4\u00a0380 m')
 expect(dayLineText('de', '2024-11-14', 4380)).toBe('Do. 14. Nov. 2024 · bis 4.380 m')
 expect(km('fr', 3.4)).toBe('3,4 km'); expect(km('en', 3.4)).toBe('3.4 km')
-expect(copyLine('ne', 'Atish')).toBe('Atishको प्रति')
+expect(copyLine('ne', 'Anita')).toBe('Anitaको प्रति')
 expect(volumeLine('es', 2, 7, 12)).toBe('Volumen 2 · Días 7–12')
 // English matches today's functions for a spread of dates (import the current shortDate/formatRange/dayLine/chapterDates and compare).
 ```

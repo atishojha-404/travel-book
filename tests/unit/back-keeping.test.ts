@@ -33,7 +33,7 @@ const its = items(12)
 const names = (n: number) => ['Asha', 'Ben', 'Chitra', 'Dev', 'Eva', 'Fay', 'Gil'].slice(0, n).map((name, i) => ({ id: `c${i}`, name }))
 function unbuilt(n = 12, patch: Partial<Book> = {}): Book {
   const photos = items(n)
-  return { ...newBook('Goa 2024', 'Atish'), crew: names(4), photos: photos.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: photos.map((i) => i.id), ...patch }
+  return { ...newBook('Goa 2024', 'Anita'), crew: names(4), photos: photos.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: photos.map((i) => i.id), ...patch }
 }
 const trimOf = (preset: string): Book['trim'] => (preset === 'narrow' ? { w: 150, h: 220, preset: 'custom' } : { w: PAGE_PRESETS[preset].w, h: PAGE_PRESETS[preset].h, preset })
 const built = (preset = '8in', patch: Partial<Book> = {}, n = 12) => autoLayout(unbuilt(n, { trim: trimOf(preset), ...patch }), items(n))

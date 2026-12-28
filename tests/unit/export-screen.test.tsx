@@ -15,7 +15,7 @@ import type { ShareResult } from '../../src/platform/share'
 afterEach(() => cleanup())
 
 function book(): Book {
-  const b = newBook('Langtang', 'Atish')
+  const b = newBook('Langtang', 'Anita')
   b.crew = [{ id: 'a', name: 'Sita' }, { id: 'b', name: 'Ram' }]
   b.pages = Array.from({ length: 8 }, (_, i) => ({ id: `p${i}`, kind: i ? 'content' as const : 'cover' as const, background: 'lined' as const, elements: [] }))
   return b

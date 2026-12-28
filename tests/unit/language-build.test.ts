@@ -32,7 +32,7 @@ function items(): MediaItem[] {
 }
 const member = (i: number, extra: Partial<CrewMember> = {}): CrewMember => ({ id: `m${i}`, name: `Person ${i}`, ...extra })
 function bookOf(lang?: Exclude<LangId, 'en'>, crew: CrewMember[] = [member(1), member(2), member(3)]): Book {
-  const b = newBook('Trip', 'Atish')
+  const b = newBook('Trip', 'Anita')
   const its = items()
   const place = (i: number) => (i < 4 ? 'Paris' : 'Rome')
   return {

@@ -30,7 +30,7 @@ const assets: AssetSource = { photoUrl: async () => null, userStickerUrl: async 
 const pg = (id: string): Page => ({ id, kind: 'content', background: 'lined', elements: [] })
 
 function setup() {
-  const book: Book = { ...newBook('Annapurna', 'Atish'), pages: [pg('p1'), pg('p2'), pg('p3'), pg('p4')] }
+  const book: Book = { ...newBook('Annapurna', 'Anita'), pages: [pg('p1'), pg('p2'), pg('p3'), pg('p4')] }
   let api!: ReturnType<typeof useBook>
   function Probe() { api = useBook(); return null }
   const r = render(
@@ -77,7 +77,7 @@ describe('Add piece menu', () => {
     expect(t.queryByRole('menu')).toBeNull()
     const [p] = t.pieces()
     expect(t.pieces()).toHaveLength(1)
-    expect(p).toMatchObject({ kind: 'boarding', rotation: 0, color: STYLES.diary.stamp[0], fields: { from: 'KTM', to: 'PKR', flight: 'YT 671', seat: '12A', name: 'Atish' } })
+    expect(p).toMatchObject({ kind: 'boarding', rotation: 0, color: STYLES.diary.stamp[0], fields: { from: 'KTM', to: 'PKR', flight: 'YT 671', seat: '12A', name: 'Anita' } })
     expect(p.box).toMatchObject({ w: PIECE_SIZE.boarding.w, h: PIECE_SIZE.boarding.h })
     expect(t.container.querySelector(`[data-testid="el"][data-id="${p.id}"]`)!.getAttribute('data-selected')).toBe('true')
     expect(t.inspector().getByRole('heading', { name: 'Boarding pass' })).toBeTruthy()

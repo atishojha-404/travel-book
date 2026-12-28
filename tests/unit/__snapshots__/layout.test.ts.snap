@@ -293,7 +293,7 @@ exports[`layout > autoLayout of a fresh book is unchanged 1`] = `
         "role": "dedication-signature",
         "rotation": 0,
         "sizePt": 22,
-        "text": "— Atish",
+        "text": "— Anita",
         "type": "text",
       },
     ],

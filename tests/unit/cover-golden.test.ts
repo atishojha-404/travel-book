@@ -2,7 +2,8 @@
 // styles must keep building, switching, restyling and printing exactly as recorded in tests/fixtures/cover-golden.json.
 // The record is hashes, one per book, step and page, so a failure names all three. It is never re-recorded to make
 // a change pass. (It was written by running this file with RECORD_COVER_GOLDEN=1.) Only the friends' copies of Kraft and
-// Illustrated were recorded anew, when the name on them got its paper label; every other entry is as first written.
+// Illustrated were recorded anew, when the name on them got its paper label, and the dedication pages, when the sample
+// author got an example name (the same code still passed the old record); every other entry is as first written.
 import { createHash } from 'node:crypto'
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream, type PDFObject } from 'pdf-lib'
@@ -49,7 +50,7 @@ const items: MediaItem[] = Array.from({ length: 8 }, (_, i) => ({
 
 function build(style: StyleId, design: CoverDesign): Book {
   const b: Book = {
-    ...newBook('Goa 2024', 'Atish'), theme: style,
+    ...newBook('Goa 2024', 'Anita'), theme: style,
     cover: { design, ...(design === 'cloth' ? { clothColor: '#6e2a35' } : {}), ...(design === 'illustrated' ? { illustration: 'beach' as const } : {}) },
     crew: [{ id: 'c1', name: 'Asha' }, { id: 'c2', name: 'Ben' }],
     photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: items.map((i) => i.id),

@@ -17,7 +17,7 @@ const items: MediaItem[] = Array.from({ length: 8 }, (_, i) => ({
 }))
 const m = (id: string, name: string, extra: Partial<CrewMember> = {}): CrewMember => ({ id, name, ...extra })
 const built = (crew: CrewMember[] = [m('1', 'Asha'), m('2', 'Ben')]): Book =>
-  autoLayout({ ...newBook('Goa', 'Atish'), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: items.map((i) => i.id), crew }, items)
+  autoLayout({ ...newBook('Goa', 'Anita'), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: items.map((i) => i.id), crew }, items)
 const page = (b: Book, kind: PageKind) => b.pages.find((p) => p.kind === kind)!
 const mine = (id = 'mine'): Element => ({ id, type: 'sticker', stickerId: 'tw:1f3d4', rotation: 0, box: { x: -3, y: -3, w: 216, h: 216 } })
 /** `b` with a thing as large as the page put behind everything on it. */

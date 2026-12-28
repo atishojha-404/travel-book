@@ -22,7 +22,7 @@ const settings: BookletSettings = { quality: 'print', perPerson: false, includeP
 const colour = (i: number) => `#${(0x100000 + i * 7).toString(16)}`
 const page = (i: number, elements: Element[] = []): Page => ({ id: uid(), kind: i ? 'content' : 'cover', background: 'plain', paperColor: colour(i), elements })
 function bookOf(n: number, trim = { w: 203.2, h: 203.2 }): Book {
-  const b = newBook('Trip', 'Atish')
+  const b = newBook('Trip', 'Anita')
   b.trim = { ...trim, preset: 'custom' }
   b.pages = Array.from({ length: n }, (_, i) => page(i))
   return b

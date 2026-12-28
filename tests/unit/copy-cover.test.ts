@@ -29,7 +29,7 @@ function items(n: number): MediaItem[] {
   }))
 }
 function laidOut(trim: Book['trim'] = newBook('x', 'y').trim, margins: Partial<Pick<Book, 'safe' | 'gutterSafe' | 'theme'>> = {}): Book {
-  const b = { ...newBook('Goa 2024', 'Atish'), trim, ...margins }
+  const b = { ...newBook('Goa 2024', 'Anita'), trim, ...margins }
   const its = items(8)
   return autoLayout({ ...b, photos: its.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: its.map((i) => i.id) }, its)
 }

@@ -15,7 +15,7 @@ const pg = (id: string): Page => ({ id, kind: 'content', background: 'lined', el
 const LINK = 'https://youtu.be/x'
 
 function setup() {
-  const book: Book = { ...newBook('Annapurna', 'Atish'), pages: [pg('p1'), pg('p2'), pg('p3'), pg('p4')] }
+  const book: Book = { ...newBook('Annapurna', 'Anita'), pages: [pg('p1'), pg('p2'), pg('p3'), pg('p4')] }
   let api!: ReturnType<typeof useBook>
   function Probe() { api = useBook(); return null }
   const r = render(

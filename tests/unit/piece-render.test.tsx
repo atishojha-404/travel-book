@@ -33,7 +33,7 @@ afterEach(cleanup)
 const boarding: Piece = {
   id: 'bp', type: 'piece', kind: 'boarding', rotation: 0, color: '#2a8c82',
   box: { x: 10, y: 20, w: PIECE_SIZE.boarding.w, h: PIECE_SIZE.boarding.h },
-  fields: { from: 'KTM', to: 'PKR', flight: 'YT 671', seat: '12A', date: '3 Nov', name: 'Atish' },
+  fields: { from: 'KTM', to: 'PKR', flight: 'YT 671', seat: '12A', date: '3 Nov', name: 'Anita' },
 }
 
 function bookWith(elements: Element[], theme: StyleId = 'diary'): Book {

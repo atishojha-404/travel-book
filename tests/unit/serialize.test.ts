@@ -12,7 +12,7 @@ const crop = { x: 0, y: 0, w: 1, h: 1 }
 
 function sample(): Book {
   return {
-    ...newBook('Goa', 'Atish'),
+    ...newBook('Goa', 'Anita'),
     dateRange: ['2024-11-02', '2024-11-04'],
     photos: [
       { id: 'a.jpg', relPath: 'a.jpg', size: 100, takenAt: '2024-11-02T08:00:00' },

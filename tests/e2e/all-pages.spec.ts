@@ -128,6 +128,8 @@ test('a finger: a swipe scrolls, a hold takes the page up, and the buttons do it
   await touch('touchEnd')
   await expect.poll(top).toBeGreaterThan(40)
   expect(await order(view)).toBe(START)
+  // The page glides on after a swipe, and would go on over a scroll set meanwhile.
+  await scroller.evaluate((e) => new Promise<void>((done) => { let last = -1, still = 0; const look = () => { still = e.scrollTop === last ? still + 1 : 0; last = e.scrollTop; if (still > 20) done(); else requestAnimationFrame(look) }; look() }))
   await scroller.evaluate((e) => { e.scrollTop = 0 })
   await expect.poll(top).toBe(0)
   const a = await at(go(view, 'a'), 0.5), to = await at(go(view, 'l'), 0.1)
@@ -192,6 +194,24 @@ test('a second click or tap belongs to the first: what comes under it is not pre
     }
     await page.context().close()
   }
+})
+
+test('after a double click the keys and assistive tools still press', async ({ browser }, info) => {
+  const page = await openBook(browser, info.outputPath('trip'), [1440, 900]), view = page.getByTestId('pages-view')
+  const twice = async (l: Locator) => { const [x, y] = await at(l, 0.5); await page.mouse.dblclick(x, y, { delay: 20 }) }
+  await twice(page.getByRole('button', { name: 'All pages' }))
+  await expect(view).toBeVisible()
+  await page.waitForTimeout(700)
+  await go(view, 'a').focus()
+  await page.keyboard.press('Enter')
+  await expect(view).toHaveCount(0)
+  await page.getByRole('button', { name: 'All pages' }).focus()
+  await page.keyboard.press('Enter')
+  await twice(go(view, 'a'))
+  await expect(view).toHaveCount(0)
+  // Straight away, with no press of the mouse between: what a screen reader sends.
+  await page.getByRole('button', { name: 'All pages' }).evaluate((b) => (b as HTMLElement).click())
+  await expect(view).toBeVisible()
 })
 
 test('held, slipped or let go after Escape: nothing moves, and nothing opens', async ({ browser }, info) => {

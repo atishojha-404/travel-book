@@ -18,11 +18,17 @@ export function guardPress(click?: { detail: number; clientX: number; clientY: n
   let down = false
   const onPress = (e: Event) => {
     const at = e instanceof MouseEvent ? e : (e as TouchEvent).changedTouches[0]
-    if (!at || !pressed) return
+    // Enter, Space and assistive tools send a click that counts no presses: it is one of its own.
+    if (!at || !pressed || (e.type === 'click' && !(e as MouseEvent).detail)) return
     const starts = e.type === 'pointerdown' || e.type === 'mousedown' || e.type === 'touchstart'
     const near = Math.hypot(at.clientX - click.clientX, at.clientY - click.clientY) <= NEAR
     if (starts) down = near && performance.now() < until
-    if (down) { stop(e); until = performance.now() + SOON_MS } else if (starts || performance.now() >= until) finish()
+    if (down) {
+      stop(e)
+      until = performance.now() + SOON_MS
+      // The press ends with its click, and the double click that comes with that.
+      if (e.type === 'click') setTimeout(() => { down = false })
+    } else if (starts || performance.now() >= until) finish()
   }
   const onKey = (e: KeyboardEvent) => { if (pressed) return; if (e.repeat) stop(e); else finish() }
   const finish = () => {

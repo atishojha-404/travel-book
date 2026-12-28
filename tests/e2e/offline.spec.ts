@@ -79,7 +79,11 @@ function inKathmandu(to: string): string {
 async function exportPdf(page: Page) {
   await step(page, 'Export'); await page.getByRole('radio', { name: /^Screen/ }).check()
   const dl = page.waitForEvent('download'); await page.getByRole('button', { name: 'Export PDFs' }).click()
-  return PDFDocument.load(readFileSync(await (await dl).path())) // one copy: not zipped
+  // An export that fails says why, and no download comes of it.
+  const words = page.getByRole('alert').getByTestId('export-status')
+  const failed = words.waitFor({ timeout: 0 }).then(async () => { throw new Error(`The export failed: ${await words.textContent()}`) })
+  dl.catch(() => {}); failed.catch(() => {})
+  return PDFDocument.load(readFileSync(await (await Promise.race([dl, failed])).path())) // one copy: not zipped
 }
 
 for (const [where, A, B] of [['at the root', 'rootA', 'rootB'], ['under /travel-book/', 'A', 'B']] as const) {
@@ -289,6 +293,24 @@ test('withdrawn, it is all gone, and what other sites here have is not', async (
   await expect.poll(() => stores(next)).toEqual(['their things']); await next.reload(); await shows(next, 'W')
   expect(await next.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).map((r) => new URL(r.scope).pathname))).toEqual(['/other-site/'])
   await expect(next.getByRole('button', { name: 'Continue Goa' })).toBeVisible()
+})
+
+test('an export whose worker is lost on the way starts another, and one that gets no answer can be cancelled', async ({ browser }) => {
+  const c = await person(browser)
+  // The request of the first worker is never answered, as Chrome can do while one version takes over from another.
+  await c.addInitScript(() => {
+    const Real = Worker; let lost = false
+    window.Worker = class extends Real { constructor(url: string | URL, o?: WorkerOptions) { const lose = o?.name === 'export' && !lost; if (lose) lost = true; super(lose ? 'never.js' : url, o) } }
+  })
+  const page = await kept(c, 'A'); site.meddle = (p) => (p === 'never.js' ? 'hang' : undefined)
+  await makeTrip(page, 'Goa', SIX.slice(0, 2)); await buildBook(page)
+  expect((await exportPdf(page)).getPageCount() % 4).toBe(0); expect(site.asked).toContain('never.js')
+  // Now nothing is kept, and the server takes the connection and says nothing.
+  await page.reload(); await page.getByRole('button', { name: 'Continue Goa' }).click(); await expect(page.getByTestId('editor')).toBeVisible(); await step(page, 'Export')
+  await page.evaluate(async () => { for (const n of await caches.keys()) { const s = await caches.open(n); for (const r of await s.keys()) await s.delete(r) } })
+  site.meddle = () => 'hang'
+  await page.getByRole('button', { name: 'Export PDFs' }).click(); await expect(page.getByTestId('export-status')).toHaveText('Loading fonts and the PDF writer…')
+  await page.getByRole('button', { name: 'Cancel' }).click(); await expect(page.getByTestId('export-status')).toHaveText('Export cancelled.')
 })
 
 test('with the data saver on it waits for a press', async ({ browser }) => {

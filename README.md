@@ -133,7 +133,7 @@ app; the browser asks whether to delete its data as well.
    - **All pages** (toolbar, or **Page** on a phone) shows the whole book. Press a page to go to it. Drag a page to
      move it (on a phone, hold it first), or tick pages and use **Earlier**, **Later**, **Move to…**, **Duplicate**,
      **Add page** and **Delete**. A page keeps its day and heading when it moves.
-   - While you drag, things catch on each other's edges and middles, and pink lines show on what. Hold Ctrl or Alt to
+   - While you drag, things catch on each other's edges and middles, and pink lines show on what. Hold Ctrl, Cmd or Alt to
      move freely, or untick **Line up** (**More** on a phone).
    - Shift + click selects several things, and so does a box drawn on empty paper, or **Select several** (under **Page**
      on a phone) and then a tap on each. **Arrange** lines them up, spaces, orders and copies them. Ctrl+C, X, V and A work too.

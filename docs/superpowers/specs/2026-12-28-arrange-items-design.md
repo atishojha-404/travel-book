@@ -37,12 +37,26 @@ the middle of the page catches edges too. Two lines near each other share the ro
 there is always a free place between. A line the thing already stood on, or near, when the drag began holds it only from
 half that distance until it has been left behind: so a photo that sits on a line can still be moved by half a millimetre.
 A photo also catches on the bleed line, where one that fills the page has to end.
-A resize that keeps the shape catches on the nearer of the two lines only.
+A resize never takes the corner further than the catch from where the hand has it: a line just beside a flat or turned thing
+may be centimetres away along its length, and then doesn't hold it. Two lines hold at once only within that distance; else,
+and for a thing that keeps its shape, the one that moves the corner less.
 
 **In front and behind.** The order is that of the list of elements, as always, so nothing new is saved. Forward and
 Backward pass the next thing that *touches* it, as passing one elsewhere on the page would look like nothing had happened.
 A photo's own tape goes with it. The photo across both pages stays behind everything. Until now a selected thing was
-drawn in front while it was selected; it is now shown where it is, with its outline and handles on top.
+drawn in front while it was selected; it is now shown where it is, with its outline and handles on top, during a drag too.
+
+**Behind the app's things.** What was put behind them stays there wherever the app makes them anew: a friend's copy of the
+dedication, Refill the back cover, the crew and dedication pages after an edit, the photos of either cover in another design.
+One rule (`core/stack.ts`): the app's things come in the app's order; each of the person's stays behind all it was behind, and
+as near as that allows to what it was on; what nothing of the app's covered stays on top. A page nobody reordered comes out as
+it did before. Two things to know: something put *between* two of the app's whose own order was changed too may end behind both,
+and a crew stamp the person reworded lies over the app's new one, as ever, unless it was moved from its place in the order.
+The print check doesn't look for words that a photo covers, in the book or in a copy.
+
+**What a press is on.** A selected thing under others can be dragged by its covered middle: a clear layer in front takes the
+press. With Shift or Ctrl a press is on what is seen in front there, and while several are selected or being chosen that
+layer takes none. Shift or Ctrl adds by a *click*; a drag begun so on a thing not selected moves that alone and freely.
 
 **What a copy is.** A copy is the person's own thing. The app knows its own by their *role* (the title, a day's heading, a
 friend's note, a crew face...) and rewrites, replaces or counts them by it; two of one role would be changed or removed
@@ -59,8 +73,16 @@ together. So a copy has a new id and no role:
 | The photo across both pages | the whole photo on one page, in the same shape, as wide as the safe area. It can't be cut, moved, reordered or selected with others |
 
 **Cut** takes things away as Delete does. Pasted on the same page, or on another of the same kind and day, they are the very
-same again, roles and all, as long as they are not back already (by Undo, or because the app made a new one). A writing
+same again, roles and all, as long as nothing has their role now that wasn't there when they were cut: by Undo, or because
+the app made another, whatever that says or shows. That goes for the page, for a day for all of its pages, for a friend's
+note for the whole book; a cover's photo also needs those it was laid out with. Otherwise they are copies. A writing
 prompt and its answer are so only on their own page, which they share.
+
+**What was copied is pasted as of now.** The app's own words come in the book's present language, and a cut title with the
+book's present name.
+
+**The crew stamp** has no role; the app knows it by its record or its first word. A copy's id ends in `.copy`, which tells the two
+apart in any order. Older copies of the app take it for an id like any other.
 
 **Where a paste lands.** On the page in use, in front, in the same place. If that would hide a thing of the same size (the
 original, or an earlier copy), 5 mm further, on the side where it stays inside the safe area. On a page of the other side
@@ -69,7 +91,8 @@ would be off the page (another page size since) is brought back onto it.
 
 **The clipboard is the app's own.** It lives as long as the trip is open, through Pick, Crew and Export, and goes with it.
 Nothing is read from or put on the system's. In text fields Ctrl + C, X, V and A are the browser's, and so is Ctrl + C while
-words are marked.
+words are marked; what was marked before something was selected no longer is. The keys go by the letter, and where the letters
+are not Latin by the place of the key.
 
 **Fingers.** Nothing about them changes until Select several is pressed. Then a tap adds or takes out; swipes, zooming and
 dragging the selected things stay the same. A tap on paper keeps the selection. Done ends it.
@@ -84,6 +107,7 @@ remembered in the browser.
 - `core/snap.ts`: lines, catching and equal distances: pure arithmetic. The lines are worked out once as a drag begins.
 - `core/arrange.ts`: moving, removing, ordering, lining up and spacing several, each one `Op`.
 - `core/clipboard.ts`: what a copy is, and where it lands.
+- `core/stack.ts`: the order of a page whose own things the app makes anew.
 - `ui/Editor/dragStore.ts`: what a drag shows meanwhile (the guide lines, how far a group has gone), outside React's state,
   so that a move draws only what moves.
 - `ui/Editor/useArrange.ts`: the commands and their words; `ArrangeFields.tsx`: their buttons; `SeveralBar.tsx`: the bar on

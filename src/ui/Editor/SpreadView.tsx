@@ -3,7 +3,7 @@
 import type { DragEvent, Ref } from 'react'
 import type { StrokeMm } from '../../core/doodle'
 import type { Book, Element, Page } from '../../core/model'
-import { meets } from '../../core/arrange'
+import { meets, type Placed } from '../../core/arrange'
 import { isPanoramaHalf } from '../../core/layout/panorama'
 import { PageView, PRINT_PREVIEW_FILTER } from '../render/PageView'
 import { STICKER_MIME } from '../stickers'
@@ -73,8 +73,9 @@ export function SpreadView({ book, sheet, spread, scale, showGuides, selection, 
   const isSelected = (page: Page, el: Element) => selection?.pageId === page.id && selection.ids.includes(el.id)
   const group = selection && (picking || selection.ids.length > 1) ? selection.ids : null
   const lasso = useLassoDrag(scale, onLasso)
-  /** Something in front of it lies over it. */
-  const covered = (page: Page, el: Element) => page.elements.slice(page.elements.indexOf(el) + 1).some((o) => meets(el, o))
+  /** Whether something in front of it lies over it where it is now; those selected with it have come the same way. */
+  const covered = (page: Page, el: Element) => (at: Placed, by: { dx: number; dy: number } | null) => page.elements.slice(page.elements.indexOf(el) + 1)
+    .some((o) => meets(at, by && isSelected(page, o) ? { ...o, box: { ...o.box, x: o.box.x + by.dx, y: o.box.y + by.dy } } : o))
   const view = (page: Page) => (
     <PageView key={page.id} page={page} book={book} scale={scale} showGuides={showGuides} dim={dim} data-active={active === page.id || undefined}
       style={{ boxShadow: 'var(--tb-spread-shadow)', outline: active === page.id ? '2px solid #2f6fd6aa' : undefined }}
@@ -103,7 +104,7 @@ export function SpreadView({ book, sheet, spread, scale, showGuides, selection, 
       }}
       renderElement={(el, content) => (
         <ElementBox el={el} pageId={page.id} scale={scale}
-          selected={isSelected(page, el)} group={isSelected(page, el) ? group : null} picking={picking} covered={isSelected(page, el) && covered(page, el)} keepShape={keepShape && canKeepShape(el)} lineUp={lineUp} drawing={!!drawing} dim={dim} autoEdit={autoEdit === el.id} onAutoEdit={onAutoEdit} onEditText={onEditText && (() => onEditText(el))}
+          selected={isSelected(page, el)} group={isSelected(page, el) ? group : null} picking={picking} covered={covered(page, el)} keepShape={keepShape && canKeepShape(el)} lineUp={lineUp} drawing={!!drawing} dim={dim} autoEdit={autoEdit === el.id} onAutoEdit={onAutoEdit} onEditText={onEditText && (() => onEditText(el))}
           onSelect={() => onSelect({ pageId: page.id, elId: el.id })}
           onToggle={() => onToggle({ pageId: page.id, elId: el.id })}
           onFinishAnswer={onFinishAnswer && ((v) => onFinishAnswer(page.id, el.id, v))}>

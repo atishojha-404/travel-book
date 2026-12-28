@@ -110,6 +110,78 @@ test('a selected thing is seen behind what covers it, and can still be taken by 
   await page.context().close()
 })
 
+// The words and the sticker lie on the photo, which is chosen first.
+const ON_IT = [photo('p', 30, 30, 120, 90, 6), words('w', 50, 60), sticker('s', 110, 50)]
+const freePart = async (page: Page): Promise<[number, number]> => { const [x, y] = await middle(page, 'p'), k = await perMm(page); return [x - 10 * k, y + 20 * k] }
+
+test('the mouse: what lies on a selected photo is added to it, and is what a press takes', async ({ browser }, info) => {
+  const page = await openAt(browser, info.outputPath('trip'), [1440, 900], ON_IT)
+  for (const key of ['Shift', 'Control']) {
+    await page.mouse.click(...(await freePart(page)))
+    await expect(selected(page)).toHaveCount(1)
+    await page.keyboard.down(key)
+    await page.mouse.click(...(await middle(page, 'w'))); await expect(selected(page)).toHaveCount(2)
+    await page.mouse.click(...(await middle(page, 's'))); await expect(selected(page)).toHaveCount(3)
+    await page.mouse.click(...(await middle(page, 'w'))); await expect(selected(page)).toHaveCount(2)
+    await expect(el(page, 'w')).not.toHaveAttribute('data-selected', 'true')
+    await page.mouse.click(...(await freePart(page))); await expect(el(page, 'p')).not.toHaveAttribute('data-selected', 'true')
+    await page.keyboard.up(key)
+    await page.keyboard.press('Escape')
+  }
+  // With several selected a plain click takes what is seen there.
+  await page.mouse.click(...(await freePart(page)))
+  await page.keyboard.down('Shift'); await page.mouse.click(...(await middle(page, 's'))); await page.keyboard.up('Shift')
+  await page.mouse.click(...(await middle(page, 'w')))
+  await expect(selected(page)).toHaveCount(1); await expect(el(page, 'w')).toHaveAttribute('data-selected', 'true')
+  await page.context().close()
+})
+
+test('the mouse: a drag with Ctrl or Shift of what lies on a selected photo moves that alone', async ({ browser }, info) => {
+  const page = await openAt(browser, info.outputPath('trip'), [1440, 900], ON_IT)
+  for (const key of ['Control', 'Shift']) {
+    await page.mouse.click(...(await freePart(page)))
+    const seen = async () => (await el(page, 'p').getByTestId('el-clip').boundingBox())!
+    const p = await seen(), s = await box(page, 's'), [x, y] = await middle(page, 's')
+    await page.keyboard.down(key)
+    await page.mouse.move(x, y); await page.mouse.down(); await page.mouse.move(x + 17, y - 33, { steps: 6 }); await page.mouse.up()
+    await page.keyboard.up(key)
+    const s1 = await box(page, 's'), p1 = await seen()
+    expect(s1.x - s.x).toBeCloseTo(17, 0); expect(s1.y - s.y).toBeCloseTo(-33, 0)
+    expect(Math.abs(p1.x - p.x) + Math.abs(p1.y - p.y)).toBeLessThan(0.1)
+    await expect(selected(page)).toHaveCount(1); await expect(el(page, 's')).toHaveAttribute('data-selected', 'true')
+  }
+  await page.context().close()
+})
+
+test('by finger: with Select several, what lies on a selected photo is added to it', async ({ browser }, info) => {
+  const page = await openAt(browser, info.outputPath('trip'), [390, 844], ON_IT), bar = page.getByRole('toolbar')
+  await page.touchscreen.tap(...(await freePart(page)))
+  await expect(selected(page)).toHaveCount(1)
+  await bar.getByRole('button', { name: 'Arrange' }).tap()
+  await page.getByRole('button', { name: 'Select several' }).tap()
+  await page.touchscreen.tap(...(await middle(page, 'w'))); await expect(selected(page)).toHaveCount(2)
+  await page.touchscreen.tap(...(await middle(page, 's'))); await expect(selected(page)).toHaveCount(3)
+  await page.touchscreen.tap(...(await middle(page, 'w'))); await expect(selected(page)).toHaveCount(2)
+  await page.context().close()
+})
+
+test('a flat thing beside a photo is made longer evenly, by mouse and by finger', async ({ browser }, info) => {
+  const flat = (type: 'doodle' | 'tape'): Element => ({ id: 'f', type, rotation: 0, box: { x: 30, y: 21, w: 60, h: 6 }, ...(type === 'doodle' ? { strokes: [{ color: '#222222', width: 0.02, pts: [0, 0.5, 1, 0.5] }] } : { color: '#f4d03f' }) } as Element)
+  for (const [n, size] of ([[1440, 900], [390, 844]] as const).entries()) {
+    const page = await openAt(browser, info.outputPath(`trip${n}`), size, [photo('p', 30, 30, 120, 90), flat(n ? 'tape' : 'doodle'), sticker('s', 150, 150)])
+    if (n) await page.touchscreen.tap(...(await middle(page, 'f'))); else await page.mouse.click(...(await middle(page, 'f')))
+    const h = (await el(page, 'f').locator('[data-handle=se]').boundingBox())!, x = h.x + h.width / 2, y = h.y + h.height / 2, w = (await box(page, 'f')).width
+    const cdp = await page.context().newCDPSession(page), touch = (type: 'touchStart' | 'touchMove' | 'touchEnd', at?: number) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: at === undefined ? [] : [{ x: at, y }] })
+    if (n) await touch('touchStart', x); else { await page.mouse.move(x, y); await page.mouse.down() }
+    for (let d = 4; d <= 60; d += 4) {
+      if (n) await touch('touchMove', x + d); else await page.mouse.move(x + d, y)
+      expect(Math.abs((await box(page, 'f')).width - w - d), `${size} ${d}`).toBeLessThanOrEqual(8)
+    }
+    if (n) await touch('touchEnd'); else await page.mouse.up()
+    await page.context().close()
+  }
+})
+
 test('by finger: Select several, taps, a drag of all, and a copy from the bar', async ({ browser }, info) => {
   const page = await openAt(browser, info.outputPath('trip'), [390, 844]), bar = page.getByRole('toolbar')
   await bar.getByRole('button', { name: 'Page', exact: true }).tap()

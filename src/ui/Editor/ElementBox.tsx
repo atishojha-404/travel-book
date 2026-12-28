@@ -4,9 +4,9 @@
 // Drags preview locally and commit a single op on release, so each gesture is one undo step;
 // pointer travel under DRAG_THRESHOLD_PX is a click, not a gesture.
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
-import type { Box, Element, StyleId } from '../../core/model'
+import type { Box, Element, Mm, StyleId } from '../../core/model'
 import { CORNER_SIGN, pinCorner, type Corner } from '../../core/corner'
-import { around, moveElements, seenBox } from '../../core/arrange'
+import { around, moveElements, seenBox, type Placed } from '../../core/arrange'
 import { updateElement } from '../../core/ops'
 import { finishAnswer } from '../../core/prompts'
 import { isPanoramaHalf } from '../../core/layout/panorama'
@@ -33,7 +33,7 @@ const RING = '0 0 0 1.5px #2f6fd6'
 const LOOK = { width: HANDLE_LOOK, height: HANDLE_LOOK, background: '#fff', border: '1.5px solid #2f6fd6', boxSizing: 'border-box' } as const
 
 
-type Gesture = { /** The pointer it is of: another, such as a palm, has no part in it. */ id: number; px: number; py: number; active: boolean; /** What moves together. */ group?: readonly string[]; /** What a press that moves nothing does as it ends. */ click?(): void; /** Lining up, once it moves. */ move?: ReturnType<typeof startMove>; resize?: ReturnType<typeof startResize> } & (
+type Gesture = { /** The pointer it is of: another, such as a palm, has no part in it. */ id: number; px: number; py: number; active: boolean; /** What moves together. */ group?: readonly string[]; /** What a press that moves nothing does as it ends. */ click?(): void; /** Begun with a key that adds, on a thing not selected: it is dragged alone, and freely while that is held. */ alone?: boolean; /** Lining up, once it moves. */ move?: ReturnType<typeof startMove>; resize?: ReturnType<typeof startResize> } & (
   | { kind: 'move'; x0: number; y0: number }
   | { kind: 'rotate'; cx: number; cy: number; from: number }
   | { kind: 'resize'; corner: Corner; x0: number; y0: number })
@@ -75,8 +75,8 @@ interface Props {
   group?: readonly string[] | null
   /** Each press adds it to the selection or takes it out, as with Shift. */
   picking?: boolean
-  /** Something else lies over it: it stays behind that while it is selected. */
-  covered?: boolean
+  /** Whether something else lies over it where it is now, the selected ones having been dragged `by` together: it is shown behind that. */
+  covered?(at: Placed, by: { dx: Mm; dy: Mm } | null): boolean
   /** A finger's resize keeps its proportions (a mouse has Shift). */
   keepShape?: boolean
   /** It catches on what is beside it while it is dragged or resized. */
@@ -99,7 +99,13 @@ interface Props {
   children: ReactNode
 }
 
-export function ElementBox({ el, pageId, scale, selected, group = null, picking = false, covered = false, keepShape = false, lineUp = false, drawing = false, dim, autoEdit = false, onAutoEdit, onEditText, onSelect, onToggle = onSelect, onFinishAnswer, children }: Props) {
+/** The thing seen in front where a press is; the layers that selected things are held by are not seen. */
+function seenAt(e: { clientX: number; clientY: number }): HTMLElement | null {
+  const on = document.elementsFromPoint?.(e.clientX, e.clientY).find((n) => !n.closest('[data-front]') && n.closest('[data-testid="el"]'))
+  return on?.closest<HTMLElement>('[data-testid="el"]') ?? null
+}
+
+export function ElementBox({ el, pageId, scale, selected, group = null, picking = false, covered, keepShape = false, lineUp = false, drawing = false, dim, autoEdit = false, onAutoEdit, onEditText, onSelect, onToggle = onSelect, onFinishAnswer, children }: Props) {
   const { apply, book } = useBook()
   const touch = useTouch()
   const root = useRef<HTMLDivElement>(null)
@@ -132,15 +138,20 @@ export function ElementBox({ el, pageId, scale, selected, group = null, picking 
   function onPointerDown(e: PointerEvent<HTMLDivElement>) {
     if (e.button !== 0 || editing || drawing) return
     if (isFinger(e) && !selected) return // a tap selects it (see useStageGestures); a finger drags only what is selected
+    const key = !isFinger(e) && isAdding(e), add = picking || key
+    // A press that adds is on what is seen there, which may lie on this one: its layer in front is only there to hold it by.
+    const seen = key && under ? seenAt(e) : null
+    if (seen && seen !== root.current) { e.stopPropagation(); seen.dispatchEvent(new window.PointerEvent('pointerdown', e.nativeEvent)); return }
     e.stopPropagation()
-    const add = picking || (!isFinger(e) && isAdding(e))
+    // With a key it is added by a click only: as a drag it is moved by itself, which is what holding Ctrl beforehand is for.
+    const alone = key && !picking && !selected && !locked
     // One of several, or one that is to be taken out, may be what they are dragged by: then nothing is chosen.
-    const click = !selected ? undefined : add ? onToggle : group ? onSelect : undefined
+    const click = alone ? onToggle : !selected ? undefined : add ? onToggle : group ? onSelect : undefined
     if (!click) { if (add) onToggle(); else onSelect() }
     root.current?.focus({ preventScroll: true })
     if (locked) { click?.(); return } // selects, but a panorama half cannot be dragged
     capture(e)
-    gesture.current = { click, id: e.pointerId, kind: 'move', x0: e.clientX, y0: e.clientY, px: e.clientX, py: e.clientY, active: false }
+    gesture.current = { click, alone, id: e.pointerId, kind: 'move', x0: e.clientX, y0: e.clientY, px: e.clientX, py: e.clientY, active: false }
   }
 
   type Start = { kind: 'rotate'; cx: number; cy: number; from: number } | { kind: 'resize'; corner: Corner; x0: number; y0: number }
@@ -159,11 +170,12 @@ export function ElementBox({ el, pageId, scale, selected, group = null, picking 
     if (!g.active) {
       g.active = true
       noteDragging(true)
+      if (g.alone) onSelect()
       if (g.kind === 'move' && group) g.group = group // as it is by now: the press may have added this one
     }
     if (g.kind === 'move') {
       let dx = (e.clientX - g.x0) / scale, dy = (e.clientY - g.y0) / scale
-      if (free(e)) showMarks(pageId, null)
+      if (free(e) || (g.alone && e.shiftKey)) showMarks(pageId, null)
       else {
         g.move ??= startMove(around(moved(g).map(seenBox)), beside(g).others, beside(g).paper, catchMm(scale))
         const held = g.move(dx, dy)
@@ -235,7 +247,7 @@ export function ElementBox({ el, pageId, scale, selected, group = null, picking 
 
   // A turned box is a layer of its own, which its handles can't leave to be over what covers it. So the box is left as it
   // is, and what is in it is turned.
-  const under = selected && covered && !locked, turn = rotation ? `rotate(${rotation}deg)` : undefined
+  const under = selected && !locked && !!covered?.({ box, rotation }, way), turn = rotation ? `rotate(${rotation}deg)` : undefined
 
   const handle = (corner: Corner) => {
     const [sx, sy] = CORNER_SIGN[corner]
@@ -271,6 +283,8 @@ export function ElementBox({ el, pageId, scale, selected, group = null, picking 
         boxShadow: selected && !locked && !under ? RING : undefined, zIndex: selected && !locked && !under ? 1 : undefined,
       }}>
       <TrimClip box={box} rotation={rotation} trim={book.trim} scale={scale} dim={dim} turn={under ? turn : undefined}>{children}</TrimClip>
+      {/* Several are not held by a layer in front: a press takes what is seen, and this one where it is seen. */}
+      {under && <div data-hit="" style={{ position: 'absolute', inset: 0, transform: turn, pointerEvents: drawing ? 'none' : 'auto' }} />}
       {selected && locked && (
         // The half's box runs into the bleed and the other page; the ring hugs the part on this page (box meets trim).
         <div data-testid="half-ring" style={{
@@ -282,7 +296,7 @@ export function ElementBox({ el, pageId, scale, selected, group = null, picking 
       )}
       {(selected || editing) && (
         // What is held is over everything on the page, also where the thing itself is behind another.
-        <div data-front="" style={{ position: 'absolute', inset: 0, ...(under ? { zIndex: 1, transform: turn, boxShadow: RING, pointerEvents: drawing ? 'none' : 'auto' } : {}) }}>
+        <div data-front="" style={{ position: 'absolute', inset: 0, ...(under ? { zIndex: 1, transform: turn, boxShadow: RING, pointerEvents: drawing || group ? 'none' : 'auto' } : {}) }}>
           {editing && <InlineEditor el={el} scale={scale} theme={book.theme} onDone={(v) => {
             setEditing(false)
             if (el.type === 'text' && el.role === 'prompt-answer') {

@@ -61,6 +61,22 @@ describe('order', () => {
     expect(t.el('b').style.zIndex).toBe('1')
     expect(t.el('a').style.transform).toBe('rotate(30deg)')
   })
+  it('while it is dragged it is shown where it will be: under what is in front of it', () => {
+    const t = setup({ p3: [st('a', 40, 40), st('b', 90, 40)] })
+    t.click('a'); expect(t.el('a').style.zIndex).toBe('1')
+    down(t.el('a')); move(t.el('a'), 48, 3); expect(t.el('a').style.zIndex).toBe('')
+    move(t.el('a'), 0, 40); expect(t.el('a').style.zIndex).toBe('1')
+    move(t.el('a'), 48, 3); up(t.el('a'), 48, 3); expect(t.el('a').style.zIndex).toBe('')
+    // Dragged along together, they lie as before.
+    t.click('b', { shiftKey: true }); down(t.el('a')); move(t.el('a'), 10, 40)
+    expect(t.el('a').style.zIndex).toBe(''); expect(t.el('b').style.zIndex).toBe('1')
+  })
+  it('of several none has a layer in front that takes the presses', () => {
+    const t = setup({ p3: [st('a', 40, 40), st('b', 45, 45), st('c', 100, 100)] })
+    t.click('a'); t.click('c', { shiftKey: true })
+    expect(t.el('a').querySelector<HTMLElement>('[data-front]')!.style.pointerEvents).toBe('none')
+    expect(t.el('a').querySelector<HTMLElement>('[data-hit]')!.style.pointerEvents).toBe('auto')
+  })
   it('has a drawer on a phone, which for half of a wide photo offers a copy only', () => {
     const t = setup({ p2: [half('l', 'left')], p3: [half('r', 'right'), st('a'), st('b')] }, PHONE)
     t.click('a'); press('Arrange')
@@ -98,6 +114,17 @@ describe('selecting several', () => {
     t.click('c')
     expect(t.selected()).toBe('c')
     expect(document.querySelectorAll('[data-handle]')).toHaveLength(5)
+  })
+  it.each(['shiftKey', 'ctrlKey', 'metaKey'])('a drag begun with %s is of that thing alone, and goes freely', (k) => {
+    const t = setup(FREE), held = { [k]: true }
+    t.click('a')
+    down(t.el('b'), held); expect(t.selected()).toBe('a')
+    // 0.4 mm beside the left side of `a`.
+    fireEvent.pointerMove(t.el('b'), { pointerId: 1, clientX: 100 - 5 * 42.6, clientY: 100, ...held })
+    expect(t.selected()).toBe('b')
+    fireEvent.pointerUp(t.el('b'), { pointerId: 1, clientX: 100 - 5 * 42.6, clientY: 100, ...held })
+    expect(t.selected()).toBe('b'); expect(t.box('b').x).toBeCloseTo(40.4, 9); expect(t.box('a').x).toBe(40)
+    expect(t.undoSteps()).toBe(1)
   })
   it('one press on the other page starts anew there', () => {
     const t = setup({ ...FREE, p2: [st('z')] })

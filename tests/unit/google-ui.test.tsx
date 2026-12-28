@@ -13,7 +13,7 @@ import { PickScreen } from '../../src/ui/PickScreen'
 import { BookProvider, useBook } from '../../src/ui/useBook'
 import { Workspace } from '../../src/ui/Workspace'
 import { reset } from './idb-maps'
-import { takeout } from '../fixtures/takeout'
+import { sidecar, takeout } from '../fixtures/takeout'
 import { zipFile } from '../fixtures/zip'
 
 beforeEach(() => { reset(); (window as { showDirectoryPicker?: unknown }).showDirectoryPicker = () => new Promise(() => {}); vi.stubGlobal('fetch', async () => new Response('[]')) })
@@ -155,6 +155,44 @@ describe('what is dropped with other things', () => {
     expect(over.defaultPrevented).toBe(true); expect(screen.queryByText('Drop the zip or the photos here')).toBeNull()
     await drop([jpg('a.jpg')])
     expect(screen.queryByRole('dialog', { name: 'Name your trip' })).toBeNull()
+  })
+})
+
+describe('a part that only says when photos of the trip were taken', () => {
+  const G = 'Takeout/Google Photos/', NOV = '2024-11-05T04:15:00'
+  const incoming = async () => import('../../src/platform/incoming')
+  async function dialog(first: Parameters<typeof zipFile>[1], second: Parameters<typeof zipFile>[1]) {
+    const { readZips } = await incoming(), { copyPhotos } = await import('../../src/platform/copyPhotos'), { getTrip } = await import('../../src/platform/trips'), { NewTripDialog } = await import('../../src/ui/NewTripDialog')
+    const t = await createTrip('Goa'), a = (await readZips([zipFile('takeout-20250110T101500Z-1-001.zip', first)])), took = a.take(a.folders.map((f) => f.key))
+    await copyPhotos(t, took.photos, { left: took.left, taken: took })
+    const kept = (await getTrip(t.id))!, onMake = vi.fn()
+    render(<NewTripDialog adding files={await readZips([zipFile('takeout-20250110T101500Z-1-002.zip', second)], { trip: kept })} here={kept.photos} onMake={onMake} onCancel={() => {}} />)
+    return { d: screen.getByRole('dialog', { name: 'Add from a zip' }), onMake }
+  }
+  const use = 'Use the dates and places'
+  it('can be used when its only photo has its edited copy here', async () => {
+    const { d, onMake } = await dialog([{ name: `${G}Goa/lake-edited.jpg`, data: 'edited' }], [{ name: `${G}Goa/lake.jpg`, data: 'lake' }, { name: `${G}Goa/lake.jpg.json`, data: sidecar('lake.jpg', NOV) }])
+    expect(d.textContent).toContain('There are no new photos to add, but the zip says when or where 1 photo of this trip was taken.')
+    expect(d.textContent).not.toContain('Choose at least one folder')
+    fireEvent.click(within(d).getByRole('button', { name: use }))
+    expect(onMake).toHaveBeenCalledOnce(); expect(onMake.mock.calls[0][1]).toEqual([]); expect(onMake.mock.calls[0][2].tells).toHaveLength(1)
+  })
+  it('can be used without a photo of its other albums', async () => {
+    const { d, onMake } = await dialog(['a', 'b'].map((n) => ({ name: `${G}Goa/${n}.jpg`, data: n.repeat(3) })), [
+      ...['a', 'b'].map((n) => ({ name: `${G}Goa/${n}.jpg.json`, data: sidecar(`${n}.jpg`, NOV) })), ...['Rome', 'Oslo'].map((n) => ({ name: `${G}${n}/${n}.jpg`, data: n })),
+    ])
+    expect((within(d).getByRole('button', { name: 'Add these photos' }) as HTMLButtonElement).disabled).toBe(false)
+    expect(d.textContent).toContain('The zip also says when or where 2 photos of this trip were taken.')
+    for (const b of within(d).getAllByRole('checkbox')) fireEvent.click(b)
+    expect(d.textContent).toContain('No folder is chosen, but the zip says when or where 2 photos of this trip were taken. You can use just that.')
+    fireEvent.click(within(d).getByRole('button', { name: use }))
+    expect(onMake.mock.calls[0][1]).toEqual([])
+  })
+  it('and one with nothing new says so', async () => {
+    const same = [{ name: `${G}Goa/lake.jpg`, data: 'lake' }, { name: `${G}Goa/lake.jpg.json`, data: sidecar('lake.jpg', NOV) }]
+    const { d } = await dialog([...same, { name: `${G}Goa/lake-edited.jpg`, data: 'edited' }], same)
+    expect(d.textContent).toContain('There is nothing in it that this trip has not got.')
+    expect((within(d).getByRole('button', { name: 'Add these photos' }) as HTMLButtonElement).disabled).toBe(true)
   })
 })
 

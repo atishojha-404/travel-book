@@ -1,6 +1,6 @@
 // Photos on their way into a trip kept in the browser: chosen ones as they are, or those in zips from Google Photos, read
 // from the zip one at a time only when they are copied.
-import { factsOf } from '../core/google/evidence'
+import { factsOf, factsOfAll } from '../core/google/evidence'
 import { baseOf, folderOf, MAX_JSON, readSidecar, type GoogleFacts } from '../core/google/sidecar'
 import { sortCalmly, type Found, type StandIns } from '../core/google/sort'
 import { isMediaPath, isVideoPath } from '../core/media'
@@ -150,7 +150,7 @@ export const NO_PHOTOS = 'There are no photos in it that the app can use (JPG, P
 /** So many folders without a photo are named. */
 const FOLDERS = 5
 
-interface Source extends Found { lastModified: number; open(): Promise<File>; /** One the trip has already, under this name. */ here?: string; google?: GoogleFacts }
+interface Source extends Found { lastModified: number; open(): Promise<File>; /** One the trip has already, under this name. */ here?: string; google?: GoogleFacts; standIn?: string }
 const contentOf = (p: Source) => (p.content !== undefined ? { content: p.content } : {})
 const placeOf = (p: Source): Place => ({ path: p.path, size: p.size, ...contentOf(p) })
 interface Group { photos: Source[]; jsons: Source[]; videos: Source[]; left: LeftOut }
@@ -215,7 +215,7 @@ export async function readZips(files: readonly File[], { trip, signal }: ReadOpt
     const { zip, path, content, of } = p.from, away = async () => { throw new Error('it is not at hand') }
     let z = zipOf.get(zip)
     if (!z) zipOf.set(zip, (z = { name: trip!.zips?.[zip] ?? '' }))
-    old.push({ path, size: p.size, zip: z, ...(content !== undefined ? { content } : {}), lastModified: p.lastModified, here: p.relPath, google: p.google, open: away })
+    old.push({ path, size: p.size, zip: z, ...(content !== undefined ? { content } : {}), lastModified: p.lastModified, here: p.relPath, google: p.google, standIn: p.standIn, open: away })
     // What is said of an original goes for its copy, though the original is not here.
     if (of) old.push({ ...of, zip: z, lastModified: 0, open: away })
   }
@@ -227,11 +227,20 @@ export async function readZips(files: readonly File[], { trip, signal }: ReadOpt
     for (const j of sorted.unread) { titles.set(j, readSidecar(await textOf(j).catch(() => ''))); if (signal?.aborted) await pause() }
     sorted = await sort()
   }
-  const { claims, years, again, live, sameAs, editsOf } = sorted
+  const { claims, either, years, again, live, sameAs, editsOf } = sorted
   /** What was said of an original that is here goes for its edited copy too. */
   const saidBefore = new Map<Source, GoogleFacts>()
   for (const p of old) if (p.google) for (const e of editsOf(p)) saidBefore.set(e, p.google)
-  const factsFor = (p: Source) => { const l = claims.get(p) ?? []; return async () => await factsOf(l, textOf) ?? saidBefore.get(p) ?? null }
+  const factsFor = (p: Source) => { const l = claims.get(p) ?? [], any = either.get(p) ?? []; return async () => await factsOf(l, textOf) ?? await factsOfAll(any, textOf) ?? saidBefore.get(p) ?? null }
+
+  /** Photos of the trip that something is said of which is not known yet. */
+  const tells: Taken['tells'] = []
+  for (const p of old) {
+    if (p.here === undefined || !(claims.get(p)?.length || either.has(p)) || (p.google?.utc !== undefined && p.google.gps)) continue
+    if (signal?.aborted) await pause()
+    const said = await factsFor(p)()
+    if (said && ((said.utc !== undefined && p.google?.utc === undefined) || (said.gps && !p.google?.gps))) tells.push({ relPath: p.here, google: async () => said })
+  }
 
   // Counted once a folder: what is there twice, or edited, in the same folder is one photo.
   const inFolder = new Map<string, { photos: number; bytes: number }>(), counted = new Map<readonly Source[], Set<string>>()
@@ -261,8 +270,13 @@ export async function readZips(files: readonly File[], { trip, signal }: ReadOpt
   }), telling = idle.filter(({ left }) => KINDS.some((k) => left[k]))
   const notes: string[] = []
   if (telling.length) {
-    const say = telling.slice(0, FOLDERS).map(({ name, left }) => `${name ? `"${name}"` : 'no folder'} (${KINDS.filter((k) => left[k]).map((k) => `${left[k]} ${WHAT[k][left[k] === 1 ? 0 : 1]}: ${several(left.names[k], left[k])}`).join('; ')})`)
-    notes.push(`The app cannot use what is in ${say.join(', ')}${telling.length > FOLDERS ? ` and ${telling.length - FOLDERS} more folders` : ''}.${telling.some(({ left }) => left.zips) ? ' Unpack a zip that is inside another, or choose it by itself.' : ''}`)
+    const what = (left: LeftOut) => KINDS.filter((k) => left[k]).map((k) => `${left[k]} ${WHAT[k][left[k] === 1 ? 0 : 1]}: ${several(left.names[k], left[k])}`).join('; ')
+    const loose = telling.find((t) => !t.name), dirs = telling.filter((t) => t !== loose)
+    const say = [
+      ...(loose ? [`The app cannot use ${what(loose.left)}.`] : []),
+      ...(dirs.length ? [`The app cannot use what is in ${dirs.slice(0, FOLDERS).map(({ name, left }) => `"${name}" (${what(left)})`).join(', ')}${dirs.length > FOLDERS ? ` and ${dirs.length - FOLDERS} more folders` : ''}.`] : []),
+    ]
+    notes.push(`${say.join(' ')}${telling.some(({ left }) => left.zips) ? ' Unpack a zip that is inside another, or choose it by itself.' : ''}`)
   }
 
   function take(keys: readonly string[]): Taken {
@@ -290,20 +304,23 @@ export async function readZips(files: readonly File[], { trip, signal }: ReadOpt
       } else if (old.length && editsOf(p).some((e) => e.here !== undefined) && !sameAs(p).some((o) => o.here !== undefined)) { left.edited++; given.push(photo) }
       else out.push(photo)
     }
-    const tells: Taken['tells'] = [], pairs: Taken['pairs'] = []
+    const pairs: Taken['pairs'] = []
     for (const p of old) {
       if (p.here === undefined) continue
-      if (claims.get(p)?.length) tells.push({ relPath: p.here, google: factsFor(p) })
       const edits = editsOf(p), e = edits.find((x) => x.here !== undefined) ?? edits.find((x) => wanted.has(x))
-      if (e) pairs.push({ relPath: p.here, by: e.here ?? made.get(rootOf(e))! })
+      if (e && (e.here === undefined || e.here !== p.standIn)) pairs.push({ relPath: p.here, by: e.here ?? made.get(rootOf(e))! })
     }
     return { photos: out, left, zips: used, tells, pairs, given }
   }
 
   const loose = files.map((f) => nameFromZip(f.name)).find((n) => n !== null) ?? null
   const albums = folders.filter((f) => !f.year)
-  const onlyFacts = !folders.length && jsons.length > 0 && !telling.length && problems.length === missing.length
-  const none = [...problems, ...notes, ...(folders.length ? [] : jsons.length && !telling.length ? ['There are no photos in it, only the small files that say when and where photos were taken. Choose it together with the other parts.'] : problems.length || telling.length ? [] : [NO_PHOTOS])].join(' ')
+  const factsOnly = jsons.length > 0 && !telling.length
+  const onlyFacts = !photos.length && factsOnly && problems.length === missing.length
+  const none = [
+    ...(!photos.length && !factsOnly && (sources.length || !problems.length) ? [NO_PHOTOS] : []), ...problems, ...notes,
+    ...(!photos.length && factsOnly ? ['There are no photos in it, only the small files that say when and where photos were taken. Choose it together with the other parts.'] : []),
+  ].join(' ')
   return {
     folders, problems, notes, none, onlyFacts, parts: missing.length > 0, zipped: files.some(isArchive), take,
     name: albums.length === 1 ? (albums[0].name && !/^(?:takeout|photos?|google (?:photos|fotos))$/i.test(albums[0].name) ? albums[0].name : loose) : null,

@@ -181,7 +181,7 @@ export function App() {
     if (zips.folders.length) { setZipToAdd({ zips, here: kept?.photos ?? [] }); return }
     // A part with no photos of its own may say when and where those here were taken, or bring nothing.
     const taken = zips.take([])
-    if (!taken.tells.length) setNotice(zips.none)
+    if (!taken.tells.length) setNotice(zips.onlyFacts ? 'There are no photos in it, only the small files that say when and where photos were taken, and they say nothing new of those here.' : zips.none)
     else await copyIn([], taken, zips.problems)
   }
   async function copyIn(files: readonly (File | Incoming)[], taken?: Taken, problems: readonly string[] = []) {

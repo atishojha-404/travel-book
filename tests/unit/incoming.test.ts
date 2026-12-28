@@ -203,6 +203,12 @@ describe('a part that comes later by itself', () => {
     expect(Object.keys(await record())).toEqual(['lake-edited.jpg'])
     expect([r.added, r.told]).toEqual([[], ['lake-edited.jpg']])
   })
+  it('tells only of photos that it says something new of', async () => {
+    await add(zipFile(P1, [{ name: `${GOA}a.jpg`, data: 'a' }, { name: `${GOA}b.jpg`, data: 'bb' }, { name: `${GOA}b.jpg.json`, data: sidecar('b.jpg', NOV) }]))
+    const two = zipFile(P2, [{ name: `${GOA}a.jpg.json`, data: sidecar('a.jpg', NOV) }, { name: `${GOA}b.jpg.supplemental-metadata.json`, data: sidecar('b.jpg', NOV) }])
+    expect((await add(two)).taken.tells.map((t) => t.relPath)).toEqual(['a.jpg'])
+    expect((await add(two)).taken.tells).toEqual([])
+  })
   it('knows the parts that came before', async () => {
     await add(zipFile(P1, [{ name: `${GOA}a.jpg`, data: 'a' }]))
     expect((await add(zipFile(P3, [{ name: `${GOA}c.jpg`, data: 'c' }]))).z.problems.join()).toMatch(/part 2 seems to be missing/)
@@ -242,7 +248,13 @@ describe('what cannot be used', () => {
   })
   it('a zip with only zips in it says so', async () => {
     const z = await readZips([zipFile('all.zip', [{ name: 'one.zip', data: 'x' }])])
-    expect(z.none).toBe('The app cannot use what is in no folder (1 zip: one.zip). Unpack a zip that is inside another, or choose it by itself.')
+    expect(z.none).toBe('There are no photos in it that the app can use (JPG, PNG, HEIC or DNG). The app cannot use 1 zip: one.zip. Unpack a zip that is inside another, or choose it by itself.')
+  })
+  it('without any photo that is said first, and what lies outside folders in plain words', async () => {
+    expect((await readZips([zipFile('a.zip', [{ name: 'a.webp', data: 'x' }, { name: 'v.mp4', data: 'x' }, { name: 'Goa/b.gif', data: 'x' }])])).none)
+      .toBe('There are no photos in it that the app can use (JPG, PNG, HEIC or DNG). The app cannot use 1 picture of another kind: a.webp; 1 video: v.mp4. The app cannot use what is in "Goa" (1 picture of another kind: b.gif).')
+    // One that could not be opened may well have photos.
+    expect((await readZips([zipFile('l.zip', [{ name: 'a.jpg', data: 'a', says: { flags: 1 } }])])).none).toBe('l.zip was left out: it is locked with a password.')
   })
   it('one that says it is far larger than a photo is named, and needs no room', async () => {
     const z = await readZips([zipFile('a.zip', [{ name: 'ok.jpg', data: 'ok' }, { name: 'huge.jpg', data: 'x', says: { size: 4e9 } }], { zip64: true })])

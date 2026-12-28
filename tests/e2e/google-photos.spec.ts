@@ -195,6 +195,49 @@ test('another part does not clear the mark of one that was cut short', async ({ 
   await page.context().close()
 })
 
+test('chosen photos cut short are complete when they come again under other names, as phones give them', async ({ browser }, info) => {
+  const page = await start(browser), shots = (await download(info)).two.filter((e) => /^Takeout.Google Photos.Nepal.*\.jpg$/.test(e.name as string))
+  const under = (from: number) => shots.map((e, i) => ({ name: `${from + i}.jpg`, mimeType: 'image/jpeg', buffer: Buffer.from(e.data as Uint8Array) }))
+  const choose = async (button: string, from: number) => { const c = page.waitForEvent('filechooser'); await page.getByRole('button', { name: button, exact: true }).click(); await (await c).setFiles(under(from)) }
+  await page.addInitScript(() => {
+    const read = Blob.prototype.arrayBuffer
+    Blob.prototype.arrayBuffer = async function (this: Blob) { if (this.size <= 16) await new Promise((ok) => setTimeout(ok, 500)); return read.call(this) }
+  })
+  await page.reload()
+  await choose('Choose photos', 100000010); await page.getByRole('button', { name: 'Make this trip' }).click()
+  await expect(page.getByText(/^2 of 5 photos copied/)).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: 'Continue' }).click(); await opened(page)
+  const note = page.getByText('Not all photos of this trip were copied.')
+  await expect(note).toBeVisible()
+  await choose('Add photos', 100000020)
+  await expect(page.getByTestId('copy-notice')).toContainText('there already', { timeout: 15_000 })
+  await opened(page); await expect(note).toHaveCount(0)
+  await page.context().close()
+})
+
+for (const dim of [[390, 844], [1440, 900]] as const) {
+  test(`dates alone can be had from a zip whose photos are not wanted (${dim.join('x')})`, async ({ browser }, info) => {
+    const page = await start(browser, dim), { one, two } = await download(info), at = (n: number) => info.outputPath(`takeout-20250110T101500Z-1-00${n}.zip`)
+    const album = (e: Entry) => (e.name as string).includes('/Nepal 2024/')
+    writeFileSync(at(2), makeZip(two.filter(album)))
+    const [pic] = two.filter((e) => (e.name as string).endsWith('.jpg'))
+    writeFileSync(at(1), makeZip([...one.filter((e) => album(e) && (e.name as string).endsWith('.json')), ...['Oslo', 'Rome'].map((n) => ({ name: `Takeout/Google Photos/${n}/${n}.jpg`, data: pic.data }))]))
+    await chooseGuide(page, [at(2)])
+    await page.getByRole('button', { name: 'Make this trip' }).click(); await opened(page)
+    await chooseZips(page, [at(1)], 'Add from a zip')
+    const d = page.getByRole('dialog', { name: 'Add from a zip' })
+    await expect(d).toContainText('The zip also says when or where 4 photos of this trip were taken.'); await shot(page, `dates-also-${dim.join('x')}`)
+    for (const b of await d.getByRole('checkbox').all()) await b.uncheck()
+    await expect(d).toContainText('No folder is chosen, but the zip says when or where 4 photos of this trip were taken.'); await shot(page, `dates-only-${dim.join('x')}`)
+    expect(await sticksOut(page)).toBeLessThanOrEqual(0)
+    await d.getByRole('button', { name: 'Use the dates and places' }).click()
+    await expect(page.getByTestId('copy-notice')).toContainText('4 photos of this trip now have their dates or places from Google Photos.')
+    await expect.poll(async () => (await days(page)).length).toBe(3)
+    await page.context().close()
+  })
+}
+
 test('the book of a trip from zips opens on the same download unpacked, with every photo', async ({ browser }, info) => {
   test.setTimeout(120_000)
   const page = await start(browser), files = await zips(info), { one, two } = await download(info), dir = info.outputPath('Unpacked')

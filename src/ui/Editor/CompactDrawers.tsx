@@ -1,5 +1,5 @@
 // What is in the Add, Page and More drawers of phones and tablets: everything the laptop's toolbar offers.
-import { Bandage, FileMinus2, FilePlus2, ImagePlus, LayoutGrid, ListChecks, NotebookPen, PenLine, QrCode, Stamp, Ticket, Type } from 'lucide-react'
+import { Bandage, ClipboardPaste, FileMinus2, FilePlus2, ImagePlus, LayoutGrid, ListChecks, NotebookPen, PenLine, QrCode, Stamp, Ticket, Type } from 'lucide-react'
 import { useId, type ReactNode } from 'react'
 import { Button } from '../kit'
 import { guardPress } from '../pressGuard'
@@ -41,7 +41,7 @@ function Choices<K extends string>({ items, onChoose }: { items: MenuItem<K>[]; 
   )
 }
 
-export function AddDrawer({ actions, view, onDone, opener }: Props) {
+export function AddDrawer({ actions, view, onDone, opener, onPaste }: Props & { /** Set once something was copied. */ onPaste?(): void }) {
   const then = (f: () => void) => () => { onDone(); f() }
   return (
     <>
@@ -52,6 +52,7 @@ export function AddDrawer({ actions, view, onDone, opener }: Props) {
         <Tile icon={<Bandage />} label="Tape" onClick={then(actions.addTape)} />
         <Tile icon={<QrCode />} label="QR code" onClick={then(() => opener && actions.addQr(opener))} />
         <Tile icon={<PenLine />} label="Draw" onClick={then(actions.toggleDraw)} />
+        {onPaste && <Tile icon={<ClipboardPaste />} label="Paste" onClick={then(onPaste)} />}
       </div>
       <h3 className="tb-editor__section">Travel pieces</h3>
       <div className="tb-tiles">

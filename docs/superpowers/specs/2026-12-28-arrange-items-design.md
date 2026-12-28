@@ -59,7 +59,8 @@ together. So a copy has a new id and no role:
 | The photo across both pages | the whole photo on one page, in the same shape, as wide as the safe area. It can't be cut, moved, reordered or selected with others |
 
 **Cut** takes things away as Delete does. Pasted on the same page, or on another of the same kind and day, they are the very
-same again, roles and all, as long as they are not back already (by Undo, or because the app made a new one).
+same again, roles and all, as long as they are not back already (by Undo, or because the app made a new one). A writing
+prompt and its answer are so only on their own page, which they share.
 
 **Where a paste lands.** On the page in use, in front, in the same place. If that would hide a thing of the same size (the
 original, or an earlier copy), 5 mm further, on the side where it stays inside the safe area. On a page of the other side
@@ -86,7 +87,8 @@ remembered in the browser.
 - `ui/Editor/dragStore.ts`: what a drag shows meanwhile (the guide lines, how far a group has gone), outside React's state,
   so that a move draws only what moves.
 - `ui/Editor/useArrange.ts`: the commands and their words; `ArrangeFields.tsx`: their buttons; `SeveralBar.tsx`: the bar on
-  phones; `PageMarks.tsx`: the guide lines and the box; `clipboardContext.ts`: the clipboard's life.
+  phones; `useLassoDrag.ts`: the box drawn on paper; `PageMarks.tsx`: what is drawn of it and of the guide lines. What was
+  copied is kept by the Workspace, which is made anew for each trip.
 
 ## Edge cases
 

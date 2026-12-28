@@ -8,6 +8,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { PIECE_KINDS, uid, type Element, type Page } from '../../core/model'
 import type { MediaItem } from '../../core/media'
 import { moveElements } from '../../core/arrange'
+import type { Clip } from '../../core/clipboard'
 import { isPanoramaHalf } from '../../core/layout/panorama'
 import { addElement, addUserSticker, canDeletePage, deletePage, insertPageAfter, setPagePaper, setPhoto, type ApplyOptions, type Op } from '../../core/ops'
 import type { CoverSide } from '../../core/layout/coverLayout'
@@ -66,6 +67,9 @@ const STAGE_PAD = { small: 8, other: 24 }
 const NUDGE: Record<string, [number, number]> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }
 
 interface Props {
+  /** What was copied or cut in this trip, for a host that keeps it while other screens are shown. */
+  clip?: Clip | null
+  onClip?(c: Clip): void
   assets: AssetSource
   /** Fixed px/mm (tests); otherwise the spread is fitted to the available space. */
   scale?: number
@@ -88,7 +92,7 @@ const DRAWER_TITLE: Record<DrawerId, (page: number) => string> = {
 const SPECIAL_KINDS: SpecialKind[] = ['stats', 'packing', 'moments', 'awards', 'map']
 const NO_ITEMS: MediaItem[] = []
 
-export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_ITEMS, initialSpread = 0, onSpreadChange, initialPage, onPageChange, initialSelection = null }: Props) {
+export function Editor({ clip: givenClip, onClip, assets, scale: fixedScale, stickers: given, items = NO_ITEMS, initialSpread = 0, onSpreadChange, initialPage, onPageChange, initialSelection = null }: Props) {
   const { book, apply, saveState } = useBook()
   const { size, sideways } = useArrangement()
   const stickers = useStickerManifest(given)
@@ -276,15 +280,21 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
 
   const target = targetPage()
   const [said, say] = useSaid()
-  const arrange = useArrange({ picked, target, onPick: pick, say })
+  const [ownClip, setOwnClip] = useState<Clip | null>(null)
+  const arrange = useArrange({ picked, target, onPick: pick, clip: onClip ? givenClip ?? null : ownClip, onClip: onClip ?? setOwnClip, say })
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || isTyping(e.target) || dialogOpen()) return
       if (e.key === 'Escape' && drawing) { stopDrawing(); return }
       if (e.key === 'Escape' && isDragging()) { window.dispatchEvent(new Event(CANCEL)); return }
-      const all = (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === 'a'
-      if (all && !drawing) { e.preventDefault(); arrange.all(); return }
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && !drawing) {
+        const k = e.key.toLowerCase(), marked = window.getSelection()
+        const act = k === 'a' ? arrange.all : k === 'v' ? arrange.paste
+          // Marked words are copied by the browser.
+          : (k === 'c' || k === 'x') && picked && (!marked || marked.isCollapsed || !marked.toString()) ? (k === 'c' ? arrange.copy : arrange.cut) : null
+        if (act) { e.preventDefault(); if (!e.repeat && !isDragging()) act(); return }
+      }
       if (e.target instanceof Element && e.target.closest('[aria-label="Inspector"], .tb-drawer')) return // the panel's controls own their keys
       const mod = e.ctrlKey || e.metaKey
       if (e.key === 'Escape') letGo()
@@ -489,7 +499,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
     say(`${touch ? 'Tap' : 'Click'} things to select them`)
   }
   const arrangeFields = many ? picked && <ArrangeFields arrange={arrange} />
-    : selectedEl && !isPanoramaHalf(selectedEl) && <ArrangeFields arrange={arrange} onPickSeveral={pickSeveral} />
+    : selectedEl && <ArrangeFields arrange={arrange} wide={isPanoramaHalf(selectedEl)} onPickSeveral={isPanoramaHalf(selectedEl) ? undefined : pickSeveral} />
 
   const choosePaperPhoto = (opener: HTMLElement) => { if (target) { paperPage.current = target.id; openPicker('paper', opener) } }
   /** Adds a thing to the selected ones, or takes it out. */
@@ -525,7 +535,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   function select(s: Selection | null) {
     if (drawing) return
     const el = s && book.pages.find((p) => p.id === s.pageId)?.elements.find((e) => e.id === s.elId)
-    if (!(el && isAboutElement(drawer) && (drawer === 'arrange' ? !isPanoramaHalf(el) : (selectionActions(el) as string[]).includes(drawer!)))) setDrawer(null)
+    if (!(el && isAboutElement(drawer) && (drawer === 'arrange' || (selectionActions(el) as string[]).includes(drawer!)))) setDrawer(null)
     setSelection(s)
     if (s) setActivePage(s.pageId)
   }
@@ -597,13 +607,13 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
               onEditText={() => { if (selected) setAutoEdit(selected.elId) }} onReplace={(opener) => openPicker('replace', opener)} onDelete={arrange.remove} onDone={letGo} several={many ? picked?.ids.length ?? 0 : null} />}
             {!compact && <Inspector selection={selected} onReplacePhoto={(opener) => openPicker('replace', opener)}
               page={target} pageNumber={targetNo} onOpenBookStyle={(opener) => openBookStyle(opener, true)} items={items} onFinishAnswer={finishWriting}
-              onChoosePaperPhoto={choosePaperPhoto} onDelete={arrange.remove} arrange={arrangeFields} several={many ? { count: picked?.ids.length ?? 0, picking, onDone: letGo } : null} onPickSeveral={pickSeveral} />}
+              onChoosePaperPhoto={choosePaperPhoto} onDelete={arrange.remove} arrange={arrangeFields} several={many ? { count: picked?.ids.length ?? 0, picking, onDone: letGo } : null} onPickSeveral={pickSeveral} onPaste={arrange.canPaste ? arrange.paste : undefined} />}
             <SaidLine said={said} />
           </div>
           {open && (
             <Drawer key={open} tall={open === 'crop' && size === 'small'} onResize={() => showSelected()}
               title={(open === 'text' && selectedEl && textLabel(selectedEl)) || DRAWER_TITLE[open](targetNo)} from={sideways ? 'side' : 'bottom'} onClose={() => setDrawer(null)} returnFocusTo={drawerOpener}>
-              {open === 'add' && <AddDrawer actions={actions} view={view} opener={drawerOpener.current} onDone={() => setDrawer(null)} />}
+              {open === 'add' && <AddDrawer actions={actions} view={view} onPaste={arrange.canPaste ? arrange.paste : undefined} opener={drawerOpener.current} onDone={() => setDrawer(null)} />}
               {open === 'stickers' && <StickerTray bare stickers={stickers} userStickers={book.userStickers} onAdd={(id) => { setDrawer(null); addSticker(id) }} onUpload={async (f) => { await upload(f); setDrawer(null) }} />}
               {open === 'page' && (
                 <PageDrawer actions={actions} view={view} onPickSeveral={pickSeveral} opener={drawerOpener.current} onDone={() => setDrawer(null)}>

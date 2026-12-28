@@ -1,5 +1,5 @@
 // The bar while several things are selected, or being chosen one after another by finger, on phones and tablets.
-import { Check, Layers, SquareDashedMousePointer, Trash2 } from 'lucide-react'
+import { Check, CopyPlus, Layers, SquareDashedMousePointer, Trash2 } from 'lucide-react'
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { BarButton, type DrawerId } from './CompactBar'
 import type { Arrange } from './useArrange'
@@ -29,6 +29,7 @@ export function SeveralBar({ arrange, open, onOpen, onDone, takeFocus, children 
       <span className="tb-bar__count">{arrange.count} selected</span>
       <BarButton icon={<SquareDashedMousePointer />} label="All" name="Select all" onClick={arrange.all} />
       {some && <BarButton icon={<Layers />} label="Arrange" expanded={open === 'arrange'} onClick={(b) => onOpen('arrange', b)} />}
+      {some && <BarButton icon={<CopyPlus />} label="Duplicate" onClick={arrange.duplicate} />}
       {some && <BarButton icon={<Trash2 />} label="Delete" danger onClick={arrange.remove} />}
       <BarButton icon={<Check />} label="Done" onClick={onDone} />
     </div>

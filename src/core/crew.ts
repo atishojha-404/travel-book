@@ -24,13 +24,17 @@ const isCrewGenerated = (b: Book) => (e: Element): boolean =>
 const isDedicationGenerated = (e: Element): boolean =>
   e.type === 'text' && (e.role === 'dedication-name' || e.role === 'dedication-note' || e.role === 'dedication-signature')
 
-/** Replace the generated elements of the first page of `kind`; the user's own stay on top. */
+/** Replace the generated elements of the first page of `kind`; the user's own stay on top, or behind where they were put. */
 function refresh(b: Book, kind: Page['kind'], fresh: Page, generated: (e: Element) => boolean): Book {
   const i = b.pages.findIndex((p) => p.kind === kind)
   if (i < 0) return b
   const cur = b.pages[i]
+  // Of two stamps that read as the app's, one is a copy the person made: the first is the app's.
+  const stamp = cur.elements.find((e) => e.type === 'stamp' && generated(e))
+  const isApps = (e: Element) => generated(e) && (e.type !== 'stamp' || e === stamp)
+  const from = Math.max(0, cur.elements.findIndex(isApps))
   const pages = b.pages.slice()
-  pages[i] = { ...cur, elements: [...fresh.elements, ...cur.elements.filter((e) => !generated(e))] }
+  pages[i] = { ...cur, elements: [...cur.elements.slice(0, from), ...fresh.elements, ...cur.elements.slice(from).filter((e) => !isApps(e))] }
   return { ...b, pages }
 }
 

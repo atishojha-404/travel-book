@@ -60,7 +60,7 @@ export function SelectionBar({ el, open, onOpen, onReplace, keepShape, onKeepSha
       {can.has('replace') && <BarButton icon={<Replace />} label="Replace" onClick={onReplace} />}
       <BarButton icon={<SlidersHorizontal />} label="Look" expanded={open === 'look'} onClick={(b) => onOpen('look', b)} />
       {can.has('crop') && <BarButton icon={<Crop />} label="Crop" expanded={open === 'crop'} onClick={(b) => onOpen('crop', b)} />}
-      {!isPanoramaHalf(el) && <BarButton icon={<Layers />} label="Arrange" expanded={open === 'arrange'} onClick={(b) => onOpen('arrange', b)} />}
+      <BarButton icon={<Layers />} label="Arrange" expanded={open === 'arrange'} onClick={(b) => onOpen('arrange', b)} />
       {touch && canKeepShape(el) && <BarButton icon={<Proportions />} label="Shape" name="Keep shape" pressed={keepShape} onClick={() => onKeepShape(!keepShape)} />}
       <BarButton icon={<Trash2 />} label="Delete" danger onClick={onDelete} />
       <BarButton icon={<Check />} label="Done" onClick={onDone} />

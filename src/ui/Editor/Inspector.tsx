@@ -1,6 +1,6 @@
 // Properties of the selected element. Typed fields commit on blur / Enter (not per keystroke),
 // so each edit is one undo step.
-import { Check, Crop, ListChecks, MousePointerClick, Replace, Trash2 } from 'lucide-react'
+import { Check, ClipboardPaste, Crop, ListChecks, MousePointerClick, Replace, Trash2 } from 'lucide-react'
 import { useId, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Box, DoodleEl, QrEl, Element, FontId, Page, StyleId } from '../../core/model'
 import type { MediaItem } from '../../core/media'
@@ -68,6 +68,8 @@ interface InspectorProps {
   several?: { count: number; picking: boolean; onDone(): void } | null
   /** Starts choosing several. */
   onPickSeveral?(): void
+  /** Set once something was copied. */
+  onPaste?(): void
   /** Only these controls of the selected element, for a drawer; without it all of them, in the panel. */
   part?: FieldsPart
   /** The part's first field takes the focus. */
@@ -87,7 +89,7 @@ export function PagePanel({ page, pageNumber, items, onChoosePaperPhoto, onOpenB
   )
 }
 
-export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumber, onChoosePaperPhoto, onOpenBookStyle, items, onFinishAnswer, arrange, several, onPickSeveral, part, takeFocus }: InspectorProps) {
+export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumber, onChoosePaperPhoto, onOpenBookStyle, items, onFinishAnswer, arrange, several, onPickSeveral, onPaste, part, takeFocus }: InspectorProps) {
   const { book } = useBook()
   const el = selection ? book.pages.find((p) => p.id === selection.pageId)?.elements.find((e) => e.id === selection.elId) : undefined
 
@@ -112,6 +114,7 @@ export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumbe
               <MousePointerClick aria-hidden="true" className="tb-editor__empty-icon" />
               <p className="tb-hint">Click an element on the page to edit it. Double-click text to type in place.</p>
               {onPickSeveral && <Button size="sm" icon={<ListChecks />} onClick={onPickSeveral} title="Or Shift + click them, or draw a box round them on empty paper">Select several</Button>}
+              {onPaste && <Button size="sm" icon={<ClipboardPaste />} title="Ctrl + V" onClick={onPaste}>Paste</Button>}
             </div>
             {page && <PagePanel page={page} pageNumber={pageNumber} items={items} onChoosePaperPhoto={onChoosePaperPhoto} onOpenBookStyle={onOpenBookStyle} />}
           </>

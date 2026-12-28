@@ -61,13 +61,14 @@ describe('order', () => {
     expect(t.el('b').style.zIndex).toBe('1')
     expect(t.el('a').style.transform).toBe('rotate(30deg)')
   })
-  it('has a drawer on a phone, and none for half of a wide photo', () => {
+  it('has a drawer on a phone, which for half of a wide photo offers a copy only', () => {
     const t = setup({ p2: [half('l', 'left')], p3: [half('r', 'right'), st('a'), st('b')] }, PHONE)
     t.click('a'); press('Arrange')
     fireEvent.click(within(screen.getByRole('region', { name: 'Arrange' })).getByRole('button', { name: 'To front' }))
     expect(t.ids()).toBe('rba')
     t.click('b'); expect(screen.queryByRole('region', { name: 'Arrange' })).not.toBeNull()
-    t.click('r'); expect(screen.queryByRole('region', { name: 'Arrange' })).toBeNull()
+    t.click('r')
+    expect(within(screen.getByRole('region', { name: 'Arrange' })).getAllByRole('button').map((b) => b.textContent).filter(Boolean)).toEqual(['Copy', 'Duplicate'])
   })
   it('the words go after a while', () => {
     vi.useFakeTimers()
@@ -245,5 +246,76 @@ describe('Select several, by finger', () => {
     const t = start(); tapOn(t.el('a'))
     fireEvent.click(screen.getByRole('button', { name: 'Next page' }))
     expect(screen.getByRole('toolbar', { name: 'Editor' })).toBeTruthy(); expect(t.selected()).toBe('')
+  })
+})
+
+describe('copy, cut, paste and duplicate', () => {
+  const ctrl = { ctrlKey: true }
+  it('by keyboard on the same page: beside the original, in front and selected', () => {
+    const t = setup(FREE)
+    t.click('a'); key('c', ctrl); expect(said()).toBe('1 item copied')
+    key('v', ctrl)
+    const copy = t.els('p3')[3]
+    expect(copy.box).toEqual({ x: 45, y: 45, w: 20, h: 20 }); expect(t.selected()).toBe(copy.id)
+    expect(said()).toBe('1 item pasted on page 3'); expect(t.undoSteps()).toBe(1)
+  })
+  it('several, cut, and pasted on another page', () => {
+    const t = setup(FREE)
+    t.click('a'); t.click('c', { shiftKey: true }); key('x', ctrl)
+    expect(t.ids()).toBe('b'); expect(said()).toBe('2 items cut')
+    down(t.page('p2')); up(window, 0, 0); key('V', { metaKey: true })
+    expect(t.els('p2')).toHaveLength(2); expect(t.els('p2')[1].box.x - t.els('p2')[0].box.x).toBe(100)
+    expect(t.undoSteps()).toBe(2)
+  })
+  it('the keys do nothing in a field, while words are marked, with Shift, or held down', () => {
+    const t = setup(FREE)
+    t.click('a')
+    const field = within(inspector()).getAllByRole('spinbutton')[0]
+    expect(fireEvent.keyDown(field, { key: 'c', ...ctrl })).toBe(true); key('v', ctrl); expect(said()).toBe('Nothing copied yet')
+    key('c', { ctrlKey: true, shiftKey: true }); key('v', ctrl); expect(t.ids()).toBe('abc')
+    const marked = vi.spyOn(window, 'getSelection').mockReturnValue({ isCollapsed: false, toString: () => 'words' } as Selection)
+    key('c', ctrl); marked.mockRestore()
+    key('v', ctrl); expect(t.ids()).toBe('abc')
+    key('c', ctrl); key('v', { ...ctrl, repeat: true }); expect(t.ids()).toBe('abc')
+  })
+  it('never touches the system\'s clipboard', () => {
+    const write = vi.fn(), read = vi.fn()
+    const get = vi.spyOn(navigator, 'clipboard', 'get').mockReturnValue({ write, writeText: write, read, readText: read } as never)
+    setup(FREE).click('a'); key('c', ctrl); key('v', ctrl)
+    get.mockRestore()
+    expect(write).not.toHaveBeenCalled(); expect(read).not.toHaveBeenCalled()
+  })
+  it('by the buttons; Duplicate leaves what was copied', () => {
+    const t = setup(FREE)
+    expect(screen.queryByRole('button', { name: 'Paste' })).toBeNull()
+    t.click('b'); press('Copy'); t.click('a'); press('Duplicate')
+    expect(said()).toBe('1 item duplicated'); expect(t.els('p3')[3].box.x).toBe(45)
+    key('Escape'); press('Paste')
+    expect(t.els('p3')[4].box.x).toBe(88); expect(t.undoSteps()).toBe(2)
+  })
+  it('works with the focus on a button of the panel', () => {
+    const t = setup(FREE)
+    t.click('a'); const copy = screen.getByRole('button', { name: 'Copy' }); fireEvent.click(copy); copy.focus()
+    fireEvent.keyDown(copy, { key: 'v', ...ctrl })
+    expect(t.els('p3')).toHaveLength(4)
+  })
+  it('half of a wide photo is copied as a photo on one page, and not cut', () => {
+    const t = setup({ p2: [half('l', 'left')], p3: [half('r', 'right')] })
+    t.click('r'); key('x', ctrl); expect(said()).toMatch(/can't be cut/); expect(t.ids()).toBe('r')
+    expect(screen.queryByRole('button', { name: 'Cut' })).toBeNull()
+    press('Copy'); key('v', ctrl)
+    expect(t.els('p3')).toHaveLength(2); expect(t.els('p3')[1]).not.toHaveProperty('panorama')
+  })
+  it('on a phone: Paste is in Add once something is copied, Duplicate is in the bar for several', () => {
+    const t = setup(FREE, PHONE)
+    press('Add'); expect(screen.queryByRole('button', { name: /^Paste/ })).toBeNull(); press('Add')
+    t.click('a'); press('Arrange'); press('Copy')
+    fireEvent.click(within(screen.getByRole('toolbar', { name: 'Selected' })).getByRole('button', { name: 'Done' }))
+    press('Add'); press('Paste')
+    expect(t.els('p3')).toHaveLength(4)
+    key('a', ctrl)
+    fireEvent.click(within(screen.getByRole('toolbar', { name: 'Selected' })).getByRole('button', { name: 'Duplicate' }))
+    expect(t.els('p3')).toHaveLength(8)
+    expect(t.selected().length).toBeGreaterThan(4)
   })
 })

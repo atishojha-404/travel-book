@@ -2,11 +2,16 @@
 // finds its own by their role, and changes, replaces or removes them by it, so a copy has none. The table is in
 // docs/superpowers/specs/2026-12-28-arrange-items-design.md.
 import { around, meets, seenBox } from './arrange'
+import { isBackText, partOfText } from './backRoles'
+import { langOf, type LangId } from './lang'
+import { rewriteElement } from './language'
+import { refitWords } from './layout/coverWords'
 import { isPanoramaHalf } from './layout/panorama'
 import { pageSide } from './layout/spreads'
 import { uid, markUsed, type Book, type Box, type Element, type Mm, type Page } from './model'
 import { forSide, type Op } from './ops'
 import { LIMITS } from './serialize'
+import { isOwnStamp, ownStampId } from './stack'
 import { safeBox } from './units'
 
 /** What was copied, as it was on its page. */
@@ -16,6 +21,12 @@ export interface Clip {
   from: Pick<Page, 'id' | 'kind' | 'day'> & { side: 'left' | 'right' }
   /** It was taken away from there: put back, it is the same thing again. */
   cut: boolean
+  /** What the book was called and its language then: the app's words follow both. */
+  title: string
+  lang: LangId
+  /** Of a cut: the ids of the things with a role that were left in the book, and how many of these were photos beside it. */
+  left: ReadonlySet<string>
+  photos: number
   /** The uploaded pictures of its stickers: Undo may have taken them out of the book. */
   stickers: Book['userStickers']
 }
@@ -63,12 +74,41 @@ export function copyElements(b: Book, pageId: string, ids: readonly string[], cu
   const elements = page.elements.filter((e) => ids.includes(e.id) && (cut ? canCut(e) : shows(e)))
   if (!elements.length) return null
   const used = new Set(elements.flatMap((e) => (e.type === 'sticker' && e.stickerId.startsWith('user:') ? [e.stickerId.slice(5)] : [])))
-  return { elements, cut, from: { id: page.id, kind: page.kind, day: page.day, side: pageSide(i) }, stickers: b.userStickers.filter((s) => used.has(s.id)) }
+  const left = new Set(cut ? b.pages.flatMap((p) => p.elements.filter((e) => roleOf(e) && !elements.includes(e)).map((e) => e.id)) : [])
+  const shown = elements.find((e) => e.type === 'photo' && roleOf(e)), photos = shown ? page.elements.filter((e) => left.has(e.id) && isSameThing(shown, e)).length : 0
+  return { elements, cut, title: b.title, lang: langOf(b), left, photos, from: { id: page.id, kind: page.kind, day: page.day, side: pageSide(i) }, stickers: b.userStickers.filter((s) => used.has(s.id)) }
 }
 
-/** The app has made this one anew since it was cut. */
-const madeAnew = (e: Element, on: Element[]): boolean => 'role' in e && e.role !== undefined && on.some((o) =>
-  'role' in o && o.role === e.role && (e.type !== 'text' || (o.type === 'text' && o.text === e.text)) && (e.type !== 'photo' || (o.type === 'photo' && o.photoId === e.photoId)))
+/** What the app knows it by, a collage's photos all being alike; undefined for a thing of the person's own. */
+function roleOf(e: Element): string | undefined {
+  if (e.type === 'stamp') return !isOwnStamp(e) && (e.said?.key === 'crewStamp' || e.lines[0] === 'CREW') ? 'crew-stamp' : undefined
+  if (!('role' in e) || !e.role) return undefined
+  return e.role === 'cover-extra' ? 'cover-hero' : e.role
+}
+/** Whether the app takes both for the same thing: the notes of one friend, the same line of the back, parts of one prompt. */
+const isSameThing = (a: Element, z: Element): boolean => roleOf(a) === roleOf(z)
+  && (a.type !== 'text' || z.type !== 'text' || (a.noteBy === z.noteBy && a.block === z.block && (!isBackText(a) || !isBackText(z) || partOfText(a) === partOfText(z))))
+
+/**
+ * Whether something else has the part this cut thing had: one of its role that was not there when it was cut, on its page,
+ * for a day on any page of it and for a friend's note in the whole book. Photos the app lays out together are
+ * laid out anew also when one of those left is gone.
+ */
+function isReplaced(b: Book, clip: Clip, e: Element): boolean {
+  if (!roleOf(e)) return false
+  const wide = e.type === 'text' && e.role === 'friend-note'
+  const now = b.pages.filter((p) => wide || (p.kind === clip.from.kind && p.day === clip.from.day)).flatMap((p) => p.elements)
+  if (now.some((o) => isSameThing(e, o) && !clip.left.has(o.id) && !clip.elements.some((c) => c.id === o.id))) return true
+  return e.type === 'photo' && e.role !== 'crew-face' && clip.photos > now.filter((o) => isSameThing(e, o) && clip.left.has(o.id)).length
+}
+
+/** The cut thing as the book has it now: a title by the book's name, fitted to it. */
+function asNow(b: Book, clip: Clip, e: Element, old: Element, pageId: string): Element {
+  const now = e.type === 'text' && e.role === 'title' && clip.from.kind === 'cover' && clip.title !== b.title ? { ...e, text: b.title } : e
+  if (now.type !== 'text' || old.type !== 'text' || now.text === old.text) return now
+  const as = (it: Element): Book => ({ ...b, pages: b.pages.map((p) => (p.id === pageId ? { ...p, elements: [...p.elements, it] } : p)) })
+  return refitWords({ ...as(old), title: clip.title }, as(now)).pages.find((p) => p.id === pageId)!.elements.at(-1)!
+}
 
 const hides = (a: Element, z: Element): boolean => {
   const near = (p: number, q: number) => Math.abs(p - q) < HIDES_MM
@@ -114,14 +154,16 @@ export type NoPaste = 'nothing' | 'full'
 export function pasted(b: Book, clip: Clip, pageId: string): Element[] | NoPaste {
   const i = b.pages.findIndex((p) => p.id === pageId), page = b.pages[i]
   if (!page) return 'nothing'
-  const side = pageSide(i), known = new Set(b.photos.map((p) => p.id))
+  const side = pageSide(i), known = new Set(b.photos.map((p) => p.id)), lang = langOf(b)
   const taken = clip.cut && page.kind === clip.from.kind && page.day === clip.from.day ? new Set(b.pages.flatMap((p) => p.elements.map((e) => e.id))) : null
   // A writing prompt and its answer belong together on their page.
-  const same = (e: Element) => !taken!.has(e.id) && !madeAnew(e, page.elements) && (page.id === clip.from.id || !(e.type === 'text' && e.block))
+  const same = (e: Element) => !taken!.has(e.id) && !isReplaced(b, clip, e) && (page.id === clip.from.id || !(e.type === 'text' && e.block))
   const els = clip.elements.filter((e) => e.type !== 'photo' || known.has(e.photoId)).flatMap((e): Element[] => {
-    const at = side === clip.from.side || isPanoramaHalf(e) ? e : forSide(b, e, side)
-    if (taken && same(e)) return [at]
-    return shows(e) ? [{ ...ownCopy(b, at, side), id: uid() }] : []
+    const said = clip.lang === lang ? e : rewriteElement(e, clip.lang, lang)
+    const at = side === clip.from.side || isPanoramaHalf(e) ? said : forSide(b, said, side)
+    if (taken && same(e)) return [asNow(b, clip, at, e, page.id)]
+    const own = ownCopy(b, at, side), id = uid()
+    return shows(e) ? [{ ...own, id: e.type === 'stamp' && (roleOf(e) || isOwnStamp(e)) ? ownStampId(id) : id }] : []
   })
   if (!els.length) return 'nothing'
   if (page.elements.length + els.length > LIMITS.elementsPerPage) return 'full'

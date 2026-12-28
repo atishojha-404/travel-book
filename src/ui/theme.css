@@ -2994,6 +2994,60 @@ html:not([data-size='wide']) .tb-editor__main {
   border-radius: 22px;
 }
 
+/* What a thing that is dragged has caught on. The pale edge keeps the lines seen on a photo of any colour. */
+.tb-marks {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  pointer-events: none;
+}
+
+.tb-marks__line,
+.tb-marks__gap {
+  position: absolute;
+  background: #e0218a;
+  box-shadow: 0 0 0 0.5px rgb(255 255 255 / 0.7);
+}
+
+.tb-marks__line[data-axis='x'],
+.tb-marks__gap[data-axis='y'] {
+  width: 1px;
+  margin-left: -0.5px;
+}
+
+.tb-marks__line[data-axis='y'],
+.tb-marks__gap[data-axis='x'] {
+  height: 1px;
+  margin-top: -0.5px;
+}
+
+/* The ends of an equal distance. */
+.tb-marks__gap::before,
+.tb-marks__gap::after {
+  content: '';
+  position: absolute;
+  background: inherit;
+}
+
+.tb-marks__gap[data-axis='x']::before,
+.tb-marks__gap[data-axis='x']::after {
+  top: -4px;
+  width: 1px;
+  height: 9px;
+}
+
+.tb-marks__gap[data-axis='y']::before,
+.tb-marks__gap[data-axis='y']::after {
+  left: -4px;
+  width: 9px;
+  height: 1px;
+}
+
+.tb-marks__gap::after {
+  right: 0;
+  bottom: 0;
+}
+
 /* In the middle of the stage's foot: between the two panels. */
 .tb-touchbar {
   position: absolute;

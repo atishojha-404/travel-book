@@ -27,6 +27,7 @@ export interface EditorActions {
   /** Opens the view of all pages. */
   allPages(opener: HTMLElement): void
   setGuides(on: boolean): void
+  setLineUp(on: boolean): void
   setPrintPreview(on: boolean): void
   setShow(show: Show): void
   /** Loads the fonts travel pieces are drawn with, before one is added. */
@@ -49,6 +50,8 @@ export interface EditorView {
   day: number | undefined
   drawing: boolean
   guides: boolean
+  /** Things catch on each other while they are dragged. */
+  lineUp: boolean
   printPreview: boolean
   show: Show
   saveState: SaveState

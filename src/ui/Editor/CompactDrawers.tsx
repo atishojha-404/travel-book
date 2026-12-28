@@ -90,6 +90,7 @@ export function MoreDrawer({ actions, view, canShowOne }: { actions: EditorActio
     <>
       {canShowOne && check('Both pages', view.show === 'both', (on) => actions.setShow(on ? 'both' : 'one'))}
       {check('Guides', view.guides, actions.setGuides)}
+      {check('Line up while dragging', view.lineUp, actions.setLineUp)}
       {check('How it will print', view.printPreview, actions.setPrintPreview)}
       {view.printPreview && <p className="tb-hint">Roughly how it will look on paper</p>}
       {view.saveState !== 'error' && <SaveState state={view.saveState} />}

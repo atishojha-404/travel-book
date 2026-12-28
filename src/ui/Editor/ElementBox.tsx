@@ -12,6 +12,8 @@ import { isPanoramaHalf } from '../../core/layout/panorama'
 import { PIECE_LABEL } from '../../core/pieces'
 import { qrResizeBox } from '../../core/qrCode'
 import { LIMITS } from '../../core/serialize'
+import { rotatedBounds } from '../../core/layout/diary'
+import { besideOn, catchMm, startMove, startResize, type Shape } from '../../core/snap'
 import { boxStyle, trimClipPath } from '../render/common'
 import { TrimClip } from '../render/PageView'
 import { POLAROID_INSET } from '../../core/style'
@@ -19,6 +21,7 @@ import { captionLook } from '../../core/styles'
 import { textCss } from '../render/TextEl'
 import { isFinger, useTouch } from '../touch'
 import { useBook } from '../useBook'
+import { showMarks } from './dragStore'
 import { CANCEL, HANDLE_HIT, HANDLE_LOOK, TAP_SLOP, handleOut, rotateSide, settle } from './gestures'
 
 export const MIN_SIZE_MM = 3
@@ -29,7 +32,7 @@ const HIT = { display: 'grid', placeItems: 'center' } as const
 const LOOK = { width: HANDLE_LOOK, height: HANDLE_LOOK, background: '#fff', border: '1.5px solid #2f6fd6', boxSizing: 'border-box' } as const
 
 
-type Gesture = { /** The pointer it is of: another, such as a palm, has no part in it. */ id: number; px: number; py: number; active: boolean } & (
+type Gesture = { /** The pointer it is of: another, such as a palm, has no part in it. */ id: number; px: number; py: number; active: boolean; /** Lining up, once it moves. */ move?: ReturnType<typeof startMove>; resize?: ReturnType<typeof startResize> } & (
   | { kind: 'move'; x0: number; y0: number }
   | { kind: 'rotate'; cx: number; cy: number; from: number }
   | { kind: 'resize'; corner: Corner; x0: number; y0: number })
@@ -66,6 +69,8 @@ interface Props {
   selected: boolean
   /** A finger's resize keeps its proportions (a mouse has Shift). */
   keepShape?: boolean
+  /** It catches on what is beside it while it is dragged or resized. */
+  lineUp?: boolean
   /** Draw mode: the element ignores the pointer, so a press on any part of it (even past the page edge) neither
    * selects nor moves it. */
   drawing?: boolean
@@ -82,7 +87,7 @@ interface Props {
   children: ReactNode
 }
 
-export function ElementBox({ el, pageId, scale, selected, keepShape = false, drawing = false, dim, autoEdit = false, onAutoEdit, onEditText, onSelect, onFinishAnswer, children }: Props) {
+export function ElementBox({ el, pageId, scale, selected, keepShape = false, lineUp = false, drawing = false, dim, autoEdit = false, onAutoEdit, onEditText, onSelect, onFinishAnswer, children }: Props) {
   const { apply, book } = useBook()
   const touch = useTouch()
   const root = useRef<HTMLDivElement>(null)
@@ -95,10 +100,10 @@ export function ElementBox({ el, pageId, scale, selected, keepShape = false, dra
 
   // A second finger ends what the first was doing.
   useEffect(() => {
-    const cancel = () => { gesture.current = null; setPreview(null) }
+    const cancel = () => { if (gesture.current?.active) showMarks(pageId, null); gesture.current = null; setPreview(null) }
     window.addEventListener(CANCEL, cancel)
-    return () => window.removeEventListener(CANCEL, cancel)
-  }, [])
+    return () => { window.removeEventListener(CANCEL, cancel); if (gesture.current?.active) showMarks(pageId, null) }
+  }, [pageId])
 
   function capture(e: PointerEvent<HTMLElement>) {
     try { e.currentTarget.setPointerCapture?.(e.pointerId) } catch { /* synthetic pointer */ }
@@ -130,7 +135,14 @@ export function ElementBox({ el, pageId, scale, selected, keepShape = false, dra
     if (!g.active && Math.hypot(e.clientX - g.px, e.clientY - g.py) < (isFinger(e) && g.kind === 'move' ? TAP_SLOP : DRAG_THRESHOLD_PX)) return null // a handle is held on purpose
     g.active = true
     if (g.kind === 'move') {
-      const dx = (e.clientX - g.x0) / scale, dy = (e.clientY - g.y0) / scale
+      let dx = (e.clientX - g.x0) / scale, dy = (e.clientY - g.y0) / scale
+      if (free(e)) showMarks(pageId, null)
+      else {
+        g.move ??= startMove(rotatedBounds(el.box, el.rotation), beside().others, beside().paper, catchMm(scale))
+        const held = g.move(dx, dy)
+        showMarks(pageId, held.marks)
+        dx = held.dx; dy = held.dy
+      }
       return { box: { ...el.box, x: el.box.x + dx, y: el.box.y + dy }, rotation: el.rotation }
     }
     if (g.kind === 'rotate') {
@@ -144,9 +156,21 @@ export function ElementBox({ el, pageId, scale, selected, keepShape = false, dra
     if (el.type === 'qr') {
       // Codes always keep their shape (Shift has no effect). The code stays square: the width follows the drag and the height comes from it; the far corner stays put.
       const sized = qrResizeBox(el, resizeBox(el.box, el.rotation, g.corner, dx, dy, true))
-      return { box: pinCorner(el.box, el.rotation, g.corner, sized.w, sized.h), rotation: el.rotation }
+      return { box: caught(e, g, g.corner, pinCorner(el.box, el.rotation, g.corner, sized.w, sized.h), (w) => qrResizeBox(el, { ...el.box, w })), rotation: el.rotation }
     }
-    return { box: resizeBox(el.box, el.rotation, g.corner, dx, dy, e.shiftKey || (isFinger(e) && keepShape) || el.type === 'piece' || el.type === 'doodle'), rotation: el.rotation }
+    const keep = e.shiftKey || (isFinger(e) && keepShape) || el.type === 'piece' || el.type === 'doodle'
+    return { box: caught(e, g, g.corner, resizeBox(el.box, el.rotation, g.corner, dx, dy, keep), keep ? (w) => ({ w, h: (w * el.box.h) / el.box.w }) : null), rotation: el.rotation }
+  }
+
+  const free = (e: PointerEvent<HTMLElement>) => !lineUp || e.ctrlKey || e.metaKey || e.altKey
+  const beside = () => besideOn(book, pageId, [el.id], el.type === 'photo')
+  /** The box as a resize leaves it, on the lines that hold it. */
+  function caught(e: PointerEvent<HTMLElement>, g: Gesture, corner: Corner, raw: Box, shape: Shape | null): Box {
+    if (free(e)) { showMarks(pageId, null); return raw }
+    g.resize ??= startResize(el.box, el.rotation, corner, beside().others, beside().paper, catchMm(scale), MIN_SIZE_MM)
+    const held = g.resize(raw, shape)
+    showMarks(pageId, held.marks)
+    return held.box
   }
 
   function onPointerMove(e: PointerEvent<HTMLElement>) {
@@ -161,6 +185,7 @@ export function ElementBox({ el, pageId, scale, selected, keepShape = false, dra
     gesture.current = null
     setPreview(null)
     if (!g || !p) return
+    showMarks(pageId, null)
     if (g.kind === 'move') {
       const dx = p.box.x - el.box.x, dy = p.box.y - el.box.y
       if (dx || dy) apply(moveElement(pageId, el.id, dx, dy))
@@ -200,7 +225,7 @@ export function ElementBox({ el, pageId, scale, selected, keepShape = false, dra
     <div ref={root} tabIndex={0} role="button" aria-label={`${el.type === 'piece' ? PIECE_LABEL[el.kind] : el.type === 'doodle' ? 'Doodle' : el.type === 'qr' ? 'QR code' : el.type} element`} aria-pressed={selected}
       data-testid="el" data-id={el.id} data-type={el.type} data-selected={selected || undefined} data-locked={locked || undefined}
       onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp}
-      onPointerCancel={(e) => { if (e.pointerId === gesture.current?.id) { gesture.current = null; setPreview(null) } }}
+      onPointerCancel={(e) => { if (e.pointerId === gesture.current?.id) { showMarks(pageId, null); gesture.current = null; setPreview(null) } }}
       onDoubleClick={(e) => { if (onEditText) { e.stopPropagation(); onEditText() } else if (canEditInline) { e.stopPropagation(); setEditing(true) } }}
       style={{
         ...boxStyle(box, rotation, scale), cursor: editing ? 'text' : locked ? 'pointer' : 'move', touchAction: 'none', outline: 'none',

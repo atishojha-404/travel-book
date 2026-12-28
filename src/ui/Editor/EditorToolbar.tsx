@@ -1,5 +1,5 @@
 // The laptop's editor toolbar: turning pages, adding things, pages, Book style, guides and the print preview.
-import { Bandage, Check, ChevronLeft, ChevronRight, FileMinus2, FilePlus2, ImagePlus, LayoutGrid, NotebookPen, Palette, PenLine, Printer, QrCode, Ruler, Sparkles, Stamp, Ticket, TriangleAlert, Type } from 'lucide-react'
+import { Bandage, Check, ChevronLeft, ChevronRight, FileMinus2, FilePlus2, ImagePlus, LayoutGrid, Magnet, NotebookPen, Palette, PenLine, Printer, QrCode, Ruler, Sparkles, Stamp, Ticket, TriangleAlert, Type } from 'lucide-react'
 import { useRef, type RefObject } from 'react'
 import { Button, IconButton } from '../kit'
 import { deleteHint, type EditorActions, type EditorView } from './actions'
@@ -54,6 +54,10 @@ export function EditorToolbar({ actions, view, drawButton }: Props) {
         <label className="tb-editor__toggle">
           <input type="checkbox" checked={view.guides} onChange={(e) => actions.setGuides(e.target.checked)} />
           <Ruler aria-hidden="true" className="tb-icon" /> Guides
+        </label>
+        <label className="tb-editor__toggle" title="While you drag, things catch on each other's edges and middles. Hold Ctrl or Alt to move freely.">
+          <input type="checkbox" checked={view.lineUp} onChange={(e) => actions.setLineUp(e.target.checked)} />
+          <Magnet aria-hidden="true" className="tb-icon" /> Line up
         </label>
       </div>
       <div className="tb-editor__group">

@@ -43,6 +43,7 @@ import { AddDrawer, MoreDrawer, PageDrawer } from './CompactDrawers'
 import { CANCEL } from './gestures'
 import { EditorToolbar, SaveState } from './EditorToolbar'
 import { Inspector, PagePanel } from './Inspector'
+import { lineUpOn, setLineUpOn } from './lineUp'
 import { stepPage, type Show } from './paging'
 import { photoPatch } from './PagePaper'
 import { PhotoPicker } from './PhotoPicker'
@@ -93,6 +94,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const selectionRef = useRef(selection)
   const setSelection = useCallback((s: Selection | null) => { selectionRef.current = s; setSelectionState(s) }, [])
   const [showGuides, setShowGuides] = useState(true)
+  const [lineUp, setLineUp] = useState(lineUpOn)
   const [printPreview, setPrintPreview] = useState(false) // screen only: not saved, not an op
   const [fitScale, setFitScale] = useState(3)
   // The page last clicked: where Add photo / Delete page act when no element is selected.
@@ -447,6 +449,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
     bookStyle: (opener) => { stopDrawing(); openBookStyle(opener, false) },
     allPages: (opener) => { stopDrawing(); endTyping(); setSelection(null); formOpener.current = opener; setAllPages({ from: target?.id ?? null }) },
     setGuides: setShowGuides,
+    setLineUp: (on) => { setLineUp(on); setLineUpOn(on) },
     setPrintPreview,
     setShow: (s) => setShowOn((on) => ({ ...on, [sideways ? 'sideways' : 'upright']: s })),
     preparePieces: () => ensurePieceFonts(book.theme),
@@ -455,7 +458,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
   const view: EditorView = {
     label: show === 'one' ? `Page ${targetNo} of ${book.pages.length}` : `Pages ${label}`, place: show === 'one' ? null : [cur + 1, count],
     canGoBack: canTurn(-1), canGoOn: canTurn(1),
-    target, targetNo, fixed, day, drawing, guides: showGuides, printPreview, show, saveState, writeItems, pieceItems, specialItems,
+    target, targetNo, fixed, day, drawing, guides: showGuides, lineUp, printPreview, show, saveState, writeItems, pieceItems, specialItems,
   }
   const selectedEl = selected && book.pages.find((p) => p.id === selected.pageId)?.elements.find((e) => e.id === selected.elId)
 
@@ -528,7 +531,7 @@ export function Editor({ assets, scale: fixedScale, stickers: given, items = NO_
             <div key="stage" ref={stage} className="tb-editor__stage" data-zoomed={zoomed || undefined}
               onPointerDownCapture={(e) => { if (isFinger(e)) setFingerOnBook(true) }}
               onPointerDown={(e) => { if (e.target === e.currentTarget && !isFinger(e)) setDrawer(null) }}>
-              <SpreadView sheet={sheet} keepShape={keepShape} book={book} spread={cur} scale={scale} only={show === 'one' ? target?.id : null} showGuides={showGuides} selection={selected} active={target?.id ?? null} printPreview={printPreview} autoEdit={autoEdit} onAutoEdit={() => setAutoEdit(null)} onFinishAnswer={finishWriting}
+              <SpreadView sheet={sheet} keepShape={keepShape} lineUp={lineUp} book={book} spread={cur} scale={scale} only={show === 'one' ? target?.id : null} showGuides={showGuides} selection={selected} active={target?.id ?? null} printPreview={printPreview} autoEdit={autoEdit} onAutoEdit={() => setAutoEdit(null)} onFinishAnswer={finishWriting}
                 onSelect={select} onEditText={compact ? (el) => { if (textLabel(el)) openText(el.id) } : undefined} onPageDown={setActivePage}
                 onDropSticker={(pageId, id, x, y) => add(pageId, stickerAt(id, x, y))}
                 drawing={drawing ? { color: penHex(book.theme, penColor), widthMm: PEN_WIDTHS.find((w) => w.id === penWidth)!.mm, onStroke } : null} />

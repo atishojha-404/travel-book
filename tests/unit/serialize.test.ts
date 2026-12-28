@@ -295,6 +295,20 @@ describe('hostile or malformed projects', () => {
 })
 
 describe('relink', () => {
+  it('of an original in album and year, both with an edited copy, takes the album\'s', () => {
+    // The book was made before the edited copy came, and has the original.
+    const Y = 'Photos from 2024/', at = (id: string, size: number, standIn?: string) => ({ ...item(id, size, null), ...(standIn ? { standIn } : {}) })
+    const rest = [item('sub/b.jpg', 200, null), item('c.jpg', 300, null)]
+    const all = [at('Goa/a-edited.jpg', 150), at('Goa/a.jpg', 100, 'Goa/a-edited.jpg'), at(`${Y}a-edited.jpg`, 150, 'Goa/a-edited.jpg'), at(`${Y}a.jpg`, 100, `${Y}a-edited.jpg`)]
+    for (const items of [all, [...all].reverse()]) {
+      const r = relink(sample(), [...items, ...rest])
+      expect([r.relinked, r.ambiguous]).toEqual([[{ from: 'a.jpg', to: 'Goa/a.jpg' }], []])
+    }
+  })
+  it('one that stands back for something else is no less likely than another file', () => {
+    const r = relink(sample(), [item('x/a.jpg', 100, null), { ...item('y/a.jpg', 100, null), standIn: 'y/a-edited.jpg' }, item('y/a-edited.jpg', 150, null), item('sub/b.jpg', 200, null), item('c.jpg', 300, null)])
+    expect([r.relinked, r.ambiguous]).toEqual([[], ['a.jpg']])
+  })
   it('of the same photo in an album and its year takes the one that stands for both; without that sign neither', () => {
     const b = sample(), rest = [item('sub/b.jpg', 200, null), item('c.jpg', 300, null)]
     const both = (standIn?: string) => relink(b, [item('Goa/a.jpg', 100, null), { ...item('Photos from 2024/a.jpg', 100, null), ...(standIn ? { standIn } : {}) }, ...rest])

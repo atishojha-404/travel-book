@@ -56,7 +56,7 @@ then often is the upload: it counts as other names' dates do, inside the trip or
    names, which are in world time);
 2. the photo's place (Google's or its own): the zone of the nearest of some 1,550 known places (tz database plus hand-made
    points), and the browser's own zone rules, summer time included;
-3. the trip's photo nearest in time whose own data says both clock and world time, or whose place is known;
+3. the trip's photo nearest in time whose place is known (its zone, at the photo's own time), or whose own data says both clock and world time;
 4. this device's time zone.
 Near a border step 2 can be an hour off, which matters only around midnight. In step 4 a book opened in another part of
 the world may group such photos differently on Pick; pages already made don't change.
@@ -64,29 +64,40 @@ the world may group such photos differently on Pick; pages already made don't ch
 **Where a file came from.** Several downloads may come together, and two people's have the same names in them. So a file is
 known by its zip, or the folder its `Takeout/` lies in, and its path. Parts whose names have the same time of making
 (`takeout-20250110T101500Z-1-002`) are one download. A JSON file is looked for beside the photo first, then in its
-download, then anywhere, but further away only when there is one such file and one photo of that path, and never in a
-download of another time. When it could be of two photos, neither gets it: no date is better than a wrong one.
+download, then anywhere, but never in a download of another time, nor in a zip with such a time for a photo without one.
 
-**Matching a file to its photo.** Same folder after `Takeout/`. Tried from exact to loose:
-`name.jpg.supplemental-metadata.json` and every shorter cut of it, `name.jpg.json`, `name.json`; `(1)` before the photo's
-ending, or at the end of the JSON's name. A cut inside the photo's own name counts only from 40 characters on, and only
-when the title inside agrees; one that differs in upper and lower case only when the title is the very name. A photo whose name
-has a number never takes the file of the name without it, cut or not. Where the names of several photos were cut alike, the
-numbers tell those files apart and not the photos: then a numbered photo gets none, and any other one only when the title is
-nearer its name than theirs. A photo without
-one has that of the same photo elsewhere, also in a folder of a zip that is not ticked, and an edited copy its original's. In an opened folder a JSON file is read before
-anything is concluded from its name.
+**Matching a file to its photo.** All in one place (`evidence.ts`, fed by `sort.ts`), rather than a rule for each case. Every
+file that may be a photo's is gathered: beside it, beside the same photo in other folders (of zips, also those not ticked), beside its original if
+it is an edited copy, in its own zip, its download, or anywhere, and by both forms of a number (`beach.jpg(1).json`,
+`beach(1).jpg.json`), whole or cut (from 40 characters on). Each is weighed by two things: how well the title inside agrees
+with the photo's name (the very name; but for Google's number; the name is the title cut short, with the same ending; the file's name
+alone), and how near it lies. One is taken only when it is better in some way, and worse in none, than every other that says
+something different; beside the photo itself goes before beside the same one elsewhere. Otherwise there is none: no date is
+better than a wrong one. A cut name counts only when the title agrees, and agrees with no other photo there as well; its number only when all the
+files of that cut name are of one title. When a nearer file may be the photo's too, though nobody can tell, one from further away is
+not taken.
 
 **Edited copies** are told by Google's own words for them (`-edited`, `-bearbeitet`, …), with the original in the same download.
-`beach-edited(1)` is of `beach(1)`, and so is `beach(1)-edited`. An edited copy has no JSON file, so its original's says that it is
-Google's. After any other word both are kept. If the edited copy turns out to be damaged, the original comes instead.
-In a folder the original stays available, so no old book changes.
+`beach-edited(1)` is of `beach(1)`, and so is `beach(1)-edited`. One with a JSON of its own, cut or beside the same photo
+elsewhere, is no edited copy. It is paired only when there is one photo it can be of: with a HEIC and a JPG of that name, or a JSON file
+that says there was another, all are kept and the copy has no date. Of another kind than its original it has to be a JPG, and beside it in every
+folder. If the copy turns out to be damaged, the original comes instead. In a folder the original stays available, so no old book changes.
 
-**The same photo twice** is one of the same name, size and contents: by the checksum in a zip's list, and in a folder by
+**The same photo twice** is one of the same name (whatever number Google gave it there), size and contents: by the checksum in a zip's list, and in a folder by
 comparing 16 samples of 4 KB spread over each file, the first and the last bytes among them (files up to 64 KB whole). Reading
 all of them would take over half a minute for 1,000 photos, at every opening. Samples are no proof, but nothing is lost by a
 mistake: the photo set aside is under "Other versions". A count moves meanwhile. What was found is not kept for the next opening:
 that would be one more store to keep true and to clear, to save a few seconds.
+
+**A part that comes later.** The trip's record keeps for each photo which zip and path it came from, and the names of the zips.
+So the JSON files of a part added by itself date the photos that are here, by the same rules, and never over what is known; an edited copy
+takes the place of an original that came before, which goes to "Other versions" unless it is picked. A copy that was cut short stays marked
+until those very photos are here (kept as numbers made of name and size), not just as many.
+
+**Books of a zip trip and the unpacked download** fit together: where a book's photo could be several files, the one that others stand back for is meant.
+
+**Not holding the page.** Reading the list and sorting stop every 40 ms or so to let the page draw and Cancel be pressed; no worker.
+At 50,000 files the longest stretch was under 0.15 s, and ticking a folder takes at most 0.2 s.
 
 **Whole years** are told by Google's name for them ("Photos from 2024", in the languages known), or by a year in the name and
 photos that are in another folder too. Any other folder is an album, and ticked.
@@ -99,8 +110,11 @@ Stored entries are a slice of the zip, not read into memory; deflated ones go th
 already in the app where a browser lacks it. Zip64 and UTF-8 names. Refused with a plain reason: locked with a password,
 damaged or not fully downloaded, a split zip, another kind of archive, another packing method, too many entries (300,000), entries that
 claim more bytes than the zip has. An entry that gives more or fewer bytes than it says is a failed photo; one that says it
-grows more than 200-fold beyond 50 MB, or is over 500 MB, is not unpacked. One whose path is over 1,000 letters is left out, and named. Paths are never used to write; only the last part is kept, cleaned.
+grows more than 200-fold beyond 50 MB, or is over 500 MB, is left out from the start, and named. One whose path is over 1,000 letters is left out, and named. Paths are never used to write; only the last part is kept, cleaned.
 Checksums tell the same photo twice, but photos are not checked against them: reading every photo twice would take minutes, and a photo that is broken is named when drawn.
+
+**What cannot be used** (videos, pictures of other kinds, zips inside the zip) is counted and named wherever it lies; folders with nothing
+else are named in the dialog. A folder dropped with files is named too, with what to do. More files can be dropped on the open Name dialog.
 
 ## Left out
 
@@ -112,7 +126,7 @@ Checksums tell the same photo twice, but photos are not checked against them: re
 
 ## Edge cases
 
-Place 0, 0 means none. Time 0 or missing, or not a time from 1900 to tomorrow: no date. Broken, huge (over 1 MB) or missing
+Place 0, 0 means none, in the photo's own data too when Google has one. Time 0 or missing, or not a time from 1900 to tomorrow: no date. Broken, huge (over 1 MB) or missing
 JSON: as if there were none. A folder with only zips in it says to choose the zips. A zip with no photos says so. Two parts of
 one album with a photo of one name: both kept. Cancelling removes what was copied. When storage runs out the rest is named, and
 the same zip can be chosen again: photos already there are skipped, and get their dates if those came later.

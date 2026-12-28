@@ -37,6 +37,7 @@ async function chooseZips(page: Page, files: string[], button = 'Choose the zip'
   await (await chooser).setFiles(files)
 }
 const guide = async (page: Page) => { await page.getByRole('button', { name: 'Photos in Google Photos?' }).click(); return page.getByRole('dialog', { name: 'Photos in Google Photos?' }) }
+const chooseGuide = async (page: Page, files: string[]) => { await guide(page); await chooseZips(page, files) }
 /** The days on Pick with how many photos each has. */
 const days = (page: Page) => page.locator('.tb-pick__day', { hasText: /^Day/ }).allTextContents().then((all) => all.map((t) => t.replace(/ \d+\/(\d+) picked$/, ': $1')))
 const NEPAL = ['Day 1 · 5 Nov 2024: 1', 'Day 2 · 6 Nov 2024: 2', 'Day 3 · 7 Nov 2024: 2']
@@ -111,6 +112,125 @@ test('a copy from zips that was cut short names the button that goes on, and tha
   await page.context().close()
 })
 
+/** Drops files on the page as they are; a name in `folders` is a folder's. */
+async function dropFiles(page: Page, files: { name: string; path?: string }[], folders: string[] = []) {
+  const data = await page.evaluateHandle(({ all, folders }) => {
+    const t = new DataTransfer()
+    for (const f of all) t.items.add(new File([Uint8Array.from(atob(f.b64), (c) => c.charCodeAt(0))], f.name, { type: f.name.endsWith('.zip') ? 'application/zip' : f.name.endsWith('.jpg') ? 'image/jpeg' : '' }))
+    const entry = DataTransferItem.prototype.webkitGetAsEntry
+    DataTransferItem.prototype.webkitGetAsEntry = function () { const name = this.getAsFile()?.name; return name && folders.includes(name) ? { isDirectory: true, name } as FileSystemEntry : entry.call(this) }
+    return t
+  }, { all: files.map((f) => ({ name: f.name, b64: f.path ? readFileSync(f.path).toString('base64') : '' })), folders })
+  await page.dispatchEvent('body', 'dragover', { dataTransfer: data })
+  await page.dispatchEvent('body', 'drop', { dataTransfer: data })
+}
+/** Makes a trip of the zips, breaking off by a reload when so many photos were copied, and opens it. */
+async function cutShort(page: Page, files: string[], at: RegExp) {
+  await page.addInitScript(() => { // from the next load on each photo takes a while, as on a slow phone
+    const read = Blob.prototype.arrayBuffer
+    Blob.prototype.arrayBuffer = async function (this: Blob) { if (this.size <= 16) await new Promise((ok) => setTimeout(ok, 500)); return read.call(this) }
+  })
+  await page.reload()
+  await guide(page); await chooseZips(page, files)
+  await page.getByRole('button', { name: 'Make this trip' }).click()
+  await expect(page.getByText(at)).toBeVisible()
+  await page.reload()
+  await page.getByRole('button', { name: 'Continue' }).click(); await opened(page)
+}
+const addNow = (page: Page) => page.getByRole('dialog', { name: 'Add from a zip' }).getByRole('button', { name: 'Add these photos' }).click()
+
+test('a part added by itself dates the photos that are here, and one of only JSON files does so too', async ({ browser }, info) => {
+  const page = await start(browser), [one, two] = await zips(info)
+  await guide(page); await chooseZips(page, [two])
+  const d = page.getByRole('dialog', { name: 'Name your trip' })
+  await expect(d).toContainText('You can also add it later, with Add from a zip on Pick.'); await shot(page, 'missing-part-1440')
+  await d.getByRole('button', { name: 'Make this trip' }).click(); await opened(page)
+  await chooseZips(page, [one], 'Add from a zip'); await addNow(page)
+  await expect(page.getByTestId('copy-notice')).toContainText('1 photo added. 4 photos of this trip now have their dates or places from Google Photos.')
+  await opened(page)
+  await expect.poll(() => days(page)).toEqual(NEPAL)
+  await page.context().close()
+
+  const next = await start(browser), only = info.outputPath('takeout-20250110T101500Z-1-003.zip')
+  writeFileSync(only, makeZip((await download(info)).one.filter((e) => !(e.name as string).endsWith('.jpg'))))
+  await chooseGuide(next, [only])
+  await expect(next.getByRole('alert')).toContainText('only the small files that say when and where photos were taken'); await shot(next, 'json-only-1440')
+  await chooseGuide(next, [two])
+  await next.getByRole('button', { name: 'Make this trip' }).click(); await opened(next)
+  await chooseZips(next, [only], 'Add from a zip')
+  await expect(next.getByTestId('copy-notice')).toContainText('4 photos of this trip now have their dates or places from Google Photos.'); await shot(next, 'dated-later-1440')
+  await expect.poll(async () => (await days(next)).length).toBe(3)
+  await next.context().close()
+})
+
+test('a trip cut short goes on from the same zip with room for only what lacks', async ({ browser }, info) => {
+  const page = await start(browser), files = await zips(info)
+  await cutShort(page, files, /^4 of 5 photos copied/)
+  // As full as can be: room for one of these photos, not for all, and none to spare.
+  await page.evaluate(() => { navigator.storage.estimate = async () => ({ quota: 100_000, usage: 0 }) })
+  await chooseZips(page, files, 'Add from a zip')
+  await expect(page.getByRole('dialog', { name: 'Add from a zip' })).toContainText('There is little room left'); await shot(page, 'little-room-1440')
+  await addNow(page)
+  await expect(page.getByTestId('copy-notice')).toContainText('1 photo added. 4 were there already.', { timeout: 15_000 })
+  await expect(page.getByText('Not all photos of this trip were copied.')).toHaveCount(0)
+  await opened(page)
+  await expect.poll(() => days(page)).toEqual(NEPAL)
+  await page.context().close()
+})
+
+test('another part does not clear the mark of one that was cut short', async ({ browser }, info) => {
+  const page = await start(browser), { two } = await download(info), dir = 'Takeout/Google Photos/Trek/'
+  const pics = two.filter((e) => (e.name as string).endsWith('.jpg')).slice(0, 5).map((e) => e.data!)
+  const zip = (part: number, some: typeof pics) => { const to = info.outputPath(`takeout-20250110T101500Z-1-00${part}.zip`); writeFileSync(to, makeZip(some.map((data, i) => ({ name: `${dir}p${part}-${i}.jpg`, data })))); return to }
+  const first = zip(1, pics.slice(0, 3)), second = zip(2, pics.slice(3))
+  await cutShort(page, [first], /^1 of 3 photos copied/)
+  const note = page.getByText('Not all photos of this trip were copied.')
+  await expect(note).toBeVisible()
+  await chooseZips(page, [second], 'Add from a zip'); await addNow(page)
+  await expect(page.getByTestId('copy-notice')).toContainText('2 photos added.', { timeout: 15_000 })
+  await opened(page); await expect(note).toBeVisible()
+  await chooseZips(page, [first], 'Add from a zip'); await addNow(page)
+  await expect(page.getByTestId('copy-notice')).toContainText(/[12] photos? added\./, { timeout: 15_000 })
+  await opened(page); await expect(note).toHaveCount(0)
+  await page.context().close()
+})
+
+test('the book of a trip from zips opens on the same download unpacked, with every photo', async ({ browser }, info) => {
+  test.setTimeout(120_000)
+  const page = await start(browser), files = await zips(info), { one, two } = await download(info), dir = info.outputPath('Unpacked')
+  await chooseGuide(page, files)
+  await page.getByRole('button', { name: 'Make this trip' }).click(); await opened(page)
+  await page.getByRole('button', { name: 'Build book' }).click()
+  await expect(page.getByTestId('editor')).toBeVisible()
+  const saved = page.waitForEvent('download'), json = info.outputPath('travelbook.json')
+  await page.getByRole('button', { name: 'Save', exact: true }).click()
+  await (await saved).saveAs(json)
+  await page.context().close()
+  for (const e of [...one, ...two]) { const to = join(dir, e.name as string); mkdirSync(dirname(to), { recursive: true }); writeFileSync(to, e.data!) }
+  const next = await start(browser), chooser = next.waitForEvent('filechooser')
+  await next.getByTestId('project-input').setInputFiles(json)
+  await next.getByRole('button', { name: 'Open trip folder' }).click()
+  await (await chooser).setFiles(dir)
+  await next.getByRole('button', { name: 'Continue where you left off' }).click()
+  await expect(next.getByText('5 renamed or moved photos found again automatically')).toBeVisible({ timeout: 30_000 })
+  await expect(next.getByText(/could not be matched/)).toHaveCount(0)
+  await next.context().close()
+})
+
+test('a folder dropped with photos is named, and more can be dropped on the dialog', async ({ browser }, info) => {
+  const page = await start(browser), [one, two] = await zips(info), d = page.getByRole('dialog', { name: 'Name your trip' })
+  await dropFiles(page, [{ name: 'takeout-20250110T101500Z-1-002.zip', path: two }, { name: 'My trip' }], ['My trip'])
+  await expect(d).toContainText('The folder "My trip" was left out: open it with Open trip folder, or drop the photos in it.')
+  await expect(d).toContainText('part 1 seems to be missing')
+  await dropFiles(page, [{ name: 'takeout-20250110T101500Z-1-001.zip', path: one }])
+  await expect(d).toContainText('5 photos'); await expect(d).not.toContainText('missing')
+  await expect(page.getByText('Drop the zip or the photos here')).toHaveCount(0)
+  await shot(page, 'folder-left-1440')
+  await d.getByRole('button', { name: 'Make this trip' }).click(); await opened(page)
+  await expect(page.getByTestId('copy-notice')).toContainText('The folder "My trip" was left out')
+  await page.context().close()
+})
+
 test('parts unpacked beside each other open as a folder, without a copy; originals are offered apart', async ({ browser }, info) => {
   const page = await start(browser), { one, two } = await download(info), dir = info.outputPath('My download')
   for (const [part, entries] of [['part 1', one], ['part 2', two]] as const) for (const e of entries) {
@@ -161,8 +281,11 @@ test('a zip dropped on the start screen is taken', async ({ browser }, info) => 
 
 for (const scheme of ['light', 'dark'] as const) {
   test(`every screen fits every size, with controls for a finger (${scheme})`, async ({ browser }, info) => {
-    test.setTimeout(180_000)
-    const files = await zips(info)
+    test.setTimeout(240_000)
+    const files = await zips(info), { one, two } = await download(info), dir = info.outputPath('My download')
+    // A part that lacks, and a folder with nothing for us in it: all that the dialog can have to say.
+    const odd = info.outputPath('takeout-20250110T101500Z-1-004.zip'); writeFileSync(odd, makeZip([{ name: 'Takeout/Hampi/b.webp', data: 'x' }, { name: 'Takeout/Hampi/more.zip', data: 'x' }]))
+    for (const e of [...one, ...two]) { const to = join(dir, e.name as string); mkdirSync(dirname(to), { recursive: true }); writeFileSync(to, e.data!) }
     for (const dim of SIZES) {
       const page = await start(browser, dim, scheme), name = `${dim.join('x')}-${scheme}`
       const look = async (where: string) => {
@@ -176,12 +299,27 @@ for (const scheme of ['light', 'dark'] as const) {
       await expect(g.getByRole('button', { name: 'Choose the zip' })).toBeInViewport()
       await g.getByText('For a whole album').scrollIntoViewIfNeeded(); await look('guide-end')
       await page.keyboard.press('Escape'); await expect(g).toHaveCount(0)
-      await guide(page); await chooseZips(page, files)
+      await chooseGuide(page, [...files, odd])
       const d = page.getByRole('dialog', { name: 'Name your trip' })
-      await expect(d).toContainText('Which folders of the zip?'); await look('name')
+      await expect(d).toContainText('Which folders of the zip?'); await expect(d).toContainText('part 3 seems to be missing'); await look('name')
       await d.getByRole('button', { name: 'Make this trip' }).click(); await opened(page)
       await look('pick')
       await page.context().close()
+
+      const next = await start(browser, dim, scheme), chooser = next.waitForEvent('filechooser')
+      await (await guide(next)).getByRole('button', { name: 'Open trip folder' }).click()
+      await (await chooser).setFiles(dir); await opened(next)
+      const words = next.getByText('Used instead is the copy edited in Google Photos')
+      // Only what is near the screen is drawn.
+      await expect.poll(async () => { if (!await words.count()) await next.evaluate(() => { for (const e of [document.scrollingElement!, ...Array.from(document.querySelectorAll('*'))]) if (e.scrollHeight > e.clientHeight + 1) e.scrollTop += 250 }); return words.count() }, { intervals: [80] }).toBe(1)
+      await words.scrollIntoViewIfNeeded(); await expect(words).toBeVisible(); await next.waitForTimeout(200)
+      await shot(next, `others-${name}`)
+      // The words are clear of the photos above and below them.
+      expect(await words.evaluate((p) => {
+        const a = p.closest('.tb-pick__others')!.getBoundingClientRect()
+        return Array.from(document.querySelectorAll('.tb-pick [aria-pressed]')).filter((t) => { const b = t.getBoundingClientRect(); return b.width > 60 && b.top < a.bottom - 1 && b.bottom > a.top + 1 && b.left < a.right && b.right > a.left }).length
+      }), `others ${name}`).toBe(0)
+      await next.context().close()
     }
   })
 }

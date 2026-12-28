@@ -1937,6 +1937,14 @@ input[type='radio'] {
   color: var(--tb-ink);
 }
 
+.tb-pick__others p {
+  margin: 0;
+  padding-bottom: var(--tb-space-1);
+  color: var(--tb-muted);
+  font-size: var(--tb-fs-xs);
+  line-height: 1.3;
+}
+
 /* Tiles fill PhotoGrid's cellW x cellH wrapper exactly; never size them here. */
 .tb-pick__tile {
   position: relative;

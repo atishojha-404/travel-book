@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode, type RefObject } from 'react'
 import { usePhotoUrl } from './assets'
 
-export interface GridSection<T> { key: string; header?: ReactNode; items: T[] }
+export interface GridSection<T> { key: string; header?: ReactNode; /** Where it needs more room than others. */ headerH?: number; items: T[] }
 
 interface Props<T> {
   sections: GridSection<T>[]
@@ -64,7 +64,7 @@ export function PhotoGrid<T>({ sections, itemKey, renderItem, cellW: tileW = 132
     const out: RowDef<T>[] = []
     let top = 0
     for (const s of sections) {
-      if (s.header !== undefined) { out.push({ key: `${s.key}:h`, top, h: headerH, header: s.header }); top += headerH }
+      if (s.header !== undefined) { const h = s.headerH ?? headerH; out.push({ key: `${s.key}:h`, top, h, header: s.header }); top += h }
       for (let i = 0; i < s.items.length; i += cols) {
         out.push({ key: `${s.key}:${i}`, top, h: cellH + gap, items: s.items.slice(i, i + cols) })
         top += cellH + gap

@@ -57,6 +57,9 @@ interface Props {
 const NONE = new Map<string, Features>()
 const NO_ITEMS: MediaItem[] = []
 
+/** Its words may take three lines on a narrow phone. */
+const OTHERS_H = 84
+
 export function PickScreen({ items, others = NO_ITEMS, videos, features = NONE, perDay, onPerDay, onBuild, onTrim, hasPages, busy, oldPicks, onAddPhotos, onAddZip }: Props) {
   const { book, apply } = useBook()
   const picked = useMemo(() => new Set(book.picks), [book.picks])
@@ -88,8 +91,13 @@ export function PickScreen({ items, others = NO_ITEMS, videos, features = NONE, 
     }
     if (others.length) {
       out.push({
-        key: 'others', items: others.map<Cell>((it) => ({ id: it.id, label: it.relPath, item: it })),
-        header: <h3 className="tb-pick__day"><span className="tb-pick__day-title">Other versions</span> <Badge>{others.length} not used</Badge> <span className="tb-why">Above is the copy edited in Google Photos, or the same photo. Press one to use it too.</span></h3>,
+        key: 'others', items: others.map<Cell>((it) => ({ id: it.id, label: it.relPath, item: it })), headerH: OTHERS_H,
+        header: (
+          <div className="tb-pick__others">
+            <h3 className="tb-pick__day"><span className="tb-pick__day-title">Other versions</span> <Badge>{others.length} not used</Badge></h3>
+            <p>Used instead is the copy edited in Google Photos, or the same photo. Press one to use it too.</p>
+          </div>
+        ),
       })
     }
     if (videos.length) {

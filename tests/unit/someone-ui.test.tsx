@@ -131,8 +131,9 @@ describe('adding someone\'s photos', () => {
     await openTrip(new Disk({ [day(5)]: 'mine' }))
     await ask('Ravi', new Disk({ [day(5, '120000')]: 'his', 'IMG_20210303_101500.jpg': 'old' }))
     await within(dialog()).findByText(/Ravi's folder has 2 photos/)
+    // The focus moves just after the words are there.
+    await waitFor(() => expect(document.activeElement!.textContent).toBe("Ravi's photos"))
     const by = document.getElementById(document.activeElement!.getAttribute('aria-describedby')!)!
-    expect(document.activeElement!.textContent).toBe("Ravi's photos")
     expect(by.textContent).toMatch(/Ravi's folder has 2 photos.*They are copied into "Goa 2024\/Ravi"/)
   })
   it('a second press of a quick double one does not stop the copying', async () => {
@@ -199,6 +200,7 @@ describe('adding someone\'s photos', () => {
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: 'Open trip folder' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Continue where you left off' }))
+    await screen.findByRole('navigation', { name: 'Book steps' }) // the photos can all be read before the book is there
     await waitFor(() => expect(screen.getByTestId('status').dataset.phase).toBe('done'))
     expect(people().slice(0, 2)).toEqual(['Everyone 2', 'Ravi 2'])
     await ask('Ravi', friend)
@@ -221,6 +223,7 @@ describe('adding someone\'s photos', () => {
     pick(trip, 'Goa 2024')
     fireEvent.click(await screen.findByRole('button', { name: 'Open trip folder' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Continue where you left off' }))
+    await screen.findByRole('navigation', { name: 'Book steps' }) // the photos can all be read before the book is there
     await waitFor(() => expect(screen.getByTestId('status').dataset.phase).toBe('done'))
     await ask('')
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Choose their folder' }))

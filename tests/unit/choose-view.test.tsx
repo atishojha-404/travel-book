@@ -115,6 +115,17 @@ describe('how many photos', () => {
 })
 
 describe('one photo after another', () => {
+  it('says whose a photo is', async () => {
+    const his = (id: string, k: number, min: number) => ({ it: item(id, 5, min), f: feat(k) })
+    const all = [his('Ravi/a.jpg', 0, 0), his('Ravi/y1.jpg', 1, 5), his('y2.jpg', 1, 6)]
+    setup({ items: all.map((x) => x.it), feats: new Map(all.map((x) => [x.it.id, x.f])), book: { folders: [{ path: 'Ravi/', name: 'Ravi' }] } })
+    await begin(10)
+    expect(document.querySelector('.tb-choose__tag--who')!.textContent).toBe('Ravi')
+    expect(dialog().textContent).toContain('Photo a.jpg, day 1, 5 Nov. From Ravi.')
+    await press('Keep'); await look()
+    expect(within(dialog()).getByRole('button', { name: 'y1.jpg, from Ravi, 1 of 2' })).toBeTruthy()
+    expect(within(dialog()).getByRole('button', { name: 'y2.jpg, 2 of 2' })).toBeTruthy()
+  })
   it('keeps and skips, says how far, and carries on where one left off', async () => {
     const s = setup({ book: { picks: ['a.jpg', 'c.jpg'] } })
     await begin(10)

@@ -1,8 +1,8 @@
 // Pick screen: the trip's photos by day, auto-picked ones outlined; click to toggle. Photos with no date come after
 // them, to be put on a day (see PhotoDates), then the videos, dimmed (they are not used in the book). Also the per-day
 // pick target, camera clock corrections and the Build / Rebuild button.
-import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
-import { BookOpen, Check, ChevronDown, FileArchive, FolderOpen, GalleryHorizontalEnd, ImagePlus } from 'lucide-react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react'
+import { BookOpen, Check, ChevronDown, FileArchive, FolderOpen, GalleryHorizontalEnd, ImagePlus, UserPlus } from 'lucide-react'
 import { shortDate } from '../core/dates'
 import { applyLook } from '../core/bookLook'
 import { formatOffset, groupByDay, parseOffset, type MediaItem } from '../core/media'
@@ -11,11 +11,13 @@ import { homeTrimmed } from '../core/layout/routeMap'
 import { decidePhotos, howItStands } from '../core/choose'
 import { setCameraOffset, setKeepHome } from '../core/ops'
 import type { Features } from '../core/score'
+import { cameraLabel, personOf } from '../core/whose'
 import { useArrangement } from './arrangement'
 import { ChooseView, SEEN_MS } from './ChooseView'
 import { Badge, Button } from './kit'
 import { chosenLook, FROM_FILE, FROM_FILE_LABEL, useSavedLooks } from './LooksDialog'
 import { PageSizeSetting } from './PageSizeSetting'
+import { PeopleRow, isShown, type Shown } from './PeopleRow'
 import { DateBar, DateMark, DATE_WORDS, DatesStrip, usePhotoDates } from './PhotoDates'
 import { PhotoGrid, PhotoThumb, type GridSection } from './PhotoGrid'
 import { guardPress } from './pressGuard'
@@ -55,6 +57,9 @@ interface Props {
   onAddFiles?(): void
   /** The same from zips. */
   onAddZip?(): void
+  /** Adds a friend's photos to a trip folder, or says whose a folder in it is; from the button that is given. */
+  onAddSomeone?(): void
+  someoneButton?: RefObject<HTMLButtonElement | null>
 }
 
 const NONE = new Map<string, Features>()
@@ -63,17 +68,25 @@ const NO_ITEMS: MediaItem[] = []
 /** Its words may take three lines on a narrow phone. */
 const OTHERS_H = 84
 
-export function PickScreen({ items, others = NO_ITEMS, videos, features = NONE, perDay, onPerDay, onBuild, onTrim, hasPages, busy, oldPicks, onAddPhotos, onAddFiles, onAddZip }: Props) {
+export function PickScreen({ items, others: allOthers = NO_ITEMS, videos: allVideos, features = NONE, perDay, onPerDay, onBuild, onTrim, hasPages, busy, oldPicks, onAddPhotos, onAddFiles, onAddZip, onAddSomeone, someoneButton }: Props) {
   const { book, apply } = useBook()
   const picked = useMemo(() => new Set(book.picks), [book.picks])
   const days = useMemo(() => groupByDay(items, book.cameraOffsetsMin), [items, book.cameraOffsetsMin])
 
-  const dates = usePhotoDates(items, days)
+  // Whose photos are shown; what is counted, chosen and built is always all of them.
+  const { folders } = book
+  const [wanted, setShown] = useState<Shown>(null)
+  const paths = useMemo(() => [...items, ...allOthers].map((i) => i.relPath), [items, allOthers])
+  const shown = wanted !== null && (wanted === '' ? folders && paths.some((p) => isShown('', p, folders)) : folders?.some((f) => f.path === wanted)) ? wanted : null
+  const shownDays = useMemo(() => (shown === null ? days : days.map((d) => ({ ...d, items: d.items.filter((i) => isShown(shown, i.relPath, folders)) })).filter((d) => d.items.length)), [days, shown, folders])
+  const whose = (relPath: string) => personOf(relPath, folders)?.name
+
+  const dates = usePhotoDates(items, shownDays)
   const { allSelected, selectAll } = dates
 
   const sections = useMemo<GridSection<Cell>[]>(() => {
-    const out: GridSection<Cell>[] = []
-    for (const d of days) {
+    const out: GridSection<Cell>[] = [], others = allOthers.filter((i) => isShown(shown, i.relPath, folders)), videos = allVideos.filter((v) => isShown(shown, v, folders))
+    for (const d of shownDays) {
       const undated = d.date === 'undated'
       const cells = d.items.map<Cell>((it) => ({ id: it.id, label: it.relPath, item: it, ...(undated ? { undated } : {}) }))
       const n = undated ? 0 : d.items.filter((it) => picked.has(it.id)).length
@@ -110,7 +123,7 @@ export function PickScreen({ items, others = NO_ITEMS, videos, features = NONE, 
       })
     }
     return out
-  }, [days, others, videos, picked, allSelected, dates.selected]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [shownDays, allOthers, allVideos, shown, folders, picked, allSelected, dates.selected]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const { size, sideways } = useArrangement()
   const phone = size === 'small'
@@ -122,7 +135,7 @@ export function PickScreen({ items, others = NO_ITEMS, videos, features = NONE, 
   /** When that view was closed: the second press of a quick double one is not for the photo that comes under it. */
   const chosenAt = useRef(-Infinity)
   const stands = useMemo(() => howItStands(days, book), [days, book.photos, book.picks]) // eslint-disable-line react-hooks/exhaustive-deps
-  const cameras = useMemo(() => [...new Set(items.map((i) => i.camera).filter((c): c is string => !!c))].sort(), [items])
+  const cameras = useMemo(() => [...new Set(items.map((i) => i.camera).filter((c): c is string => !!c))].sort((a, b) => cameraLabel(a, folders).localeCompare(cameraLabel(b, folders))), [items, folders])
 
   // Rebuilding asks first, and "Replace my layout" comes where "Rebuild layout" was: not before a double press is over.
   const buildFromThere = () => { if (hasPages) setTimeout(onBuild, SEEN_MS); else onBuild() }
@@ -138,11 +151,11 @@ export function PickScreen({ items, others = NO_ITEMS, videos, features = NONE, 
   const renderCell = (c: Cell) => {
     if (c.undated) return renderUndated(c)
     const on = !c.reason && picked.has(c.id)
-    const from = c.item?.dated && DATE_WORDS[c.item.dated.from]
+    const from = c.item?.dated && DATE_WORDS[c.item.dated.from], name = whose(c.label)
     const tile = (
       <button type="button" aria-pressed={c.reason ? undefined : on} disabled={!!c.reason}
-        aria-label={c.reason ? `${c.label} (${c.reason.split(':')[0].toLowerCase()})` : `${c.label}${from ? `, ${from.toLowerCase()}` : ''}${on ? ', picked' : ', not picked'}`}
-        title={c.reason ?? (from ? `${c.label}. ${from}.` : c.label)} onClick={(e) => toggle(c.id, e)}
+        aria-label={c.reason ? `${c.label}${name ? `, from ${name}` : ''} (${c.reason.split(':')[0].toLowerCase()})` : `${c.label}${name ? `, from ${name}` : ''}${from ? `, ${from.toLowerCase()}` : ''}${on ? ', picked' : ', not picked'}`}
+        title={c.reason ?? `${c.label}${name || from ? '.' : ''}${name ? ` From ${name}.` : ''}${from ? ` ${from}.` : ''}`} onClick={(e) => toggle(c.id, e)}
         className={`tb-pick__tile${on ? ' is-picked' : ''}${c.reason ? ' is-unusable' : ''}`}>
         <span className="tb-pick__media">
           {c.item ? <PhotoThumb id={c.id} alt={c.label} /> : <span className="tb-pick__name">{c.label}</span>}
@@ -157,11 +170,11 @@ export function PickScreen({ items, others = NO_ITEMS, videos, features = NONE, 
 
   /** A photo without a day: pressing it selects it, to be put on one. */
   const renderUndated = (c: Cell) => {
-    const on = dates.selected.has(c.id), named = c.item?.nameDay
+    const on = dates.selected.has(c.id), named = c.item?.nameDay, name = whose(c.label)
     return (
       <button type="button" data-date-tile={c.id} tabIndex={c.id === dates.active ? 0 : -1} aria-pressed={on}
-        aria-label={`${c.label}, no date${named ? `, ${c.item?.dayFrom ? 'Google Photos' : 'its name'} says ${formatDay(named)}` : ''}`}
-        title={`${c.label}. No date${named ? `, but ${c.item?.dayFrom ? 'Google Photos' : 'its name'} says ${formatDay(named)}` : ''}.`}
+        aria-label={`${c.label}${name ? `, from ${name}` : ''}, no date${named ? `, ${c.item?.dayFrom ? 'Google Photos' : 'its name'} says ${formatDay(named)}` : ''}`}
+        title={`${c.label}.${name ? ` From ${name}.` : ''} No date${named ? `, but ${c.item?.dayFrom ? 'Google Photos' : 'its name'} says ${formatDay(named)}` : ''}.`}
         onClick={(e) => dates.press(c.id, e)} onKeyDown={(e) => dates.onKeyDown(c.id, e)} onKeyUp={dates.onKeyUp}
         className={`tb-pick__tile tb-pick__tile--undated${on ? ' is-selected' : ''}`}>
         <span className="tb-pick__media"><PhotoThumb id={c.id} alt="" /></span>
@@ -211,7 +224,8 @@ export function PickScreen({ items, others = NO_ITEMS, videos, features = NONE, 
           </details>
         )}
       </div>
-      {onAddPhotos && <div className="tb-pick__more"><Button size="sm" icon={<ImagePlus />} onClick={onAddPhotos}>Add photos</Button>{onAddFiles && <Button size="sm" icon={<FolderOpen />} onClick={onAddFiles}>Add from files</Button>}{onAddZip && <Button size="sm" icon={<FileArchive />} onClick={onAddZip}>Add from a zip</Button>}</div>}
+      {(onAddPhotos || onAddSomeone) && <div className="tb-pick__more">{onAddPhotos && <Button size="sm" icon={<ImagePlus />} onClick={onAddPhotos}>Add photos</Button>}{onAddFiles && <Button size="sm" icon={<FolderOpen />} onClick={onAddFiles}>Add from files</Button>}{onAddZip && <Button size="sm" icon={<FileArchive />} onClick={onAddZip}>Add from a zip</Button>}{onAddSomeone && <Button size="sm" ref={someoneButton} icon={<UserPlus />} onClick={onAddSomeone} disabled={busy}>Add someone&apos;s photos</Button>}</div>}
+      {folders && <PeopleRow folders={folders} paths={paths} shown={shown} onShow={setShown} onNames={onAddSomeone} busy={busy} />}
       <DatesStrip dates={dates} />
       <PhotoGrid label="Trip photos" sections={sections} itemKey={(c) => c.id} renderItem={renderCell} pinned={dates.active} colsRef={dates.cols}
         {...(phone ? { columns: sideways ? 6 : 3, scrollWith: screen } : {})} />
@@ -285,7 +299,7 @@ function StartFromLook() {
 
 function ClockField({ camera }: { camera: string }) {
   const { book, apply } = useBook()
-  const stored = book.cameraOffsetsMin[camera] ?? 0
+  const stored = book.cameraOffsetsMin[camera] ?? 0, label = cameraLabel(camera, book.folders)
   const [text, setText] = useState(formatOffset(stored))
   const [bad, setBad] = useState(false)
   useEffect(() => { setText(formatOffset(stored)); setBad(false) }, [stored])
@@ -298,8 +312,8 @@ function ClockField({ camera }: { camera: string }) {
   }
   return (
     <div className="tb-row tb-pick__clock">
-      <label className="tb-pick__field">{camera}{' '}
-        <input className="tb-input tb-pick__short" aria-label={`Clock offset for ${camera}`} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit}
+      <label className="tb-pick__field">{label}{' '}
+        <input className="tb-input tb-pick__short" aria-label={`Clock offset for ${label}`} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit}
           onKeyDown={(e) => { if (e.key === 'Enter') commit() }} aria-invalid={bad} />
       </label>
       {bad && <span role="alert" className="tb-pick__error">Use hours:minutes, like +1:30 or -0:45</span>}

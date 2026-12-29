@@ -40,7 +40,7 @@ export const PIECE_KINDS: readonly PieceKind[] = ['ticket', 'boarding', 'postcar
 /** One line of a doodle: colour, width as a fraction of max(box.w, box.h), points x0,y0,x1,y1… as fractions of the box. */
 export interface Stroke { color: string /* #rrggbb */; width: number; pts: number[] }
 export type Element =
-  | { id: string; type: 'photo'; box: Box; rotation: number; photoId: string; crop: Box /* 0..1 fractions */; frame: FrameId; filter?: FilterId; brighten?: true; caption?: string; /** What the app wrote as the caption, so a language change can rewrite it. */ captionSaid?: Said; role?: PhotoRole; panorama?: { id: string; half: 'left' | 'right' } }
+  | { id: string; type: 'photo'; box: Box; rotation: number; photoId: string; crop: Box /* 0..1 fractions */; frame: FrameId; filter?: FilterId; brighten?: true; caption?: string; /** What the app wrote as the caption, so a language change can rewrite it. */ captionSaid?: Said; role?: PhotoRole; panorama?: { id: string; half: 'left' | 'right' }; /** On the cover photo: the id of the app's tape on it, once the order of things no longer tells. */ tapeId?: string }
   | { id: string; type: 'text'; box: Box; rotation: number; text: string; font: FontId; sizePt: number; color: string; align: 'left' | 'center' | 'right'; role?: TextRole; /** Id of the crew member whose note this is; removed when the owner edits the text. */ noteBy?: string; /** Joins a writing prompt to its answer, so they move and are removed together. */ block?: string; /** What the app wrote, so a language change can rewrite it. */ said?: Said; /** Which part of the back cover this line is, once neither its record nor its words say so. */ part?: BackPart; /** On a paper label, on one line: only on a cover an export or a preview makes, never saved. */ label?: true }
   | { id: string; type: 'sticker'; box: Box; rotation: number; stickerId: string /* 'tw:1f3d4' or 'user:<id>' */ }
   | { id: string; type: 'tape'; box: Box; rotation: number; color: string }
@@ -99,9 +99,13 @@ export interface CoverChoice {
   wordsOn?: BackPage
   /** The app took its corner stickers away, so it may put them back. */
   stickersOff?: true
+  /** What the person put between the photos, while the design shows none. */
+  between?: StackNote[]
 }
+/** A thing of the person's, and on how many of the app's it lay. */
+export interface StackNote { id: string; on: number }
 /** The back cover's own choice; without a `design` it follows the front. */
-export type BackChoice = Partial<Omit<CoverChoice, 'titleAt' | 'stickersOff' | 'fitted' | 'wordsOn'>> & {
+export type BackChoice = Partial<Omit<CoverChoice, 'titleAt' | 'stickersOff' | 'fitted' | 'wordsOn' | 'between'>> & {
   /** The parts the owner unticked. */
   off?: BackPart[]
   /** The owner has the small photos on a design that shows a photo of its own, where they start unticked. */

@@ -5,6 +5,7 @@ import type { Element } from '../../core/model'
 import { isPanoramaHalf } from '../../core/layout/panorama'
 import { useTouch } from '../touch'
 import { BarButton, type DrawerId } from './CompactBar'
+import { MoreBelow } from './MoreBelow'
 
 export type SelectionAction = 'text' | 'replace' | 'look' | 'crop' | 'delete'
 
@@ -63,6 +64,7 @@ export function SelectionBar({ el, open, onOpen, onReplace, keepShape, onKeepSha
       <BarButton icon={<Layers />} label="Arrange" expanded={open === 'arrange'} onClick={(b) => onOpen('arrange', b)} />
       {touch && canKeepShape(el) && <BarButton icon={<Proportions />} label="Shape" name="Keep shape" pressed={keepShape} onClick={() => onKeepShape(!keepShape)} />}
       <div className="tb-bar__end">
+        <MoreBelow />
         <BarButton icon={<Trash2 />} label="Delete" danger onClick={onDelete} />
         <BarButton icon={<Check />} label="Done" onClick={onDone} />
       </div>

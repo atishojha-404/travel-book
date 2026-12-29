@@ -10,6 +10,7 @@ import type { MediaItem } from '../../src/core/media'
 import { newBook, type Book, type CrewMember, type Element, type PageKind } from '../../src/core/model'
 import { addElement, removeElement, updateElement } from '../../src/core/ops'
 import { copyPages } from '../../src/core/pdf/plan'
+import { fromJson, toJson } from '../../src/core/serialize'
 import { renewed } from '../../src/core/stack'
 
 const items: MediaItem[] = Array.from({ length: 8 }, (_, i) => ({
@@ -90,6 +91,30 @@ describe('what was put behind the photos, through a design without any', () => {
     const none = setCoverDesign('plain', { items })(b)
     expect(order(none, 'cover')).toEqual(['title', 'dates', 'MINE'])
     expect(order(setCoverDesign('kraft', { items })(none), 'cover').at(-1)).toBe('MINE')
+  })
+  it('is between them again, however many designs without photos came between', () => {
+    const own = (b: Book, d: string) => { const els = order(b, 'cover'); return d === 'kraft' ? [els.indexOf('cover-hero'), els.indexOf('MINE'), els.indexOf('tape')] : [els.indexOf('cover-extra'), els.indexOf('MINE'), els.lastIndexOf('cover-extra')] }
+    for (const design of ['kraft', 'collage'] as const) for (const through of [['plain'], ['photo'], ['pattern', 'plain', 'photo']] as const) {
+      const b0 = setCoverDesign(design, { items })(built()), p = page(b0, 'cover'), at = p.elements.length - names(p.elements).reverse().findIndex((n) => n === (design === 'kraft' ? 'tape' : 'cover-extra')) - 1
+      const b = { ...b0, pages: b0.pages.map((x) => (x === p ? { ...p, elements: [...p.elements.slice(0, at), mine(), ...p.elements.slice(at), mine('top')] } : x)) }
+      const [under, me, over] = own(b, design)
+      expect(under).toBeLessThan(me); expect(me).toBeLessThan(over)
+      let none: Book = b
+      for (const d of through) none = fromJson(toJson(setCoverDesign(d, { items })(none)))
+      if (through.length === 1) none = setTitlePlace('bottom')(none)
+      const back = setCoverDesign(design, { items })(none), [u, m1, o] = own(back, design), where = `${design} ${through}`
+      expect(u, where).toBeLessThan(m1); expect(m1, where).toBeLessThan(o)
+      expect(page(back, 'cover').elements.findIndex((e) => e.id === 'top'), where).toBeGreaterThan(o)
+      expect(back.cover, where).not.toHaveProperty('between')
+      // Brought to the front meanwhile, it stays there.
+      const front = setCoverDesign(design, { items })(orderElements(page(none, 'cover').id, ['mine'], 'front')(none)), ids = page(front, 'cover').elements.map((e) => e.id)
+      expect(ids.at(-1), where).toBe('mine')
+    }
+  })
+  it('is behind them again on a cover without words', () => {
+    const b0 = setCoverDesign('collage', { items })(built()), p = page(b0, 'cover')
+    const b = put({ ...b0, pages: b0.pages.map((x) => (x === p ? { ...p, elements: p.elements.filter((e) => e.type !== 'text') } : x)) }, 'cover', 'cover-hero')
+    expect(order(setCoverDesign('collage', { items })(setCoverDesign('plain', { items })(b)), 'cover')).toEqual(order(b, 'cover'))
   })
   it('is behind them when the back first gets some', () => {
     for (const design of ['split', 'collage', 'framed'] as const) {

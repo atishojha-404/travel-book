@@ -1,5 +1,6 @@
 // Moving, removing, ordering, lining up and spacing several things of a page at once: each is one op, so one undo step.
 // A half of a photo across both pages has its place and its order from its pair, and is left out of all but removing.
+import { withTapeNoted } from './coverTape'
 import { rotatedBounds } from './layout/diary'
 import { isPanoramaHalf, repairPanoramas } from './layout/panorama'
 import { tapeOwner } from './layout/pageLayouts'
@@ -43,7 +44,7 @@ function onPage(b: Book, pageId: string, fn: (els: Element[], page: Page) => Ele
   const p = b.pages[i], elements = fn(p.elements, p)
   if (elements === p.elements) return b
   const pages = b.pages.slice()
-  pages[i] = markUsed({ ...p, elements })
+  pages[i] = markUsed(withTapeNoted(b, p, { ...p, elements }))
   return { ...b, pages }
 }
 

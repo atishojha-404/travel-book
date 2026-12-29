@@ -150,8 +150,11 @@ export function isRejected(f: Features): boolean {
 export const isRejectedPhoto = (item: MediaItem, f: Features): boolean =>
   isRejected([WIDE_RATIO, ...TALL_RATIOS].some((s) => hasRatio(item, s)) ? { ...f, isScreenshot: isScreenshotItem(item) } : f)
 
-/** `who`: the folder of the person whose photo it is, '' for the others. */
-interface Placed { id: string; at: number; who: string }
+/** Tells people apart: the folder of the person whose photo it is, '' for the others. */
+export type Whose = (item: MediaItem) => string
+const asNamed: Whose = (item) => item.from ?? ''
+
+interface Placed { item: MediaItem; at: number }
 /** `t` is null when its time isn't known; `at` is its place in the day. */
 interface Cand extends Placed { t: number | null; f: Features; q: number }
 
@@ -192,17 +195,17 @@ function spreadOut(good: Cand[], n: number): Cand[] {
  * The app's picks of a day with one of each person that has a good photo in `free` (the best first) and none in the book
  * yet: it takes the place of the poorest pick of someone with more than one. Where there are too few places, the best photos come first.
  */
-function shared(picks: Cand[], free: Cand[], always: Placed[]): Cand[] {
+function shared(picks: Cand[], free: Cand[], always: Placed[], whose: Whose): Cand[] {
   const out = [...picks], n = new Map<string, number>()
-  for (const { who } of [...always, ...picks]) n.set(who, (n.get(who) ?? 0) + 1)
+  for (const { item } of [...always, ...picks]) n.set(whose(item), (n.get(whose(item)) ?? 0) + 1)
   for (const c of free) {
-    if (n.has(c.who)) continue
+    if (n.has(whose(c.item))) continue
     let poorest = -1
-    out.forEach((p, k) => { if (n.get(p.who)! > 1 && (poorest < 0 || p.q < out[poorest].q)) poorest = k })
+    out.forEach((p, k) => { if (n.get(whose(p.item))! > 1 && (poorest < 0 || p.q < out[poorest].q)) poorest = k })
     if (poorest < 0) break
-    const { who } = out[poorest]
+    const who = whose(out[poorest].item)
     n.set(who, n.get(who)! - 1)
-    n.set(c.who, 1)
+    n.set(whose(c.item), 1)
     out[poorest] = c
   }
   return out
@@ -218,28 +221,29 @@ export function pickPhotos(items: MediaItem[], feats: Map<string, Features>, off
 
 /**
  * The same for any number a day: finding the unlike photos of each day takes nearly all the time, and is done once.
- * `fair`: each person with a good photo on a day has at least one there, as far as there is room (see ./whose).
+ * Each person with a good photo on a day has at least one there, as far as there is room; `whose` tells them apart, and is
+ * needed only for other names than those of today (see ./whose).
  */
-export function pickerOf(items: MediaItem[], feats: Map<string, Features>, offsets: Record<string, number>, settled: ReadonlyMap<string, boolean> = new Map(), fair = true): (targetPerDay: number) => string[] {
-  const days: { always: Placed[]; good: number; kept: number; free: Cand[]; several: boolean }[] = []
+export function pickerOf(items: MediaItem[], feats: Map<string, Features>, offsets: Record<string, number>, settled: ReadonlyMap<string, boolean> = new Map()): (targetPerDay: number, whose?: Whose) => string[] {
+  const days: { always: Placed[]; good: number; kept: number; free: Cand[]; able: Cand[] }[] = []
   for (const day of groupByDay(items, offsets)) {
     if (day.date === 'undated') continue
     const cands: Cand[] = [], always: Placed[] = []
     for (const [at, item] of day.items.entries()) {
-      const f = feats.get(item.id), who = item.from ?? ''
-      const c = f && { id: item.id, who, t: correctedTime(item, offsets)?.getTime() ?? null, at, f, q: qualityScore(f) }
-      if (settled.get(item.id)) always.push({ id: item.id, at, who })
+      const f = feats.get(item.id)
+      const c = f && { item, t: correctedTime(item, offsets)?.getTime() ?? null, at, f, q: qualityScore(f) }
+      if (settled.get(item.id)) always.push({ item, at })
       if (c && !isRejectedPhoto(item, c.f)) cands.push(c)
     }
     const good = distinct(cands)
     // A poor photo that was kept, or a second one of the same thing, takes no place of a good one.
-    const kept = distinct(cands.filter((c) => settled.get(c.id)))
-    const free = settled.size ? distinct(cands.filter((c) => !settled.has(c.id)), kept) : good
-    days.push({ always, good: good.length, kept: kept.length, free, several: fair && new Set([...free, ...kept].map((c) => c.who)).size > 1 })
+    const kept = distinct(cands.filter((c) => settled.get(c.item.id)))
+    const free = settled.size ? distinct(cands.filter((c) => !settled.has(c.item.id)), kept) : good
+    days.push({ always, good: good.length, kept: kept.length, free, able: [...free, ...kept] })
   }
-  return (targetPerDay) => days.flatMap(({ always, good, kept, free, several }) => {
+  return (targetPerDay, whose = asNamed) => days.flatMap(({ always, good, kept, free, able }) => {
     const n = Math.min(good, targetPerDay, Math.max(2, Math.round(good * 0.25)))
-    const picks = spreadOut(free, n - kept)
-    return [...always, ...(several ? shared(picks, free, always) : picks)].sort((a, b) => a.at - b.at).map((c) => c.id)
+    const picks = spreadOut(free, n - kept), several = able.some((c) => whose(c.item) !== whose(able[0].item))
+    return [...always, ...(several ? shared(picks, free, always, whose) : picks)].sort((a, b) => a.at - b.at).map((c) => c.item.id)
   })
 }

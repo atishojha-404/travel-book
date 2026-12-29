@@ -74,7 +74,7 @@ can choose one, and copies them in as "Add photos" does.
 - **Names that come and go.** Restoring a version puts the present names on it by the same function as for a folder inside.
   Start fresh keeps the names whose folders still have photos. When all photos found again from below a named path are now
   below one other path, and none are at the old one, the name and its corrections move there; else the notice says that no
-  photos of Ravi were found.
+  photos of Ravi were found. Photos in a named folder inside another count only for the inner one.
 - The trip folder gets a second way to write, `addPhoto`, apart from `writeFile` and its rule, which stays as strict as it is.
   It takes photos, and Google's small files beside them, only below a new folder of the app's own or one the person named.
   In order: (1) one adding at a time over all windows, by a Web Lock; a second one says that photos are being added
@@ -103,7 +103,9 @@ can choose one, and copies them in as "Add photos" does.
 - The picking rule is in `pickerOf`, so everything that works out picks shares it. It runs only on a day whose free and
   kept photos, without the alike ones, are from two or more people. For each person without any, in the order of the list,
   their best photo takes the place of the poorest app pick of someone who has more than one. `perDayOf` and `untracked` try
-  the picks with and without the rule, and are not worked out again after adding.
+  the picks without the rule, with today's names, and with only the first of them, as they were given one after another; they
+  are not worked out again after adding. Picks made with a name that was taken away since can't be told: the slider may then start
+  at a slightly wrong number, and the hint about picks changed by hand may show without need. No pick is changed by it.
 - In trips kept in the browser `copyPhotos` gets the folder as an option and puts it before the cleaned name. What an
   incomplete copy notes of photos goes by the part after the last slash.
 

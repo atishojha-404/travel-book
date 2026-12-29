@@ -10,6 +10,7 @@ import { CHOICE_LIMIT, History, setPicks } from '../../src/core/ops'
 import { datedItems, setPhotoDays } from '../../src/core/photoDates'
 import { hamming, pickerOf, pickPhotos, type Features } from '../../src/core/score'
 import { bookKey, parseProject, relink, toJson, withPhotos } from '../../src/core/serialize'
+import { withPeople } from '../../src/core/whose'
 
 const p2 = (n: number) => String(n).padStart(2, '0')
 /** `s` seconds into a day of November 2024. */
@@ -255,7 +256,7 @@ describe('with photos of several people', () => {
   const isRavi = (k: number) => k % 40 === 1 || k % 40 === 2
   const trip = Array.from({ length: 80 }, (_, k) => item(`p${p2(k)}.jpg`, at(5 + Math.floor(k / 40), (k % 40) * 600), isRavi(k) ? { from: 'Ravi/' } : {}))
   const fs = new Map(trip.map((i, k) => [i.id, feat(k, { sharpness: isRavi(k) ? 300 + k : 1000 + ((k * 37) % 50) * 40 })]))
-  const fair = (n: number) => pickerOf(trip, fs, {})(n), plain = (n: number) => pickerOf(trip, fs, {}, new Map(), false)(n)
+  const fair = (n: number) => pickerOf(trip, fs, {})(n), plain = (n: number) => pickerOf(trip, fs, {})(n, () => '')
   it('picks one of each on each day', () => {
     const his = (picks: string[]) => picks.filter((id) => trip.find((i) => i.id === id)!.from).length
     for (const n of [3, 6, 8]) { expect(his(plain(n))).toBe(0); expect(his(fair(n))).toBe(2); expect(fair(n)).toHaveLength(plain(n).length) }
@@ -272,6 +273,23 @@ describe('with photos of several people', () => {
       const picks = of(n), b = decide({ [picks[0]]: true, [picks.at(-1)!]: false })(bookOf(trip, { picks }))
       expect(perDayOf(trip, fs, b, 5, [2, 15])).toBe(n)
     }
+  })
+  it('knows them also from when only the first of several was named, also of one folder in another', () => {
+    const names = [{ path: 'Ravi/', name: 'Ravi' }, { path: 'Ravi/Meera/', name: 'Meera' }, { path: 'Zoe/', name: 'Zoe' }]
+    // In the first hours of each day, where the owner has sharper ones: two of Ravi's, two of Meera's and two of Zoe's.
+    const dir = (k: number) => ({ 1: 'Ravi/', 2: 'Ravi/', 5: 'Ravi/Meera/', 6: 'Ravi/Meera/', 9: 'Zoe/', 10: 'Zoe/' })[k % 40] ?? ''
+    const raw = Array.from({ length: 80 }, (_, k) => item(`${dir(k)}p${p2(k)}.jpg`, at(5 + Math.floor(k / 40), (k % 40) * 600)))
+    const feats = new Map(raw.map((i, k) => [i.id, feat(k, { sharpness: dir(k) ? 300 + k : 1000 + ((k * 37) % 50) * 40 })]))
+    const today = withPeople(raw, names), seen = new Set<string>()
+    for (let k = 0; k <= names.length; k++) for (const n of [6, 8]) {
+      const b = { ...rePick(withPeople(raw, names.slice(0, k)), feats, n)(bookOf(raw)), folders: names }
+      if (n === 8) seen.add(b.picks.join())
+      expect(untracked(today, feats, n, b)).toBe(false)
+      const other = raw.find((i, j) => !b.picks.includes(i.id) && !dir(j))!.id
+      expect(untracked(today, feats, n, { ...b, picks: [...b.picks.slice(1), other] })).toBe(true)
+      expect(perDayOf(today, feats, decide({ [b.picks[0]]: true, [b.picks.at(-1)!]: false })(b), 5, [2, 15])).toBe(n)
+    }
+    expect(seen.size).toBe(4)
   })
 })
 

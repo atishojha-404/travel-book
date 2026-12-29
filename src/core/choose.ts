@@ -4,7 +4,8 @@
 import { correctedTime, groupByDay, type MediaItem } from './media'
 import { MAX_GOAL, MIN_GOAL, type Book } from './model'
 import type { Op } from './ops'
-import { hamming, isNearDup, isRejectedPhoto, pickerOf, pickPhotos, qualityScore, type Features } from './score'
+import { hamming, isNearDup, isRejectedPhoto, pickerOf, pickPhotos, qualityScore, type Features, type Whose } from './score'
+import { personOf } from './whose'
 
 type Day = ReturnType<typeof groupByDay>[number]
 
@@ -166,8 +167,16 @@ export const rePick = (items: MediaItem[], feats: Map<string, Features>, perDay:
 /** Whether anything was decided in this book, or a goal set: so it was not last edited before there were such things. */
 export const begun = (book: Book): boolean => !!book.choosing || book.photos.some((p) => p.decided)
 
-/** With and without a place for each person: the picks may be from before a folder was named. Only one where nobody is. */
-const fairOrNot = (items: MediaItem[]): boolean[] => (items.some((i) => i.from !== undefined) ? [true, false] : [true])
+/**
+ * Who counted as a person when the app picked: those named today, nobody, or only the first of them, as `Book.folders`
+ * is in the order they were named in. Only one way where nobody is. Names taken away since can't be told.
+ */
+function everNamed(items: MediaItem[], { folders = [] }: Book): Whose[] {
+  const today: Whose = (i) => i.from ?? ''
+  if (!items.some(today)) return [today]
+  const first = folders.slice(1).map((_, k): Whose => { const names = folders.slice(0, k + 1); return (i) => personOf(i.relPath, names)?.path ?? '' })
+  return [today, () => '', ...first]
+}
 
 /**
  * How many a day (from `lo` to `hi`) the app's own picks in the book were made at, as nearly as they tell: the number
@@ -182,10 +191,10 @@ export function perDayOf(items: MediaItem[], feats: Map<string, Features>, book:
   const some = groupByDay(items, offsets).filter((d) => d.date !== 'undated' && d.items.some(own)).flatMap((d) => d.items), loose = some.filter(own).length
   if (!loose) return guess
   const off = (picks: string[]) => { const free = picks.filter((id) => !settled.has(id)), same = free.filter((id) => picked.has(id)).length; return free.length + loose - 2 * same }
-  const ways = fairOrNot(some).map((fair) => ({ around: pickerOf(some, feats, offsets, settled, fair), plain: pickerOf(some, feats, offsets, undefined, fair) }))
+  const around = pickerOf(some, feats, offsets, settled), plain = pickerOf(some, feats, offsets), ways = everNamed(some, book)
   let best = guess, least = Infinity
   for (const n of Array.from({ length: hi - lo + 1 }, (_, i) => lo + i).sort((a, b) => Math.abs(a - guess) - Math.abs(b - guess))) {
-    const d = Math.min(...ways.flatMap(({ around, plain }) => [off(around(n)), off(plain(n)) + 0.5]))
+    const d = Math.min(...ways.flatMap((whose) => [off(around(n, whose)), off(plain(n, whose)) + 0.5]))
     if (d < least) { best = n; least = d }
   }
   return best
@@ -200,8 +209,9 @@ export function untracked(items: MediaItem[], feats: Map<string, Features>, perD
   const settled = settledIn(book), picked = new Set(book.picks), offsets = book.cameraOffsetsMin
   const loose = items.filter((i) => !settled.has(i.id) && picked.has(i.id)).map((i) => i.id)
   if (!loose.length) return false
-  return fairOrNot(items).every((fair) => {
-    const plain = new Set(pickerOf(items, feats, offsets, undefined, fair)(perDay)), around = new Set(pickerOf(items, feats, offsets, settled, fair)(perDay))
+  const pickPlain = pickerOf(items, feats, offsets), pickAround = pickerOf(items, feats, offsets, settled)
+  return everNamed(items, book).every((whose) => {
+    const plain = new Set(pickPlain(perDay, whose)), around = new Set(pickAround(perDay, whose))
     return loose.some((id) => !plain.has(id) && !around.has(id)) || [...plain].some((id) => around.has(id) && !settled.has(id) && !picked.has(id))
   })
 }

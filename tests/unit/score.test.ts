@@ -200,7 +200,7 @@ describe('fair picking among several people', () => {
   const q = (sharpness: number, i: number, over: Partial<Features> = {}) => feat({ sharpness, dhash: far(i), ...over })
   const ownFeats = own.map((o, i): [string, Features] => [o.id, q(3000 - i * 10, i)])
   const whose = (picks: string[]) => picks.map((id) => id[0]).sort().join('')
-  const both = (items: MediaItem[], feats: Map<string, Features>, settled = new Map<string, boolean>(), n = 8) => ({ fair: pickerOf(items, feats, {}, settled)(n), plain: pickerOf(items, feats, {}, settled, false)(n) })
+  const both = (items: MediaItem[], feats: Map<string, Features>, settled = new Map<string, boolean>(), n = 8) => ({ fair: pickerOf(items, feats, {}, settled)(n), plain: pickerOf(items, feats, {}, settled)(n, () => '') })
 
   test('someone without any gets their best in place of the poorest, and the number stays', () => {
     const items = [...own, item('r1', d(8), ravi), item('r2', d(9), ravi)], feats = new Map([...ownFeats, ['r1', q(300, 20)], ['r2', q(400, 21)]] as [string, Features][])

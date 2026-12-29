@@ -1,7 +1,7 @@
 // Pick screen: the trip's photos by day, auto-picked ones outlined; click to toggle. Photos with no date come after
 // them, to be put on a day (see PhotoDates), then the videos, dimmed (they are not used in the book). Also the per-day
 // pick target, camera clock corrections and the Build / Rebuild button.
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { BookOpen, Check, ChevronDown, FileArchive, GalleryHorizontalEnd, ImagePlus } from 'lucide-react'
 import { shortDate } from '../core/dates'
 import { applyLook } from '../core/bookLook'
@@ -18,6 +18,7 @@ import { chosenLook, FROM_FILE, FROM_FILE_LABEL, useSavedLooks } from './LooksDi
 import { PageSizeSetting } from './PageSizeSetting'
 import { DateBar, DateMark, DATE_WORDS, DatesStrip, usePhotoDates } from './PhotoDates'
 import { PhotoGrid, PhotoThumb, type GridSection } from './PhotoGrid'
+import { guardPress } from './pressGuard'
 import { useBook } from './useBook'
 
 export const PICKS_PER_DAY = 8
@@ -124,10 +125,11 @@ export function PickScreen({ items, others = NO_ITEMS, videos, features = NONE, 
   // Rebuilding asks first, and "Replace my layout" comes where "Rebuild layout" was: not before a double press is over.
   const buildFromThere = () => { if (hasPages) setTimeout(onBuild, SEEN_MS); else onBuild() }
 
-  function toggle(id: string) {
+  function toggle(id: string, e: MouseEvent) {
     if (performance.now() - chosenAt.current < SEEN_MS) return
     const item = picked.has(id) && items.find((i) => i.id === id)
-    if (item) dates.unpicked(item)
+    // It goes to those without a date, and another photo takes its place under the finger.
+    if (item && dates.unpicked(item)) guardPress(e, { keyTwice: true })
     apply(decidePhotos(new Map([[id, !picked.has(id)]])), { choice: true })
   }
 
@@ -138,7 +140,7 @@ export function PickScreen({ items, others = NO_ITEMS, videos, features = NONE, 
     const tile = (
       <button type="button" aria-pressed={c.reason ? undefined : on} disabled={!!c.reason}
         aria-label={c.reason ? `${c.label} (${c.reason.split(':')[0].toLowerCase()})` : `${c.label}${from ? `, ${from.toLowerCase()}` : ''}${on ? ', picked' : ', not picked'}`}
-        title={c.reason ?? (from ? `${c.label}. ${from}.` : c.label)} onClick={() => toggle(c.id)}
+        title={c.reason ?? (from ? `${c.label}. ${from}.` : c.label)} onClick={(e) => toggle(c.id, e)}
         className={`tb-pick__tile${on ? ' is-picked' : ''}${c.reason ? ' is-unusable' : ''}`}>
         <span className="tb-pick__media">
           {c.item ? <PhotoThumb id={c.id} alt={c.label} /> : <span className="tb-pick__name">{c.label}</span>}
@@ -167,7 +169,8 @@ export function PickScreen({ items, others = NO_ITEMS, videos, features = NONE, 
     )
   }
 
-  const build = <Button variant="primary" icon={<BookOpen className="tb-icon" />} className="tb-pick__build" onClick={onBuild} disabled={busy || pickedCount === 0}>{hasPages ? 'Rebuild layout' : 'Build book'}</Button>
+  // "Cancel" of what a rebuild asks gets the focus at once: a second Enter would answer it unread.
+  const build = <Button variant="primary" icon={<BookOpen className="tb-icon" />} className="tb-pick__build" onClick={(e) => { guardPress(e, { keyTwice: true }); onBuild() }} disabled={busy || pickedCount === 0}>{hasPages ? 'Rebuild layout' : 'Build book'}</Button>
   return (
     <div data-testid="pick-screen" ref={screen} className="tb-pick">
       <div className="tb-card tb-pick__bar">

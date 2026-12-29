@@ -8,6 +8,7 @@ import type { Book } from '../core/model'
 import { datedItems, setPhotoDays, tomorrow } from '../core/photoDates'
 import { MIN_SET_DAY } from '../core/serialize'
 import { Button, IconButton } from './kit'
+import { guardPress } from './pressGuard'
 import { useBook } from './useBook'
 
 type Day = ReturnType<typeof groupByDay>[number]
@@ -78,6 +79,8 @@ export function usePhotoDates(items: MediaItem[], days: Day[]) {
   }
 
   function press(id: string, e: MouseEvent) {
+    // The bar comes up with the first one, perhaps right under the finger.
+    if (!selected.size && e.detail) guardPress(e)
     setLast(id)
     if (e.shiftKey || rangeNext) { setRangeNext(false); extend(id) } else toggle(id)
   }
@@ -123,11 +126,12 @@ export function usePhotoDates(items: MediaItem[], days: Day[]) {
     `${photos(named.length)} put on the ${named.length === 1 ? 'day' : 'days'} ${googles === named.length ? 'Google Photos has' : googles ? 'they came with' : named.length === 1 ? 'in its name' : 'in their names'} and picked.`)
   const dated = ids.filter((id) => settable.get(id)!.dated)
   const takeAway = () => put(() => null, dated, () => `Date taken away from ${photos(dated.length)}.`, false)
-  /** A photo unpicked, whose day only its being picked let count, goes to those without one: the focus follows it there. */
-  function unpicked(i: MediaItem) {
-    if (!i.dated || i.dated.from === 'hand' || i.nameCounts) return
+  /** A photo unpicked, whose day only its being picked let count, goes to those without one: the focus follows it there. Whether it does. */
+  function unpicked(i: MediaItem): boolean {
+    if (!i.dated || i.dated.from === 'hand' || i.nameCounts) return false
     setSaid(`${i.relPath} is not picked now and has no date; ${i.dayFrom ? 'Google Photos' : 'its name'} says ${shortDate(i.dated.day)}`)
     focusTile(i.id)
+    return true
   }
 
   const count = (from: From) => { let n = 0; for (const i of settable.values()) if (i.dated?.from === from) n++; return n }
@@ -147,7 +151,7 @@ export function DatesStrip({ dates }: { dates: PhotoDates }) {
       <p ref={dates.textRef} tabIndex={-1} data-testid="dates-text" className="tb-dates__text">
         {dates.text ?? (dates.undated ? noDate(dates.undated) : 'Every photo has a day.')}
       </p>
-      {dates.undated > 0 && <Button size="sm" icon={<CalendarPlus />} onClick={dates.start}>{dates.undated === 1 ? 'Put it on a day' : 'Put them on a day'}</Button>}
+      {dates.undated > 0 && <Button size="sm" icon={<CalendarPlus />} onClick={(e) => { guardPress(e, { keyTwice: true }); dates.start() }}>{dates.undated === 1 ? 'Put it on a day' : 'Put them on a day'}</Button>}
       {(['name', 'google', 'hand'] as const).map((from) => {
         const Icon = MARK[from]
         return dates.counts[from] > 0 && (
@@ -191,11 +195,13 @@ export function DateBar({ dates, days }: { dates: PhotoDates; days: Day[] }) {
     if (open && el?.closest('[data-testid="photo-grid"]')) el.scrollIntoView?.({ block: 'nearest' })
   }, [open])
   if (!open) return null
+  /** The bar goes with the press, on a phone "Build book" takes its place, and the focus moves to a photo: a second press is for none of them. */
+  const last = (act: () => void) => (e: MouseEvent) => { guardPress(e, { keyTwice: true }); act() }
   return (
     <div role="region" aria-label="Dates for the selected photos" data-testid="date-bar" className="tb-card tb-datebar"
       onKeyDown={(e) => { if (e.key === 'Escape') { e.preventDefault(); dates.clear(); dates.start() } }}>
       <strong data-selected className="tb-datebar__count">{dates.selected.size} selected</strong>
-      <IconButton size="sm" label="Clear the selection" icon={<X />} onClick={() => { dates.clear(); dates.start() }} />
+      <IconButton size="sm" label="Clear the selection" icon={<X />} onClick={last(() => { dates.clear(); dates.start() })} />
       <Button size="sm" variant="ghost" aria-pressed={dates.rangeNext} title="Then press another photo: all from the last one you pressed to it are selected"
         className="tb-datebar__range" onClick={() => dates.setRangeNext(!dates.rangeNext)}>Select a range</Button>
       {dates.rangeNext && <span className="tb-why">Now tap another photo: all up to it are selected</span>}
@@ -208,10 +214,10 @@ export function DateBar({ dates, days }: { dates: PhotoDates; days: Day[] }) {
           </select>
         </label>
         {day === OTHER && <input type="date" className="tb-input" aria-label="Date" min={MIN_SET_DAY} max={max} value={date} onChange={(e) => setOther(e.target.value)} />}
-        <Button size="sm" variant="primary" disabled={!ok} onClick={() => dates.putOn(date)}>Put on this day</Button>
+        <Button size="sm" variant="primary" disabled={!ok} onClick={last(() => dates.putOn(date))}>Put on this day</Button>
       </span>
-      {dates.names > 0 && <Button size="sm" onClick={dates.useNames}>{!dates.googles ? (dates.names === 1 ? 'Use the date in the name' : 'Use the dates in the names') : dates.googles === dates.names ? `Use the ${dates.names === 1 ? 'date' : 'dates'} from Google Photos` : 'Use the dates they came with'}</Button>}
-      {dates.dated && <Button size="sm" onClick={dates.takeAway}>Take the date away</Button>}
+      {dates.names > 0 && <Button size="sm" onClick={last(dates.useNames)}>{!dates.googles ? (dates.names === 1 ? 'Use the date in the name' : 'Use the dates in the names') : dates.googles === dates.names ? `Use the ${dates.names === 1 ? 'date' : 'dates'} from Google Photos` : 'Use the dates they came with'}</Button>}
+      {dates.dated && <Button size="sm" onClick={last(dates.takeAway)}>Take the date away</Button>}
     </div>
   )
 }

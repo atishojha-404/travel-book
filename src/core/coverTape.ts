@@ -39,13 +39,13 @@ export function coverTapeId(b: Book, page: Page): string | undefined {
   return page.elements[heroTapeIndex(page.elements, heroOf(page.elements))]?.id
 }
 
-/** `page` after an edit of `was`: the cover photo notes its tape when that no longer lies right after it, or is gone, so that another is not taken for it. */
+/** `page` after an edit of `was`: the cover photo notes its tape when that no longer lies right after it, or is gone, so that another is not taken for it. A note already there is kept right in any case: an older copy of the app leaves it as it was when it makes a new tape. */
 export function withTapeNoted(b: Book, was: Page, page: Page): Page {
   if (page.kind !== 'cover' || page.elements === was.elements) return page
   const i = heroOf(page.elements), hero = page.elements[i]
   if (hero?.type !== 'photo') return page
   const id = coverTapeId(b, was)
-  if (id === undefined || hero.tapeId === id || page.elements[i + 1]?.id === id || !was.elements.some((e) => e.id === hero.id)) return page
+  if (id === undefined || hero.tapeId === id || (hero.tapeId === undefined && page.elements[i + 1]?.id === id) || !was.elements.some((e) => e.id === hero.id)) return page
   return { ...page, elements: page.elements.map((e) => (e === hero ? { ...hero, tapeId: id } : e)) }
 }
 

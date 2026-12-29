@@ -21,8 +21,7 @@ export function useRestart(busy: boolean, then: string, before?: () => void) {
     await new Promise((ok) => setTimeout(ok, 0))
     const unfinished = document.querySelector<HTMLElement>('[data-unfinished]')
     if (unfinished) { setGoing(false); setProblem('Add or clear the name you typed first.'); unfinished.focus(); return }
-    // Also a book that was not changed: one from a file chosen by hand is in no folder and in no draft yet.
-    const kept = await settle(true)
+    const kept = await settle()
     if (now.current.busy) { setGoing(false); return }
     if (!kept && now.current.projectState !== 'saved') {
       setGoing(false); setProblem(`The last changes could not be kept in this browser. Press Save first, then ${then}.`)

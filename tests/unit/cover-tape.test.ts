@@ -83,6 +83,11 @@ describe('the cover photo\'s tape', () => {
     const [copy] = pasted(b0, clip, page) as Element[], b = moveElements(page, [hero(b0).id], 2, 3)(pasteElements(page, [copy])(b0))
     expect(tapes(to('split', b)).map((e) => e.id)).toEqual([copy.id])
   })
+  it('is the one made later, where an older copy of the app left a note of one that is gone', () => {
+    const b0 = kraft(), page = cover(b0).id
+    const stale = { ...b0, pages: b0.pages.map((p) => ({ ...p, elements: p.elements.map((e) => (e.id === hero(b0).id ? { ...e, tapeId: 'gone' } as Element : e)) })) }
+    follows(moveElements(page, [hero(stale).id], 2, 3)(stale), 'moved')
+  })
   it('is noted only where its place no longer tells it, and a damaged note is dropped', () => {
     const b = kraft(), page = cover(b).id
     expect(hero(moveElements(page, [hero(b).id], 2, 3)(b))).not.toHaveProperty('tapeId')

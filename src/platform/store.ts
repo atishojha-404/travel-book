@@ -6,7 +6,7 @@ import type { Backup } from '../core/backup'
 import type { Book } from '../core/model'
 import { withRoom } from '../offline/room'
 import { isDeviceKey } from './folder'
-import { isFull, putSafely } from './idbWrite'
+import { isFull, putIfNone, putSafely } from './idbWrite'
 import type { Thumb } from './thumbnail'
 import { TripGone, deleted, onlyIfThere } from './tripGone'
 
@@ -81,6 +81,13 @@ export function autosave(folderKey: string, book: Book, backup?: Backup): Promis
     await withRoom(put, true)
   }).finally(() => onlyIfThere(folderKey, () => del(folderKey, saveStore())))
   return me.done
+}
+
+/** Keeps `book` as the draft of a folder that has none, under this key or an older one that `belongs`: never in place of newer work of another window. */
+export async function firstAutosave(folderName: string, folderKey: string, book: Book, belongs: (b: Book) => boolean, backup?: Backup): Promise<void> {
+  if (await findAutosave(folderName, folderKey, belongs)) return
+  const draft: Autosave = { savedAt: new Date().toISOString(), book, ...(backup ? { backup } : {}) }
+  await withRoom(() => putIfNone(saveStore(), folderKey, draft), true)
 }
 
 export async function loadAutosave(folderKey: string): Promise<Autosave | null> {

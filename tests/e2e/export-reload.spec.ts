@@ -66,3 +66,44 @@ test('a paper the server does not have is named after the export', async ({ page
   await step(page, 'Export'); await page.getByRole('button', { name: 'Export PDFs' }).click()
   await expect(page.getByTestId('export-missing-art')).toHaveText(['Watercolour paper'], { timeout: 30_000 })
 })
+
+const margin = (p: Page) => p.getByRole('spinbutton', { name: 'Safe margin (mm)', exact: true })
+for (const kind of ['kept on the device', 'in a folder'] as const) {
+  test(`a window that changed nothing does not put its old book over the newer one of another window: a trip ${kind}`, async ({ page, context }) => {
+    await page.route(PART, (r) => r.abort())
+    await start(page, kind); await step(page, 'Export')
+    await margin(page).fill('4'); await page.waitForTimeout(1500) // kept: nothing is unsaved here any more
+    await page.getByRole('button', { name: 'Export PDFs' }).click(); await expect(page.getByRole('button', { name: 'Reload the page' })).toBeVisible()
+
+    const two = await context.newPage()
+    if (kind === 'in a folder') await two.addInitScript(() => { (window as unknown as { showDirectoryPicker: () => Promise<FileSystemDirectoryHandle> }).showDirectoryPicker = async () => (await navigator.storage.getDirectory()).getDirectoryHandle('Goa', { create: true }) })
+    await two.goto('/')
+    if (kind === 'in a folder') { await two.getByRole('button', { name: 'Open trip folder' }).click(); await two.getByRole('button', { name: 'Continue where you left off' }).click() }
+    else await two.getByRole('button', { name: 'Continue Goa' }).click()
+    await expect(two.getByTestId('editor')).toBeVisible(); await step(two, 'Export')
+    await margin(two).fill('9'); await margin(two).blur(); await two.waitForTimeout(1500); await two.close()
+
+    const loaded = page.waitForEvent('load'); await page.getByRole('button', { name: 'Reload the page' }).click(); await loaded
+    if (kind === 'in a folder') { await open(page, kind); await page.getByRole('button', { name: 'Continue where you left off' }).click() }
+    await expect(margin(page)).toHaveValue('9', { timeout: 15_000 })
+  })
+}
+
+test('a book from a travelbook.json chosen by hand is still there after "reload the page"', async ({ page, browser }, info) => {
+  const kind = 'in a folder that is only read'
+  await start(page, kind); await step(page, 'Export'); await margin(page).fill('9'); await margin(page).blur()
+  const dl = page.waitForEvent('download'); await page.getByRole('button', { name: /^(Save|Download)/ }).first().click()
+  const file = info.outputPath('travelbook.json'); await (await dl).saveAs(file)
+  // Another browser, which knows nothing of it.
+  const other = await (await browser.newContext({ baseURL: info.project.use.baseURL })).newPage()
+  await other.addInitScript(() => { delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker })
+  await other.route(PART, (r) => r.abort()); await other.goto('/')
+  await other.getByTestId('project-input').setInputFiles(file); await expect(other.getByText('Using travelbook.json.')).toBeVisible()
+  await open(other, kind); await other.getByRole('button', { name: 'Continue where you left off' }).click()
+  await expect(other.getByTestId('editor')).toBeVisible(); await step(other, 'Export')
+  await other.getByRole('button', { name: 'Export PDFs' }).click()
+  const loaded = other.waitForEvent('load'); await other.getByRole('button', { name: 'Reload the page' }).click(); await loaded
+  await open(other, kind); await other.getByRole('button', { name: 'Continue where you left off' }).click()
+  await expect(other.getByRole('heading', { name: 'Export PDFs' })).toBeVisible({ timeout: 15_000 }); await expect(margin(other)).toHaveValue('9')
+  await other.context().close()
+})

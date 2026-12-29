@@ -17,14 +17,14 @@ const FOLDERS = { writable: base, readOnly: { ...base, canWrite: false }, device
 const button = () => screen.queryByRole('button', { name: 'Reload the page' }) as HTMLButtonElement | null
 const titled = (t: string) => (b: Book) => ({ ...b, title: t })
 
-function setup(o: { folder?: TripFolder; why?: string; save?: (k: string, b: Book) => Promise<void>; persist?: () => Promise<'folder' | 'download'> } = {}) {
+function setup(o: { folder?: TripFolder; why?: string; save?: (k: string, b: Book) => Promise<void>; saveFirst?: () => Promise<void>; byHand?: boolean; persist?: () => Promise<'folder' | 'download'> } = {}) {
   let api!: ReturnType<typeof useBook>
   function Probe() { api = useBook(); return null }
   const fails = async () => { throw new TypeError(o.why ?? LOST) }
   const book = newBook('Goa', 'Asha')
   book.pages = Array.from({ length: 8 }, (_, i) => ({ id: `p${i}`, kind: i ? 'content' as const : 'cover' as const, background: 'lined' as const, elements: [] }))
   render(
-    <BookProvider initial={book} folderKey="key1" save={o.save ?? (async () => {})} persist={o.persist ?? (async () => 'folder')} keep={async () => ({ stored: true })} newestVersionAt={async () => null}>
+    <BookProvider initial={book} folderKey="key1" save={o.save ?? (async () => {})} saveFirst={o.saveFirst} byHand={o.byHand} persist={o.persist ?? (async () => 'folder')} keep={async () => ({ stored: true })} newestVersionAt={async () => null}>
       <Probe /><ExportScreen items={[]} folder={o.folder ?? base} folderKey="key1" run={fails} share={fails} booklet={fails} />
     </BookProvider>)
   return () => api
@@ -68,10 +68,15 @@ describe('the button to reload', () => {
     press('Export PDFs'); await waitFor(() => expect(button()).not.toBeNull())
     act(() => { void api().saveProject() }); expect(button()!.disabled).toBe(true)
   })
-  it('keeps also a book that was not changed: one from a file chosen by hand is nowhere else', async () => {
-    const save = vi.fn(async () => {})
-    setup({ folder: FOLDERS.readOnly, save }); press('Export PDFs'); await waitFor(() => expect(button()).not.toBeNull()); fireEvent.click(button()!)
-    await waitFor(() => expect(restart).toHaveBeenCalledOnce()); expect(save).toHaveBeenCalledOnce()
+  it('keeps a book from a file chosen by hand, which is nowhere else, though it was not changed', async () => {
+    const save = vi.fn(async () => {}), saveFirst = vi.fn(async () => {})
+    setup({ folder: FOLDERS.readOnly, save, saveFirst, byHand: true }); press('Export PDFs'); await waitFor(() => expect(button()).not.toBeNull()); fireEvent.click(button()!)
+    await waitFor(() => expect(restart).toHaveBeenCalledOnce()); expect(saveFirst).toHaveBeenCalledOnce(); expect(save).not.toHaveBeenCalled()
+  })
+  it('writes no other book that was not changed here: another window may have kept a newer one', async () => {
+    const save = vi.fn(async () => {}), saveFirst = vi.fn(async () => {})
+    setup({ folder: FOLDERS.device, save, saveFirst }); press('Export PDFs'); await waitFor(() => expect(button()).not.toBeNull()); fireEvent.click(button()!)
+    await waitFor(() => expect(restart).toHaveBeenCalledOnce()); expect(save).not.toHaveBeenCalled(); expect(saveFirst).not.toHaveBeenCalled()
   })
   it.each([['device', /opens again by itself/, 'id1'], ['writable', /open “Goa 2024” again and press Continue/, undefined], ['readOnly', /open “Goa 2024” again and press Continue/, undefined]] as const)('says what comes then, and leaves a note for it: %s', async (kind, words, trip) => {
     setup({ folder: FOLDERS[kind] }); press('Export PDFs'); await screen.findByText(words)

@@ -286,6 +286,8 @@ test('a double click or tap on "Undo last" takes back one, and presses one after
     }
     await twice(80)
     expect(await left()).toBe(counts[5])
+    // Enter then keeps the photo shown, and takes back no other.
+    if (dim[0] >= 1200) await expect(view(page).getByRole('button', { name: /^Keep/ })).toBeFocused()
     await page.waitForTimeout(600); await twice(350)
     expect(await left()).toBe(counts[3])
     await page.keyboard.press('Backspace'); await page.keyboard.press('Backspace')

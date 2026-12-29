@@ -40,6 +40,8 @@ export interface Resume {
   fileCopy: LastCopy | null
   /** Damaged elements of travelbook.json that were left out. */
   skipped: string[]
+  /** That travelbook.json was chosen by hand: it is not found again by opening the folder. */
+  byHand?: boolean
 }
 
 const BAD_FILE_WARNING = 'The travelbook.json in this folder could not be opened. Saving replaces it with this book.'
@@ -98,7 +100,7 @@ export function useOpening() {
   const [now, setNow] = useState(() => Date.now())
   const [key, setKey] = useState<string | null>(null)
   const [resume, setResume] = useState<Resume | null>(null)
-  const [initial, setInitial] = useState<{ book: Book; auto: boolean; savedProject: Book | null; backup?: Backup; continued?: boolean } | null>(null)
+  const [initial, setInitial] = useState<{ book: Book; auto: boolean; savedProject: Book | null; backup?: Backup; continued?: boolean; byHand?: boolean } | null>(null)
   const [relinkInfo, setRelinkInfo] = useState<RelinkInfo | null>(null)
   // Set while saving would replace a travelbook.json the user has not seen or chosen: asked once before the first save.
   const overwriteWarning = useRef<string | null>(null)
@@ -215,7 +217,7 @@ export function useOpening() {
       const r: Resume = { choice, problem, draft, file: project.kind, stickerData: project.kind === 'ok' ? project.project.userStickerData : {},
       autosaveKey: saved?.key ?? null, backup: cleanBackup(saved?.backup),
       fileCopy: project.kind === 'ok' ? { at: validTime(project.project.savedAt), key: digest(project.project.book), by: 'file' } : null,
-      skipped: project.kind === 'ok' ? project.project.skipped : [] }
+      skipped: project.kind === 'ok' ? project.project.skipped : [], byHand: pickedFile !== undefined }
       // A trip kept in the browser has only its draft: there is nothing to ask.
       if (f.device && choice) await begin(choice.primary, r, { folder: f, key: scan.key, items: scan.items })
       else setResume(r)
@@ -294,7 +296,7 @@ export function useOpening() {
     // Where Save downloads, the browser's copy can be the very book that was downloaded last.
     const asCopied = c.source === 'file' || (!folder?.canWrite && copy?.key === digest(c.book))
     setInitial({ book: withPhotos(linked.book, items), auto: false, savedProject: asCopied ? c.book : null,
-      backup: { ...(copy ? { copy } : {}), ...(closedKey ? { closedKey } : {}) }, continued: c.source === 'autosave' })
+      backup: { ...(copy ? { copy } : {}), ...(closedKey ? { closedKey } : {}) }, continued: c.source === 'autosave', byHand: c.source === 'file' && !!r.byHand })
     setResume(null)
   }
 

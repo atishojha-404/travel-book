@@ -49,7 +49,9 @@ that stays. The page must not wait for ever, whatever the reason.
   export again.", or that it needs internet. Only where there was no answer though all files are in the browser it says to
   reload also without internet, as that is what helps.
 - **Reload the page** is a button beside those words, only where they say so. It keeps the book first, as "Use it now" of a
-  new version does, and does not reload when that fails. Then the app opens as always, and once at the Export screen: a
+  new version does, and does not reload when that fails. A book this window did not change is not written, as another
+  window may have kept a newer one meanwhile; only one from a travelbook.json chosen by hand is, and only where there is
+  no draft yet. Then the app opens as always, and once at the Export screen: a
   trip kept in the browser opens by itself; a folder has to be opened again by the person, who then presses Continue.
 - **Cancel** ends the wait for any of them at once, and ends the export worker with the photo it is at.
 - **Thumbnails:** when a part gave one photo no answer at all, those of its kind fail with it for a minute, rather than

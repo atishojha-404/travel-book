@@ -152,7 +152,8 @@ export function ChooseView({ days, features, hasPages, onBuild, onClose, onDates
   const undoneAt = useRef(-Infinity)
   function pressUndo(e: MouseEvent) {
     // By when it was pressed, not when it is heard: drawing the step before may come between.
-    if (e.detail && e.timeStamp - undoneAt.current < SEEN_MS) return
+    // It has put the focus back on the button, where Enter would take back another.
+    if (e.detail && e.timeStamp - undoneAt.current < SEEN_MS) { focusOn(main.current ?? title.current); return }
     if (e.detail && canBack) undoneAt.current = e.timeStamp
     takeBack()
   }

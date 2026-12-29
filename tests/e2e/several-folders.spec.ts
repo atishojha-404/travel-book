@@ -1,0 +1,221 @@
+// Friends' photos in a trip folder: copied in and named, found again the next day, picked, and their clocks corrected
+// apart. The folders are real ones that can be written, in the browser's private file system.
+import { expect, test, type Page } from '@playwright/test'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+import piexif from 'piexifjs'
+import sharp from 'sharp'
+import { small, sticksOut } from './controls'
+
+const LOCAL = fileURLToPath(new URL('../../.local/', import.meta.url))
+
+/** A photo with a date ('2024:11:05 10:00:00'), or without. */
+async function photo(hue: number, date?: string, model = 'Pixel 7'): Promise<Buffer> {
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="640" height="480"><rect width="100%" height="100%" fill="hsl(${hue},45%,55%)"/><circle cx="${100 + ((hue * 7) % 440)}" cy="${120 + ((hue * 3) % 240)}" r="100" fill="hsl(${hue + 40},60%,80%)"/><path d="M0 480 L${80 + ((hue * 5) % 400)} 170 L450 340 L640 480Z" fill="hsl(${hue + 180},30%,30%)"/></svg>`
+  const jpeg = await sharp(Buffer.from(svg)).jpeg({ quality: 80 }).toBuffer()
+  if (!date) return jpeg
+  const exif = piexif.dump({ '0th': { [piexif.ImageIFD.Model]: model }, Exif: { [piexif.ExifIFD.DateTimeOriginal]: date } })
+  return Buffer.from(piexif.insert(exif, 'data:image/jpeg;base64,' + jpeg.toString('base64')).split(',')[1], 'base64')
+}
+const at = (day: number, h: number) => `2024:11:${String(day).padStart(2, '0')} ${String(h).padStart(2, '0')}:00:00`
+type Files = Record<string, Buffer>
+async function own(): Promise<Files> {
+  return Object.fromEntries(await Promise.all([[4, 8], [4, 12], [4, 17], [5, 9], [5, 13], [5, 18]].map(async ([d, h], i) => [`IMG_${i + 1}.jpg`, await photo(i * 50, at(d, h))])))
+}
+/** Three from the days of the trip, one long before, one without a date, and one that is in the trip. */
+async function ravis(trip: Files): Promise<Files> {
+  return {
+    'DCIM/IMG_1.jpg': await photo(15, at(4, 10)), 'DCIM/IMG_2.jpg': await photo(75, at(5, 11)), 'DCIM/IMG_3.jpg': await photo(135, at(5, 15)),
+    'DCIM/old.jpg': await photo(195, '2021:03:03 10:00:00'), 'beach.jpg': await photo(255), 'sent.jpg': trip['IMG_1.jpg'],
+  }
+}
+
+/** The app opens "Goa 2024", and "phone" where a friend's folder is asked for. */
+async function start(page: Page, folders: Record<string, Files>) {
+  await page.addInitScript(() => {
+    ;(window as unknown as { showDirectoryPicker(o?: { id?: string }): Promise<FileSystemDirectoryHandle> }).showDirectoryPicker = async (o) =>
+      (await navigator.storage.getDirectory()).getDirectoryHandle(o?.id === 'friend' ? 'phone' : 'Goa 2024')
+  })
+  await page.goto('/')
+  for (const [name, files] of Object.entries(folders)) {
+    await page.evaluate(async ([name, files]) => {
+      const top = await (await navigator.storage.getDirectory()).getDirectoryHandle(name, { create: true })
+      for (const [path, b64] of Object.entries(files)) {
+        const segs = path.split('/'), file = segs.pop()!
+        let dir = top
+        for (const s of segs) dir = await dir.getDirectoryHandle(s, { create: true })
+        const w = await (await dir.getFileHandle(file, { create: true })).createWritable()
+        await w.write(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)))
+        await w.close()
+      }
+    }, [name, Object.fromEntries(Object.entries(files).map(([p, b]) => [p, b.toString('base64')]))] as const)
+  }
+}
+/** What is in the trip folder, with the size of each. */
+const inTrip = (page: Page) => page.evaluate(async () => {
+  const out: Record<string, number> = {}
+  async function walk(dir: FileSystemDirectoryHandle, at: string) {
+    for await (const h of (dir as unknown as { values(): AsyncIterable<FileSystemHandle> }).values()) {
+      if (h.kind === 'file') out[at + h.name] = (await (h as FileSystemFileHandle).getFile()).size
+      else await walk(h as FileSystemDirectoryHandle, `${at}${h.name}/`)
+    }
+  }
+  await walk(await (await navigator.storage.getDirectory()).getDirectoryHandle('Goa 2024'), '')
+  return out
+})
+const done = (page: Page) => expect(page.getByTestId('status')).toHaveAttribute('data-phase', 'done', { timeout: 20_000 })
+async function open(page: Page) {
+  await page.getByRole('button', { name: 'Open trip folder' }).click()
+  await done(page)
+}
+const dialog = (page: Page) => page.getByTestId('someone')
+const notice = (page: Page) => page.getByTestId('someone-notice')
+const people = (page: Page) => page.getByRole('group', { name: 'Whose photos to show' }).getByRole('button')
+const clocks = (page: Page) => page.getByText('Camera clocks (2)').click()
+async function ask(page: Page, name: string) {
+  await page.getByRole('button', { name: "Add someone's photos" }).click()
+  await dialog(page).getByLabel('Whose photos are they?').fill(name)
+  await dialog(page).getByRole('button', { name: /^Choose .*'s folder$/ }).click()
+}
+
+test('a friend\'s photos are copied in, picked and corrected apart, and there again the next day', async ({ page }) => {
+  test.setTimeout(120_000)
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const trip = await own(), phone = await ravis(trip)
+  await start(page, { 'Goa 2024': trip, phone })
+  await open(page)
+  await expect(page.getByTestId('pick-count')).toHaveText(/ of 6 photos picked/)
+  await ask(page, 'Ravi')
+  await expect(dialog(page)).toContainText("Ravi's folder has 6 photos, from 3 Mar 2021 to 5 Nov 2024. 1 is in your trip already. 3 are from the days of your trip (4 to 5 Nov, and a day before and after). 1 has no date.")
+  await expect(dialog(page)).toContainText('They are copied into "Goa 2024/Ravi"')
+  expect(Object.keys(await inTrip(page))).toHaveLength(6)
+  await dialog(page).getByRole('button', { name: 'Copy the 3' }).click()
+  await expect(notice(page)).toContainText('3 photos from Ravi. 1 was there already. None are picked yet.')
+  const there = await inTrip(page)
+  expect(there).toEqual(Object.fromEntries([...Object.entries(trip), ...['DCIM/IMG_1.jpg', 'DCIM/IMG_2.jpg', 'DCIM/IMG_3.jpg'].map((p) => [`Ravi/${p}`, phone[p]] as const)].map(([p, b]) => [p, b.length])))
+  await done(page)
+  await expect(page.getByTestId('thumb-error')).toHaveCount(0)
+
+  // Whose is whose.
+  await expect(people(page)).toHaveText(['Everyone 9', 'Ravi 3', 'No name 6', 'Change names'])
+  await people(page).filter({ hasText: 'Ravi' }).click()
+  await expect(page.locator('.tb-pick__tile')).toHaveCount(3)
+  await expect(page.getByRole('button', { name: 'Ravi/DCIM/IMG_1.jpg, from Ravi, not picked' })).toBeVisible()
+  await notice(page).getByRole('button', { name: 'Pick the best again' }).click()
+  await expect(notice(page)).toContainText('Picked again')
+  await expect(page.getByRole('button', { name: /, from Ravi, picked$/ }).first()).toBeVisible()
+
+  // His clock, and not the owner's of the same model.
+  await clocks(page)
+  await expect(page.getByLabel('Clock offset for Pixel 7', { exact: true })).toHaveValue('+0:00')
+  const his = page.getByLabel('Clock offset for Pixel 7 (Ravi)')
+  await his.fill('+24:00'); await his.press('Enter')
+  await people(page).filter({ hasText: 'Ravi' }).click()
+  await expect(page.locator('.tb-pick__day-title')).toHaveText(['Day 2 · 5 Nov 2024', 'Day 3 · 6 Nov 2024'])
+
+  await page.waitForTimeout(1500) // until the draft is kept
+  await page.reload()
+  await page.getByRole('button', { name: 'Open trip folder' }).click()
+  await page.getByRole('button', { name: 'Continue where you left off' }).click()
+  await done(page)
+  await expect(people(page)).toHaveText(['Everyone 9', 'Ravi 3', 'No name 6', 'Change names'])
+  await clocks(page)
+  await expect(page.getByLabel('Clock offset for Pixel 7 (Ravi)')).toHaveValue('+24:00')
+  await expect(page.getByText(/in an earlier version of the app/)).toHaveCount(0)
+
+  // The same folder once more: only what was left the first time is new.
+  await ask(page, 'ravi')
+  await expect(dialog(page)).toContainText('4 are in your trip already.')
+  await dialog(page).getByRole('button', { name: /^Copy all 2/ }).click()
+  await expect(notice(page)).toContainText('2 photos from Ravi. 4 were there already.')
+  expect(Object.keys(await inTrip(page)).filter((p) => p.startsWith('Ravi'))).toEqual(expect.arrayContaining(['Ravi/beach.jpg', 'Ravi/DCIM/old.jpg']))
+  expect(Object.keys(await inTrip(page)).filter((p) => !p.startsWith('Ravi/')).sort()).toEqual(Object.keys(trip).sort())
+  expect(errors).toEqual([])
+})
+
+test('stopped midway keeps what was copied, and leaving the page asks first', async ({ page }) => {
+  test.setTimeout(90_000)
+  const trip = await own()
+  await page.addInitScript(() => {
+    const write = FileSystemWritableFileStream.prototype.write
+    FileSystemWritableFileStream.prototype.write = async function (...a) { if ((window as { slow?: boolean }).slow) await new Promise((r) => setTimeout(r, 700)); return write.apply(this, a) }
+  })
+  await start(page, { 'Goa 2024': trip, phone: Object.fromEntries(await Promise.all(Array.from({ length: 12 }, async (_, i) => [`R${i}.jpg`, await photo(i * 29 + 3, at(5, 6 + i))]))) })
+  await open(page)
+  await page.evaluate(() => { (window as { slow?: boolean }).slow = true })
+  await ask(page, 'Ravi')
+  await dialog(page).getByRole('button', { name: 'Copy the 12' }).click()
+  await expect(dialog(page).getByRole('status')).toContainText(/[1-9] of 12 photos copied/, { timeout: 15_000 })
+  expect(await page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented })).toBe(true)
+  await dialog(page).getByRole('button', { name: 'Stop' }).click()
+  await expect(notice(page)).toContainText('before you stopped. To copy the rest, add the same folder again.')
+  expect(await page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented })).toBe(false)
+  const came = Object.entries(await inTrip(page)).filter(([p]) => p.startsWith('Ravi/'))
+  expect(came.length).toBeGreaterThan(0)
+  expect(came.length).toBeLessThan(12)
+  expect(came.every(([, size]) => size > 0)).toBe(true)
+  await page.evaluate(() => { (window as { slow?: boolean }).slow = false })
+  await done(page)
+  await ask(page, 'Ravi')
+  await dialog(page).getByRole('button', { name: `Copy the ${12 - came.length}` }).click()
+  await expect(notice(page)).toContainText(`${12 - came.length} photos from Ravi.`)
+  await expect(people(page).nth(1)).toHaveText('Ravi 12')
+})
+
+test('a trip that can only be read: how to do it by hand, and naming a folder that is inside', async ({ page }) => {
+  test.setTimeout(90_000)
+  const dir = `${LOCAL}e2e-several-folders/Goa 2024`
+  rmSync(dir, { recursive: true, force: true })
+  mkdirSync(`${dir}/Ravi`, { recursive: true })
+  for (const [name, data] of Object.entries(await own())) writeFileSync(`${dir}/${name}`, data)
+  for (const [i, n] of ['a.jpg', 'b.jpg'].entries()) writeFileSync(`${dir}/Ravi/${n}`, await photo(i * 40 + 20, at(5, 10 + i)))
+  await page.addInitScript(() => { delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker })
+  await page.goto('/')
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('button', { name: 'Open trip folder' }).click()
+  await (await chooser).setFiles(dir)
+  await done(page)
+  await page.getByRole('button', { name: "Add someone's photos" }).click()
+  await expect(dialog(page)).toContainText('into "Goa 2024"')
+  await dialog(page).getByRole('button', { name: 'Say whose photos are in Ravi' }).click()
+  await page.keyboard.press('Escape') // only out of the name
+  await expect(dialog(page).getByRole('button', { name: 'Say whose photos are in Ravi' })).toBeFocused()
+  await page.keyboard.press('Enter')
+  await expect(dialog(page).getByLabel(/^Whose photos are in/)).toHaveValue('Ravi')
+  await page.keyboard.press('Enter')
+  await expect(dialog(page)).toContainText('The photos in "Ravi" are shown as Ravi\'s.')
+  await page.keyboard.press('Escape')
+  await expect(people(page)).toHaveText(['Everyone 8', 'Ravi 2', 'No name 6', 'Change names'])
+  await clocks(page)
+  await expect(page.getByLabel('Clock offset for Pixel 7 (Ravi)')).toBeVisible()
+  rmSync(`${LOCAL}e2e-several-folders`, { recursive: true, force: true })
+})
+
+for (const [width, height] of [[320, 568], [390, 844], [1440, 900]] as const) {
+  test(`every step fits at ${width} px`, async ({ browser }) => {
+    test.setTimeout(90_000)
+    const touch = width < 1200, ctx = await browser.newContext({ viewport: { width, height }, hasTouch: touch, isMobile: touch })
+    const page = await ctx.newPage()
+    const trip = await own(), phone = await ravis(trip)
+    const fits = async () => { expect(await sticksOut(page)).toBeLessThanOrEqual(0); if (touch) expect(await small(page)).toEqual([]) }
+    await start(page, { 'Goa 2024': { ...trip, 'Meera/m.jpg': await photo(300, at(4, 14)) }, phone })
+    await open(page)
+    await page.getByRole('button', { name: "Add someone's photos" }).click()
+    await fits()
+    await dialog(page).getByRole('button', { name: 'Say whose photos are in Meera' }).click()
+    await fits()
+    await dialog(page).getByRole('button', { name: 'Use this name' }).click()
+    await dialog(page).getByLabel('Whose photos are they?').fill('Ravi')
+    await dialog(page).getByRole('button', { name: "Choose Ravi's folder" }).click()
+    await dialog(page).getByRole('checkbox', { name: 'Also the 1 without a date' }).check()
+    await fits()
+    await dialog(page).getByRole('button', { name: 'Copy the 4' }).click()
+    await expect(notice(page)).toBeVisible()
+    await done(page)
+    await expect(people(page).filter({ hasText: 'Ravi' })).toHaveText('Ravi 4')
+    await fits()
+    await ctx.close()
+  })
+}

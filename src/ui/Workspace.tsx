@@ -18,6 +18,7 @@ import { namePhotos, needsPlaces } from '../core/places'
 import type { PrintIssue } from '../core/printCheck'
 import type { Features } from '../core/score'
 import type { TripFolder } from '../platform/folder'
+import { isDeleted } from '../platform/store'
 import { useOffline } from '../offline/page'
 import { askToKeepStorage } from '../platform/keepStorage'
 import { loadPlaces } from '../platform/places'
@@ -99,7 +100,7 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
   const leaving = folder?.device ? 'Your trips' : 'Change folder'
   // Its draft is all there is of its book, so it is not left before that is kept, or the person says so.
   const [askLeave, setAskLeave] = useState<(() => void) | null>(null)
-  const leaveBy = (way: () => void) => void keepDraft().then((kept) => { if (kept) way(); else setAskLeave(() => way) })
+  const leaveBy = (way: () => void) => void keepDraft().then((kept) => { if (kept) way(); else if (!isDeleted(folderKey)) setAskLeave(() => way) }) // of a deleted trip, App says so
   const leave = () => (folder?.device ? leaveBy(onChangeFolder) : onChangeFolder())
   // Leaving ends a running export, so that is asked about before anything else. The button gets the focus back.
   const [exporting, setExporting] = useState(false)
@@ -337,8 +338,8 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
           {tab === 'crew' && <CrewScreen items={items} />}
           {tab === 'edit' && hasPages && <Editor clip={clip} onClip={setClip} assets={assets} items={items} initialSpread={spread} onSpreadChange={setSpread}
             initialPage={size === 'small' ? page : undefined} onPageChange={setPage} initialSelection={showSelection} />}
-          {/* Kept mounted once opened, so a running export survives a look at another tab, and undoing the build. */}
-          {exportOpened && (hasPages || exporting) && (
+          {/* Kept mounted once opened, so a running export, and how it ended, survives a look at another tab and undoing the build. */}
+          {exportOpened && (
             <div style={{ display: tab === 'export' ? 'contents' : 'none' }}>
               <ExportScreen items={items} folder={folder} folderKey={folderKey} onShow={showIssue} onTrim={changeTrim} active={tab === 'export'} onRunning={setExporting} />
             </div>

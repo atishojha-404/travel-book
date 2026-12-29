@@ -43,5 +43,7 @@ What each part does is written in the design it belongs to; this is the list, wi
 - A cover on which something was put between photo and tape and the photo moved, both before this release: the tape stays
   at a change of design, as nothing tells it from one the person made.
 - The back cover's collage: what lay between two photos comes back behind them all.
+- A travelbook.json chosen by hand, not changed, while the browser has an older draft: after a reload that draft is
+  offered, and the file has to be chosen again.
 - An unsaved edit in each of two windows: the later one is kept, as before.
 - Not tried on real phones, nor in Safari and Firefox.

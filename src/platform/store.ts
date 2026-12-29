@@ -87,7 +87,12 @@ export function autosave(folderKey: string, book: Book, backup?: Backup): Promis
 export async function firstAutosave(folderName: string, folderKey: string, book: Book, belongs: (b: Book) => boolean, backup?: Backup): Promise<void> {
   if (await findAutosave(folderName, folderKey, belongs)) return
   const draft: Autosave = { savedAt: new Date().toISOString(), book, ...(backup ? { backup } : {}) }
-  await withRoom(() => putIfNone(saveStore(), folderKey, draft), true)
+  const put = () => putIfNone(saveStore(), folderKey, draft)
+  await put().catch(async (e) => {
+    if (!isFull(e)) throw e
+    await clear(thumbStore()) // as for every draft
+    await withRoom(put, true)
+  })
 }
 
 export async function loadAutosave(folderKey: string): Promise<Autosave | null> {

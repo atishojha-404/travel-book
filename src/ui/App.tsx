@@ -51,7 +51,7 @@ export function App() {
   useEffect(() => {
     if (!back) return
     forgetBack()
-    if (back.trip) void getTrip(back.trip).then((t) => { if (t) return trip.openTrip(deviceFolder(t)) }).catch(() => {})
+    if (back.trip) void getTrip(back.trip).then((t) => { if (t) return trip.openTrip(deviceFolder(t)); setError('The trip that was open here was deleted in another tab or window.') }).catch(() => {})
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (initial) setBack(null) }, [initial]) // the first book that opens has read it
   // A travelbook.json picked by hand (read-only browsers cannot find one that is not inside the folder).

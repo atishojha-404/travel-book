@@ -147,3 +147,16 @@ describe('the open trip', () => {
     expect(screen.queryByRole('listitem', { name: 'Goa' })).toBeNull(); expect(left()).toEqual([])
   })
 })
+
+it('back from a reload, a trip deleted meanwhile is not passed over in silence', async () => {
+  elsewhere(); sessionStorage.setItem('travel-book-back', JSON.stringify({ key: deviceKey(goa), trip: goa.id }))
+  render(<App />)
+  expect((await screen.findByRole('alert')).textContent).toBe('The trip that was open here was deleted in another tab or window.')
+})
+it('leaving with an edit that can go nowhere asks nothing under the dialog that says so', async () => {
+  await open(); fireEvent.click(button('Crew'))
+  fireEvent.change(screen.getByRole('textbox', { name: 'New person name' }), { target: { value: 'Asha' } }); fireEvent.click(button('Add person'))
+  elsewhere(); fireEvent.click(button('Your trips'))
+  await waitFor(() => expect(gone()).not.toBeNull()); await act(async () => { await new Promise((ok) => setTimeout(ok, 50)) })
+  expect(screen.queryByRole('alertdialog')).toBeNull(); expect(gone()!.contains(document.activeElement)).toBe(true)
+})

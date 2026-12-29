@@ -109,6 +109,14 @@ it('a step back to before the pages, or a version without any, does not end an e
   }
 })
 
+it('how an export ended is still there after its pages were undone and came back', async () => {
+  const w = setup()
+  await run('Export PDFs'); act(() => w.api().undo())
+  await act(async () => { running[0].fail(new Error('out of paper')); await new Promise((ok) => setTimeout(ok, 20)) })
+  act(() => w.api().redo()); fireEvent.click(button('Export'))
+  expect(screen.getByTestId('export-status').textContent).toContain('out of paper')
+})
+
 it('the book is not saved into the folder without its pages when they were undone meanwhile', async () => {
   const persist = vi.fn(async () => 'folder' as const)
   let end!: (r: never) => void, api!: ReturnType<typeof useBook>

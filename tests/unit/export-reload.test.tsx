@@ -58,9 +58,9 @@ describe('the button to reload', () => {
   it('does not reload a book that could not be kept, and says so; once it is saved it does', async () => {
     const api = setup({ save: async () => { throw new Error('full') } })
     press('Export PDFs'); await waitFor(() => expect(button()).not.toBeNull())
-    act(() => api().apply(titled('Goa and back'))); fireEvent.click(button()!)
+    act(() => api().apply(titled('Goa and back'))); button()!.focus(); fireEvent.click(button()!)
     expect((await screen.findByText(/could not be kept in this browser/)).textContent).toBe('The last changes could not be kept in this browser. Press Save first, then reload the page.')
-    expect(restart).not.toHaveBeenCalled(); expect(readBack()).toBeNull()
+    expect(restart).not.toHaveBeenCalled(); expect(readBack()).toBeNull(); expect(document.activeElement).toBe(button())
     await act(async () => { await api().saveProject() }); fireEvent.click(button()!); await waitFor(() => expect(restart).toHaveBeenCalledOnce())
   })
   it('waits while something else runs', async () => {

@@ -58,6 +58,8 @@ export function LimitedNumber({ label, ariaLabel, bare, value, min, max, step, d
   return bare ? input : <label className="tb-export__margin"><span>{label}</span>{input}</label>
 }
 
+export const artMissing = (names: string[]) => `${plural(names.length, 'paper or illustration', 'papers or illustrations')} of the app missing`
+
 const TEXTS_SHOWN = 8
 /** The texts with letters that neither the app nor this device can draw. */
 export function LostLetters({ texts }: { texts: string[] }) {
@@ -100,6 +102,14 @@ export function ResultSummary({ result, what, folder, length = (f) => plural(f.p
           <p>{plural(result.missingStickers.length, 'sticker')} missing (the image could not be found or read), left out of the PDFs:</p>
           <ul>
             {result.missingStickers.map((m) => <li key={m} data-testid={`${id}-missing-sticker`}>{m}</li>)}
+          </ul>
+        </div>
+      )}
+      {!!result.missingArt?.length && (
+        <div role="status" className="tb-export__missing">
+          <p>{artMissing(result.missingArt)} (could not be loaded), left out of the PDFs:</p>
+          <ul>
+            {result.missingArt.map((m) => <li key={m} data-testid={`${id}-missing-art`}>{m}</li>)}
           </ul>
         </div>
       )}

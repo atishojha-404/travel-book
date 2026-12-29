@@ -20,7 +20,7 @@ import { loadPart } from '../platform/latePart'
 import type { ShareKind, ShareResult } from '../platform/share'
 import { BookOpen, CircleCheck, FileDown, Images } from 'lucide-react'
 import { BookletCard, type RunBooklet } from './BookletCard'
-import { LimitedNumber, LostLetters, ResultSummary, failure, mb, plural, withDeps, type Failure } from './exportParts'
+import { LimitedNumber, LostLetters, ResultSummary, artMissing, failure, mb, plural, withDeps, type Failure } from './exportParts'
 import { PrintCheck } from './PrintCheck'
 import { PrinterCard } from './PrinterCard'
 import { useBook } from './useBook'
@@ -361,6 +361,7 @@ export function ExportScreen({ items, folder, folderKey, run, share, booklet, on
             {status.result.overSize && <p className="tb-hint">It's over 20 MB, so some chat apps won't send it; send the spread images a few at a time instead.</p>}
             {status.result.missing.length > 0 && <p className="tb-hint">{plural(status.result.missing.length, 'photo')} missing, shown as a grey “Photo missing” box: {status.result.missing.join(', ')}</p>}
             {status.result.missingStickers.length > 0 && <p className="tb-hint">{plural(status.result.missingStickers.length, 'sticker')} missing, left out: {status.result.missingStickers.join(', ')}</p>}
+            {!!status.result.missingArt?.length && <p className="tb-hint">{artMissing(status.result.missingArt)}, left out: {status.result.missingArt.join(', ')}</p>}
             <LostLetters texts={status.result.missingLetters} />
           </div>
         )}

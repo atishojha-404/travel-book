@@ -23,6 +23,7 @@ export interface ShareResult {
   overSize: boolean
   missing: string[]
   missingStickers: string[]
+  missingArt?: string[]
   /** Texts with letters that can't be printed (see ExportResult). */
   missingLetters: string[]
 }
@@ -158,11 +159,13 @@ export async function makeShare(
   const tick = () => { done = Math.min(total, done + 1); onProgress({ done, total }) }
   const missingIds = new Set<string>()
   const missingStickers = new Set<string>()
+  const missingArt = new Set<string>()
   const missingLetters = new Set<string>()
   const runDeps: ExportDeps = {
     ...deps,
     onMissing: (id) => { missingIds.add(id); deps.onMissing?.(id) },
     onMissingSticker: (id) => { missingStickers.add(id); deps.onMissingSticker?.(id) },
+    onMissingArt: (name) => { missingArt.add(name); deps.onMissingArt?.(name) },
     onMissingLetters: (text) => { missingLetters.add(shownText(text, deps.fonts)); deps.onMissingLetters?.(text) },
   }
   const spreads = groupSpreads(pages)
@@ -225,6 +228,7 @@ export async function makeShare(
     name: out.name, size: out.blob.size, target: toFolder ? 'folder' : 'download', overSize: out.overSize,
     missing: [...missingIds].map((id) => byId.get(id) ?? id),
     missingStickers: [...missingStickers].map((id) => stickerPath.get(id) ?? id),
+    missingArt: [...missingArt],
     missingLetters: [...missingLetters],
   }
 }

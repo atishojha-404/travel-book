@@ -89,11 +89,13 @@ export async function runJobs(
   const cache = newAssetCache()
   const missingIds = new Set<string>()
   const missingStickers = new Set<string>()
+  const missingArt = new Set<string>()
   const missingLetters = new Set<string>()
   const runDeps: ExportDeps = {
     ...deps,
     onMissing: (id) => { missingIds.add(id); deps.onMissing?.(id) },
     onMissingSticker: (id) => { missingStickers.add(id); deps.onMissingSticker?.(id) },
+    onMissingArt: (name) => { missingArt.add(name); deps.onMissingArt?.(name) },
     onMissingLetters: (text) => { missingLetters.add(shownText(text, deps.fonts)); deps.onMissingLetters?.(text) },
   }
   const toFolder = !!folder?.canWrite
@@ -138,6 +140,7 @@ export async function runJobs(
   return {
     files, missing: [...missingIds].map((id) => byId.get(id) ?? id),
     missingStickers: [...missingStickers].map((id) => stickerPath.get(id) ?? id),
+    missingArt: [...missingArt],
     missingLetters: [...missingLetters],
     target: toFolder ? 'folder' : 'download', downloadName, ms: performance.now() - t0 }
 }

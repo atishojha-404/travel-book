@@ -1,13 +1,17 @@
 // What the exports on the Export screen share: running with what a PDF needs, saying why one failed, and showing the result.
 import { useState } from 'react'
-import { CircleCheck, FileText } from 'lucide-react'
+import { CircleCheck, FileText, RefreshCw } from 'lucide-react'
 import type { MediaItem } from '../core/media'
 import type { Book } from '../core/model'
 import type { ExportDeps } from '../core/pdf/draw'
 import type { ExportResult } from '../core/pdf/plan'
 import type { TripFolder } from '../platform/folder'
 import { loadPart } from '../platform/latePart'
-import { missingPart } from '../platform/missingPart'
+import { lackingPart } from '../platform/missingPart'
+import { noteBack } from './comeBack'
+import { Button, Callout } from './kit'
+import { useBook } from './useBook'
+import { useRestart } from './useRestart'
 
 /** Runs with what an export needs; a part of the app found lacking half-way ends it, rather than leaving holes in the book. */
 export async function withDeps<T>(o: { book: Book; items: MediaItem[]; folder: TripFolder | null; folderKey: string }, signal: AbortSignal, run: (deps: ExportDeps, signal: AbortSignal) => Promise<T>): Promise<T> {
@@ -25,14 +29,28 @@ export async function withDeps<T>(o: { book: Book; items: MediaItem[]; folder: T
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 export const mb = (bytes: number) => `${(bytes / 1e6).toFixed(1)} MB`
 
-/** `part`: what to say instead when a part of the app could not be loaded. */
-export interface Failure { message: string; part: string | null }
+/** `part`: what to say instead when a part of the app could not be loaded; `reload`: it says to reload the page. */
+export interface Failure { message: string; part: string | null; reload: boolean }
 /** Null when it was cancelled, or is while it is being found out why it failed. */
 export async function failure(e: unknown, { signal }: AbortController): Promise<Failure | null> {
   if (signal.aborted || (e instanceof DOMException && e.name === 'AbortError')) return null
   const message = e instanceof Error ? e.message : String(e)
   const cancelled = new Promise<null>((ok) => signal.addEventListener('abort', () => ok(null), { once: true }))
-  return Promise.race([missingPart(message).then((part) => ({ message, part })), cancelled])
+  return Promise.race([lackingPart(message).then((p) => ({ message, part: p?.words ?? null, reload: !!p?.reload })), cancelled])
+}
+
+/** Beside words that say to reload the page. `busy`: something else runs that would be lost. */
+export function ReloadButton({ folder, folderKey, busy }: { folder: TripFolder | null; folderKey: string; busy: boolean }) {
+  const { projectState } = useBook()
+  const off = busy || projectState === 'saving'
+  const { go, going, problem } = useRestart(off, 'reload the page', () => noteBack({ key: folderKey, ...(folder?.device ? { trip: folder.device } : {}) }))
+  return (
+    <>
+      <div className="tb-row"><Button variant="secondary" icon={<RefreshCw />} disabled={off || going} onClick={() => void go()}>Reload the page</Button></div>
+      {problem ? <Callout tone="warning" role="alert"><p>{problem}</p></Callout>
+        : folder && <p className="tb-hint">{folder.device ? 'The trip then opens again by itself, on this screen.' : `Then open “${folder.name}” again and press Continue: you come back to this screen.`}</p>}
+    </>
+  )
 }
 
 /**

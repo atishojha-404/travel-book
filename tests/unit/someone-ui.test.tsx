@@ -386,6 +386,7 @@ describe('"Pick the best again" in a book from before decisions were noted', () 
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: 'Open trip folder' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Continue where you left off' }))
+    await screen.findByRole('navigation', { name: 'Book steps' }) // the photos can all be read before the book is there
     await waitFor(() => expect(screen.getByTestId('status').dataset.phase).toBe('done'))
   }
   /** The next day, with a photo of Meera's that is better than any. */

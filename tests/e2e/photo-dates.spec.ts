@@ -140,3 +140,83 @@ test('a scan, another chat and a foreign screenshot leave the trip as long as it
   await page.getByRole('button', { name: 'Replace my layout' }).click()
   await expect(page.getByTestId('spread')).toContainText('5 – 9 November 2024')
 })
+
+test('a double tap or Enter on what is done with the selected photos reaches nothing that comes under it', async ({ browser }) => {
+  test.setTimeout(90_000)
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), page = await ctx.newPage()
+  await page.addInitScript(() => { delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker })
+  rmSync(trip, { recursive: true }); await writeChatTrip(trip, 4)
+  await page.goto('/'); await openTrip(page)
+  await expect(page.getByTestId('status')).toHaveAttribute('data-phase', 'done', { timeout: 30_000 })
+  const bar = page.getByTestId('date-bar'), pick = page.getByTestId('pick-screen'), said = page.getByTestId('dates-text'), named = 'IMG-20241201-WA0005\\.jpg'
+  const tile = (re: string) => pick.getByRole('button', { name: new RegExp(`^${re}`) })
+  const twice = async (name: string) => {
+    const b = (await bar.getByRole('button', { name }).boundingBox())!, x = b.x + b.width / 2, y = b.y + b.height / 2
+    await page.waitForTimeout(600); await page.touchscreen.tap(x, y); await page.waitForTimeout(100); await page.touchscreen.tap(x, y); await page.waitForTimeout(300)
+    // On the Pick screen still, with "Build book" where the bar was, and nothing selected.
+    await expect(pick.getByRole('button', { name: 'Build book' })).toBeVisible(); await expect(bar).toHaveCount(0)
+  }
+  await page.getByRole('button', { name: 'Put them on a day' }).focus()
+  await page.keyboard.press('Enter'); await page.waitForTimeout(100); await page.keyboard.press('Enter'); await page.waitForTimeout(100)
+  await expect(bar).toHaveCount(0)
+  await expect(tile(`${named}, no date`)).toBeFocused()
+  await tile(`${named}, no date`).tap(); await twice('Clear the selection')
+  await tile(`${named}, no date`).tap(); await twice('Use the date in the name')
+  await expect(said).toContainText('4 photos still have no date')
+  await tile('photo 1\\.jpg, no date').tap(); await page.getByLabel('Put on').selectOption({ label: 'Day 1 · 5 Nov 2024' }); await twice('Put on this day')
+  await expect(said).toContainText('3 photos still have no date')
+  await tile('Change the date of photo 1\\.jpg').tap(); await twice('Take the date away')
+  await expect(said).toContainText('4 photos have no date')
+
+  // By key the focus goes on to the next photo without a date: the second press doesn't select it.
+  await tile('photo 1\\.jpg, no date').tap(); await page.getByLabel('Put on').selectOption({ label: 'Day 1 · 5 Nov 2024' }); await page.waitForTimeout(600)
+  await bar.getByRole('button', { name: 'Put on this day' }).focus()
+  await page.keyboard.press('Enter'); await page.waitForTimeout(100); await page.keyboard.press('Enter'); await page.waitForTimeout(100)
+  await expect(bar).toHaveCount(0)
+  await page.waitForTimeout(500); await page.keyboard.press('Enter'); await expect(bar).toContainText('1 selected')
+  await ctx.close()
+})
+
+test('a double click on a photo that loses its day with its pick doesn\'t reach the one that takes its place', async ({ page }) => {
+  await page.addInitScript(() => { delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker })
+  await page.setViewportSize({ width: 1440, height: 1300 }) // nothing scrolls: the next photo comes right under it
+  const ready = () => expect(page.getByTestId('status')).toHaveAttribute('data-phase', 'done', { timeout: 30_000 })
+  // A chat book, whose days count only while they are picked once a camera photo has come.
+  rmSync(trip, { recursive: true }); mkdirSync(trip)
+  for (const [i, d] of [5, 6, 7].entries()) for (const k of [0, 1, 2]) await writePhoto(join(trip, `IMG-2024110${d}-WA00${i}${k}.jpg`), 60 + 3 * i + k)
+  await page.goto('/'); await openTrip(page); await ready()
+  await page.getByRole('button', { name: 'Build book' }).click()
+  await expect(page.getByTestId('save-status')).toHaveAttribute('data-state', 'saved', { timeout: 10_000 })
+  await writePhoto(join(trip, 'DSC_1.JPG'), 80, '2024:11:07 10:00:00')
+  await page.goto('/'); await openTrip(page); await ready()
+  await page.getByRole('button', { name: 'Continue where you left off' }).click()
+  await page.getByRole('button', { name: 'Pick', exact: true }).click()
+  const count = page.getByTestId('pick-count'), n = parseInt((await count.textContent())!)
+  await page.getByRole('button', { name: /^IMG-20241105-WA0001\.jpg, date from the file name, picked/ }).dblclick({ delay: 30 })
+  await expect(page.getByRole('button', { name: /^IMG-20241105-WA0001\.jpg, no date/ })).toBeVisible()
+  expect(parseInt((await count.textContent())!)).toBe(n - 1)
+  await expect(page.getByTestId('date-bar')).toHaveCount(0)
+})
+
+test('a double tap on a photo without a date selects it, and doesn\'t press the bar that comes up over it', async ({ browser }) => {
+  const ctx = await browser.newContext({ viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true }), page = await ctx.newPage()
+  await page.addInitScript(() => { delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker })
+  await page.goto('/'); await openTrip(page)
+  await expect(page.getByTestId('status')).toHaveAttribute('data-phase', 'done', { timeout: 30_000 })
+  const bar = page.getByTestId('date-bar'), use = bar.getByRole('button', { name: 'Use the date in the name' })
+  const tile = page.getByRole('button', { name: /^IMG-20241201-WA0005\.jpg, no date/ })
+  await page.getByRole('button', { name: 'Put them on a day' }).tap(); await tile.tap()
+  const over = (await use.boundingBox())!, x = over.x + over.width / 2, y = over.y + over.height / 2
+  await bar.getByRole('button', { name: 'Clear the selection' }).tap(); await page.waitForTimeout(600)
+  // The photo is scrolled to where that button will be.
+  const at = (await tile.boundingBox())!
+  await page.getByTestId('photo-grid').evaluate((g, by) => { g.scrollTop += by }, at.y + at.height / 2 - y)
+  const now = (await tile.boundingBox())!
+  expect(x > now.x && x < now.x + now.width && y > now.y && y < now.y + now.height).toBe(true)
+  await page.touchscreen.tap(x, y); await page.waitForTimeout(100); await page.touchscreen.tap(x, y); await page.waitForTimeout(300)
+  await expect(page.getByTestId('dates-text')).toHaveText('31 photos have no date')
+  await expect(bar).toContainText('1 selected')
+  // A moment later it is let go again by another tap.
+  await page.waitForTimeout(400); await tile.tap(); await expect(bar).toHaveCount(0)
+  await ctx.close()
+})

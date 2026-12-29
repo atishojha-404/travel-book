@@ -2,7 +2,7 @@
 // poor ones last, until as many are kept as were wanted. Where one is comes from the book alone (see core/choose): the
 // next is the first photo not decided yet, so it can be left at any moment. What is only of this visit is kept here:
 // the steps that can be taken back, and the skipped ones looked at again.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent, type ReactNode, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type MouseEvent, type PointerEvent, type ReactNode, type RefObject } from 'react'
 import { BookOpen, Check, CircleCheck, Maximize2, Minus, Pencil, Plus, Undo2, X } from 'lucide-react'
 import { alikeGroups, bestOf, clampGoal, decidePhotos, howItStands, leaveOut, passGoal, setGoal, stepsToGo, type ChoiceStep } from '../core/choose'
 import { shortDate } from '../core/dates'
@@ -15,6 +15,7 @@ import { isTyping } from './keys'
 import { Button, IconButton, Modal, ProgressBar } from './kit'
 import { DATE_WORDS } from './PhotoDates'
 import { sharpEdge, usePictures, type Picture } from './pictures'
+import { guardPress } from './pressGuard'
 import { isFinger, mainlyTouch, useTouch } from './touch'
 import { useBook } from './useBook'
 
@@ -116,7 +117,7 @@ export function ChooseView({ days, features, hasPages, onBuild, onClose, onDates
   const swapped = useRef(0)
   useLayoutEffect(() => { swapped.current = performance.now() }, [view, turn, large])
   const isMeant = () => performance.now() - swapped.current >= SEEN_MS
-  const meant = (act: () => void) => () => { if (isMeant()) act() }
+  const meant = (act: (e: MouseEvent) => void) => (e: MouseEvent) => { if (isMeant()) act(e) }
   const wasSeen = () => view === 'step' && !large && !!step && isMeant() && seen.current.turn === turn && step.ids.every((id) => seen.current.ids.has(id)) && performance.now() - seen.current.at >= SEEN_MS
 
   /** What was just done, said with the next step. */
@@ -146,6 +147,14 @@ export function ChooseView({ days, features, hasPages, onBuild, onClose, onDates
     setBack(last.step && { step: last.step, chosen: last.chosen })
     did.current = 'Taken back.'
     next()
+  }
+  /** When a press of "Undo last" last took a step back: the second of a double one takes no other. A key counts each time. */
+  const undoneAt = useRef(-Infinity)
+  function pressUndo(e: MouseEvent) {
+    // By when it was pressed, not when it is heard: drawing the step before may come between.
+    if (e.detail && e.timeStamp - undoneAt.current < SEEN_MS) return
+    if (e.detail && canBack) undoneAt.current = e.timeStamp
+    takeBack()
   }
   function mark(id: string) {
     if (!step?.ids.includes(id)) return
@@ -241,7 +250,8 @@ export function ChooseView({ days, features, hasPages, onBuild, onClose, onDates
     return !!p && !p.decided && !p.setDay && book.picks.includes(id)
   }
 
-  const leave = (then?: () => void) => { onClose(); then?.() }
+  /** The rest of the press that closes it is not for what was behind it, nor for the button there that gets the focus. */
+  const leave = (e: MouseEvent, then?: () => void) => { guardPress(e, { keyTwice: true }); onClose(); then?.() }
   const escape = () => { if (large) setLarge(null); else if (goalOpen) setGoalOpen(false); else onClose() }
   const heading = view === 'goal' ? 'How many photos do you want?'
     : view === 'poor' ? 'The last ones'
@@ -251,13 +261,13 @@ export function ChooseView({ days, features, hasPages, onBuild, onClose, onDates
   const more = !!again && again.at < again.steps.length
   const guessed = alike ? step.ids.map((id) => items.get(id)?.dated?.from).find((f) => f === 'name' || f === 'google') : undefined
   const dayKept = step ? stands.keptOn.get(step.date) ?? 0 : 0
-  const undoButton = <Button size="sm" variant="ghost" icon={<Undo2 />} className="tb-choose__undo" aria-disabled={!canBack} onClick={takeBack}>Undo last</Button>
+  const undoButton = <Button size="sm" variant="ghost" icon={<Undo2 />} className="tb-choose__undo" aria-disabled={!canBack} onClick={pressUndo}>Undo last</Button>
 
   return (
     <Modal labelledBy="tb-choose-title" className="tb-choose" backdropClassName="tb-choose-backdrop" data-testid="choose" onClose={escape} returnFocusTo={returnFocusTo}>
       <div className="tb-choose__in" data-view={view}>
         <header className="tb-choose__head">
-          <IconButton label="Close. It carries on where you left off" icon={<X />} onClick={() => leave()} />
+          <IconButton label="Close. It carries on where you left off" icon={<X />} onClick={(e) => leave(e)} />
           {view === 'step' ? <h2 id="tb-choose-title" ref={title} tabIndex={-1} className="tb-choose__title">{heading}</h2> : <span />}
           {view === 'goal' ? <span /> : undoButton}
         </header>
@@ -286,7 +296,7 @@ export function ChooseView({ days, features, hasPages, onBuild, onClose, onDates
                     {isSuggested(step.ids[0]) && <span className="tb-choose__tag">Suggested</span>}
                     <DateTag item={items.get(step.ids[0])} />
                   </Shot>
-                ) : <Alike ids={step.ids} chosen={chosen} size={size} picture={picture} onDrawn={drawn} onMark={mark} onLarge={setLarge} numbers={!touch} />)}
+                ) : <Alike ids={step.ids} chosen={chosen} size={size} picture={picture} onDrawn={drawn} onMark={(id) => { if (isMeant()) mark(id) }} onLarge={(id) => { if (isMeant()) setLarge(id) }} numbers={!touch} />)}
             </Stage>
             <div className="tb-choose__foot">
               {large ? (
@@ -333,16 +343,16 @@ export function ChooseView({ days, features, hasPages, onBuild, onClose, onDates
               {stands.undated > 0 && (
                 <p>
                   {count(stands.undated, 'photo')} {stands.undated === 1 ? 'has' : 'have'} no date, so {stands.undated === 1 ? 'it is' : 'they are'} not in the book.{' '}
-                  <Button size="sm" onClick={meant(() => leave(onDates))}>Put {stands.undated === 1 ? 'it' : 'them'} on a day</Button>
+                  <Button size="sm" onClick={meant((e) => leave(e, onDates))}>Put {stands.undated === 1 ? 'it' : 'them'} on a day</Button>
                 </p>
               )}
             </div>
             <div className="tb-choose__stack">
-              <Button size="lg" variant="primary" icon={<BookOpen />} disabled={!book.picks.some((id) => items.has(id))} onClick={meant(() => leave(onBuild))}>{hasPages ? 'Rebuild layout' : 'Build book'}</Button>
+              <Button size="lg" variant="primary" icon={<BookOpen />} disabled={!book.picks.some((id) => items.has(id))} onClick={meant((e) => leave(e, onBuild))}>{hasPages ? 'Rebuild layout' : 'Build book'}</Button>
               {(stands.left > 0 || more) && <Button size="lg" onClick={meant(() => { did.current = ''; applyThroughout(passGoal); next() })}>Keep going</Button>}
               {stands.left === 0 && !more && stands.skipped > 0 && <Button size="lg" onClick={meant(() => { if (reached) applyThroughout(passGoal); lookAgain() })}>Look again at the ones you skipped</Button>}
               <div className="tb-choose__pair">
-                <Button size="lg" onClick={meant(() => leave())}>Look at my {stands.kept}</Button>
+                <Button size="lg" onClick={meant((e) => leave(e))}>Look at my {stands.kept}</Button>
                 <Button size="lg" onClick={meant(changeGoal)}>Change the number</Button>
               </div>
               {stands.left > 0 && <p className="tb-hint">Stop any time. It carries on where you left off.</p>}
@@ -357,14 +367,15 @@ export function ChooseView({ days, features, hasPages, onBuild, onClose, onDates
 
 /** How many photos are wanted: asked at first, and changed later. */
 function GoalForm({ title, field, first, start, days, decided, onSet, onCancel }: {
-  title: RefObject<HTMLHeadingElement | null>; field: RefObject<HTMLInputElement | null>; first: boolean; start: number; days: number; decided: number; onSet(n: number): void; onCancel?(): void
+  title: RefObject<HTMLHeadingElement | null>; field: RefObject<HTMLInputElement | null>; first: boolean; start: number; days: number; decided: number; onSet(n: number): void; onCancel?(e: MouseEvent): void
 }) {
   const [text, setText] = useState(String(start))
   const n = /^\s*\d+\s*$/.test(text) ? Number(text) : NaN
   const ok = n >= MIN_GOAL && n <= MAX_GOAL
   const by = (d: number) => setText(String(clampGoal((Number.isNaN(n) ? start : n) + d)))
   return (
-    <form className="tb-choose__panel" onSubmit={(e) => { e.preventDefault(); if (ok) onSet(n) }}>
+    <form className="tb-choose__panel" onSubmit={(e) => { e.preventDefault(); if (ok) onSet(n) }}
+      onKeyDown={(e) => { if (e.key === 'Enter' && e.repeat) e.preventDefault() /* still held from the button that asked */ }}>
       <h2 id="tb-choose-title" ref={title} tabIndex={-1}>How many photos do you want?</h2>
       <div className="tb-choose__number">
         <IconButton label="Fewer" variant="secondary" icon={<Minus />} onClick={() => by(-5)} />

@@ -47,7 +47,8 @@ The buttons always do the same.
 
 - Set as it is first opened: "How many photos do you want?", starting at the number the app has picked, 10 to 500, with
   what that means: "about 6 a day". It can be changed at any time.
-- The number shown is **what the person kept**. The goal is an aim, not a limit.
+- The number shown is **what the person kept**. The goal is an aim, not a limit. A photo that was skipped, lost its day and is then
+  kept counts too; the last screen says that it is not in the book until it has a day.
 - A hint per day keeps the pace: "Day 2: 4 kept, about 6 fits your goal".
 - **Reached:** "You have your 60 photos". It says truly what is in the book: if later days haven't been looked at, "The book also
   has the app's 14 picks from days 6 to 9", with **Leave those out**. Then **Build book** (or Rebuild layout), **Keep going**, **Look at
@@ -64,6 +65,9 @@ The buttons always do the same.
 - Photos added later, or given a day later, are new to go through. A photo that is renamed keeps its decision, as its other
   marks do.
 - Each decision is one undo step, a group one. **Undo last** in the view goes back through this visit's steps, and shows the photo again.
+  A double click or tap on it (the second within 300 ms) takes back one; keys count each time.
+- A quick second press, or a second Enter or Space, never reaches what comes where the first one was: not the alike photos of the
+  next step, nor the Pick screen, nor the question a rebuild asks. On Pick the same holds for what is done with photos' dates.
 - Rebuilding, page size, looks and versions work as today with these picks.
 
 ## Pictures

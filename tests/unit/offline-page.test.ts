@@ -11,8 +11,10 @@ let said: Ask[], answers: (a: Ask) => Partial<Status> | null, idles: number, pau
 let reg: FakeReg | null
 class FakeWorker extends EventTarget {
   state = 'activated'
+  /** Of the test it was made in: what it is still told after that is not the next one's. */
+  private told = said
   postMessage(a: Ask, ports: MessagePort[]) {
-    said.push(a)
+    this.told.push(a)
     const s = answers(a)
     if (s) ports[0].postMessage({ version: 'A', ready: false, kept: false, bytes: 0, ...s })
   }
@@ -24,8 +26,10 @@ class FakeContainer extends EventTarget {
   getRegistration = async () => reg ?? undefined
 }
 let container: FakeContainer
-const make = (o: Partial<OfflineOptions> = {}) => createOffline({ container: container as never, version: 'A', scope: SCOPE, saveData: false, idle: async () => { idles++ }, pause: async () => { pauses++ }, now: () => clock, answerMs: 50, served: async () => served, ...o })
+const make = (o: Partial<OfflineOptions> = {}) => createOffline({ container: container as never, version: 'A', scope: SCOPE, saveData: false, idle: async () => { idles++ }, pause: async () => { pauses++ }, now: () => clock, answerMs: 5000, served: async () => served, ...o })
 const until = (f: () => void) => vi.waitFor(f, { timeout: 2000, interval: 5 })
+// The page does not look while it is still looking, so what makes it look is said until it does.
+const saying = (say: () => void, f: () => void) => until(() => { say(); f() })
 const types = () => said.map((a) => a.type)
 const hidden = (v: boolean) => { Object.defineProperty(document, 'visibilityState', { value: v ? 'hidden' : 'visible', configurable: true }); document.dispatchEvent(new Event('visibilitychange')) }
 // Each test has its own page: what it listens to goes with it.
@@ -98,9 +102,9 @@ describe('the page and its worker', () => {
   })
   it('gives up on a worker that does not answer, and on a browser that refuses one', async () => {
     answers = () => null
-    const o = make(); o.start(); await until(() => expect(types()).toEqual(['state'])); await until(() => expect(o.state().kind).toBe('none'))
+    const o = make({ answerMs: 50 }); o.start(); await until(() => expect(types()).toEqual(['state'])); await until(() => expect(o.state().kind).toBe('none'))
     container.register = async () => { throw new Error('refused') }
-    const p = make(); p.start(); await until(() => expect(p.state().kind).toBe('none'))
+    const p = make({ answerMs: 50 }); p.start(); await until(() => expect(p.state().kind).toBe('none'))
   })
   it('tells of a new version only once all of it is kept', async () => {
     let ready = false
@@ -108,7 +112,7 @@ describe('the page and its worker', () => {
     let go = () => {}
     const o = make({ idle: () => new Promise<void>((ok) => { go = ok }) }); o.start()
     await until(() => { go(); expect(types()).toContain('keep') })
-    expect(o.state()).toMatchObject({ kind: 'ready', update: false })
+    await until(() => expect(o.state()).toMatchObject({ kind: 'ready', update: false }))
     ready = true; await until(() => { go(); expect(o.state().update).toBe(true) })
   })
   it('waits until a worker that has just come has taken over', async () => {
@@ -120,17 +124,16 @@ describe('the page and its worker', () => {
   it('looks when another window brought a new worker', async () => {
     const o = make(); o.start(); await until(() => expect(types()).toContain('tidy'))
     answers = () => ({ version: 'B', ready: true, kept: true })
-    container.dispatchEvent(new Event('controllerchange'))
-    await until(() => expect(o.state().update).toBe(true))
+    await saying(() => container.dispatchEvent(new Event('controllerchange')), () => expect(o.state().update).toBe(true))
   })
   it('has the worker doubt itself when the server has no worker any more, and not when there is no internet', async () => {
     reg = new FakeReg(); onUpdate = () => { throw new TypeError('bad HTTP response code (404)') }
     make().start(); await until(() => expect(types()).toContain('tidy')); expect(types()).not.toContain('distrust')
-    said = []; served = true; reg = new FakeReg()
+    said.length = 0; served = true; reg = new FakeReg()
     const o = make(); o.start(); await until(() => expect(types()).toContain('tidy'))
     expect(types().filter((t) => t !== 'state')).toEqual(['started', 'distrust', 'tidy'])
-    said = []; onUpdate = () => {}; clock = LOOK_AGAIN_MS; hidden(true); hidden(false) // and later it is there again
-    await until(() => expect(types()).toContain('started'))
+    said.length = 0; onUpdate = () => {}; clock = LOOK_AGAIN_MS // and later it is there again
+    await saying(() => { hidden(true); hidden(false) }, () => expect(types()).toContain('started'))
   })
   it('does not offer a version whose start has failed', async () => {
     answers = () => ({ version: 'X', ready: true, kept: true, doubtful: true })
@@ -138,11 +141,11 @@ describe('the page and its worker', () => {
   })
   it('does not try again for a day where it does not fit, unless asked to', async () => {
     answers = (a) => (a.type === 'keep' ? { failed: 'full' } : {})
-    make().start(); await until(() => expect(types()).toEqual(['state', 'keep']))
-    said = []; clock = 23 * 3_600_000
-    const o = make(); o.start(); await until(() => expect(types()).toContain('state')); await new Promise((r) => setTimeout(r, 20)); expect(types()).not.toContain('keep'); expect(o.state().kind).toBe('none')
+    make().start(); await until(() => expect(types()).toEqual(['state', 'keep'])); await until(() => expect(localStorage.length).toBe(1))
+    said.length = 0; clock = 23 * 3_600_000
+    const o = make(); o.start(); await until(() => expect(types()).toContain('state')); await until(() => expect(o.state().kind).toBe('none')); await new Promise((r) => setTimeout(r, 20)); expect(types()).not.toContain('keep'); expect(o.state().kind).toBe('none')
     o.allow(); await until(() => expect(types()).toContain('keep'))
-    said = []; clock = 48 * 3_600_000; make().start(); await until(() => expect(types()).toContain('keep'))
+    said.length = 0; clock = 48 * 3_600_000; make().start(); await until(() => expect(types()).toContain('keep'))
   })
   it('no longer says it is ready once the files were given up for a book', async () => {
     const o = make(); o.start(); await until(() => expect(types()).toContain('tidy')); expect(o.state().kind).toBe('ready')
@@ -151,8 +154,8 @@ describe('the page and its worker', () => {
   })
   it('asks again how it stands when another window gave the files up', async () => {
     const o = make(); o.start(); await until(() => expect(types()).toContain('tidy')); expect(o.state().kind).toBe('ready')
-    answers = () => ({}); noteFull(0); window.dispatchEvent(new StorageEvent('storage', { key: localStorage.key(0) }))
-    await until(() => expect(o.state()).toMatchObject({ kind: 'none', update: false }))
+    answers = () => ({}); noteFull(0)
+    await saying(() => window.dispatchEvent(new StorageEvent('storage', { key: localStorage.key(0) })), () => expect(o.state()).toMatchObject({ kind: 'none', update: false }))
   })
   it('stops loading once the files were given up', async () => {
     answers = (a) => { if (a.type === 'keep') void giveUpKeptApp(); return {} }

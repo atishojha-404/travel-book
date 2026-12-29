@@ -37,7 +37,7 @@ import { MAX_PER_DAY, MIN_PER_DAY, PICKS_PER_DAY, PickScreen } from './PickScree
 import { X } from 'lucide-react'
 import { Button, IconButton, Stepper } from './kit'
 import { pickedByHand } from './oldPicks'
-import { AddSomeone, type SomeoneNotice } from './AddSomeone'
+import { AddSomeone, type KeepPhotos, type SomeoneNotice } from './AddSomeone'
 import { PartNote } from './PartNote'
 import { PlaceNote } from './PlaceNote'
 import { RelinkSummary, type RelinkInfo } from './RelinkSummary'
@@ -85,6 +85,8 @@ interface Props {
   onAddZip?(): void
   /** Reads a folder of the open trip folder again after a friend's photos were copied into it (see useOpening). */
   onCopied?(path: string, knows: (id: string) => boolean): Promise<{ photos: number; fresh: number } | null>
+  /** Copies photos into the open trip, where it is kept in the browser (see useOpening.addPhotos). */
+  onKeep?: KeepPhotos
 }
 
 /**
@@ -98,7 +100,7 @@ function savedPerDay(items: MediaItem[], book: Book): number {
   return most ? Math.min(MAX_PER_DAY, Math.max(MIN_PER_DAY, most)) : PICKS_PER_DAY
 }
 
-export function Workspace({ assets, items: raw, videos, features, phase, autoPick, onChangeFolder, onStart, status, folder = null, folderKey = '', continued = false, startAt = 'edit', relink = null, notice = null, onNoticeClose, onAddPhotos, onAddFiles, onAddZip, onCopied }: Props) {
+export function Workspace({ assets, items: raw, videos, features, phase, autoPick, onChangeFolder, onStart, status, folder = null, folderKey = '', continued = false, startAt = 'edit', relink = null, notice = null, onNoticeClose, onAddPhotos, onAddFiles, onAddZip, onCopied, onKeep }: Props) {
   const { book, apply, applyThroughout, rewriteQuiet, keepVersion, backup, closeReminder, canSaveProject, projectError, projectState, keepDraft } = useBook()
   const { size } = useArrangement()
   const compact = size !== 'wide'
@@ -361,13 +363,13 @@ export function Workspace({ assets, items: raw, videos, features, phase, autoPic
         {relinkShown && <RelinkSummary key={restored?.n ?? 0} info={relinkShown} />}
         {findingPlaces && <p role="status" className="tb-hint" style={{ margin: '8px 16px' }}>Finding place names…</p>}
         <div style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }}>
-          {tab === 'pick' && folder?.device && <PartNote tripId={folder.device} photos={scanned.length} />}
+          {tab === 'pick' && folder?.device && <PartNote tripId={folder.device} photos={scanned.length} folders={book.folders} />}
           {tab === 'pick' && folder?.device && <PlaceNote tripId={folder.device} items={items} done={!busy} />}
           {tab === 'pick' && (
             <PickScreen items={choices} others={others} videos={videos} features={features} perDay={perDay} busy={busy || findingPlaces} hasPages={hasPages}
               onPerDay={(n) => { setPerDay(n); slide(n) }} oldPicks={oldPicks && !slid && !begun(book)}
               onBuild={() => (hasPages ? setConfirmRebuild(true) : build())} onTrim={changeTrim} onAddPhotos={onAddPhotos} onAddFiles={onAddFiles} onAddZip={onAddZip}
-              onAddSomeone={folder && !folder.device && onCopied ? () => { setSomeone(null); setSomeoneOpen(true) } : undefined} someoneButton={someoneButton} />
+              onAddSomeone={folder && (folder.device ? onKeep : onCopied) ? () => { setSomeone(null); setSomeoneOpen(true) } : undefined} someoneButton={someoneButton} />
           )}
           {tab === 'crew' && <CrewScreen items={items} />}
           {tab === 'edit' && hasPages && <Editor clip={clip} onClip={setClip} assets={assets} items={items} initialSpread={spread} onSpreadChange={setSpread}
@@ -383,8 +385,8 @@ export function Workspace({ assets, items: raw, videos, features, phase, autoPic
           <VersionsDialog folder={folder} folderKey={folderKey} items={raw} onClose={() => { setVersionsOpen(false); (versionsButton.current ?? moreButton.current)?.focus() }}
             onRestored={(info) => setRestored((r) => ({ info, n: (r?.n ?? 0) + 1 }))} />
         )}
-        {someoneOpen && folder && onCopied && (
-          <AddSomeone folder={folder} scanned={raw} items={items} onCopied={onCopied} saving={projectState === 'saving'} returnFocusTo={someoneButton}
+        {someoneOpen && folder && (
+          <AddSomeone folder={folder} scanned={raw} items={items} onCopied={onCopied} onKeep={onKeep} saving={projectState === 'saving'} returnFocusTo={someoneButton}
             onClose={() => setSomeoneOpen(false)} onDone={(n) => { setSomeone(n); setSomeoneOpen(false) }} />
         )}
         {creditsOpen && <CreditsDialog opener={creditsOpener} onClose={() => setCreditsOpen(false)} />}

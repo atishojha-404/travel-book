@@ -6,9 +6,10 @@ import { newBook, type Book } from '../../src/core/model'
 import type { Features } from '../../src/core/score'
 import { withPhotos } from '../../src/core/serialize'
 import { withPeople } from '../../src/core/whose'
+import type { CopyResult } from '../../src/platform/copyPhotos'
 import type { CopiedIn, Found, FriendPhoto } from '../../src/platform/friendFolder'
 import { pickedByHand } from '../../src/ui/oldPicks'
-import { copiedWords, foundWords, leftWords, offerOf, wrongDays } from '../../src/ui/someoneWords'
+import { copiedWords, foundWords, keptWords, leftWords, offerOf, wrongDays } from '../../src/ui/someoneWords'
 
 const group = (n: number, bytes = n * 4_000_000) => ({ photos: Array.from({ length: n }, (_, i) => ({ relPath: `${i}.jpg` }) as FriendPhoto), bytes })
 const found = (near: number, undated: number, far: number, more: Partial<Found> = {}): Found => ({
@@ -69,6 +70,18 @@ describe('what came of copying', () => {
     expect(copiedWords('Ravi', r(1, { failed }), { fresh: 2 })).toEqual({ text: '2 photos from Ravi. None are picked yet.', came: 2 })
     expect(copiedWords('Ravi', r(1, { failed }), { fresh: 1 }).text).toContain('1 could not be copied: a.jpg')
     expect(copiedWords('Ravi', r(1), { fresh: null }).text).toBe('1 photo from Ravi. Open the trip again to see them.')
+  })
+})
+
+describe('what came into a trip kept in the browser', () => {
+  const r = (n: number, over: Partial<CopyResult> = {}): CopyResult => ({ added: Array.from({ length: n }, (_, k) => `Ravi/${k}.jpg`), same: 0, videos: 0, notPhotos: 0, failed: [], full: [], cancelled: false, ...over })
+  const say = (x: CopyResult, again: 'folder' | 'photos' = 'photos', same = 0) => keptWords('Ravi', x, { again, same }).text
+  it('says how many, what was there, and what to do for the rest', () => {
+    expect(say(r(2, { same: 1 }), 'folder', 3)).toBe('2 photos from Ravi. 4 were there already. None are picked yet.')
+    expect(say(r(1, { cancelled: true }), 'folder')).toBe('1 photo from Ravi before you stopped. To add the rest, choose the same folder again. It is not picked yet.')
+    expect(say(r(2, { full: ['c.jpg'] }))).toBe('2 photos from Ravi. There was no room for 1 more: c.jpg. To add the rest, make room and choose the same photos again. None are picked yet.')
+    expect(say(r(0, { full: ['a.jpg'] }))).toBe('No photos of Ravi were added. There was no room for 1 photo: a.jpg. To add the rest, make room and choose the same photos again.')
+    expect(say(r(0, { same: 2, told: ['x.jpg'], failed: [{ name: 'b.jpg', why: 'it is empty' }] }))).toBe('No photos of Ravi were added. 2 were there already. 1 of them now has its date or place from Google Photos. 1 could not be read: b.jpg (it is empty).')
   })
 })
 

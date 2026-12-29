@@ -52,6 +52,8 @@ const slow = (p: Page) => p.addInitScript(() => {
     return read.call(this)
   }
 })
+/** To the last photos on Pick: those far out of view are not in the page. */
+const toEnd = (page: Page) => page.getByTestId('pick-screen').evaluate((e) => { e.scrollTop = e.scrollHeight })
 /** Waits for the draft to be kept. */
 const settled = (page: Page) => page.waitForTimeout(1500)
 
@@ -203,12 +205,12 @@ test('photos added to a trip that is open leave its book as it is', async ({ bro
     // Back before the build, and forward again: the new photos are known all along.
     await undo.click(); await expect(count).toContainText(' of 6 ')
     await page.getByRole('button', { name: 'Redo' }).click()
-    await goTo(page, 'Pick'); await page.getByRole('button', { name: /^IMG_0006\.JPG/ }).click(); await settled(page)
+    await goTo(page, 'Pick'); await toEnd(page); await page.getByRole('button', { name: /^IMG_0006\.JPG/ }).click(); await settled(page)
     await page.reload()
     await expect(trip(page, 'Goa')).toContainText('7 photos')
     await trip(page, 'Goa').getByRole('button', { name: 'Continue' }).click(); await opened(page)
     await expect(page.getByTestId('relink-summary')).toHaveCount(0)
-    await goTo(page, 'Pick')
+    await goTo(page, 'Pick'); await toEnd(page)
     await expect(page.getByRole('button', { name: /^IMG_0006\.JPG, picked/ })).toBeVisible()
     await choose(page, SIX.slice(0, 2), 'Add photos')
     await expect(page.getByTestId('copy-notice')).toContainText('No photos added. 2 were there already.')

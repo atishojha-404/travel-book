@@ -19,7 +19,7 @@ export interface FriendFolder {
 }
 export interface FriendPhoto extends TripFile {
   folder: FriendFolder
-  /** Google's small files that say something of it. */
+  /** Google's small files that say something of it; what that is, is in `google`. */
   small: TripFile[]
 }
 export interface Group { photos: FriendPhoto[]; bytes: number }
@@ -135,7 +135,7 @@ export async function lookAt(friend: TripFolder, trip: TripFolder, tripItems: re
     const twin = await copyOf(e).catch(() => null)
     if (twin) { same++; note(folder, e.relPath, twin.relPath); continue }
     const small = await scan.smallFiles(i.id), g = day === null ? undated : day >= from && day <= to ? near : far
-    g.photos.push({ ...e, folder, small })
+    g.photos.push({ ...e, folder, small, ...(small.length ? { google: { ...i.google, ...(i.gps ? { gps: i.gps, ...(i.alt !== undefined ? { alt: i.alt } : {}) } : {}) } } : {}) })
     g.bytes += e.size
   }
   signal?.throwIfAborted()

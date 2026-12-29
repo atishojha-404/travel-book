@@ -1,5 +1,6 @@
 // Friends' photos in a trip folder: copied in and named, found again the next day, picked, and their clocks corrected
-// apart. The folders are real ones that can be written, in the browser's private file system.
+// apart. The folders are real ones that can be written, in the browser's private file system. At the end the same for a
+// trip kept in the browser, on a phone.
 import { expect, test, type Page } from '@playwright/test'
 import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -219,3 +220,65 @@ for (const [width, height] of [[320, 568], [390, 844], [1440, 900]] as const) {
     await ctx.close()
   })
 }
+
+/** Of files made here, as a phone's chooser hands them over. */
+const files = (all: Files) => Object.entries(all).map(([name, buffer]) => ({ name, mimeType: 'image/jpeg', buffer }))
+
+test('a trip kept in the browser, on a phone: chosen photos and a folder, named, told apart and there again', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true }), page = await ctx.newPage(), errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  const trip = await own(), phone = await ravis(trip)
+  const fits = async () => { expect(await sticksOut(page)).toBeLessThanOrEqual(0); expect(await small(page)).toEqual([]) }
+  await start(page, { phone })
+  const choose = async (button: RegExp | string, all: Files) => { const c = page.waitForEvent('filechooser'); await page.getByRole('button', { name: button }).tap(); await (await c).setFiles(files(all)) }
+  await choose('Choose photos', trip)
+  await page.getByRole('dialog', { name: 'Name your trip' }).getByLabel('Name').fill('Goa 2024')
+  await page.getByRole('button', { name: 'Make this trip' }).tap()
+  await done(page)
+
+  // Photos, of which one has a name the trip has and one is in it already.
+  await page.getByRole('button', { name: "Add someone's photos" }).tap()
+  await dialog(page).getByLabel('Whose photos are they?').fill('Ravi')
+  await fits()
+  await choose("Choose Ravi's photos", { 'IMG_1.jpg': await photo(15, at(4, 10)), 'IMG_9.jpg': await photo(75, at(5, 11)), 'sent.jpg': trip['IMG_1.jpg'] })
+  await expect(notice(page)).toContainText('2 photos from Ravi. 1 was there already. None are picked yet.')
+  await done(page)
+  await fits()
+  await expect(people(page)).toHaveText(['Everyone 8', 'Ravi 2', 'No name 6', 'Change names'])
+  await expect(page.getByRole('button', { name: 'Ravi/IMG_1.jpg, from Ravi, not picked' })).toBeVisible()
+  await notice(page).getByRole('button', { name: 'Pick the best again' }).tap()
+  await expect(page.getByRole('button', { name: /, from Ravi, picked$/ }).first()).toBeVisible()
+
+  // His folder: what is in it is said first, and nothing in it is changed.
+  await page.getByRole('button', { name: "Add someone's photos" }).tap()
+  await dialog(page).getByRole('button', { name: 'Ravi', exact: true }).tap()
+  await dialog(page).getByRole('button', { name: "Choose Ravi's folder" }).tap()
+  await expect(dialog(page)).toContainText("Ravi's folder has 6 photos")
+  await expect(dialog(page)).toContainText('They are copied into this browser')
+  await fits()
+  await dialog(page).getByRole('button', { name: /^Copy the 1|^Copy the photo/ }).tap()
+  await expect(notice(page)).toContainText('1 photo from Ravi. 3 were there already.')
+  await done(page)
+  await expect(people(page).nth(1)).toHaveText('Ravi 3')
+
+  // His clock alone, and another name.
+  await clocks(page)
+  const his = page.getByLabel('Clock offset for Pixel 7 (Ravi)')
+  await his.fill('+24:00'); await his.press('Enter')
+  await people(page).filter({ hasText: 'Change names' }).tap()
+  await dialog(page).getByRole('button', { name: 'Change the name Ravi' }).tap()
+  await dialog(page).getByLabel(/^Whose photos are in/).fill('Ravi K')
+  await dialog(page).getByRole('button', { name: 'Use this name' }).tap()
+  await dialog(page).getByRole('button', { name: 'Close' }).tap()
+  await page.waitForTimeout(1500) // until the draft is kept
+  await page.reload()
+  await page.getByRole('button', { name: 'Continue Goa 2024' }).tap()
+  await done(page)
+  await expect(people(page)).toHaveText(['Everyone 9', 'Ravi K 3', 'No name 6', 'Change names'])
+  await clocks(page)
+  await expect(page.getByLabel('Clock offset for Pixel 7 (Ravi K)')).toHaveValue('+24:00')
+  await expect(page.getByLabel('Clock offset for Pixel 7', { exact: true })).toHaveValue('+0:00')
+  expect(errors).toEqual([])
+  await ctx.close()
+})

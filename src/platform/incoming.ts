@@ -107,7 +107,7 @@ const ARCHIVE = /\.(?:tgz|tar|gz|rar|7z)$/i
 export const isArchive = (f: { name: string; type?: string }): boolean => isZipName(f.name) || ARCHIVE.test(f.name) || /zip/.test(f.type ?? '')
 
 const TYPE: Record<string, string> = { jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', heic: 'image/heic', heif: 'image/heif', dng: 'image/x-adobe-dng' }
-const typeOf = (path: string) => TYPE[path.slice(path.lastIndexOf('.') + 1).toLowerCase()] ?? ''
+export const typeOf = (path: string) => TYPE[path.slice(path.lastIndexOf('.') + 1).toLowerCase()] ?? ''
 /** What a computer or phone keeps out of sight: deleted photos and small copies. An album may well start with a dot. */
 const OUT_OF_SIGHT = /(?:^|\/)\.(?:trash|thumb|cache|spotlight|fseventsd|temporaryitems|pending-)/i
 /** What a Mac puts beside each file, which is no photo. */

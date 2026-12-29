@@ -1,31 +1,42 @@
 // Someone else's photos: copied from their folder into the trip folder, or in a folder that is in it already, and shown
-// under their name. The copying is in platform/friendFolder; what the book notes of it is only the name of the folder.
+// under their name. In a trip kept in the browser they are chosen as photos or as a folder, and kept with the others.
+// The copying is in platform/friendFolder and platform/copyPhotos; what the book notes of it is only the folder's name.
 import { useEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
 import { flushSync } from 'react-dom'
-import { FolderOpen } from 'lucide-react'
+import { FolderOpen, Images } from 'lucide-react'
 import type { MediaItem } from '../core/media'
 import { count, throttled } from '../core/progress'
 import { LIMITS } from '../core/serialize'
 import { daysMoved, folderNameFor, MAX_PEOPLE, MAX_PERSON_NAME, nameFolder, personOf, subfolders, unnameFolder } from '../core/whose'
-import { foldName, pickFriendFolder, type TripFolder } from '../platform/folder'
+import { leftWords as leftOutWords, spaceFor, stillToCome, type CopyResult } from '../platform/copyPhotos'
+import { canPickFolder, foldName, galleryOnly, hasFolderWriteAccess, PHOTO_ACCEPT, PHOTO_FILES_ACCEPT, pickFriendFolder, pickPhotos, type TripFolder } from '../platform/folder'
 import { copyIn, lookAt, type Found, type FriendPhoto } from '../platform/friendFolder'
+import { isFull } from '../platform/idbWrite'
+import { typeOf, usable, type Incoming, type LeftOut } from '../platform/incoming'
 import { keepAwake } from '../platform/keepAwake'
+import { getTrip, TripGone } from '../platform/trips'
 import { Button, Callout, Modal, ProgressBar } from './kit'
-import { copiedWords, foundWords, isUnchecked, leftWords, offerOf, photosOf, wrongDays } from './someoneWords'
+import { sizeText } from './sizeText'
+import { copiedWords, foundWords, isUnchecked, keptWords, leftWords, offerOf, photosOf, wrongDays } from './someoneWords'
 import { useBook } from './useBook'
 
 /** Said over the screens after it: what came, and whether there is something new to pick from. */
 export interface SomeoneNotice { text: string; came: boolean }
 
+/** Copies photos into the open trip, one kept in the browser; null when it is no more. */
+export type KeepPhotos = (files: readonly (File | Incoming)[], opts: { into: string; left?: LeftOut; signal: AbortSignal; onProgress(done: number, total: number): void }) => Promise<CopyResult | null>
+
 interface Props {
-  /** The open trip folder. */
+  /** The open trip: a folder, or one kept in the browser. */
   folder: TripFolder
   /** The photos as they were scanned, whose cameras have their plain names. */
   scanned: MediaItem[]
   /** The same with their days (see datedItems). */
   items: MediaItem[]
-  /** Reads what was copied below a folder of the trip (see useOpening). */
-  onCopied(path: string, knows: (id: string) => boolean): Promise<{ photos: number; fresh: number } | null>
+  /** Reads what was copied below a folder of the trip (see useOpening). For a trip in a folder. */
+  onCopied?(path: string, knows: (id: string) => boolean): Promise<{ photos: number; fresh: number } | null>
+  /** For a trip kept in the browser. */
+  onKeep?: KeepPhotos
   /** The book is being saved: copying waits for that. */
   saving: boolean
   onDone(n: SomeoneNotice): void
@@ -48,11 +59,16 @@ type Step =
 const tidy = (s: string) => s.replace(/\s+/g, ' ').trim()
 const plain = (path: string) => path.replace(/\/$/, '')
 const why = (e: unknown) => (e instanceof Error ? e.message || e.name : String(e))
+const ended = (s: string) => (/[.!?]$/.test(s) ? s : `${s}.`)
+/** A photo of a friend's folder, on its way into the browser. */
+const incoming = ({ relPath, size, file, google }: FriendPhoto): Incoming => ({
+  name: relPath.slice(relPath.lastIndexOf('/') + 1), size, type: typeOf(relPath), lastModified: 0, open: file, ...(google ? { google: async () => google } : {}),
+})
 const LOOKING: Record<Looking, string> = {
   listing: 'Looking for photos…', reading: 'Reading when they were taken…', comparing: 'Looking for photos that came twice…', matching: 'Comparing them with the photos of your trip…',
 }
 
-export function AddSomeone({ folder, scanned, items, onCopied, saving, onDone, onClose, returnFocusTo }: Props) {
+export function AddSomeone({ folder, scanned, items, onCopied, onKeep, saving, onDone, onClose, returnFocusTo }: Props) {
   const { book, applyThroughout, keepDraft } = useBook()
   const folders = book.folders ?? []
   const now = useRef({ book, items, saving })
@@ -71,19 +87,41 @@ export function AddSomeone({ folder, scanned, items, onCopied, saving, onDone, o
   useEffect(() => { if (isFirst.current) isFirst.current = false; else title.current?.focus() }, [step.at])
 
   const stop = useRef<AbortController | null>(null)
-  useEffect(() => () => stop.current?.abort(), [])
+  /** Which chooser was opened last: some browsers never say that one was closed. */
+  const asked = useRef(0)
+  useEffect(() => () => { asked.current++; stop.current?.abort() }, [])
   const toAsk = (problem: string | null = null) => { setProblem(problem); setStep({ at: 'ask' }) }
 
+  function isNamed(): boolean {
+    if (!who) { setProblem('Say whose photos they are first.'); field.current?.focus(); return false }
+    if (!person && folders.length >= MAX_PEOPLE) { setProblem(`A book can have the names of ${MAX_PEOPLE} people.`); return false }
+    setProblem(null)
+    return true
+  }
   const picking = useRef(false)
   async function choose(readOnly = false) {
-    if (picking.current) return
-    if (!who) { setProblem('Say whose photos they are first.'); field.current?.focus(); return }
-    if (!person && folders.length >= MAX_PEOPLE) { setProblem(`A book can have the names of ${MAX_PEOPLE} people.`); return }
-    setProblem(null)
-    picking.current = true
-    try { await look(await pickFriendFolder(readOnly)) } catch (e) {
+    if (picking.current || !isNamed()) return
+    const turn = ++asked.current
+    // Only one of these opens at a time, and it always says when it is closed.
+    picking.current = hasFolderWriteAccess() && !readOnly
+    try {
+      const friend = await pickFriendFolder(readOnly)
+      if (turn === asked.current) await look(friend)
+    } catch (e) {
       if (!(e instanceof DOMException && e.name === 'AbortError')) toAsk(`The folder could not be read: ${why(e)}`)
     } finally { picking.current = false }
+  }
+
+  /** For a trip kept in the browser: photos, as with "Add photos". `asFiles`: for what a phone's gallery leaves out. */
+  async function choosePhotos(asFiles = false) {
+    if (!isNamed()) return
+    const turn = ++asked.current
+    let files: File[]
+    try { files = await pickPhotos(asFiles ? PHOTO_FILES_ACCEPT : PHOTO_ACCEPT) } catch { return }
+    if (turn !== asked.current) return
+    const { photos, left } = usable(files)
+    if (photos.length) await keep(photos, 'photos', { left })
+    else setStep({ at: 'said', text: ['There are no photos among them that the app can use (JPG, PNG, HEIC or DNG).', leftOutWords(left), 'Nothing was added.'].filter(Boolean).join(' ') })
   }
 
   async function look(friend: TripFolder) {
@@ -140,8 +178,9 @@ export function AddSomeone({ folder, scanned, items, onCopied, saving, onDone, o
     applyThroughout(nameFolder(path, to, [...cameras]))
   }
 
-  async function copy(files: readonly FriendPhoto[], { found, to }: Extract<Step, { at: 'found' }>) {
-    if (now.current.book.photos.length + files.length > LIMITS.photos) {
+  /** Copying, whichever way: the page stays awake and asks before it is left, and the name is there before the first photo. */
+  async function adding(total: number, work: (o: { signal: AbortSignal; onProgress(done: number, total: number): void; flush(): void; name(to: Target): Promise<void>; takeBack(): void }) => Promise<void>) {
+    if (now.current.book.photos.length + total > LIMITS.photos) {
       setStep({ at: 'said', text: `A book can have ${count(LIMITS.photos)} photos, and with these it would have more. Nothing was added.` })
       return
     }
@@ -149,46 +188,84 @@ export function AddSomeone({ folder, scanned, items, onCopied, saving, onDone, o
     const ask = (e: BeforeUnloadEvent) => { e.preventDefault(); e.returnValue = '' }
     window.addEventListener('beforeunload', ask)
     const say = throttled<Step>(setStep, 100)
-    let isNamed = false
-    const takeBack = () => { if (isNamed) applyThroughout(unnameFolder(to.path)) }
-    setStep({ at: 'copying', done: 0, total: files.length })
+    let made: string | null = null
+    const takeBack = () => { if (made !== null) applyThroughout(unnameFolder(made)) }
+    setStep({ at: 'copying', done: 0, total })
     try {
       while (now.current.saving && !c.signal.aborted) await new Promise((r) => setTimeout(r, 50))
-      // Only into the folder that was named on the screen; something of that name may have come since.
-      const target = await targetNow()
-      if (target.path !== to.path) { setStep({ at: 'found', found, to: target, renamed: true }); return }
-      if (c.signal.aborted) { setStep({ at: 'found', found, to }); return }
-      if (to.isNew) {
-        // Kept before the first photo, so that they are theirs also when the computer stops.
-        flushSync(() => applyThroughout(nameFolder(to.path, called, [])))
-        isNamed = true
-        await keepDraft()
-      }
-      const r = await copyIn(folder, plain(to.path), files, {
-        others: now.current.book.folders?.map((f) => f.path), signal: c.signal, onProgress: (done, total) => say.push({ at: 'copying', done, total }),
+      await work({
+        signal: c.signal, onProgress: (done, total) => say.push({ at: 'copying', done, total }), flush: () => say.flush(), takeBack,
+        async name(to) {
+          if (!to.isNew) return
+          // Kept before the first photo, so that they are theirs also when the computer stops.
+          flushSync(() => applyThroughout(nameFolder(to.path, called, [])))
+          made = to.path
+          await keepDraft()
+        },
       })
-      say.flush()
-      setStep({ at: 'reading' })
-      const known = new Set(now.current.book.photos.map((p) => p.id))
-      const read = r.added.length || isUnchecked(r) ? await onCopied(to.path, (id) => known.has(id)).catch(() => null) : { photos: 0, fresh: 0 }
-      if (!r.added.length && read?.photos === 0) takeBack()
-      const { text, came } = copiedWords(called, r, { fresh: read && read.fresh, same: found.same })
-      onDone({ text, came: came > 0 && read !== null })
     } catch (e) {
       say.flush()
       takeBack()
-      setStep({ at: 'said', text: `${/[.!?]$/.test(why(e)) ? why(e) : `${why(e)}.`} Nothing was added.` })
+      // That it was deleted is said over everything (see TripGoneDialog).
+      if (e instanceof TripGone) onClose()
+      else if (folder.device && isFull(e)) setStep({ at: 'said', text: 'There is no room left in this browser for more photos. Nothing was added.' })
+      else setStep({ at: 'said', text: `${ended(why(e))} Nothing was added.` })
     } finally {
       window.removeEventListener('beforeunload', ask)
       sleep()
     }
   }
 
+  const copy = (files: readonly FriendPhoto[], { found, to }: Extract<Step, { at: 'found' }>) => (folder.device ? keep(files.map(incoming), 'folder', { same: found.same })
+    : adding(files.length, async ({ signal, onProgress, flush, name, takeBack }) => {
+      // Only into the folder that was named on the screen; something of that name may have come since.
+      const target = await targetNow()
+      if (target.path !== to.path) { setStep({ at: 'found', found, to: target, renamed: true }); return }
+      if (signal.aborted) { setStep({ at: 'found', found, to }); return }
+      await name(to)
+      const r = await copyIn(folder, plain(to.path), files, { others: now.current.book.folders?.map((f) => f.path), signal, onProgress })
+      flush()
+      setStep({ at: 'reading' })
+      const known = new Set(now.current.book.photos.map((p) => p.id))
+      const read = r.added.length || isUnchecked(r) ? await onCopied!(to.path, (id) => known.has(id)).catch(() => null) : { photos: 0, fresh: 0 }
+      if (!r.added.length && read?.photos === 0) takeBack()
+      const { text, came } = copiedWords(called, r, { fresh: read && read.fresh, same: found.same })
+      onDone({ text, came: came > 0 && read !== null })
+    }))
+
+  /** Into a trip kept in the browser. */
+  const keep = (files: readonly (File | Incoming)[], from: 'folder' | 'photos', { left, same }: { left?: LeftOut; same?: number }) =>
+    adding(files.length, async ({ signal, onProgress, flush, name, takeBack }) => {
+      const coming = stillToCome(files, (await getTrip(folder.device!))?.photos ?? []), room = await spaceFor(coming.reduce((n, f) => n + f.size, 0), coming.length)
+      if (!room.could) { setStep({ at: 'said', text: `These photos need ${sizeText(room.needed)}, and this browser has room for ${sizeText(room.free ?? 0)}. Nothing was added.` }); return }
+      const to = await targetNow()
+      if (signal.aborted) { toAsk(); return }
+      await name(to)
+      const known = new Set(now.current.book.photos.map((p) => p.id))
+      const r = await onKeep!(files, { into: to.path, left, signal, onProgress }).catch(async (e: unknown): Promise<{ kept: number; e: unknown }> => {
+        const n: number | undefined = e instanceof TripGone ? 0 : (await getTrip(folder.device!).catch(() => null))?.photos.filter((p) => p.relPath.startsWith(to.path) && !known.has(p.relPath)).length
+        if (!n) throw e
+        return { kept: n, e }
+      })
+      if (!r) { flush(); takeBack(); onClose(); return }
+      if ('kept' in r) {
+        // What came is theirs, so the name stays.
+        flush()
+        setStep({ at: 'said', text: `${ended(why(r.e))} ${photosOf(r.kept)} from ${called} ${r.kept === 1 ? 'was' : 'were'} added before that. Open the trip again to see ${r.kept === 1 ? 'it' : 'them'}.` })
+        return
+      }
+      flush()
+      if (!r.added.length) takeBack()
+      const { text, came } = keptWords(called, r, { again: from, same })
+      onDone({ text, came: came > 0 })
+    })
+
   const leave = () => {
     if (step.at === 'looking') { stop.current?.abort(); toAsk() }
     else if (step.at === 'copying') stop.current?.abort()
     else if (step.at !== 'reading') onClose()
   }
+  const whose = who ? `${called}'s` : 'their'
   const heading = (text: string) => <h2 id="someone-title" ref={title} tabIndex={-1}>{text}</h2>
 
   function body(): ReactNode {
@@ -196,18 +273,22 @@ export function AddSomeone({ folder, scanned, items, onCopied, saving, onDone, o
       return (
         <>
           {heading('Add someone\'s photos')}
-          {folder.addPhoto ? (
+          {folder.addPhoto || folder.device ? (
             <>
-              <form className="tb-someone" onSubmit={(e) => { e.preventDefault(); void choose() }}>
+              <form className="tb-someone" onSubmit={(e) => { e.preventDefault(); void (folder.device ? choosePhotos() : choose()) }}>
                 <label className="tb-newtrip__name">Whose photos are they?
                   <input ref={field} className="tb-input" value={name} maxLength={MAX_PERSON_NAME} autoComplete="off" aria-invalid={!!problem && !who} onChange={(e) => { setName(e.target.value); setProblem(null) }} />
                 </label>
                 <Offered names={[...folders.map((f) => f.name), ...book.crew.map((c) => tidy(c.name))]} chosen={who} onChoose={(n) => { setName(n); setProblem(null) }} />
-                {person && <p role="status">Add to {called}&apos;s photos? They go into the same folder, &quot;{plain(person.path)}&quot;.</p>}
-                <p className="tb-hint">Then choose their folder, on a USB stick, a shared drive or this computer. You see what is in it before anything is copied.</p>
+                {person && <p role="status">Add to {called}&apos;s photos? {folder.device ? 'They are shown together.' : <>They go into the same folder, &quot;{plain(person.path)}&quot;.</>}</p>}
+                <p className="tb-hint">{folder.device
+                  ? `Then choose their photos. Copies are kept in this browser, beside the others of this trip.${canPickFolder() ? ' Of a folder you see first what is in it.' : ''}`
+                  : 'Then choose their folder, on a USB stick, a shared drive or this computer. You see what is in it before anything is copied.'}</p>
                 {problem && <Callout tone="error">{problem}</Callout>}
-                <Button variant="primary" type="submit" icon={<FolderOpen />} className="tb-someone__choose">{who ? `Choose ${called}'s folder` : 'Choose their folder'}</Button>
-                <Button variant="ghost" size="sm" className="tb-start__readonly" onClick={() => void choose(true)}>Can&apos;t choose the folder? Try another way</Button>
+                {folder.device && <Button variant="primary" type="submit" icon={<Images />} className="tb-someone__choose">Choose {whose} photos</Button>}
+                {folder.device && galleryOnly() && <Button className="tb-someone__choose" onClick={() => void choosePhotos(true)}>Choose from files</Button>}
+                {(!folder.device || canPickFolder()) && <Button variant={folder.device ? 'secondary' : 'primary'} type={folder.device ? 'button' : 'submit'} icon={<FolderOpen />} className="tb-someone__choose" onClick={folder.device ? () => void choose() : undefined}>Choose {whose} folder</Button>}
+                {hasFolderWriteAccess() && <Button variant="ghost" size="sm" className="tb-start__readonly" onClick={() => void choose(true)}>Can&apos;t choose the folder? Try another way</Button>}
               </form>
             </>
           ) : (
@@ -245,7 +326,7 @@ export function AddSomeone({ folder, scanned, items, onCopied, saving, onDone, o
             <p>{foundWords(called, found)}</p>
             {wrongDays(found) && <Callout tone="info">If {called}&apos;s camera had the wrong date, copy all and correct it under Camera clocks.</Callout>}
             {step.renamed && <Callout tone="warning">Something in your trip folder has that name by now, so the folder has another one. Nothing is copied yet.</Callout>}
-            <p>They are copied into <strong>&quot;{folder.name}/{plain(to.path)}&quot;</strong> ({offer.size}). {called}&apos;s own folder is not changed.</p>
+            <p>They are copied into {folder.device ? 'this browser' : <strong>&quot;{folder.name}/{plain(to.path)}&quot;</strong>} ({offer.size}){folder.device ? ', beside the other photos of this trip' : ''}. {called}&apos;s own folder is not changed.</p>
             {left && <p className="tb-hint">{left}</p>}
             {offer.undated > 0 && (
               <label className="tb-someone__also">
@@ -281,7 +362,7 @@ export function AddSomeone({ folder, scanned, items, onCopied, saving, onDone, o
           {heading(`${called}'s photos`)}
           <p role="status">{step.text}</p>
           <div className="tb-dialog-actions">
-            <Button onClick={() => toAsk()}>Choose another folder</Button>
+            <Button onClick={() => toAsk()}>{folder.device ? 'Choose again' : 'Choose another folder'}</Button>
             <Button variant="primary" onClick={onClose}>Close</Button>
           </div>
         </>

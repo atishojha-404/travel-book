@@ -57,7 +57,7 @@ interface Props {
   onAddFiles?(): void
   /** The same from zips. */
   onAddZip?(): void
-  /** Adds a friend's photos to a trip folder, or says whose a folder in it is; from the button that is given. */
+  /** Adds a friend's photos to the trip, or says whose a folder in it is; from the button that is given. */
   onAddSomeone?(): void
   someoneButton?: RefObject<HTMLButtonElement | null>
 }

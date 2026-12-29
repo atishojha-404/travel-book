@@ -61,7 +61,11 @@ type DirHandle = FileSystemDirectoryHandle & {
   values(): AsyncIterable<FileSystemDirectoryHandle | FileSystemFileHandle>
 }
 
-/** The app writes exactly these: travelbook.json (and its .tmp), exports/<file>, stickers/<file>, versions/travelbook YYYY-MM-DD HHmmss.json. Nothing else, ever. */
+/**
+ * What writeFile may write is exactly this: travelbook.json (and its .tmp), exports/<file>, stickers/<file>,
+ * versions/travelbook YYYY-MM-DD HHmmss.json. The one other thing the app puts into the trip folder is friends' photos,
+ * when the person has them copied, by addPhoto and its own rules.
+ */
 export function assertAppWritePath(rel: string): void {
   const segs = rel.split('/')
   const ok = (segs.length === 1 && (segs[0] === 'travelbook.json' || segs[0] === 'travelbook.json.tmp'))

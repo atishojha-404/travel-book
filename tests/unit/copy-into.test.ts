@@ -37,6 +37,19 @@ describe('copying into a folder of the trip', () => {
     expect(await kept()).toEqual(['image.jpg', ...r.added])
     expect([await text('image.jpg'), await text('Ravi/image.jpg'), await text('Ravi/IMAGE (2).jpg')]).toEqual(['mine', 'one', 'two'])
   })
+  it('an incomplete trip notes whose photos are still to come', async () => {
+    const three = () => [file('a.jpg', [1, 1]), file('b.jpg', [2, 2, 2]), file('c.jpg', [3, 3, 3, 3])]
+    trouble.bytes = 6
+    await copyPhotos(trip, three(), { into, room })
+    expect((await now()).incomplete?.into).toEqual([into])
+    trouble.bytes = 3
+    await copyPhotos(await now(), [file('m.jpg', [5]), file('n.jpg', [6, 6, 6, 6, 6])], { room })
+    expect((await now()).incomplete?.into).toEqual([into, ''])
+    trouble.bytes = Infinity
+    await copyPhotos(await now(), three(), { into })
+    await copyPhotos(await now(), [file('m.jpg', [5]), file('n.jpg', [6, 6, 6, 6, 6])])
+    expect((await now()).incomplete).toBeUndefined()
+  })
   it('a dot in the folder is no ending, and a slash in a name makes no folder', async () => {
     const r = await copyPhotos(trip, [file('a/b.jpg', 'x'), file('../.c.jpg', 'yy'), file('b.jpg', 'z'), file('b.jpg', 'w')], { into: 'Dr. Ravi/' })
     expect(r.added).toEqual(['Dr. Ravi/a-b.jpg', 'Dr. Ravi/-.c.jpg', 'Dr. Ravi/b.jpg', 'Dr. Ravi/b (2).jpg'])

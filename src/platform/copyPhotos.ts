@@ -123,8 +123,9 @@ async function copyInto(id: string, files: readonly Incoming[], { into, signal, 
   const old = !!before && !before.due && !before.sizes
   const due = [...new Set([...before?.due ?? [], ...all.filter((f) => f.from).map(markOfFile)])], sizes = withSizes(before?.sizes ?? [], all.filter((f) => !f.from).map((f) => f.size))
   const lacking = (due: number[], sizes: number[]) => ({ ...(due.length ? { due } : {}), ...(sizes.length ? { sizes } : {}) })
+  const forWhom = before?.into ? { into: before.into } : {}, whose = [...new Set([...(before ? before.into ?? [''] : []), dir])], withThese = whose.some(Boolean) ? { into: whose } : {}
   if (photos || zips.length > (trip.zips?.length ?? 0)) {
-    await updateTrip(id, { ...(zips.length ? { zips } : {}), ...(photos ? { incomplete: old ? before : { chosen: has.length + photos, ...before, ...zip, ...lacking(due, sizes) } } : {}) })
+    await updateTrip(id, { ...(zips.length ? { zips } : {}), ...(photos ? { incomplete: old ? before : { chosen: has.length + photos, ...before, ...zip, ...lacking(due, sizes), ...withThese } } : {}) })
   }
   onProgress?.(0, files.length)
 
@@ -226,8 +227,8 @@ async function copyInto(id: string, files: readonly Incoming[], { into, signal, 
   const sizesStill = stillToCome((r.cancelled ? before?.sizes ?? [] : sizes).map((size) => ({ size })), [...stay, ...besides]).map((x) => x.size)
   const some = dueStill.length + sizesStill.length > 0
   const short = old ? (r.full.length || r.cancelled || (photos < before.chosen && has.length < before.chosen) ? before : undefined)
-    : r.full.length ? { chosen: trip.photos.length + r.added.length + r.full.length, ...zip, ...lacking(dueStill, sizesStill) }
-      : some ? { chosen: before?.chosen ?? 0, ...(before?.zip ? { zip: true as const } : {}), ...lacking(dueStill, sizesStill) } : undefined
+    : r.full.length ? { chosen: trip.photos.length + r.added.length + r.full.length, ...zip, ...lacking(dueStill, sizesStill), ...withThese }
+      : some ? { chosen: before?.chosen ?? 0, ...(before?.zip ? { zip: true as const } : {}), ...lacking(dueStill, sizesStill), ...forWhom } : undefined
   // With nothing of this time's to take out again, a full store may not even take the mark.
   const marked = await updateTrip(id, ({ incomplete: _, ...t }) => (short ? { ...t, incomplete: short } : t)).catch((e) => { if (isFull(e)) return true; throw e })
   if (!marked) throw new TripGone()
@@ -245,7 +246,7 @@ export async function spaceFor(bytes: number, photos: number, room: Room = ROOM)
 }
 
 const NAMED = 8
-const names = (all: string[], of = all.length): string => all.slice(0, NAMED).join(', ') + (of > NAMED ? ` and ${of - NAMED} more` : '')
+export const names = (all: string[], of = all.length): string => all.slice(0, NAMED).join(', ') + (of > NAMED ? ` and ${of - NAMED} more` : '')
 const count = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`
 
 /** What did not come along, by name where these are known. */
@@ -261,6 +262,16 @@ export function leftWords({ videos, pictures, zips, live, others, names: by }: L
 }
 const NONE: LeftOut = { videos: 0, live: 0, edited: 0, twice: 0, pictures: 0, zips: 0, others: 0, names: { videos: [], pictures: [], zips: [], others: [] } }
 
+/** Photos that were there, and know more now. */
+export function toldWords({ told: all, same }: CopyResult): string {
+  const told = all?.length ?? 0
+  return !told ? '' : told <= same ? `${count(told, 'of them now has its date or place', 'of them now have their dates or places')} from Google Photos.`
+    : `${count(told, 'photo of this trip now has its date or place', 'photos of this trip now have their dates or places')} from Google Photos.`
+}
+
+/** All that did not come along, of what was chosen. */
+export const leftOf = ({ left, videos, notPhotos }: CopyResult): string => leftWords({ ...NONE, ...left, videos: videos + (left?.videos ?? 0), others: notPhotos + (left?.others ?? 0) })
+
 export function copySummary(r: CopyResult): string {
   const n = r.added.length
   const { left } = r, told = r.told?.length ?? 0, paired = r.paired?.length ?? 0
@@ -270,12 +281,11 @@ export function copySummary(r: CopyResult): string {
     old > 0 ? `Nothing new: ${count(old, 'photo of this trip', 'photos of this trip')} already had the dates or places it gives.`
       : (n > 0 || r.same > 0 || r.failed.length > 0 || r.full.length > 0 || r.cancelled || !(told || paired)) && `${n ? count(n, 'photo') : 'No photos'} added${r.cancelled ? ' before you stopped' : ''}.`,
     r.same && `${count(r.same, 'was', 'were')} there already.`,
-    told > 0 && (told <= r.same ? `${count(told, 'of them now has its date or place', 'of them now have their dates or places')} from Google Photos.`
-      : `${count(told, 'photo of this trip now has its date or place', 'photos of this trip now have their dates or places')} from Google Photos.`),
+    toldWords(r),
     paired > 0 && `Of ${count(paired, 'photo')} that ${paired === 1 ? 'was' : 'were'} here before the edited ${paired === 1 ? 'copy has' : 'copies have'} come. An original you have not picked is now under "Other versions".`,
     left?.twice && (left.twice === 1 ? '1 photo came more than once, and is used once.' : `${left.twice} photos came more than once, and are used once.`),
     left?.edited && `Of ${count(left.edited, 'photo')} edited in Google Photos the edited ${left.edited === 1 ? 'copy is' : 'copies are'} used.`,
-    leftWords({ ...NONE, ...left, videos: r.videos + (left?.videos ?? 0), others: r.notPhotos + (left?.others ?? 0) }),
+    leftOf(r),
     r.failed.length && `${r.failed.length} could not be read: ${names(r.failed.map((f) => `${f.name} (${f.why})`))}.`,
     r.full.length && `There was no room for ${r.full.length} more: ${names(r.full)}.`,
   ].filter(Boolean).join(' ')

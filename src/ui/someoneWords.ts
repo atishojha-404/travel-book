@@ -1,6 +1,7 @@
 // What is said about a friend's photos: what their folder has for the trip, and what came of copying them.
 import { shortDate } from '../core/dates'
 import { count } from '../core/progress'
+import { leftOf, names, toldWords, type CopyResult } from '../platform/copyPhotos'
 import type { CopiedIn, Days, Found, FriendPhoto, Group } from '../platform/friendFolder'
 import { sizeText } from './sizeText'
 
@@ -92,3 +93,19 @@ export function copiedWords(name: string, r: CopiedIn, { fresh, same = 0 }: { fr
 }
 
 export function isUnchecked(r: CopiedIn): boolean { return r.failed.some((f) => f.why.includes(UNCHECKED)) }
+
+/** The same for a trip kept in the browser. `again`: what to choose to get the rest; `same`: how many were known to be there before. */
+export function keptWords(name: string, r: CopyResult, { again, same = 0 }: { again: 'folder' | 'photos'; same?: number }): { text: string; came: number } {
+  const came = r.added.length, there = r.same + same, full = r.full.length
+  const text = [
+    came ? `${photosOf(came)} from ${name}${r.cancelled ? ' before you stopped' : ''}.` : `No photos of ${name} were added${r.cancelled ? ' before you stopped' : ''}.`,
+    there > 0 && `${theyAre(there)} there already.`,
+    toldWords(r),
+    leftOf(r),
+    r.failed.length > 0 && `${count(r.failed.length)} could not be read: ${listed(r.failed.map((f) => `${f.name} (${f.why})`))}.`,
+    full > 0 && `There was no room for ${came ? `${count(full)} more` : photosOf(full)}: ${names(r.full)}.`,
+    (r.cancelled || full > 0) && `To add the rest, ${full ? 'make room and ' : ''}choose the same ${again} again.`,
+    came > 0 && (came === 1 ? 'It is not picked yet.' : 'None are picked yet.'),
+  ].filter(Boolean).join(' ')
+  return { text, came }
+}

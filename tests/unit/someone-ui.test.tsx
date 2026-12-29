@@ -1,13 +1,16 @@
 // @vitest-environment happy-dom
-// Adding a friend's photos to a trip folder, over a made-up drive: the dialog, what the book notes, and the row of people.
+// Adding a friend's photos to a trip folder, over a made-up drive, or to a trip kept in the browser: the dialog, what the book notes, and the row of people.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('idb-keyval', () => import('./idb-maps'))
 import type { Book } from '../../src/core/model'
 import { parseProject, toJson } from '../../src/core/serialize'
+import { copyPhotos } from '../../src/platform/copyPhotos'
+import { createTrip, deleteTrip, getTrip, type DeviceTrip } from '../../src/platform/trips'
+import * as trips from '../../src/platform/trips'
 import { App } from '../../src/ui/App'
 import { Disk } from '../fixtures/disk'
-import { dbs, reset } from './idb-maps'
+import { dbs, del, reset, trouble } from './idb-maps'
 
 let held = false
 let next: (() => Promise<unknown>)[] = []
@@ -244,5 +247,104 @@ describe('names when a trip is opened again', () => {
   it('stay when a book is started afresh, if they have photos', async () => {
     await reopen(was, await book(was, { folders: [{ path: 'Ravi/', name: 'Ravi' }, { path: 'Meera/', name: 'Meera' }] }), 'Start fresh')
     expect(people()).toEqual(['Everyone 3', 'Ravi 2', 'No name 1', 'Change names'])
+  })
+})
+
+describe('a trip kept in the browser', () => {
+  const jpg = (name: string, data: string) => new File([data], name, { type: 'image/jpeg' })
+  const kept = async (t: DeviceTrip) => (await getTrip(t.id))!.photos.map((p) => p.relPath)
+  async function openKept(...files: File[]): Promise<DeviceTrip> {
+    // Its locks are asked for without options.
+    Object.defineProperty(navigator, 'locks', { configurable: true, value: { request: async (_n: string, a: unknown, b?: unknown) => ((b ?? a) as (l: object) => unknown)({}) } })
+    const t = await createTrip('Goa 2024')
+    await copyPhotos(t, files)
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue Goa 2024' }))
+    await waitFor(() => expect(screen.getByTestId('status').dataset.phase).toBe('done'))
+    return t
+  }
+  async function choose(name: string, files: File[]) {
+    fireEvent.click(within(dialog()).getByRole('button', { name }))
+    const input = document.querySelector<HTMLInputElement>('[data-testid="photos-input"]')!
+    Object.defineProperty(input, 'files', { value: files, configurable: true })
+    await act(async () => { input.dispatchEvent(new Event('change')) })
+  }
+  const folder = (friend: Disk, name = 'Ravi') => { pick(friend, 'phone'); fireEvent.click(within(dialog()).getByRole('button', { name: `Choose ${name}'s folder` })) }
+
+  it('keeps chosen photos below a folder of theirs, and shows them under the name', async () => {
+    const t = await openKept(jpg(day(5), 'mine'), jpg(day(6), 'mine 6'))
+    await ask('Ravi')
+    await choose("Choose Ravi's photos", [jpg(day(5), 'his'), jpg('again.jpg', 'mine 6'), new File(['v'], 'v.mp4', { type: 'video/mp4' })])
+    expect(await notice()).toContain('1 photo from Ravi. 1 was there already. 1 video left out: v.mp4. It is not picked yet.')
+    expect(await kept(t)).toEqual([day(5), day(6), `Ravi/${day(5)}`])
+    expect(people()).toEqual(['Everyone 3', 'Ravi 1', 'No name 2', 'Change names'])
+    await waitFor(() => expect(drafts().filter((b) => b.photos.length === 3 && b.folders?.[0].path === 'Ravi/')).not.toEqual([]), { timeout: 3000 })
+    await ask('ravi')
+    expect(dialog().textContent).toContain("Add to Ravi's photos?")
+    await choose("Choose Ravi's photos", [jpg(day(5), 'his other')])
+    await waitFor(async () => expect(await kept(t)).toContain(`Ravi/${day(5).replace('.jpg', ' (2).jpg')}`))
+  })
+  it('a folder is looked at first, and hidden files stay out', async () => {
+    const t = await openKept(jpg(day(5), 'mine'))
+    await ask('Ravi')
+    folder(new Disk({ [`DCIM/${day(5, '120000')}`]: 'his', [`DCIM/${day(20)}`]: 'far', 'DCIM/.trashed-1.jpg': 'gone', 'same.jpg': 'mine' }))
+    await within(dialog()).findByText(/Ravi's folder has 3 photos/)
+    expect(dialog().textContent).toContain("They are copied into this browser (0 KB), beside the other photos of this trip. Ravi's own folder is not changed.")
+    expect(await kept(t)).toHaveLength(1)
+    fireEvent.click(within(dialog()).getByRole('button', { name: /^Copy all 2/ }))
+    expect(await notice()).toContain('2 photos from Ravi. 1 was there already. None are picked yet.')
+    expect((await kept(t)).sort()).toEqual([day(5), `Ravi/${day(20)}`, `Ravi/${day(5, '120000')}`].sort())
+  })
+  it('what Google wrote beside a photo of the folder comes along', async () => {
+    const t = await openKept(jpg(day(5), 'mine'))
+    await ask('Ravi')
+    folder(new Disk({ 'sea.jpg': 'his', 'sea.jpg.supplemental-metadata.json': JSON.stringify({ title: 'sea.jpg', photoTakenTime: { timestamp: '1730790000' }, geoData: { latitude: 15.5, longitude: 73.8, altitude: 3 } }) }))
+    fireEvent.click(await within(dialog()).findByRole('button', { name: 'Copy the photo' }))
+    await notice()
+    expect((await getTrip(t.id))!.photos.find((p) => p.relPath === 'Ravi/sea.jpg')?.google).toMatchObject({ utc: 1730790000000, gps: [15.5, 73.8] })
+  })
+  it('without room nothing is copied, and no name stays', async () => {
+    const t = await openKept(jpg(day(5), 'mine'))
+    Object.defineProperty(navigator, 'storage', { value: { estimate: async () => ({ quota: 10, usage: 9 }) }, configurable: true })
+    await ask('Ravi')
+    await choose("Choose Ravi's photos", [jpg('a.jpg', 'xyz')])
+    await within(dialog()).findByText(/this browser has room for 0 KB\. Nothing was added\./)
+    Reflect.deleteProperty(navigator, 'storage')
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Choose again' }))
+    trouble.bytes = 0
+    await choose("Choose Ravi's photos", [jpg('a.jpg', 'xyz')])
+    await within(dialog()).findByText('There is no room left in this browser for more photos. Nothing was added.')
+    trouble.bytes = Infinity; await del('x') // a full store takes nothing until something goes
+    expect(await kept(t)).toEqual([day(5)])
+    expect(screen.queryByTestId('people')).toBeNull()
+    // The folder made for them was given up with the name, so it is free again.
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Choose again' }))
+    await choose("Choose Ravi's photos", [jpg('a.jpg', 'xyz')])
+    await notice()
+    expect(await kept(t)).toEqual([day(5), 'Ravi/a.jpg'])
+  })
+  it('none that can be used: said', async () => {
+    await openKept(jpg(day(5), 'mine'))
+    await ask('Ravi')
+    await choose("Choose Ravi's photos", [new File(['v'], 'v.mp4', { type: 'video/mp4' })])
+    await within(dialog()).findByText(/no photos among them that the app can use.*1 video left out: v\.mp4\. Nothing was added\./)
+  })
+  it('an error after some came: they stay theirs', async () => {
+    const t = await openKept(jpg(day(5), 'mine'))
+    await ask('Ravi')
+    const spy = vi.spyOn(trips, 'addStandIns').mockImplementation(async () => { throw new Error('The browser gave up') })
+    await choose("Choose Ravi's photos", [jpg('a.jpg', 'xyz')])
+    await within(dialog()).findByText('The browser gave up. 1 photo from Ravi was added before that. Open the trip again to see it.')
+    spy.mockRestore()
+    expect(await kept(t)).toEqual([day(5), 'Ravi/a.jpg'])
+    expect(drafts().at(-1)?.folders).toEqual([{ path: 'Ravi/', name: 'Ravi' }])
+  })
+  it('deleted in another window meanwhile: the dialog goes, and that is said', async () => {
+    const t = await openKept(jpg(day(5), 'mine'))
+    await ask('Ravi')
+    await deleteTrip(t.id)
+    await choose("Choose Ravi's photos", [jpg('a.jpg', 'xyz')])
+    await waitFor(() => expect(screen.queryByTestId('someone')).toBeNull())
+    expect(screen.queryByTestId('someone-notice')).toBeNull()
   })
 })

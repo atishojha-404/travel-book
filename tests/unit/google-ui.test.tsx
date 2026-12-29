@@ -257,5 +257,14 @@ describe('what else is said', () => {
     await updateTrip(t.id, { incomplete: { chosen: 5 } })
     render(<PartNote tripId={t.id} photos={2} />)
     expect((await screen.findByText(/Not all photos/)).textContent).toContain('Press Add photos and choose them again: those')
+    const folders = [{ path: 'Ravi/', name: 'Ravi K' }]
+    const said = async (into: string[]) => {
+      cleanup()
+      await updateTrip(t.id, { incomplete: { chosen: 5, into } })
+      render(<PartNote tripId={t.id} photos={2} folders={folders} />)
+      return (await screen.findByText(/Not all photos/)).textContent
+    }
+    expect(await said(['Ravi/'])).toContain("Press Add someone's photos, choose the name Ravi K and then the photos again: those")
+    for (const into of [['Ravi/', ''], ['Meera/']]) expect(await said(into)).toContain('Choose them again the way you added them: those')
   })
 })

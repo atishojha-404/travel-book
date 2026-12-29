@@ -95,6 +95,13 @@ describe('naming a folder', () => {
     expect([...long.folders![0].name]).toHaveLength(60)
     expect(parseProject(toJson(long)).book.folders).toEqual(long.folders)
   })
+  it('a camera called like something every object has brings no correction along', () => {
+    for (const c of ['__proto__', 'constructor', 'toString']) {
+      const b = bookOf([item('Ravi/b.jpg', c)]), next = nameFolder('Ravi/', 'Ravi', [c])(b)
+      expect(next.cameraOffsetsMin).toBe(b.cameraOffsetsMin)
+      expect(parseProject(toJson(next)).book).toEqual(next)
+    }
+  })
   it('taking the name away takes its corrections, tells of days that change, and leaves no trace', () => {
     const b = nameFolder('Ravi/', 'Ravi', [])(bookOf(raw)), set = setCameraOffset('Ravi/Pixel 7', 60)(setCameraOffset('Pixel 7', 5)(b))
     const gone = unnameFolder('Ravi/')(set)
@@ -125,6 +132,44 @@ describe('names that come and go', () => {
   })
   it('also when the photos lie otherwise in it', () => {
     expect(found(before, [own, at(r1, 'R/x/1.jpg'), at(r2, 'R/y/2.jpg')]).book.folders).toEqual([{ path: 'R/', name: 'Ravi' }])
+  })
+  it('also when only a folder inside it was moved out, or into a folder with photos of others', () => {
+    const day = item('Day 1/own.jpg'), b = { ...before, photos: [...before.photos, ...bookOf([day]).photos] }
+    for (const to of ['DCIM/', 'Day 1/DCIM/']) {
+      const { book, lost } = found(b, [own, day, at(r1, `${to}1.jpg`), at(r2, `${to}2.jpg`)])
+      expect(lost).toEqual([])
+      expect(book.folders).toEqual([{ path: to, name: 'Ravi' }])
+      expect(book.cameraOffsetsMin).toEqual({ 'Pixel 7': 5, [`${to}Pixel 7`]: 60 })
+    }
+  })
+  it('stays, when two folders inside it were moved out', () => {
+    const w = item('Ravi/WhatsApp/3.jpg', null, '2024-11-05T12:00:00'), b = { ...before, photos: [...before.photos, ...bookOf([w]).photos] }
+    const { book, lost } = found(b, [own, at(r1, 'DCIM/1.jpg'), at(r2, 'DCIM/2.jpg'), at(w, 'WhatsApp/3.jpg')])
+    expect([book.folders, lost]).toEqual([[ravi], ['Ravi']])
+  })
+  describe('with one named folder in another', () => {
+    const inner: PersonFolder = { path: 'Ravi/Meera/', name: 'Meera' }
+    const r = item('Ravi/8.jpg', 'Pixel 7', '2024-11-05T21:00:00'), m = item('Ravi/Meera/9.jpg', 'Pixel 7', '2024-11-05T20:00:00')
+    const cases: [string, MediaItem[], [string, string], string[]][] = [
+      ['both renamed', [at(r, 'R/8.jpg'), at(m, 'R/Meera/9.jpg')], ['R/', 'R/Meera/'], []],
+      ['the outer renamed and the inner moved out', [at(r, 'Ravi K/8.jpg'), at(m, 'Meera/9.jpg')], ['Ravi K/', 'Meera/'], []],
+      ['the outer photos gone and the inner moved out', [at(m, 'Priya/9.jpg')], ['Ravi/', 'Priya/'], ['Ravi']],
+      ['the outer photos gone and the inner there', [m], ['Ravi/', 'Ravi/Meera/'], ['Ravi']],
+      ['the outer moved out and the inner there', [at(r, 'R/8.jpg'), m], ['R/', 'Ravi/Meera/'], []],
+      ['the inner moved out and the outer there', [r, at(m, 'Meera/9.jpg')], ['Ravi/', 'Meera/'], []],
+      ['both put together', [at(r, 'All/8.jpg'), at(m, 'All/9.jpg')], ['Ravi/', 'Ravi/Meera/'], ['Ravi', 'Meera']],
+    ]
+    for (const [what, now, [toRavi, toMeera], gone] of cases) it(`each goes by its own photos: ${what}`, () => {
+      for (const folders of [[ravi, inner], [inner, ravi]]) {
+        const { book, lost } = found(bookOf([own, r, m], { folders, cameraOffsetsMin: { 'Ravi/Pixel 7': 60, 'Ravi/Meera/Pixel 7': 30 } }), [own, ...now])
+        expect(book.folders).toEqual(folders.map((f) => ({ ...f, path: f === ravi ? toRavi : toMeera })))
+        expect(book.cameraOffsetsMin).toEqual({ [`${toRavi}Pixel 7`]: 60, [`${toMeera}Pixel 7`]: 30 })
+        expect([...lost].sort()).toEqual([...gone].sort())
+      }
+    })
+    it('an outer one that never had photos of its own is not missed while the inner is there', () => {
+      expect(found(bookOf([own, m], { folders: [ravi, inner] }), [own, m]).lost).toEqual([])
+    })
   })
   it('stays while a photo is at the old path', () => {
     expect(found(before, [own, r1, at(r2, 'R/DCIM/2.jpg')])).toEqual({ book: expect.objectContaining({ folders: [ravi] }), lost: [] })

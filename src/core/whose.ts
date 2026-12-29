@@ -106,7 +106,8 @@ function named(b: Book, path: string, name: string, cameras: readonly string[], 
   const before = personOf(path, was.folders)?.path ?? '', copied: Record<string, number> = {}
   for (const c of cameras) {
     const min = was.cameraOffsetsMin[before + c]
-    if (min && b.cameraOffsetsMin[path + c] === undefined) copied[path + c] = min
+    // A camera may be called like something every object has.
+    if (typeof min === 'number' && min && b.cameraOffsetsMin[path + c] === undefined) copied[path + c] = min
   }
   const next = withFolders(b, [...folders, { path, name }])
   return Object.keys(copied).length ? { ...next, cameraOffsetsMin: { ...b.cameraOffsetsMin, ...copied } } : next
@@ -139,39 +140,52 @@ export const unnameFolder = (path: string): Op => (b) =>
 
 const dirOf = (path: string): string => path.slice(0, path.lastIndexOf('/') + 1)
 
-/** The one folder that photos from below `path` are below now, by where they were in it; '' when they are apart. */
-function newHome(path: string, moved: readonly { from: string; to: string }[]): string {
+/** The longest folder that holds all of these; '' when they are apart. */
+const common = (dirs: string[]): string => dirs.reduce((a, b) => {
+  let same = a
+  while (!b.startsWith(same)) same = dirOf(same.slice(0, -1))
+  return same
+})
+
+/**
+ * The folders that `path` may be now, by where its photos are. First the one in which they lie as they did in it; then
+ * the longest that holds them all, as when only a folder inside it was moved out.
+ */
+function newHomes(path: string, moved: readonly { from: string; to: string }[]): string[] {
+  if (!moved.length) return []
   const homes = moved.map(({ from, to }) => {
     const inside = dirOf(from.slice(path.length)), dir = dirOf(to)
     return `/${dir}`.endsWith(`/${inside}`) ? dir.slice(0, dir.length - inside.length) : dir
   })
-  return homes.reduce((a, b) => {
-    let same = a
-    while (!b.startsWith(same)) same = dirOf(same.slice(0, -1))
-    return same
-  })
+  return [common(homes), common(moved.map(({ to }) => dirOf(to)))]
 }
 
 /**
  * After photos were found again under other paths (see relink; `book` is the one it returned, `items` the photos as
  * scanned): a named folder that was renamed takes its name and corrections along. That is so when none of its photos are
  * at the old path and all that were found are below one other. Not when that one holds photos the book knows from
- * elsewhere: they would be given the name and the clock too. `lost`: the names none were found for, which stay as they are.
+ * elsewhere: they would be given the name and the clock too. Photos in a named folder inside another count only for the
+ * inner one. `lost`: the names none were found for, which stay as they are.
  */
 export function moveNames(book: Book, relinked: readonly { from: string; to: string }[], items: readonly MediaItem[]): { book: Book; lost: string[] } {
-  const known = new Set(book.photos.map((p) => p.relPath)), lost: string[] = []
+  const folders = book.folders ?? [], known = new Set(book.photos.map((p) => p.relPath)), lost = new Set<string>()
   let next = book
-  for (const { path, name } of book.folders ?? []) {
-    if (items.some((i) => i.relPath.startsWith(path))) continue
-    const moved = relinked.filter((r) => r.from.startsWith(path)), here = new Set(moved.map((r) => r.to))
-    const to = moved.length ? newHome(path, moved) : ''
-    if (!isPath(to) || next.folders!.some((f) => f.path === to) || items.some((i) => i.relPath.startsWith(to) && known.has(i.relPath) && !here.has(i.relPath))) {
-      lost.push(name)
-      continue
-    }
-    next = { ...next, cameraOffsetsMin: moveOffsets(next, path, to), folders: next.folders!.map((f) => (f.path === path ? { path: to, name } : f)) }
+  // The inner ones first: when one was renamed with the folder around it, its photos are no longer others' there.
+  for (const { path } of [...folders].sort((a, b) => b.path.length - a.path.length)) {
+    const own = (p: string) => personOf(p, folders)?.path === path
+    if (items.some((i) => own(i.relPath))) continue
+    const moved = relinked.filter((r) => own(r.from)), here = new Set(moved.map((r) => r.to))
+    // It never had any of its own, and those of a folder inside it are there.
+    if (!moved.length && items.some((i) => i.relPath.startsWith(path)) && !book.photos.some((p) => own(p.relPath))) continue
+    const to = newHomes(path, moved).find((home) => {
+      if (!isPath(home) || next.folders!.some((f) => f.path === home)) return false
+      const then = [...next.folders!, { path: home, name: '' }]
+      return !items.some((i) => known.has(i.relPath) && !here.has(i.relPath) && personOf(i.relPath, then)?.path === home)
+    })
+    if (to === undefined) lost.add(path)
+    else next = { ...next, cameraOffsetsMin: moveOffsets(next, path, to), folders: next.folders!.map((f) => (f.path === path ? { ...f, path: to } : f)) }
   }
-  return { book: next, lost }
+  return { book: next, lost: folders.filter((f) => lost.has(f.path)).map((f) => f.name) }
 }
 
 /**

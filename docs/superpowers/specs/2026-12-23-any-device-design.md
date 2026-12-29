@@ -192,8 +192,13 @@ In Medium and Small the zoom buttons are always there and work with a mouse too.
   undone, and offers a backup first.
 - **Add photos** on the Pick screen adds more to an open device trip. The book, its edits and undo stay. New photos are
   offered for picking and do not change the pages. (The open book is identified by photo count and size today, so a
-  device trip needs an identity that does not change.)
-- **Change folder** becomes **Your trips** for a device trip and goes back to the start screen.
+  device trip needs an identity that does not change.) On Android the button brings only the gallery, so there
+  **Add from files** beside it opens the file chooser; other systems offer both from the one button.
+- **Change folder** becomes **Your trips** for a device trip and goes back to the start screen. While files are being
+  made, both ask first, as leaving the book stops that.
+- A trip deleted in one tab ends in every other: that tab says so, offers the book as `travelbook.json`, and stores
+  nothing more of it. Where a browser cannot pass the word between tabs, a tab finds out when it comes to the front or
+  the next time it saves.
 
 ### Names and doubles
 

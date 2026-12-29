@@ -172,4 +172,64 @@ describe('Trips on this device', () => {
     await waitFor(() => expect(screen.queryByRole('listitem', { name: 'Goa' })).toBeNull())
     expect((await listTrips()).map((t) => t.name)).toEqual(['Nepal'])
   })
+  it('after one is deleted the focus goes to the list, and with the last one to choosing photos', async () => {
+    await createTrip('Goa'); await createTrip('Nepal')
+    render(<App />)
+    for (const [name, to] of [['Goa', 'Trips on this device'], ['Nepal', 'Choose photos']]) {
+      fireEvent.click(await screen.findByRole('button', { name: `Delete ${name}` })); fireEvent.click(button('Delete trip'))
+      await waitFor(() => expect(screen.queryByRole('listitem', { name })).toBeNull())
+      await waitFor(() => expect(document.activeElement?.textContent).toBe(to))
+    }
+  })
+  it('a deletion called off gives the focus back to its button', async () => {
+    await createTrip('Goa'); render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Delete Goa' })); fireEvent.click(button('Cancel'))
+    expect(document.activeElement).toBe(button('Delete Goa'))
+  })
+})
+
+describe('the focus while photos are copied', () => {
+  /** A photo that is not handed over before the test says so. */
+  function held(name: string) {
+    const f = jpg(name), slice = f.slice.bind(f)
+    let go!: () => void
+    const wait = new Promise<void>((ok) => { go = ok })
+    vi.spyOn(f, 'slice').mockImplementation((...a) => { const b = slice(...a), read = b.arrayBuffer.bind(b); b.arrayBuffer = async () => { await wait; return read() }; return b })
+    return { f, go }
+  }
+  it('goes to the name of the trip, and back to Choose photos when that is cancelled', async () => {
+    render(<App />)
+    const { f, go } = held('a.jpg')
+    await choose([f]); fireEvent.click(await screen.findByRole('button', { name: 'Make this trip' }))
+    const title = await screen.findByRole('heading', { name: 'My trip' })
+    expect(document.activeElement).toBe(title) // not Cancel: a key still held down would press it
+    fireEvent.click(button('Cancel')); await act(async () => go())
+    await waitFor(() => expect(document.activeElement).toBe(button('Choose photos')))
+  })
+  it('goes back to Add photos when more were added', async () => {
+    const goa = await createTrip('Goa'); await autosave(deviceKey(goa), newBook('Goa', ''))
+    render(<App />); fireEvent.click(await screen.findByRole('button', { name: 'Continue Goa' }))
+    const add = await screen.findByRole('button', { name: 'Add photos' }), { f, go } = held('a.jpg')
+    add.focus(); fireEvent.click(add)
+    const input = document.querySelector<HTMLInputElement>('[data-testid="photos-input"]')!
+    Object.defineProperty(input, 'files', { value: [f], configurable: true })
+    await act(async () => { input.dispatchEvent(new Event('change')) })
+    const d = await screen.findByRole('dialog', { name: 'Adding photos' })
+    expect(d.contains(document.activeElement)).toBe(true)
+    await act(async () => go()); await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    expect(document.activeElement).toBe(button('Add photos'))
+  })
+  it('on Android photos can be added as files, which the gallery there does not show', async () => {
+    const goa = await createTrip('Goa'); await autosave(deviceKey(goa), newBook('Goa', ''))
+    for (const [ua, there] of [['Mozilla/5.0 (Linux; Android 16) Chrome/145 Mobile', true], ['Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)', false]] as const) {
+      Object.defineProperty(navigator, 'userAgent', { value: ua, configurable: true })
+      try {
+        render(<App />); fireEvent.click(await screen.findByRole('button', { name: 'Continue Goa' })); await screen.findByRole('button', { name: 'Add photos' })
+        const files = screen.queryByRole('button', { name: 'Add from files' }); expect(!!files).toBe(there)
+        const accepts = (b: HTMLElement) => { fireEvent.click(b); const all = document.querySelectorAll<HTMLInputElement>('[data-testid="photos-input"]'), i = all[all.length - 1]; return [i.accept, i.multiple] }
+        expect(accepts(button('Add photos'))).toEqual(['image/*', true])
+        if (files) expect(accepts(files)).toEqual(['image/*,application/octet-stream', true])
+      } finally { cleanup(); Reflect.deleteProperty(navigator, 'userAgent') }
+    }
+  })
 })

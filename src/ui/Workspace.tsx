@@ -73,6 +73,7 @@ interface Props {
   onNoticeClose?(): void
   /** Chooses more photos for this trip. */
   onAddPhotos?(): void
+  onAddFiles?(): void
   /** The same from zips of Google Photos. */
   onAddZip?(): void
 }
@@ -88,7 +89,7 @@ function savedPerDay(items: MediaItem[], book: Book): number {
   return most ? Math.min(MAX_PER_DAY, Math.max(MIN_PER_DAY, most)) : PICKS_PER_DAY
 }
 
-export function Workspace({ assets, items: scanned, videos, features, phase, autoPick, onChangeFolder, onStart, status, folder = null, folderKey = '', continued = false, relink = null, notice = null, onNoticeClose, onAddPhotos, onAddZip }: Props) {
+export function Workspace({ assets, items: scanned, videos, features, phase, autoPick, onChangeFolder, onStart, status, folder = null, folderKey = '', continued = false, relink = null, notice = null, onNoticeClose, onAddPhotos, onAddFiles, onAddZip }: Props) {
   const { book, apply, rewriteQuiet, keepVersion, backup, closeReminder, canSaveProject, projectError, projectState, keepDraft } = useBook()
   const { size } = useArrangement()
   const compact = size !== 'wide'
@@ -329,7 +330,7 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
           {tab === 'pick' && (
             <PickScreen items={choices} others={others} videos={videos} features={features} perDay={perDay} busy={busy || findingPlaces} hasPages={hasPages}
               onPerDay={(n) => { setPerDay(n); slide(n) }} oldPicks={oldPicks && !slid && !begun(book)}
-              onBuild={() => (hasPages ? setConfirmRebuild(true) : build())} onTrim={changeTrim} onAddPhotos={onAddPhotos} onAddZip={onAddZip} />
+              onBuild={() => (hasPages ? setConfirmRebuild(true) : build())} onTrim={changeTrim} onAddPhotos={onAddPhotos} onAddFiles={onAddFiles} onAddZip={onAddZip} />
           )}
           {tab === 'crew' && <CrewScreen items={items} />}
           {tab === 'edit' && hasPages && <Editor clip={clip} onClip={setClip} assets={assets} items={items} initialSpread={spread} onSpreadChange={setSpread}
@@ -350,7 +351,7 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
           <ConfirmDialog title={askStop === 'folder' && !folder?.device ? 'Open another folder?' : 'Leave this book?'} cancelLabel="Stay"
             confirmLabel={askStop === 'folder' && !folder?.device ? leaving : exporting ? 'Leave and stop it' : 'Leave'}
             message={!exporting ? 'The export is no longer running. Your book is kept.'
-              : `The files of this book are still being made. ${askStop === 'folder' && !folder?.device ? 'Opening another folder' : 'Leaving'} stops that, and they are not finished. Your book is kept.`}
+              : `The files of this book are still being made. ${askStop === 'folder' && !folder?.device ? 'Opening another folder' : 'Leaving'} stops that before they are finished. Your book is kept.`}
             onCancel={() => { setAskStop(null); toWayOut() }} onConfirm={() => { setAskStop(null); toWayOut(); goOut() }} />
         )}
         {askLeave && (

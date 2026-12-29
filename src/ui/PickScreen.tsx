@@ -2,7 +2,7 @@
 // them, to be put on a day (see PhotoDates), then the videos, dimmed (they are not used in the book). Also the per-day
 // pick target, camera clock corrections and the Build / Rebuild button.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { BookOpen, Check, ChevronDown, FileArchive, GalleryHorizontalEnd, ImagePlus } from 'lucide-react'
+import { BookOpen, Check, ChevronDown, FileArchive, FolderOpen, GalleryHorizontalEnd, ImagePlus } from 'lucide-react'
 import { shortDate } from '../core/dates'
 import { applyLook } from '../core/bookLook'
 import { formatOffset, groupByDay, parseOffset, type MediaItem } from '../core/media'
@@ -50,6 +50,8 @@ interface Props {
   oldPicks?: boolean
   /** Chooses more photos, for a trip whose photos were chosen. */
   onAddPhotos?(): void
+  /** The same from the file chooser, where that is another one. */
+  onAddFiles?(): void
   /** The same from zips. */
   onAddZip?(): void
 }
@@ -60,7 +62,7 @@ const NO_ITEMS: MediaItem[] = []
 /** Its words may take three lines on a narrow phone. */
 const OTHERS_H = 84
 
-export function PickScreen({ items, others = NO_ITEMS, videos, features = NONE, perDay, onPerDay, onBuild, onTrim, hasPages, busy, oldPicks, onAddPhotos, onAddZip }: Props) {
+export function PickScreen({ items, others = NO_ITEMS, videos, features = NONE, perDay, onPerDay, onBuild, onTrim, hasPages, busy, oldPicks, onAddPhotos, onAddFiles, onAddZip }: Props) {
   const { book, apply } = useBook()
   const picked = useMemo(() => new Set(book.picks), [book.picks])
   const days = useMemo(() => groupByDay(items, book.cameraOffsetsMin), [items, book.cameraOffsetsMin])
@@ -206,7 +208,7 @@ export function PickScreen({ items, others = NO_ITEMS, videos, features = NONE, 
           </details>
         )}
       </div>
-      {onAddPhotos && <div className="tb-pick__more"><Button size="sm" icon={<ImagePlus />} onClick={onAddPhotos}>Add photos</Button>{onAddZip && <Button size="sm" icon={<FileArchive />} onClick={onAddZip}>Add from a zip</Button>}</div>}
+      {onAddPhotos && <div className="tb-pick__more"><Button size="sm" icon={<ImagePlus />} onClick={onAddPhotos}>Add photos</Button>{onAddFiles && <Button size="sm" icon={<FolderOpen />} onClick={onAddFiles}>Add from files</Button>}{onAddZip && <Button size="sm" icon={<FileArchive />} onClick={onAddZip}>Add from a zip</Button>}</div>}
       <DatesStrip dates={dates} />
       <PhotoGrid label="Trip photos" sections={sections} itemKey={(c) => c.id} renderItem={renderCell} pinned={dates.active} colsRef={dates.cols}
         {...(phone ? { columns: sideways ? 6 : 3, scrollWith: screen } : {})} />

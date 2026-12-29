@@ -19,7 +19,7 @@ export function TripGoneDialog({ name, onLeave }: { name: string; onLeave(): voi
     <Modal labelledBy="trip-gone-title" onClose={() => {}}>
       <h2 id="trip-gone-title">&quot;{name}&quot; was deleted</h2>
       <p>This trip was deleted in another tab or window, or cleared by the browser. Its photos, its book and earlier versions are no longer in this browser. Nothing you change here is kept. Your own photos stay where they are.</p>
-      <p role="status">{saved ? 'The book was downloaded as travelbook.json.' : 'You can still download the book as it is now, as a file called travelbook.json.'} Put it in a folder with your own photos on a computer, and the app opens it with them.
+      <p role="status" style={{ marginTop: 'var(--tb-space-3)' }}>{saved ? 'The book was downloaded as travelbook.json.' : 'You can still download the book as it is now, as a file called travelbook.json.'} Put it in a folder with your own photos on a computer, and the app opens it with them.
         {book.userStickers.length > 0 && ' Stickers you uploaded are gone, and missing from it.'}</p>
       {projectError && <Callout tone="error">The book could not be downloaded: {projectError}</Callout>}
       <div className="tb-dialog-actions">

@@ -7,6 +7,7 @@ import { newBook, type Book } from '../core/model'
 import { throttled, type OpenProgress } from '../core/progress'
 import type { Features } from '../core/score'
 import { relink, sharesPhotos, startChoice, withPhotos, type Candidate } from '../core/serialize'
+import { moveNames, namesWithPhotos } from '../core/whose'
 import { copyPhotos, type CopyResult } from '../platform/copyPhotos'
 import type { TripFile, TripFolder } from '../platform/folder'
 import type { Incoming } from '../platform/incoming'
@@ -116,6 +117,8 @@ export function useOpening() {
   const thumbKeys = useRef(new Map<string, string>())
   // Per photo id: where to read it from again, for a larger picture of it.
   const sources = useRef(new Map<string, { item: MediaItem; file: TripFile }>())
+  // Photos with nothing in them, told of once it is known that the book has them.
+  const empty = useRef<ScanFailure[]>([])
 
   const assets = useMemo(() => (folder && key
     ? createAssetSource({ folder, folderKey: key, thumbKey: (id) => thumbKeys.current.get(id) ?? null, thumbReady: (id) => ready.current.get(id), drawPhoto: async (id, edge) => {
@@ -182,6 +185,7 @@ export function useOpening() {
     setItems(scan.items)
     setVideos(scan.videos)
     setFailures(scan.failures)
+    empty.current = scan.empty
     setKey(scan.key)
     setPhase('thumbnails')
     // Someone who downloaded an album may open the folder its zips are in.
@@ -271,13 +275,38 @@ export function useOpening() {
     const scan = await scanFolder({ ...f, async *list() { for await (const e of f.list()) if (read.has(e.relPath)) yield e } })
     if (!live()) return result
     // Those that were here and now have a date, a place or an edited copy take the place of what was read of them before.
-    setItems((all) => [...all.filter((i) => !read.has(i.id)), ...scan.items].sort((a, b) => a.relPath.localeCompare(b.relPath)))
-    if (!added.size) return result
-    setFailures((all) => [...all, ...scan.failures])
+    join(f, scan, (path) => read.has(path), (i) => added.has(i.id), live)
+    return result
+  }
+
+  /** Puts what was read of a part of the open trip in the place of what was known of it, and makes thumbnails of the new photos. */
+  function join(f: TripFolder, scan: ScanResult, isRead: (path: string) => boolean, isNew: (i: MediaItem) => boolean, live: () => boolean): number {
+    setItems((all) => [...all.filter((i) => !isRead(i.id)), ...scan.items].sort((a, b) => a.relPath.localeCompare(b.relPath)))
+    const fresh = scan.items.filter(isNew), again = new Set(scan.failures.map((x) => x.id))
+    if (scan.failures.length) setFailures((all) => [...all.filter((x) => !again.has(x.id)), ...scan.failures])
+    if (!fresh.length) return 0
     setThumbsStartedAt(Date.now())
     setPhase('thumbnails')
-    void makeThumbs(f, { ...scan, items: scan.items.filter((i) => added.has(i.id)) }, live)
-    return result
+    void makeThumbs(f, { ...scan, items: fresh }, live)
+    return fresh.length
+  }
+
+  /**
+   * Reads a folder in the open trip, as `Ravi/`, after photos were copied into it: how many photos are below it, and how
+   * many of them are new. Null when the trip was left meanwhile. `knows`: whether the book has a photo.
+   */
+  async function addFolder(path: string, knows: (id: string) => boolean): Promise<{ photos: number; fresh: number } | null> {
+    const f = folder, token = run.current, live = () => run.current === token
+    if (!f) return null
+    const below = (p: string) => p.startsWith(path)
+    const scan = await scanFolder({ ...f, async *list() { for await (const e of f.list()) if (below(e.relPath)) yield e } })
+    if (!live()) return null
+    scan.failures.push(...scan.empty.filter((x) => knows(x.id)))
+    setVideos((all) => [...all.filter((v) => !below(v)), ...scan.videos].sort())
+    // One that could not be read before may have been filled since.
+    const read = new Set(scan.items.map((i) => i.id)), had = new Map(sources.current)
+    setFailures((all) => all.filter((x) => !below(x.id) || had.has(x.id) || !read.has(x.id)))
+    return { photos: scan.items.length, fresh: join(f, scan, below, (i) => had.get(i.id)?.item.size !== i.size, live) }
   }
 
   /** The trip that is open, as last shown. */
@@ -286,8 +315,10 @@ export function useOpening() {
   /** Continue with a saved copy: its photos are relinked to what is in the folder now. */
   async function begin(c: Candidate, r: Resume, { folder, key, items }: { folder: TripFolder | null; key: string | null; items: MediaItem[] } = opened) {
     void askToKeepStorage() // in the click
-    const linked = relink(c.book, items)
-    setRelinkInfo({ relinked: linked.relinked, missing: linked.missing, ambiguous: linked.ambiguous, changed: linked.changed, skipped: c.source === 'file' ? r.skipped : [] })
+    const linked = relink(c.book, items), named = moveNames(linked.book, linked.relinked, items)
+    setRelinkInfo({ relinked: linked.relinked, missing: linked.missing, ambiguous: linked.ambiguous, changed: linked.changed, skipped: c.source === 'file' ? r.skipped : [], lost: named.lost })
+    const has = new Set(named.book.photos.map((p) => p.id)), hollow = empty.current.filter((x) => has.has(x.id))
+    if (hollow.length) setFailures((all) => [...all, ...hollow])
     if (key) await restoreStickers(key, r.stickerData).catch(() => {})
     if (r.file === 'bad') overwriteWarning.current = BAD_FILE_WARNING
     // Photos added to the folder since are recorded in the book too (part of opening it, not an undo step).
@@ -295,7 +326,7 @@ export function useOpening() {
     const { closedKey } = r.backup
     // Where Save downloads, the browser's copy can be the very book that was downloaded last.
     const asCopied = c.source === 'file' || (!folder?.canWrite && copy?.key === digest(c.book))
-    setInitial({ book: withPhotos(linked.book, items), auto: false, savedProject: asCopied ? c.book : null,
+    setInitial({ book: withPhotos(named.book, items), auto: false, savedProject: asCopied ? c.book : null,
       backup: { ...(copy ? { copy } : {}), ...(closedKey ? { closedKey } : {}) }, continued: c.source === 'autosave', byHand: c.source === 'file' && !!r.byHand })
     setResume(null)
   }
@@ -317,7 +348,8 @@ export function useOpening() {
     if (r.file === 'bad') overwriteWarning.current = BAD_FILE_WARNING
     else if (r.file === 'ok') overwriteWarning.current = FILE_EXISTS_WARNING
     setRelinkInfo(null)
-    setInitial({ book: r.draft, auto: true, savedProject: null }); setResume(null)
+    const folders = namesWithPhotos(r.choice?.primary.book.folders, items)
+    setInitial({ book: folders.length ? { ...r.draft, folders } : r.draft, auto: true, savedProject: null }); setResume(null)
   }
 
   /** Leaves the trip for the start screen. Its book keeps itself as it goes (see BookProvider). */
@@ -343,6 +375,6 @@ export function useOpening() {
 
   return {
     folder, items, videos, failures, phase, error, setError, resume, resumeError, initial, relinkInfo, key, assets, features: features.current,
-    thumbCount, now, opening, progress, ask, setAsk, persist, openTrip, begin, startFresh, close, addPhotos,
+    thumbCount, now, opening, progress, ask, setAsk, persist, openTrip, begin, startFresh, close, addPhotos, addFolder,
   }
 }

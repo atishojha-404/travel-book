@@ -35,6 +35,8 @@ export interface TripFolder {
   addPhoto?(dir: string, name: string, file: File, opts?: AddPhotoOptions): Promise<string>
   /** Where another folder lies: it is this very one, it holds this one, or it is inside, as `Ravi/`. Null for neither, or when that cannot be told. */
   relation?(other: TripFolder): Promise<'same' | 'holds' | { inside: string } | null>
+  /** All names directly in the trip folder, of files and folders alike: a new folder may have none of them. Only looks. */
+  topNames?(): Promise<string[]>
   /** Names of the saved copies directly in versions/, newest name first; [] when there is no versions/ folder. */
   listVersionFiles(): Promise<string[]>
   /** Removes one saved copy from versions/. Throws on a name that is not a saved copy, or on a read-only folder. */
@@ -307,6 +309,11 @@ export function folderFromHandle(root: FileSystemDirectoryHandle, canWrite: bool
       const inside = await root.resolve(theirs)
       if (inside?.length) return { inside: `${inside.join('/')}/` }
       return (await theirs.resolve(root))?.length ? 'holds' : null
+    },
+    async topNames() {
+      const names: string[] = []
+      for await (const h of (root as DirHandle).values()) names.push(h.name)
+      return names
     },
     ...(canWrite ? {
       async addPhoto(dir, name, file, opts = {}) {

@@ -213,6 +213,10 @@ describe('how two folders lie', () => {
     expect(await trip.relation!(await go('Meera'))).toBeNull()
     expect(await trip.relation!(folderFromFiles([]))).toBeNull()
   })
+  test('all names in the top of the trip folder are told, whatever they are', async () => {
+    const d = new Disk({ 'a.jpg': 'x', '.hidden': 'x', 'exports/b.png': 'x', 'Ravi/DCIM/c.jpg': 'x' })
+    expect((await folderFromHandle(d.handle(), false).topNames!()).sort()).toEqual(['.hidden', 'Ravi', 'a.jpg', 'exports'])
+  })
   test('a friend\'s folder is chosen only to be read, and apart from the trip\'s', async () => {
     const show = vi.fn(async () => new Disk().handle('Ravi'))
     vi.stubGlobal('window', { showDirectoryPicker: show })

@@ -8,7 +8,7 @@ import { groupByDay, type MediaItem } from '../../src/core/media'
 import { newBook, type Book, type PhotoRef } from '../../src/core/model'
 import { CHOICE_LIMIT, History, setPicks } from '../../src/core/ops'
 import { datedItems, setPhotoDays } from '../../src/core/photoDates'
-import { hamming, pickPhotos, type Features } from '../../src/core/score'
+import { hamming, pickerOf, pickPhotos, type Features } from '../../src/core/score'
 import { bookKey, parseProject, relink, toJson, withPhotos } from '../../src/core/serialize'
 
 const p2 = (n: number) => String(n).padStart(2, '0')
@@ -247,6 +247,31 @@ describe('where the slider was', () => {
     expect(untracked(trip, fs, 8, b)).toBe(true)
     expect(untracked(trip, fs, 8, setGoal(60)(b))).toBe(false)
     expect(untracked(trip, fs, 8, decide({ 'p050.jpg': false })(b))).toBe(false)
+  })
+})
+
+describe('with photos of several people', () => {
+  // Two days of 40; the first half hour of each has two soft ones of Ravi's, which are picked only to be fair.
+  const isRavi = (k: number) => k % 40 === 1 || k % 40 === 2
+  const trip = Array.from({ length: 80 }, (_, k) => item(`p${p2(k)}.jpg`, at(5 + Math.floor(k / 40), (k % 40) * 600), isRavi(k) ? { from: 'Ravi/' } : {}))
+  const fs = new Map(trip.map((i, k) => [i.id, feat(k, { sharpness: isRavi(k) ? 300 + k : 1000 + ((k * 37) % 50) * 40 })]))
+  const fair = (n: number) => pickerOf(trip, fs, {})(n), plain = (n: number) => pickerOf(trip, fs, {}, new Map(), false)(n)
+  it('picks one of each on each day', () => {
+    const his = (picks: string[]) => picks.filter((id) => trip.find((i) => i.id === id)!.from).length
+    for (const n of [3, 6, 8]) { expect(his(plain(n))).toBe(0); expect(his(fair(n))).toBe(2); expect(fair(n)).toHaveLength(plain(n).length) }
+    expect(rePick(trip, fs, 6)(bookOf(trip)).picks).toEqual(fair(6))
+  })
+  it('knows the app\'s picks from before a folder was named and from after', () => {
+    for (const picks of [fair(8), plain(8)]) {
+      expect(untracked(trip, fs, 8, bookOf(trip, { picks }))).toBe(false)
+      expect(untracked(trip, fs, 8, bookOf(trip, { picks: [...picks.slice(1), trip.find((i) => !picks.includes(i.id) && !i.from)!.id] }))).toBe(true)
+    }
+  })
+  it('finds how many a day from either', () => {
+    for (const of of [fair, plain]) for (const n of [3, 6, 8]) {
+      const picks = of(n), b = decide({ [picks[0]]: true, [picks.at(-1)!]: false })(bookOf(trip, { picks }))
+      expect(perDayOf(trip, fs, b, 5, [2, 15])).toBe(n)
+    }
   })
 })
 

@@ -1,5 +1,6 @@
-// When a press opens or closes something that covers the screen, or puts something else in its own place, the rest of that press belongs to it: the second half of a
-// double click or double tap, or a key still held down, must not reach what has come under it.
+// When a press opens or closes something that covers the screen, or puts something else in its own place, the rest of that
+// press belongs to it: the second half of a double click or double tap, or a key still held down, must not reach what has
+// come under it.
 
 import { isTyping } from './keys'
 

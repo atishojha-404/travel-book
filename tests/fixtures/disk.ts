@@ -11,11 +11,15 @@ export class Disk {
   /** Whether upper and lower case are one, as on Windows and macOS. */
   folds: boolean
   room = Infinity
+  /** Whether names come back with their accents taken apart, and are found written either way, as on some drives. */
+  apart = false
   modes: unknown[] = []
   constructor(files: Record<string, string> = {}, folds = false) { this.folds = folds; for (const [p, d] of Object.entries(files)) this.put(p, d) }
 
   private key<T>(m: Map<string, T>, name: string): string | undefined {
-    return m.has(name) ? name : this.folds ? [...m.keys()].find((k) => k.toLowerCase() === name.toLowerCase()) : undefined
+    if (m.has(name)) return name
+    const like = (s: string) => { const t = this.apart ? s.normalize('NFC') : s; return this.folds ? t.toLowerCase() : t }
+    return this.folds || this.apart ? [...m.keys()].find((k) => like(k) === like(name)) : undefined
   }
   /** As another program does it. */
   put(path: string, data: string) {
@@ -42,8 +46,9 @@ export class Disk {
       kind: 'directory', name, node: d,
       async *values() {
         await disk.before('list', at)
-        for (const [n, f] of [...d.files]) yield disk.fileHandle(f, n, at + n)
-        for (const [n, x] of [...d.dirs]) yield disk.dirHandle(x, n, `${at}${n}/`)
+        const told = (n: string) => (disk.apart ? n.normalize('NFD') : n)
+        for (const [n, f] of [...d.files]) yield disk.fileHandle(f, told(n), at + n)
+        for (const [n, x] of [...d.dirs]) yield disk.dirHandle(x, told(n), `${at}${n}/`)
       },
       async getDirectoryHandle(n: string, { create = false } = {}) {
         await disk.before(create ? 'makeDir' : 'dir', at + n)

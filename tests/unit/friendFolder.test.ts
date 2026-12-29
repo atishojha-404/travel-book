@@ -45,6 +45,18 @@ describe('what is there', () => {
     const f = await lookAt(open(new Disk({ [day(4)]: 'x' })), open(new Disk()), own(['2024-11-07']), { offsets: { C: -2 * 24 * 60 } })
     expect([f.tripDays, paths(f.near)]).toEqual([['2024-11-05', '2024-11-05'], [day(4)]])
   })
+  test('the trip\'s days are those of the owner\'s photos, and of a friend\'s only where the owner\'s have none', async () => {
+    const [mine, ravis, sent] = own(['2024-11-05', '2021-03-03', '2024-11-06']), his = { ...ravis, from: 'Ravi/' }
+    const look = (all: MediaItem[]) => lookAt(open(new Disk({ [day(5)]: 'x', 'IMG_20230101_101500.jpg': 'y' })), open(new Disk()), all)
+    const f = await look([mine, his])
+    expect([f.tripDays, paths(f.near)]).toEqual([['2024-11-05', '2024-11-05'], [day(5)]])
+    expect((await look([his, { ...sent, takenAt: null, relPath: 'sent.jpg' }])).tripDays).toEqual(['2021-03-03', '2021-03-03'])
+  })
+  test('how many of those that are there already are of the trip\'s days', async () => {
+    const trip = new Disk({ [day(5)]: 'mine', [`Ravi/${day(6)}`]: 'his 6', 'Ravi/IMG_20210303_101500.jpg': 'old' })
+    const f = await lookAt(open(new Disk({ [day(6)]: 'his 6', 'IMG_20210303_101500.jpg': 'old', 'IMG_20210304_101500.jpg': 'older' })), open(trip), (await items(open(trip))).map((i) => (i.relPath.startsWith('Ravi') ? { ...i, from: 'Ravi/' } : { ...i, takenAt: '2024-11-05T10:00:00' })))
+    expect([f.same, f.sameNear, f.far.photos.length]).toEqual([2, 1, 1])
+  })
   test('across the turn of a year', async () => {
     const f = await lookAt(open(new Disk({ 'IMG_20241231_101500.jpg': 'x', 'IMG_20241230_101500.jpg': 'y' })), open(new Disk()), own(['2025-01-01']))
     expect(paths(f.near)).toEqual(['IMG_20241231_101500.jpg'])
@@ -341,4 +353,15 @@ describe('whatever fails, and whenever', () => {
       expect(got).toMatchObject({ 'a.jpg': 'mine', 'Ravi/IMG_1.jpg': 'older', 'Ravi/plain.jpg': 'also' })
     }
   })
+})
+
+test('a drive that takes accents apart: copied to the folder of that name, and the same again finds them', async () => {
+  const trip = new Disk({ [day(5)]: 'mine' }); trip.apart = true
+  const google = { 'Jos\u00e9 1/caf\u00e9.jpg': 'one', 'Jos\u00e9 1/caf\u00e9.jpg.json': sidecar('caf\u00e9.jpg'), 'Jos\u00e9 1/b.jpg': 'two', 'Jos\u00e9 1/b.jpg.json': sidecar('b.jpg') }
+  const friend = new Disk(google), f = await lookAt(open(friend, 'phone'), open(trip), await items(open(trip)))
+  expect((await copyIn(open(trip), 'Jos\u00e9', all(f).slice(0, 1))).added).toHaveLength(1)
+  const g = await lookAt(open(friend, 'phone'), open(trip), await items(open(trip)))
+  expect(g.same).toBe(1)
+  expect((await copyIn(open(trip), 'Jos\u00e9', all(g))).added).toHaveLength(1)
+  expect(Object.keys(await trip.all()).map((p) => p.normalize('NFC')).sort()).toEqual([day(5), ...Object.keys(google).map((p) => `Jos\u00e9/${p}`)].sort())
 })

@@ -157,9 +157,11 @@ export function settledIn(book: Book): Map<string, boolean> {
   return new Map(book.photos.filter((p) => p.decided || p.setDay).map((p) => [p.id, picked.has(p.id)]))
 }
 
-/** The app's choice of `perDay` photos a day at most, around what is settled. */
-export const rePick = (items: MediaItem[], feats: Map<string, Features>, perDay: number): Op => (b) => {
-  const settled = settledIn(b), picks = pickPhotos(items, feats, b.cameraOffsetsMin, perDay, settled), have = new Set(picks)
+/** The app's choice of `perDay` photos a day at most, around what is settled. `keepPicks`: every pick there is stays too. */
+export const rePick = (items: MediaItem[], feats: Map<string, Features>, perDay: number, { keepPicks = false } = {}): Op => (b) => {
+  const settled = settledIn(b)
+  if (keepPicks) for (const id of b.picks) settled.set(id, true)
+  const picks = pickPhotos(items, feats, b.cameraOffsetsMin, perDay, settled), have = new Set(picks)
   // One that was kept stays also while it has no day.
   return { ...b, picks: [...picks, ...b.picks.filter((id) => settled.get(id) && !have.has(id))] }
 }

@@ -7,7 +7,7 @@ import { newBook, type Book } from '../core/model'
 import { throttled, type OpenProgress } from '../core/progress'
 import type { Features } from '../core/score'
 import { relink, sharesPhotos, startChoice, withPhotos, type Candidate } from '../core/serialize'
-import { moveNames, namesWithPhotos } from '../core/whose'
+import { isBelow, moveNames, namesWithPhotos } from '../core/whose'
 import { copyPhotos, type CopyResult } from '../platform/copyPhotos'
 import type { TripFile, TripFolder } from '../platform/folder'
 import type { Incoming } from '../platform/incoming'
@@ -298,7 +298,7 @@ export function useOpening() {
   async function addFolder(path: string, knows: (id: string) => boolean): Promise<{ photos: number; fresh: number } | null> {
     const f = folder, token = run.current, live = () => run.current === token
     if (!f) return null
-    const below = (p: string) => p.startsWith(path)
+    const below = (p: string) => isBelow(p, path)
     const scan = await scanFolder({ ...f, async *list() { for await (const e of f.list()) if (below(e.relPath)) yield e } })
     if (!live()) return null
     scan.failures.push(...scan.empty.filter((x) => knows(x.id)))

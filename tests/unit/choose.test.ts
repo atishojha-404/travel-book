@@ -215,6 +215,14 @@ describe('the slider', () => {
     const lost = decide({ 'none.jpg': true })(bookOf(items))
     expect(rePick(items, feats, 8)(lost).picks).toContain('none.jpg')
   })
+  it('can keep all picks there are and only add to them', () => {
+    const b = bookOf(trip, { picks: ['p03.jpg', 'p04.jpg', 'p05.jpg'] })
+    const next = rePick(trip, fs, 4, { keepPicks: true })(b), first = next.picks.filter((id) => id < 'p16.jpg')
+    expect(first).toEqual(expect.arrayContaining(b.picks))
+    expect([first.length, next.picks.length]).toEqual([4, 8])
+    expect(next.photos).toBe(b.photos)
+    expect(rePick(trip.slice(0, 16), fs, 3, { keepPicks: true })(b).picks).toEqual(b.picks)
+  })
   it('knows a book whose picks are neither the app\'s nor noted as the person\'s', () => {
     const auto = rePick(trip, fs, 8)(bookOf(trip))
     expect(untracked(trip, fs, 8, auto)).toBe(false)

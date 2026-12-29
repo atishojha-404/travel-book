@@ -287,3 +287,37 @@ describe('kept with the book', () => {
     expect(read(Array.from({ length: 30 }, (_, i) => ({ path: `${i}/`, name: 'N' }))).folders).toHaveLength(MAX_PEOPLE)
   })
 })
+
+describe('an accent written in the two ways there are', () => {
+  // Some drives take a name apart: e and an accent, where the name that was given has é as one.
+  const one = 'Jos\u00e9/', two = 'Jose\u0301/', jose: PersonFolder = { path: one, name: 'Jos\u00e9' }
+  const raw = [item('a.jpg'), item(`${two}b.jpg`), item(`${two}DCIM/c.jpg`)]
+  it('is one folder, and the clock goes on being his', () => {
+    const b = bookOf(raw, { folders: [jose], cameraOffsetsMin: { [`${one}Pixel 7`]: 60 } })
+    expect(withPeople(raw, b.folders).map((i) => [i.from, i.camera])).toEqual([[undefined, 'Pixel 7'], [one, `${one}Pixel 7`], [one, `${one}Pixel 7`]])
+    expect(daysIn(b, raw)).toEqual(['2024-11-05', '2024-11-06', '2024-11-06'])
+    expect(namesWithPhotos([jose], raw)).toEqual([jose])
+    expect(cameraLabel(`${two}Pixel 7`, [jose])).toBe('Pixel 7 (Jos\u00e9)')
+  })
+  it('the longest wins however it is written, and of two that are one the very same', () => {
+    const inner = { path: 'Jos\u00e9/x/', name: 'X' }, long = { path: `${'e\u0301'.repeat(9)}/`, name: 'E' }, deep = { path: `${'\u00e9'.repeat(9)}/x/`, name: 'Deep' }
+    expect(personOf(`${two}x/a.jpg`, [inner, jose])).toBe(inner)
+    expect(personOf(`${'\u00e9'.repeat(9)}/x/a.jpg`, [long, deep])).toBe(deep)
+    const other = { path: two, name: 'Other' }
+    expect(personOf(`${two}a.jpg`, [jose, other])).toBe(other)
+    expect(personOf(`${one}a.jpg`, [other, jose])).toBe(jose)
+  })
+  it('follows a trip that was moved to a drive that writes it the other way', () => {
+    const before = [item('a.jpg'), item(`${one}b.jpg`), item(`${one}c.jpg`)], b = bookOf(before, { folders: [jose], cameraOffsetsMin: { [`${one}Pixel 7`]: 60 } })
+    const now = [before[0], at(before[1], `${two}b.jpg`), at(before[2], `${two}c.jpg`)], linked = relink(b, now)
+    const moved = moveNames(linked.book, linked.relinked, now)
+    expect(moved.lost).toEqual([])
+    expect(daysIn(moved.book, now)).toEqual(['2024-11-05', '2024-11-06', '2024-11-06'])
+  })
+  it('and one that was renamed after that', () => {
+    const before = [item('a.jpg'), item(`${two}DCIM/b.jpg`), item(`${two}DCIM/c.jpg`)], b = bookOf(before, { folders: [jose], cameraOffsetsMin: { [`${one}Pixel 7`]: 60 } })
+    const now = [before[0], at(before[1], 'Phone/DCIM/b.jpg'), at(before[2], 'Phone/DCIM/c.jpg')], linked = relink(b, now)
+    const { book } = moveNames(linked.book, linked.relinked, now)
+    expect([book.folders, book.cameraOffsetsMin]).toEqual([[{ path: 'Phone/', name: 'Jos\u00e9' }], { 'Phone/Pixel 7': 60 }])
+  })
+})

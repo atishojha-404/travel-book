@@ -98,6 +98,9 @@ const OURS = new Set(['exports', 'stickers', 'versions', 'travelbook.json', 'tra
 /** What some system takes for something else than a part of a name. */
 const UNSAFE = /[<>:"|?*\\/\u0000-\u001f\u007f]|^\.|[. ]$/ // eslint-disable-line no-control-regex
 
+/** Whether photos can be added below a folder of the trip, as `Ravi/`: a folder made by hand may have a name that not every system takes. */
+export const canAddTo = (dir: string): boolean => { try { photoDirs(dir); return true } catch { return false } }
+
 /** Photos go only below a folder in the trip folder, and never into the app's own ones. Returns the folders on the way. */
 export function photoDirs(dir: string): string[] {
   const segs = dir.replace(/\/$/, '').split('/')
@@ -145,8 +148,8 @@ async function addPhotoTo(root: FileSystemDirectoryHandle, dirs: readonly string
       if (!isDom(e, 'NotFoundError')) throw e
       const names = await namesIn(dir), like = names.includes(seg) ? seg /* made just now */ : names.find((n) => foldName(n) === foldName(seg))
       if (like === undefined) break
-      // Another folder than the one the person was told of; further down it is as good.
-      if (!there && like !== seg) throw new Error(`There is a folder called "${like}" already.`)
+      // Another folder than the one the person was told of, unless only its accents are written another way; further down it is as good.
+      if (!there && like.normalize('NFC') !== seg.normalize('NFC')) throw new Error(`There is a folder called "${like}" already.`)
       dir = await dir.getDirectoryHandle(seg = like)
     }
     at.push(seg)

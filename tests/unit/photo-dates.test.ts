@@ -231,3 +231,22 @@ describe('days set by hand in the book file', () => {
     expect(r.relinked).toEqual([])
   })
 })
+
+describe('photos of several people', () => {
+  const p = (relPath: string, takenAt: string | null, from?: string): MediaItem => ({ id: relPath, relPath, size: 1, kind: 'jpg', takenAt, camera: null, orientation: 1, width: 1, height: 1, ...(from ? { from } : {}) })
+  const chat = (day: number, from?: string) => p(`${from ?? ''}IMG-2024110${day}-WA0001.jpg`, null, from), camera = (day: string, from?: string) => p(`${from ?? ''}${day}.jpg`, `${day}T10:00:00`, from)
+  const days = (items: MediaItem[]) => datedItems(items, { photos: [], picks: [], cameraOffsetsMin: {} }).map((i) => i.dated?.day.slice(8) ?? i.takenAt?.slice(8, 10) ?? null)
+  const mine = [4, 5, 6, 7].map((d) => chat(d))
+  test('a friend\'s camera takes no day from the owner\'s chat photos, right or wrong', () => {
+    expect(days([...mine, camera('2024-11-05', 'Ravi/'), camera('2024-11-06', 'Ravi/')])).toEqual(['04', '05', '06', '07', '05', '06'])
+    expect(days([...mine, camera('2021-11-05', 'Ravi/')])).toEqual(['04', '05', '06', '07', '05'])
+    // Nor gives them one that the owner's own photos don't.
+    expect(days([chat(4), camera('2024-11-05'), camera('2024-11-01', 'Ravi/')])).toEqual([null, '05', '01'])
+  })
+  test('a friend\'s chat photos count in the days of their own photos and of the owner\'s, not of another friend\'s', () => {
+    expect(days([camera('2024-11-05'), chat(4, 'Ravi/'), chat(5, 'Ravi/')])).toEqual(['05', null, '05'])
+    expect(days([camera('2024-11-05'), camera('2024-11-04', 'Ravi/'), chat(4, 'Ravi/'), chat(5, 'Ravi/'), chat(6, 'Ravi/')])).toEqual(['05', '04', '04', '05', null])
+    expect(days([camera('2024-11-05'), camera('2024-11-07', 'Meera/'), chat(7, 'Ravi/')])).toEqual(['05', '07', null])
+    expect(days([chat(4), chat(9, 'Ravi/'), camera('2024-11-05', 'Meera/')])).toEqual(['04', '09', '05'])
+  })
+})

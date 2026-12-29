@@ -14,10 +14,28 @@ const MAX_PATH = 1000
 
 // ---- people and paths ------------------------------------------------------------------------------
 
+const nfc = (s: string): string => s.normalize('NFC')
+/**
+ * Whether a path is below a folder, as `José/`. Some drives give names back with their accents taken apart, so the two
+ * ways to write one count as the same, wherever paths are compared here.
+ */
+export const isBelow = (relPath: string, path: string): boolean =>
+  relPath.startsWith(path) || (/[^ -~]/.test(path) && nfc(relPath).startsWith(nfc(path)))
+/** Whether two folders are one, but for how their accents are written. */
+export const isSameFolder = (a: string, b: string): boolean => a === b || nfc(a) === nfc(b)
+const depth = (path: string): number => path.split('/').length
+/** What follows the folder in a path below it. */
+const inside = (relPath: string, path: string): string => relPath.split('/').slice(depth(path) - 1).join('/')
+
 /** The named folder a path is in: of those one in another, the innermost. */
 export function personOf(relPath: string, folders: readonly PersonFolder[] = []): PersonFolder | null {
   let best: PersonFolder | null = null
-  for (const f of folders) if (relPath.startsWith(f.path) && f.path.length > (best?.path.length ?? 0)) best = f
+  for (const f of folders) {
+    if (!isBelow(relPath, f.path)) continue
+    const more = best ? depth(f.path) - depth(best.path) : 1
+    // Two that differ only in how an accent is written can lie side by side on some drives.
+    if (more > 0 || (more === 0 && relPath.startsWith(f.path))) best = f
+  }
   return best
 }
 
@@ -37,7 +55,7 @@ export function withPeople(items: MediaItem[], folders?: readonly PersonFolder[]
 /** What a camera is called on screen: "Pixel 7 (Ravi)". */
 export function cameraLabel(camera: string, folders?: readonly PersonFolder[]): string {
   const f = personOf(camera, folders)
-  return f ? `${camera.slice(f.path.length)} (${f.name})` : camera
+  return f ? `${inside(camera, f.path)} (${f.name})` : camera
 }
 
 /** The folders directly in the trip folder that hold photos, those in folders of their own too. */
@@ -129,7 +147,7 @@ export const nameFolder = (path: string, name: string, cameras: readonly string[
 function moveOffsets(b: Book, path: string, to: string | null): Record<string, number> {
   const all = Object.entries(b.cameraOffsetsMin), mine = (c: string) => personOf(c, b.folders)?.path === path
   if (!all.some(([c]) => mine(c))) return b.cameraOffsetsMin
-  return Object.fromEntries(all.flatMap(([c, min]) => (!mine(c) ? [[c, min]] : to === null ? [] : [[to + c.slice(path.length), min]])))
+  return Object.fromEntries(all.flatMap(([c, min]) => (!mine(c) ? [[c, min]] : to === null ? [] : [[to + inside(c, path), min]])))
 }
 
 /** Takes the name away, and the corrections given to its cameras with it (see daysMoved). The photos stay. */
@@ -154,8 +172,8 @@ const common = (dirs: string[]): string => dirs.reduce((a, b) => {
 function newHomes(path: string, moved: readonly { from: string; to: string }[]): string[] {
   if (!moved.length) return []
   const homes = moved.map(({ from, to }) => {
-    const inside = dirOf(from.slice(path.length)), dir = dirOf(to)
-    return `/${dir}`.endsWith(`/${inside}`) ? dir.slice(0, dir.length - inside.length) : dir
+    const within = dirOf(inside(from, path)), dir = dirOf(to)
+    return `/${dir}`.endsWith(`/${within}`) ? dir.slice(0, dir.length - within.length) : dir
   })
   return [common(homes), common(moved.map(({ to }) => dirOf(to)))]
 }
@@ -176,7 +194,7 @@ export function moveNames(book: Book, relinked: readonly { from: string; to: str
     if (items.some((i) => own(i.relPath))) continue
     const moved = relinked.filter((r) => own(r.from)), here = new Set(moved.map((r) => r.to))
     // It never had any of its own, and those of a folder inside it are there.
-    if (!moved.length && items.some((i) => i.relPath.startsWith(path)) && !book.photos.some((p) => own(p.relPath))) continue
+    if (!moved.length && items.some((i) => isBelow(i.relPath, path)) && !book.photos.some((p) => own(p.relPath))) continue
     const to = newHomes(path, moved).find((home) => {
       if (!isPath(home) || next.folders!.some((f) => f.path === home)) return false
       const then = [...next.folders!, { path: home, name: '' }]
@@ -207,7 +225,7 @@ export const putNames = (folders: readonly PersonFolder[] | undefined, items: re
 
 /** The names to go on with when a book is started afresh: those whose folders still have photos. */
 export const namesWithPhotos = (folders: readonly PersonFolder[] | undefined, items: readonly { relPath: string }[]): PersonFolder[] =>
-  (folders ?? []).filter((f) => items.some((i) => i.relPath.startsWith(f.path)))
+  (folders ?? []).filter((f) => items.some((i) => isBelow(i.relPath, f.path)))
 
 // ---- a folder for someone --------------------------------------------------------------------------
 

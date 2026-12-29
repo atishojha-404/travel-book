@@ -30,6 +30,8 @@ export interface Found {
   photos: number
   /** Exact copies of photos of the trip. */
   same: number
+  /** How many of those are from the trip's days, by the friend's own clock. */
+  sameNear: number
   /** Of the trip's days and one before and after; all that have a day when the trip has none. */
   near: Group
   undated: Group
@@ -97,9 +99,10 @@ function copies<T extends { relPath: string; size: number }>(trip: readonly T[],
 }
 
 const note = (folder: FriendFolder, relPath: string, tripPath: string) => {
-  const own = safePath(relPath)
-  if (!`/${tripPath}`.endsWith(`/${own}`)) return
-  const at = tripPath.slice(0, tripPath.length - own.length)
+  // A drive may write accents another way than the friend's, and finds a folder written either way.
+  const own = safePath(relPath).normalize('NFC'), there = tripPath.normalize('NFC')
+  if (!`/${there}`.endsWith(`/${own}`)) return
+  const at = there.slice(0, there.length - own.length)
   folder.at.set(at, (folder.at.get(at) ?? 0) + 1)
 }
 
@@ -120,11 +123,14 @@ export async function lookAt(friend: TripFolder, trip: TripFolder, tripItems: re
   const items = datedItems(scan.items, { photos: [], picks: [], cameraOffsetsMin: {} })
   const folder: FriendFolder = { name: friend.name, photos: 0, at: new Map() }
   const group = (): Group => ({ photos: [], bytes: 0 })
-  const tripDays = span(tripItems.map((i) => dayOf(i, offsets)))
+  const daysOf = (all: readonly MediaItem[]) => span(all.map((i) => dayOf(i, offsets)))
+  // A friend's may be of a whole camera, or of a wrong year: they tell the trip's days only when the owner's don't.
+  const tripDays = daysOf(tripItems.filter((i) => !i.from)) ?? daysOf(tripItems)
   const failures = [...scan.failures, ...scan.empty], near = group(), undated = group(), far = group(), days: (string | null)[] = []
   const [from, to] = tripDays ? [shift(tripDays[0], -1), shift(tripDays[1], 1)] : ['', '9999-99-99']
   const copyOf = copies(tripItems, (t) => trip.getFile(t.relPath), signal)
-  let same = 0
+  const isNear = (day: string) => day >= from && day <= to
+  let same = 0, sameNear = 0
   for (const i of items) {
     signal?.throwIfAborted()
     const e = scan.files.get(i.id)!
@@ -133,15 +139,15 @@ export async function lookAt(friend: TripFolder, trip: TripFolder, tripItems: re
     const day = dayOf(i, {}) ?? i.nameDay ?? null
     days.push(day)
     const twin = await copyOf(e).catch(() => null)
-    if (twin) { same++; note(folder, e.relPath, twin.relPath); continue }
-    const small = await scan.smallFiles(i.id), g = day === null ? undated : day >= from && day <= to ? near : far
+    if (twin) { same++; if (day !== null && isNear(day)) sameNear++; note(folder, e.relPath, twin.relPath); continue }
+    const small = await scan.smallFiles(i.id), g = day === null ? undated : isNear(day) ? near : far
     g.photos.push({ ...e, folder, small, ...(small.length ? { google: { ...i.google, ...(i.gps ? { gps: i.gps, ...(i.alt !== undefined ? { alt: i.alt } : {}) } : {}) } } : {}) })
     g.bytes += e.size
   }
   signal?.throwIfAborted()
   folder.photos = days.length
   for (const g of [near, undated, far]) for (const j of new Set(g.photos.flatMap((p) => p.small))) g.bytes += j.size
-  return { photos: days.length, same, near, undated, far, friendDays: span(days), tripDays, failures, videos: scan.videos.length, zips: scan.zips }
+  return { photos: days.length, same, sameNear, near, undated, far, friendDays: span(days), tripDays, failures, videos: scan.videos.length, zips: scan.zips }
 }
 
 export interface CopiedIn {
@@ -293,7 +299,7 @@ async function placeFor(files: readonly FriendPhoto[], folder: FriendFolder, top
   const made = `${top}/${safe(folder.name) || 'Photos'}`
   // One photo that is somewhere else too says nothing of the others: only a folder made for them does, or one with most of them.
   const isMade = (p: string) => { const k = foldName(p), m = foldName(made); return k === `${foldName(top)}/` || (k.startsWith(m) && /^(?: \d+)?\/$/.test(k.slice(m.length))) }
-  const known = [...folder.at].filter(([p, n]) => p.startsWith(`${top}/`) && (isMade(p) || n * 2 > folder.photos)).sort((a, b) => b[1] - a[1]).map(([p]) => p)
+  const known = [...folder.at].filter(([p, n]) => foldName(p).startsWith(`${foldName(top)}/`) && (isMade(p) || n * 2 > folder.photos)).sort((a, b) => b[1] - a[1]).map(([p]) => p)
   const same = async (a: TripFile, b: TripFile) => a.size === b.size && await Promise.all([a.file(), b.file()]).then(([x, y]) => sameBytes(x, y)).catch(() => false)
   // One that cannot be looked at is listed as if it were empty.
   const isFilled = async (e: TripFile) => e.size > 0 || await e.file().then((f) => f.size > 0, () => true)

@@ -225,3 +225,9 @@ describe('how two folders lie', () => {
     expect([f.name, f.canWrite, f.addPhoto]).toEqual(['Ravi', false, undefined])
   })
 })
+
+test('a folder whose accents are written the other way is the one that was named', async () => {
+  const d = new Disk({ 'Jose\u0301/a.jpg': 'his' }), f = folderFromHandle(d.handle(), true)
+  await f.addPhoto!('Jos\u00e9', 'b.jpg', new File(['x'], 'b.jpg'))
+  expect(Object.keys(await d.all()).sort()).toEqual(['Jose\u0301/a.jpg', 'Jose\u0301/b.jpg'])
+})

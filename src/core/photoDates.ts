@@ -119,7 +119,8 @@ function bare(i: MediaItem): MediaItem {
  * The scanned photos with the days that stand in where their own data has none. A day set by hand wins. A date in a
  * camera's own name counts by itself, and so does Google's, unless that may only be the upload's. Any other is a guess, which counts from the first to the last day the
  * photos' own data and camera names cover, when there are no such days, or for a photo that is picked (so that a camera
- * photo added to a book of chat photos doesn't take their days away). Otherwise it is only offered (`nameDay`). The same
+ * photo added to a book of chat photos doesn't take their days away). Those photos are the person's own (`from`), and for
+ * a friend's the owner's too: nobody's days are moved by what somebody else's camera says. Otherwise it is only offered (`nameDay`). The same
  * list when there is nothing to add.
  */
 export function datedItems(items: MediaItem[], book: Pick<Book, 'photos' | 'picks' | 'cameraOffsetsMin'>, last = tomorrow()): MediaItem[] {
@@ -128,22 +129,27 @@ export function datedItems(items: MediaItem[], book: Pick<Book, 'photos' | 'pick
   const picked = new Set(book.picks), offsets = book.cameraOffsetsMin
   const names = guesses(items, offsets, last)
   const named = (i: MediaItem, n: Guess): MediaItem => ({ ...i, dated: { day: n.day, ...(n.time ? { time: n.time } : {}), from: n.from }, ...(n.from === 'google' && i.google ? { utc: i.google.utc } : {}) })
-  let first: string | null = null, end: string | null = null
+  const spans = new Map<string, [string, string]>()
   items.forEach((i, k) => {
     const n = names[k]
     const day = i.takenAt ? dayOf(i, offsets) : n?.sure ? dayOf(named(i, n), offsets) : null
     if (day === null) return
-    if (first === null || day < first) first = day
-    if (end === null || day > end) end = day
+    const whose = i.from ?? '', s = spans.get(whose)
+    if (!s) spans.set(whose, [day, day])
+    else if (day < s[0]) s[0] = day
+    else if (day > s[1]) s[1] = day
   })
-  const inTrip = (day: string) => first === null || end === null || (day >= first && day <= end)
+  const inTrip = (day: string, from = '') => {
+    const known = [...new Set([from, ''])].flatMap((w) => { const s = spans.get(w); return s ? [s] : [] })
+    return !known.length || known.some(([first, end]) => day >= first && day <= end)
+  }
   let changed = false
   const out = items.map((given, k) => {
     if (given.takenAt) return given
     const i = bare(given), n = names[k], hand = byHand.get(i.id)
     if (!n && !hand) return i
     changed = true
-    const counts = !!n && (n.sure || inTrip(n.day))
+    const counts = !!n && (n.sure || inTrip(n.day, i.from))
     const offered: Partial<MediaItem> = n ? { nameDay: n.day, ...(n.from === 'google' ? { dayFrom: 'google' as const } : {}), ...(counts ? { nameCounts: true } : {}) } : {}
     if (hand !== undefined) return { ...i, ...offered, ...(hand ? { dated: { day: hand, from: 'hand' as const } } : {}) }
     return { ...(n && (counts || picked.has(i.id)) ? named(i, n) : i), ...offered }

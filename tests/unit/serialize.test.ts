@@ -471,6 +471,21 @@ describe('sharesPhotos', () => {
   it('a book with no photos is not claimed', () => {
     expect(sharesPhotos({ ...sample(), photos: [] }, [item('a.jpg', 100, null)])).toBe(false)
   })
+  it('one that has only a friend\'s name is, when photos are in the folder of that name: copying them was cut off', () => {
+    const b = { photos: [], folders: [{ path: 'Ravi/', name: 'Ravi' }] }
+    expect(sharesPhotos(b, [item('Ravi/a.jpg', 100, null)])).toBe(true)
+    expect(sharesPhotos(b, [item('a.jpg', 100, null), item('Ravi 2/a.jpg', 100, null)])).toBe(false)
+  })
+  it('a friend\'s folder that is gone does not count against it', () => {
+    const ref = (relPath: string, size: number) => ({ id: relPath, relPath, size, takenAt: null }), folders = [{ path: 'Ravi/', name: 'Ravi' }]
+    const own = [1, 2, 3].map((n) => ref(`${n}.jpg`, n)), his = [4, 5, 6, 7, 8].map((n) => ref(`Ravi/${n}.jpg`, n)), here = own.map((p) => item(p.relPath, p.size, null))
+    expect(sharesPhotos({ photos: [...own, ...his], folders }, here)).toBe(true)
+    expect(sharesPhotos({ photos: [...own, ...his] }, here)).toBe(false)
+    expect(sharesPhotos({ photos: [...own, ...his], folders }, here.slice(0, 1))).toBe(false)
+    expect(sharesPhotos({ photos: his, folders }, here)).toBe(false)
+    // Still so when it was only renamed.
+    expect(sharesPhotos({ photos: his, folders }, his.map((p) => item(p.relPath.replace('Ravi', 'Phone'), p.size, null)))).toBe(true)
+  })
 })
 
 describe('startChoice', () => {

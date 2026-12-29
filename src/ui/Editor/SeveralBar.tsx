@@ -2,6 +2,7 @@
 import { Check, CopyPlus, Layers, SquareDashedMousePointer, Trash2 } from 'lucide-react'
 import { useLayoutEffect, useRef, type ReactNode, type RefObject } from 'react'
 import { BarButton, type DrawerId } from './CompactBar'
+import { MoreBelow } from './MoreBelow'
 import type { Arrange } from './useArrange'
 
 interface Props {
@@ -37,6 +38,7 @@ export function SeveralBar({ arrange, open, onOpen, onDone, takeFocus, children 
       {some && <BarButton icon={<Layers />} label="Arrange" expanded={open === 'arrange'} onClick={(b) => onOpen('arrange', b)} />}
       {some && <BarButton icon={<CopyPlus />} label="Duplicate" onClick={arrange.duplicate} />}
       <div className="tb-bar__end">
+        <MoreBelow />
         {some && <BarButton icon={<Trash2 />} label="Delete" danger onClick={arrange.remove} />}
         <BarButton icon={<Check />} label="Done" onClick={onDone} />
       </div>

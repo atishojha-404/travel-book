@@ -67,7 +67,9 @@ puts it, and is noted at the next move of either. A tape of the person's own sta
 or in place of the app's. An older copy of the app keeps the note and doesn't look at it.
 
 **The bar on a phone held sideways.** Delete and Done stay whole at its foot, in one place, and the other buttons scroll above
-them. Shape comes only at the first touch, and used to push Delete under a finger that was on its way to Done.
+them. Shape comes only at the first touch, and used to push Delete under a finger that was on its way to Done. While there is
+more to scroll to, a small arrow on the line above Delete says so (at 667x375 five buttons fill the bar exactly). It covers no
+word there, takes no press, and goes at the end.
 
 **What a press is on.** A selected thing under others can be dragged by its covered middle: a clear layer in front takes the
 press. With Shift or Ctrl a press is on what is seen in front there, and while several are selected or being chosen that
@@ -127,7 +129,7 @@ remembered in the browser.
 - `ui/Editor/dragStore.ts`: what a drag shows meanwhile (the guide lines, how far a group has gone), outside React's state,
   so that a move draws only what moves.
 - `ui/Editor/useArrange.ts`: the commands and their words; `ArrangeFields.tsx`: their buttons; `SeveralBar.tsx`: the bar on
-  phones; `useLassoDrag.ts`: the box drawn on paper; `PageMarks.tsx`: what is drawn of it and of the guide lines. What was
+  phones; `MoreBelow.tsx`: its arrow held sideways; `useLassoDrag.ts`: the box drawn on paper; `PageMarks.tsx`: what is drawn of it and of the guide lines. What was
   copied is kept by the Workspace, which is made anew for each trip.
 
 ## Edge cases
@@ -146,7 +148,6 @@ remembered in the browser.
 - On a crew page without the app's stamp, one the person put right after the title counts as the app's, reworded, and comes on top.
 - The cover photo's tape stays behind at a change of design in a book where, before the app noted it (29 December 2026),
   something was put between the two *and* the photo was moved: nothing then tells it from a copy the person made.
-- At 667x375 five buttons fill the bar exactly, and nothing shows that Shape is there to scroll to.
 
 ## Left out
 

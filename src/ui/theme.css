@@ -2824,11 +2824,45 @@ input[type='radio'] {
   margin-top: auto;
   border-top: 1px solid var(--tb-border);
   background: var(--tb-surface);
+  /* Nothing that scrolls is seen under it, in the bar's padding. */
+  box-shadow: 0 max(2px, env(safe-area-inset-bottom)) var(--tb-surface);
 }
 
 [data-size='small'][data-sideways] .tb-bar__btn:has(~ .tb-bar__end) {
   flex: none;
-  scroll-margin-bottom: 92px;
+  scroll-margin-bottom: 98px;
+}
+
+/* An arrow on the line above Delete while there are more buttons to scroll to: as low as the room between two words and icons. */
+.tb-bar__more {
+  display: none;
+}
+
+[data-size='small'][data-sideways] .tb-bar__more {
+  position: absolute;
+  inset: -6px 0 auto;
+  display: flex;
+  justify-content: center;
+  pointer-events: none;
+}
+
+.tb-bar__more > span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 11px;
+  overflow: hidden;
+  border-radius: 6px;
+  background: var(--tb-accent);
+  color: var(--tb-on-accent);
+}
+
+.tb-bar__more svg {
+  flex: none;
+  width: 16px;
+  height: 16px;
+  stroke-width: 3;
 }
 
 [data-size='small'][data-sideways] .tb-editor__main {

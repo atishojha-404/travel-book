@@ -149,6 +149,18 @@ describe('a version restored while the photos are still being read', () => {
       cleanup()
     }
   })
+  it('undone after that in a new book, Redo still has the version and what was done since', async () => {
+    const w = setup(empty, { phase: 'thumbnails', autoPick: true })
+    await restore(old(4))
+    await w.read()
+    skip()
+    const { book } = w.api()
+    while (w.api().canUndo) undo(w)
+    await act(async () => {})
+    expect(w.api().book.picks.length).toBeGreaterThan(0)
+    while (w.api().canRedo) redo(w)
+    expect(w.api().book).toEqual(book)
+  })
   it('undone after that, the picks changed by hand in the opened book are still known', async () => {
     const mine = old(4)
     for (const v of [empty, auto(2), decidePhotos(new Map([[mine.picks[2], true]]))(auto(4))]) {

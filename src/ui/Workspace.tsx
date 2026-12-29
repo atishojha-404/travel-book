@@ -201,7 +201,7 @@ export function Workspace({ assets, items: raw, videos, features, phase, autoPic
   const isNew = (o: number) => autoPick && o === 0
   if (isRead) for (const [o, k] of ofPicks.current) if (!k.judged) {
     // A photo may have been tapped before that: the picks are looked at as they were at opening.
-    const { opened } = k, now = o === origin ? book : opened
+    const { opened } = k, now = o === origin ? book : withPhotos(opened, raw)
     const b = begun(opened) || !begun(now) ? now : { ...now, picks: opened.picks, choosing: undefined, photos: now.photos.map((p) => ({ ...p, decided: undefined })) }
     const its = o === origin ? choices : itemsFor(b)
     const told = moved[o] ?? (isNew(o) ? k.start : perDayOf(its, features, now, k.start, [MIN_PER_DAY, MAX_PER_DAY]))
@@ -252,10 +252,17 @@ export function Workspace({ assets, items: raw, videos, features, phase, autoPic
     setSomeone({ text: 'Picked again: the best photos of each day, and one of each person where a day has room. What you chose yourself stayed.', came: false })
   }
 
-  // A version restored before that is not picked over, unless it has none.
+  // A version restored before that is not picked over, unless it has none. The new book it took the place of gets its picks
+  // all the same, where Undo finds it: picking there only when Undo is pressed would be an edit, and Redo would lose the version.
   const picked = useRef(new Set<number>())
   useEffect(() => {
-    if (!autoPick || phase !== 'done' || picked.current.has(origin) || (origin && (!known.early || known.opened.picks.length))) return
+    if (!autoPick || phase !== 'done') return
+    const first = ofPicks.current.get(0)?.judged
+    if (origin && first && !picked.current.has(0)) {
+      picked.current.add(0)
+      applyThroughout((b, o) => (o === 0 ? rePick(itemsFor(b), features, first.told)(b) : b))
+    }
+    if (picked.current.has(origin) || (origin && (!known.early || known.opened.picks.length))) return
     picked.current.add(origin)
     // Photos put on a day, or decided on, while the thumbnails were still arriving stay as they are.
     apply((b) => rePick(itemsFor(b), features, perDay)(b))

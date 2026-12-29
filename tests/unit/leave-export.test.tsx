@@ -89,6 +89,7 @@ describe('leaving a book while an export runs', () => {
     const w = setup()
     fireEvent.click(button('Change folder')); expect(w.onChangeFolder).toHaveBeenCalledTimes(1)
     await run('Export PDFs'); fireEvent.click(button('Cancel')); await waitFor(() => expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull())
+    await act(async () => {}) // the workspace is told a moment after
     fireEvent.click(button('Change folder')); expect(w.onChangeFolder).toHaveBeenCalledTimes(2)
     expect(asked()).toBeNull()
   })

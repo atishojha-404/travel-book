@@ -4,6 +4,7 @@
 import type { GoogleFacts } from '../core/google/sidecar'
 import { isMediaPath, isVideoPath, readExif } from '../core/media'
 import { keptBytes } from '../offline/room'
+import { photoDirs } from './folder'
 import { isFull } from './idbWrite'
 import { fromFile, nameOf, type Incoming, type LeftOut, type Taken } from './incoming'
 import { sameBytes } from './sameBytes'
@@ -29,6 +30,9 @@ export interface CopyResult {
   left?: LeftOut
   cancelled: boolean
 }
+
+/** Without the folder it is kept below. */
+const plainName = (relPath: string) => relPath.slice(relPath.lastIndexOf('/') + 1)
 
 /** `IMG_1.JPG`, `IMG_1 (2).JPG`, … Upper and lower case are one, as they are on many computers. */
 function freePath(name: string, taken: Set<string>, next: Map<string, number>): string {
@@ -61,7 +65,7 @@ async function makeRoom(id: string, r: CopyResult, has: { relPath: string; size:
     gone.unshift(last)
     freed += size.get(last) ?? 0
   }
-  r.full.unshift(...gone)
+  r.full.unshift(...gone.map(plainName))
   if (gone.length) await removePhotos(id, gone)
   return new Set(gone)
 }
@@ -72,7 +76,7 @@ const reason = (e: unknown): string => {
   return e instanceof DOMException ? 'the browser would not keep it' : e.message || e.name
 }
 
-interface CopyOptions { signal?: AbortSignal; onProgress?(done: number, total: number): void; room?: Room; left?: LeftOut; /** What goes with photos that come out of zips. */ taken?: Omit<Taken, 'photos' | 'left'> }
+interface CopyOptions { /** The folder they are kept below, as `Ravi/`: a friend's photos are told apart by it. */ into?: string; signal?: AbortSignal; onProgress?(done: number, total: number): void; room?: Room; left?: LeftOut; /** What goes with photos that come out of zips. */ taken?: Omit<Taken, 'photos' | 'left'> }
 
 /** What a photo of a zip that is still to come is known by, whatever name it is kept under: a number made of its name and size. */
 function markOf(name: string, size: number): number {
@@ -84,7 +88,10 @@ const markOfFile = (f: Incoming) => markOf(nameOf(f), f.size)
 /** All that is settled when a file was gone through: itself and what it stands in for. */
 const marksOf = (f: Incoming): number[] => [markOfFile(f), ...(f.or ?? []).flatMap((o) => marksOf(o.photo))]
 /** A photo of the trip may have been given a number of the app's own. */
-const marksOfKept = (p: { relPath: string; size: number }) => [markOf(p.relPath, p.size), markOf(p.relPath.replace(/ \(\d+\)(?=\.[^.]*$)/, ''), p.size)]
+function marksOfKept({ relPath, size }: { relPath: string; size: number }): number[] {
+  const name = plainName(relPath)
+  return [markOf(name, size), markOf(name.replace(/ \(\d+\)(?=\.[^.]*$)/, ''), size)]
+}
 
 /** Some sizes and as many more as bring each to the number it has in `more`. */
 function withSizes(sizes: readonly number[], more: readonly number[]): number[] {
@@ -99,11 +106,12 @@ export function stillToCome<T extends { size: number }>(files: readonly T[], her
   return files.filter((f) => { const n = has.get(f.size) ?? 0; if (n) has.set(f.size, n - 1); return !n })
 }
 
-/** Throws TripGone when the trip is deleted meanwhile. */
+/** Throws TripGone when the trip is deleted meanwhile, and at once for an `into` the app does not see as photos' (see photoDirs). */
 export const copyPhotos = (trip: DeviceTrip, files: readonly (File | Incoming)[], opts: CopyOptions = {}): Promise<CopyResult> =>
   withTrip(trip.id, () => copyInto(trip.id, files.map((f) => ('open' in f ? f : fromFile(f))), opts))
 
-async function copyInto(id: string, files: readonly Incoming[], { signal, onProgress, room = ROOM, left, taken }: CopyOptions): Promise<CopyResult> {
+async function copyInto(id: string, files: readonly Incoming[], { into, signal, onProgress, room = ROOM, left, taken }: CopyOptions): Promise<CopyResult> {
+  const dir = into === undefined ? '' : `${photoDirs(into).join('/')}/`
   const r: CopyResult = { added: [], same: 0, videos: 0, notPhotos: 0, failed: [], full: [], cancelled: false, ...(left ? { left: { ...left } } : {}) }
   const trip = await getTrip(id)
   if (!trip) throw new TripGone()
@@ -159,7 +167,7 @@ async function copyInto(id: string, files: readonly Incoming[], { signal, onProg
       if (google) facts.set(here, google)
       return
     }
-    const relPath = freePath(name, inUse, next)
+    const relPath = freePath(dir + name, inUse, next)
     const from = f.from && { ...f.from, zip: zips.indexOf(f.from.zip) }
     await putPhoto(id, file, { relPath, size: f.size, type: f.type, lastModified: f.lastModified, ...(google && Object.keys(google).length ? { google } : {}), ...(from && from.zip >= 0 ? { from } : {}) })
     keptAs.set(f, relPath)

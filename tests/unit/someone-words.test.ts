@@ -13,7 +13,7 @@ import { copiedWords, foundWords, keptWords, leftWords, offerOf, wrongDays } fro
 
 const group = (n: number, bytes = n * 4_000_000) => ({ photos: Array.from({ length: n }, (_, i) => ({ relPath: `${i}.jpg` }) as FriendPhoto), bytes })
 const found = (near: number, undated: number, far: number, more: Partial<Found> = {}): Found => ({
-  photos: near + undated + far + (more.same ?? 0), same: 0, near: group(near), undated: group(undated), far: group(far),
+  photos: near + undated + far + (more.same ?? 0), same: 0, sameNear: 0, near: group(near), undated: group(undated), far: group(far),
   friendDays: ['2021-03-03', '2024-11-09'], tripDays: ['2024-11-04', '2024-11-09'], failures: [], videos: 0, zips: 0, ...more,
 })
 const labels = (f: Found, undated = false) => { const o = offerOf(f, undated); return [o.main?.label, o.all?.label, o.undated, o.size] }
@@ -27,6 +27,9 @@ describe('what a folder has', () => {
     const f = found(0, 0, 30)
     expect(foundWords('Ravi', f)).toBe("Ravi's folder has 30 photos, from 3 Mar 2021 to 9 Nov 2024. None are from the days of your trip, 4 Nov 2024 to 9 Nov 2024.")
     expect([wrongDays(f), wrongDays(found(1, 0, 3)), wrongDays(found(0, 3, 0))]).toEqual([true, false, false])
+  })
+  it('a camera is not doubted when photos of the trip\'s days came from it already', () => {
+    expect([wrongDays(found(0, 0, 3, { same: 4, sameNear: 3 })), wrongDays(found(0, 0, 3, { same: 4 }))]).toEqual([false, true])
   })
   it('a trip without dates, and a folder without', () => {
     expect(foundWords('Ravi', found(5, 1, 0, { tripDays: null }))).toContain('No photo of your trip has a date, so all are offered. 1 has no date.')
@@ -48,6 +51,7 @@ describe('what a folder has', () => {
     expect(labels(found(120, 14, 0))).toEqual(['Copy the 120', 'Copy all 134 (536 MB)', 14, '480 MB'])
     expect(labels(found(120, 14, 0), true)).toEqual([undefined, 'Copy all 134', 14, '536 MB'])
     expect(labels(found(0, 0, 30))).toEqual([undefined, 'Copy all 30', 0, '120 MB'])
+    expect(labels(found(0, 2, 2))).toEqual([undefined, 'Copy all 4', 0, '16 MB'])
     expect(labels(found(0, 14, 0))).toEqual([undefined, 'Copy all 14', 0, '56 MB'])
     expect(labels(found(3, 2, 0, { tripDays: null }))).toEqual([undefined, 'Copy all 5', 0, '20 MB'])
     expect(labels(found(1, 0, 0))).toEqual([undefined, 'Copy the photo', 0, '4 MB'])

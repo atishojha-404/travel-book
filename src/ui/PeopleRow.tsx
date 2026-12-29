@@ -17,7 +17,7 @@ export function PeopleRow({ folders, paths, shown, onShow, onNames, busy }: {
   shown: Shown
   onShow(s: Shown): void
   /** To where names are given, changed and taken away. */
-  onNames?(): void
+  onNames?(from: HTMLElement): void
   busy?: boolean
 }) {
   const n = new Map<string, number>()
@@ -32,7 +32,7 @@ export function PeopleRow({ folders, paths, shown, onShow, onNames, busy }: {
       {choice(null, 'Everyone', paths.length)}
       {folders.map((f) => choice(f.path, f.name, n.get(f.path) ?? 0))}
       {(n.get('') ?? 0) > 0 && choice('', 'No name', n.get('')!)}
-      {onNames && <Button size="sm" variant="ghost" onClick={onNames} disabled={busy}>Change names</Button>}
+      {onNames && <Button size="sm" variant="ghost" onClick={(e) => onNames(e.currentTarget)} disabled={busy}>Change names</Button>}
     </div>
   )
 }

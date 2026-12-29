@@ -8,6 +8,7 @@ import piexif from 'piexifjs'
 import sharp from 'sharp'
 import { small, sticksOut } from './controls'
 
+const shot = async (page: Page, name: string) => { if (process.env.SHOTS) await page.screenshot({ path: `${process.env.SHOTS}/${name}.png` }) }
 const LOCAL = fileURLToPath(new URL('../../.local/', import.meta.url))
 
 /** A photo with a date ('2024:11:05 10:00:00'), or without. */
@@ -217,9 +218,68 @@ for (const [width, height] of [[320, 568], [390, 844], [1440, 900]] as const) {
     await done(page)
     await expect(people(page).filter({ hasText: 'Ravi' })).toHaveText('Ravi 4')
     await fits()
+    // The words have the focus, and with one button left that stands beside them.
+    await expect(notice(page).getByText(/^4 photos from Ravi/)).toBeFocused()
+    await notice(page).getByRole('button', { name: 'Pick the best again' }).click()
+    await expect(notice(page)).toContainText('Picked again')
+    const [words, cross] = await Promise.all([notice(page).locator('p').boundingBox(), notice(page).getByRole('button', { name: 'Close this note' }).boundingBox()])
+    expect(cross!.y).toBeLessThan(words!.y + words!.height)
+    expect(cross!.x).toBeGreaterThanOrEqual(words!.x + words!.width - 1)
+    await shot(page, `picked-${width}`)
+
+    await page.getByText(/^Camera clocks/).click()
+    await page.getByRole('button', { name: 'Wrong date? Pixel 7 (Ravi)' }).click()
+    await fits()
+    await shot(page, `clock-${width}`)
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('button', { name: 'Wrong date? Pixel 7 (Ravi)' })).toBeFocused()
+
+    // A name as long as names may be widens nothing.
+    const long = 'Ravindranathan'.repeat(5).slice(0, 60), inside = async () => expect(await dialog(page).evaluate((d) => d.scrollWidth - d.clientWidth)).toBeLessThanOrEqual(0)
+    await people(page).filter({ hasText: 'Change names' }).click()
+    await expect(dialog(page).getByRole('heading', { name: 'Folders in your trip' })).toBeInViewport()
+    await shot(page, `names-${width}`)
+    await dialog(page).getByRole('button', { name: 'Change the name Ravi' }).click()
+    await dialog(page).getByLabel(/^Whose photos are in/).fill(long)
+    await dialog(page).getByRole('button', { name: 'Use this name' }).click()
+    await inside()
+    await dialog(page).getByLabel('Whose photos are they?').fill(long)
+    await inside()
+    await fits()
+    await shot(page, `long-${width}`)
+    await page.keyboard.press('Escape')
+    await expect(people(page).filter({ hasText: 'Change names' })).toBeFocused()
     await ctx.close()
   })
 }
+
+test('a quick double click copies, and a camera whose year was wrong is put right by one of its photos', async ({ page }) => {
+  test.setTimeout(90_000)
+  await page.addInitScript(() => {
+    const write = FileSystemWritableFileStream.prototype.write
+    FileSystemWritableFileStream.prototype.write = async function (...a) { if ((window as { slow?: boolean }).slow) await new Promise((r) => setTimeout(r, 200)); return write.apply(this, a) }
+  })
+  await start(page, { 'Goa 2024': await own(), phone: { 'a.jpg': await photo(20, '2021:11:04 10:00:00', 'Pixel 9'), 'b.jpg': await photo(80, '2021:11:05 11:00:00', 'Pixel 9'), 'c.jpg': await photo(140), 'd.jpg': await photo(200) } })
+  await open(page)
+  await page.evaluate(() => { (window as { slow?: boolean }).slow = true })
+  await ask(page, 'Ravi')
+  await expect(dialog(page)).toContainText("If Ravi's camera had the wrong date, copy all and correct it under Camera clocks.")
+  await expect(dialog(page).getByRole('checkbox')).toHaveCount(0)
+  await shot(page, 'wrong-date')
+  const all = (await dialog(page).getByRole('button', { name: /^Copy all 4/ }).boundingBox())!, [x, y] = [all.x + all.width / 2, all.y + all.height / 2]
+  await page.mouse.click(x, y)
+  await page.waitForTimeout(150)
+  await page.mouse.click(x, y, { clickCount: 2 })
+  await expect(notice(page)).toContainText('4 photos from Ravi. None are picked yet.')
+  await done(page)
+  await clocks(page)
+  await page.getByRole('button', { name: 'Wrong date? Pixel 9 (Ravi)' }).click()
+  await page.getByLabel('Its photo "a.jpg" says 4 Nov 2021. When was it taken?').fill('2024-11-04')
+  await shot(page, 'clock')
+  await page.getByRole('button', { name: 'Use this date' }).click()
+  await expect(page.getByLabel('Clock offset for Pixel 9 (Ravi)')).toHaveValue('+26304:00')
+  await expect(page.locator('.tb-pick__day-title')).toHaveText(['Day 1 · 4 Nov 2024', 'Day 2 · 5 Nov 2024', 'No date'])
+})
 
 /** Of files made here, as a phone's chooser hands them over. */
 const files = (all: Files) => Object.entries(all).map(([name, buffer]) => ({ name, mimeType: 'image/jpeg', buffer }))

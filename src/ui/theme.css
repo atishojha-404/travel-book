@@ -1226,7 +1226,17 @@ input[type='radio'] {
 
 .tb-someone {
   display: grid;
+  grid-template-columns: minmax(0, 1fr); /* a long name shortens instead of making it wider */
   gap: var(--tb-space-3);
+  overflow-wrap: anywhere;
+}
+
+.tb-someone > *,
+.tb-someone__inside > * {
+  min-width: 0;
+}
+
+.tb-someone-dialog {
   overflow-wrap: anywhere;
 }
 
@@ -1239,6 +1249,9 @@ input[type='radio'] {
 .tb-someone__choose {
   justify-self: start;
   max-width: 100%;
+  padding-block: var(--tb-space-1);
+  white-space: normal;
+  text-align: start;
 }
 
 .tb-someone .tb-start__readonly {
@@ -1259,6 +1272,7 @@ input[type='radio'] {
 
 .tb-someone__inside {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: var(--tb-space-2);
   min-width: 0;
   margin-top: var(--tb-space-5);
@@ -1294,13 +1308,21 @@ input[type='radio'] {
   flex: 1 1 14em;
 }
 
-/* The words above, and both buttons below them, so that neither gets a line of its own. */
+/* The words above, and both buttons below them, so that neither gets a line of its own. One button stays beside them. */
 @media (max-width: 599px) {
-  .tb-notice.tb-notice--someone p {
+  .tb-notice.tb-notice--someone:not(.tb-notice--pick) {
+    flex-wrap: nowrap;
+  }
+
+  .tb-notice.tb-notice--someone:not(.tb-notice--pick) p {
+    flex-basis: 0;
+  }
+
+  .tb-notice.tb-notice--pick p {
     flex-basis: 100%;
   }
 
-  .tb-notice.tb-notice--someone p ~ button:last-child {
+  .tb-notice.tb-notice--pick p ~ button:last-child {
     margin-left: auto;
   }
 }
@@ -2046,8 +2068,21 @@ input[type='radio'] {
   margin: var(--tb-space-1) 0 0;
 }
 
-.tb-pick__short {
-  width: 80px;
+.tb-pick__offset {
+  width: 104px; /* +26304:00, for a clock three years off */
+}
+
+.tb-pick__wrong {
+  display: grid;
+  gap: var(--tb-space-2);
+  margin-block: var(--tb-space-1) var(--tb-space-3);
+  font-size: var(--tb-fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.tb-pick__wrong .tb-input {
+  display: block;
+  margin-top: var(--tb-space-1);
 }
 
 .tb-pick__num {

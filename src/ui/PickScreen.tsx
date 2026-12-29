@@ -1,18 +1,19 @@
 // Pick screen: the trip's photos by day, auto-picked ones outlined; click to toggle. Photos with no date come after
 // them, to be put on a day (see PhotoDates), then the videos, dimmed (they are not used in the book). Also the per-day
 // pick target, camera clock corrections and the Build / Rebuild button.
-import { useEffect, useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react'
+import { useMemo, useRef, useState, type MouseEvent, type RefObject } from 'react'
 import { BookOpen, Check, ChevronDown, FileArchive, FolderOpen, GalleryHorizontalEnd, ImagePlus, UserPlus } from 'lucide-react'
 import { shortDate } from '../core/dates'
 import { applyLook } from '../core/bookLook'
-import { formatOffset, groupByDay, parseOffset, type MediaItem } from '../core/media'
+import { groupByDay, type MediaItem } from '../core/media'
 import type { Book } from '../core/model'
 import { homeTrimmed } from '../core/layout/routeMap'
 import { decidePhotos, howItStands } from '../core/choose'
-import { setCameraOffset, setKeepHome } from '../core/ops'
+import { setKeepHome } from '../core/ops'
 import type { Features } from '../core/score'
 import { cameraLabel, personOf } from '../core/whose'
 import { useArrangement } from './arrangement'
+import { CameraClock } from './CameraClock'
 import { ChooseView, SEEN_MS } from './ChooseView'
 import { Badge, Button } from './kit'
 import { chosenLook, FROM_FILE, FROM_FILE_LABEL, useSavedLooks } from './LooksDialog'
@@ -57,8 +58,8 @@ interface Props {
   onAddFiles?(): void
   /** The same from zips. */
   onAddZip?(): void
-  /** Adds a friend's photos to the trip, or says whose a folder in it is; from the button that is given. */
-  onAddSomeone?(): void
+  /** Adds a friend's photos to the trip, or says whose a folder in it is; from the button `from`. `atNames`: names are to be changed. */
+  onAddSomeone?(from: HTMLElement, atNames: boolean): void
   someoneButton?: RefObject<HTMLButtonElement | null>
 }
 
@@ -219,13 +220,13 @@ export function PickScreen({ items, others: allOthers = NO_ITEMS, videos: allVid
         {cameras.length > 0 && (
           <details className="tb-card tb-pick__panel">
             <summary>Camera clocks ({cameras.length})<ChevronDown className="tb-icon tb-pick__chevron" aria-hidden="true" /></summary>
-            <p className="tb-hint">If a camera&apos;s clock was off, enter the correction as hours:minutes (for example +1:30 or -0:45); photos are regrouped by the corrected time.</p>
-            {cameras.map((c) => <ClockField key={c} camera={c} />)}
+            <p className="tb-hint">If a camera&apos;s clock was off, enter the correction as hours:minutes (for example +1:30 or -0:45); photos are regrouped by the corrected time. If its date was wrong, press &quot;Wrong date?&quot; and say when a photo was taken.</p>
+            {cameras.map((c) => <CameraClock key={c} camera={c} items={items} />)}
           </details>
         )}
       </div>
-      {(onAddPhotos || onAddSomeone) && <div className="tb-pick__more">{onAddPhotos && <Button size="sm" icon={<ImagePlus />} onClick={onAddPhotos}>Add photos</Button>}{onAddFiles && <Button size="sm" icon={<FolderOpen />} onClick={onAddFiles}>Add from files</Button>}{onAddZip && <Button size="sm" icon={<FileArchive />} onClick={onAddZip}>Add from a zip</Button>}{onAddSomeone && <Button size="sm" ref={someoneButton} icon={<UserPlus />} onClick={onAddSomeone} disabled={busy}>Add someone&apos;s photos</Button>}</div>}
-      {folders && <PeopleRow folders={folders} paths={paths} shown={shown} onShow={setShown} onNames={onAddSomeone} busy={busy} />}
+      {(onAddPhotos || onAddSomeone) && <div className="tb-pick__more">{onAddPhotos && <Button size="sm" icon={<ImagePlus />} onClick={onAddPhotos}>Add photos</Button>}{onAddFiles && <Button size="sm" icon={<FolderOpen />} onClick={onAddFiles}>Add from files</Button>}{onAddZip && <Button size="sm" icon={<FileArchive />} onClick={onAddZip}>Add from a zip</Button>}{onAddSomeone && <Button size="sm" ref={someoneButton} icon={<UserPlus />} onClick={(e) => onAddSomeone(e.currentTarget, false)} disabled={busy}>Add someone&apos;s photos</Button>}</div>}
+      {folders && <PeopleRow folders={folders} paths={paths} shown={shown} onShow={setShown} onNames={onAddSomeone && ((from) => onAddSomeone(from, true))} busy={busy} />}
       <DatesStrip dates={dates} />
       <PhotoGrid label="Trip photos" sections={sections} itemKey={(c) => c.id} renderItem={renderCell} pinned={dates.active} colsRef={dates.cols}
         {...(phone ? { columns: sideways ? 6 : 3, scrollWith: screen } : {})} />
@@ -293,30 +294,6 @@ function StartFromLook() {
         </>
       )}
       <span className="tb-hint" role="status">{message}</span>
-    </div>
-  )
-}
-
-function ClockField({ camera }: { camera: string }) {
-  const { book, apply } = useBook()
-  const stored = book.cameraOffsetsMin[camera] ?? 0, label = cameraLabel(camera, book.folders)
-  const [text, setText] = useState(formatOffset(stored))
-  const [bad, setBad] = useState(false)
-  useEffect(() => { setText(formatOffset(stored)); setBad(false) }, [stored])
-  function commit() {
-    const m = parseOffset(text)
-    if (m === null) { setBad(true); return }
-    setBad(false)
-    apply(setCameraOffset(camera, m))
-    setText(formatOffset(m))
-  }
-  return (
-    <div className="tb-row tb-pick__clock">
-      <label className="tb-pick__field">{label}{' '}
-        <input className="tb-input tb-pick__short" aria-label={`Clock offset for ${label}`} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit}
-          onKeyDown={(e) => { if (e.key === 'Enter') commit() }} aria-invalid={bad} />
-      </label>
-      {bad && <span role="alert" className="tb-pick__error">Use hours:minutes, like +1:30 or -0:45</span>}
     </div>
   )
 }

@@ -34,7 +34,8 @@ photos one by one.
 
 **Picking.** On a day with room for it, each person with a good photo has at least one among the app's picks.
 
-**Clocks.** "Camera clocks" lists a camera once for each person: "Pixel 7", "Pixel 7 (Ravi)".
+**Clocks.** "Camera clocks" lists a camera once for each person: "Pixel 7", "Pixel 7 (Ravi)". A date that was wrong by days or
+years is put right with "Wrong date?": it names the camera's first photo and asks when that was taken.
 
 **The same photo twice.** An exact copy of a photo that is in the trip is not copied again: "3 were there already".
 
@@ -53,6 +54,11 @@ can choose one, and copies them in as "Add photos" does.
   When the trip has no dated photos, all are offered.
 - **A person here is a name on a folder**, not a crew member. The crew decides who gets a copy of the book.
 - **New photos are not picked by themselves**, as with "Add photos" today.
+- **In a book from before choices were noted, "Pick the best again" only adds.** Picks made by hand can't be told from the app's
+  there, so all of them stay, and the line says that, or that no day has room for more.
+- **Nobody's days are moved by somebody else's camera.** The trip's days, by which a friend's photos are offered, are those of
+  the owner's photos, and of all only when the owner's have none. A date in the name of a chat photo counts within the days of
+  that person's own photos, and for a friend's also within the owner's.
 - **The names are a fact about the trip**, like the photos: they reach every undo step and the draft at once, and a
   restored version keeps those the book has now. A name is changed or taken away where it was given, not by Undo. The
   photos stay.
@@ -86,6 +92,9 @@ can choose one, and copies them in as "Add photos" does.
 - On any error or cancel it aborts and never closes; the entry goes only if this call made it and it is still empty. So there
   is never a half photo. An empty one can stay only when the tab or computer stops; it counts as unfinished, is not
   scanned as a photo, and is filled the next time.
+- Paths are compared with accents written either way, as some drives give "José" back in another form than it was written in.
+- A draft is found again also when copying into an empty trip was cut off (it has a name, and photos are in that folder), and
+  when a friend's folder is gone but the trip's own photos are there.
 - **Google's small files stay with their photos.** When a photo that has one meets another photo of its name, that whole folder of the
   friend's goes into a new subfolder with its names unchanged ("Ravi/Goa 2/"); the one that has its photos already is
   used when it is added again. Only photos without a small file are given numbers.
@@ -123,6 +132,8 @@ can choose one, and copies them in as "Add photos" does.
 - The folder chosen is the trip's own or holds it: said, and nothing is added.
 - No photos in it, none from the trip's days, or all there already: said.
 - The name is empty, or already someone's: with a name in use, "Add to Ravi's photos?" and they go into the same folder.
+- A person's folder made by hand has a name the app may not write to, such as "Ravi: phone": said at once, with a name to give it.
+- Naming a folder that is inside changes the day of a chat photo: the number is said.
 - Photos that can't be read are left out and named. The book's limit on photos is checked before copying.
 - An export that runs goes on; adding waits for a save that runs.
 - The trip is deleted in another window meanwhile (browser trips): as for "Add photos".

@@ -171,9 +171,9 @@ export function Workspace({ assets, items: raw, videos, features, phase, autoPic
   // back finds again what sliding down left out.
   const oncePicked = useRef(new Set<string>())
   useEffect(() => { for (const id of book.picks) oncePicked.current.add(id) }, [book.picks])
+  const inTheRunning = () => offered(datedItems(scanned, { ...book, picks: [...new Set([...book.picks, ...oncePicked.current])] }), book.picks)
   const slide = (n: number, opts: ApplyOptions = { mergeKey: 'repick-slider' }) => {
-    const from = offered(datedItems(scanned, { ...book, picks: [...new Set([...book.picks, ...oncePicked.current])] }), book.picks)
-    apply(rePick(from, features, n), opts)
+    apply(rePick(inTheRunning(), features, n), opts)
     setSlid(true)
   }
   // Said beside the slider until it is moved: it replaces what was picked by hand before decisions were noted.
@@ -186,11 +186,26 @@ export function Workspace({ assets, items: raw, videos, features, phase, autoPic
   const oldPicks = useMemo(() => !autoPick && isRead && pickedByHand(choices, features, told, book), [isRead]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // A friend's photos: adding them, and what came of it, with the way to have them among the picks.
-  const [someoneOpen, setSomeoneOpen] = useState(false)
+  const [someoneOpen, setSomeoneOpen] = useState<'add' | 'names' | null>(null)
   const someoneButton = useRef<HTMLButtonElement>(null)
   const [someone, setSomeone] = useState<SomeoneNotice | null>(null)
   const someoneText = useRef<HTMLParagraphElement>(null)
+  // When it closes the focus goes to what came of it, as the button is out of use while new photos are read; else to the
+  // button it was opened from, which is gone when the last name is.
+  const someoneFrom = useRef<HTMLElement | null>(null)
+  const someoneBack = useMemo(() => ({ get current() { return someoneText.current ?? (someoneFrom.current?.isConnected ? someoneFrom.current : someoneButton.current) } }), [])
+  // Picks changed by hand before the book noted that can't be told from the app's: until the slider has replaced them all
+  // of them stay, also when that was undone.
+  const picksThen = useRef<readonly string[]>([])
+  useEffect(() => { if (isRead) picksThen.current = book.picks }, [isRead]) // eslint-disable-line react-hooks/exhaustive-deps
   function pickAgain() {
+    if (oldPicks && (!slid || picksThen.current.every((id) => picks.has(id)))) {
+      const op = rePick(inTheRunning(), features, perDay, { keepPicks: true }), more = op(book).picks.length > book.picks.length
+      if (more) apply(op)
+      someoneText.current?.focus()
+      setSomeone({ text: more ? 'Picked again: all your picks stayed, and the best photos were added where a day has room.' : 'No day has room for more, so your picks stayed as they are. To add a photo, press it.', came: false })
+      return
+    }
     slide(perDay, {}) // a step of its own
     someoneText.current?.focus() // the button goes
     setSomeone({ text: 'Picked again: the best photos of each day, and one of each person where a day has room. What you chose yourself stayed.', came: false })
@@ -354,7 +369,7 @@ export function Workspace({ assets, items: raw, videos, features, phase, autoPic
           </div>
         )}
         {someone && (
-          <div data-testid="someone-notice" className="tb-notice tb-notice--someone">
+          <div data-testid="someone-notice" className={`tb-notice tb-notice--someone${someone.came ? ' tb-notice--pick' : ''}`}>
             <p ref={someoneText} tabIndex={-1} role="status">{someone.text}</p>
             {someone.came && <Button size="sm" onClick={pickAgain} disabled={busy}>Pick the best again</Button>}
             <IconButton size="sm" label="Close this note" icon={<X />} onClick={() => setSomeone(null)} />
@@ -369,7 +384,7 @@ export function Workspace({ assets, items: raw, videos, features, phase, autoPic
             <PickScreen items={choices} others={others} videos={videos} features={features} perDay={perDay} busy={busy || findingPlaces} hasPages={hasPages}
               onPerDay={(n) => { setPerDay(n); slide(n) }} oldPicks={oldPicks && !slid && !begun(book)}
               onBuild={() => (hasPages ? setConfirmRebuild(true) : build())} onTrim={changeTrim} onAddPhotos={onAddPhotos} onAddFiles={onAddFiles} onAddZip={onAddZip}
-              onAddSomeone={folder && (folder.device ? onKeep : onCopied) ? () => { setSomeone(null); setSomeoneOpen(true) } : undefined} someoneButton={someoneButton} />
+              onAddSomeone={folder && (folder.device ? onKeep : onCopied) ? (from, atNames) => { someoneFrom.current = from; setSomeone(null); setSomeoneOpen(atNames ? 'names' : 'add') } : undefined} someoneButton={someoneButton} />
           )}
           {tab === 'crew' && <CrewScreen items={items} />}
           {tab === 'edit' && hasPages && <Editor clip={clip} onClip={setClip} assets={assets} items={items} initialSpread={spread} onSpreadChange={setSpread}
@@ -386,8 +401,8 @@ export function Workspace({ assets, items: raw, videos, features, phase, autoPic
             onRestored={(info) => setRestored((r) => ({ info, n: (r?.n ?? 0) + 1 }))} />
         )}
         {someoneOpen && folder && (
-          <AddSomeone folder={folder} scanned={raw} items={items} onCopied={onCopied} onKeep={onKeep} saving={projectState === 'saving'} returnFocusTo={someoneButton}
-            onClose={() => setSomeoneOpen(false)} onDone={(n) => { setSomeone(n); setSomeoneOpen(false) }} />
+          <AddSomeone folder={folder} scanned={raw} items={items} onCopied={onCopied} onKeep={onKeep} saving={projectState === 'saving'} atNames={someoneOpen === 'names'} returnFocusTo={someoneBack}
+            onClose={() => setSomeoneOpen(null)} onDone={(n) => { setSomeone(n); setSomeoneOpen(null) }} />
         )}
         {creditsOpen && <CreditsDialog opener={creditsOpener} onClose={() => setCreditsOpen(false)} />}
         {askStop && (

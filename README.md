@@ -132,7 +132,8 @@ app; the browser asks whether to delete its data as well.
 
 1. **Open trip folder** and choose the folder with your photos (JPG, PNG, HEIC and DNG previews).
 2. **Pick**: the app suggests the best photos (sharp, well exposed, no near-duplicates). Toggle
-   photos, move the target slider, and fix camera clock offsets if a camera was off.
+   photos, move the target slider, and fix camera clock offsets if a camera was off. When its date was wrong, press
+   **Wrong date?** and say when one photo was taken.
    - **Go through photos one by one** shows each photo large. **Keep** or **Skip** it, with a swipe (right
      keeps, left skips) or the arrow keys, and **Undo last** when it was the wrong one. Of photos that look alike you
      choose the best together (keys 1 to 9, then Enter). Skipping only leaves a photo out of the book.
@@ -152,7 +153,8 @@ app; the browser asks whether to delete its data as well.
      offers the photos from the days of your trip first; what you choose is copied into a folder of theirs in your trip
      folder, so the stick can go back. A photo that is in the trip already is not copied again.
      - They are not picked by themselves: press **Pick the best again**, which keeps every choice you made. On a day with
-       room, each person with a good photo has at least one.
+       room, each person with a good photo has at least one. (In a book from before December 2026 it keeps all picks and
+       only adds.)
      - The row above the photos shows everyone's or one person's. **Camera clocks** has a friend's camera apart from yours.
      - Is a friend's folder in the trip folder already? Press **Whose?** beside it in the same place. There you also change a
        name or take it away; the photos stay.

@@ -3,11 +3,12 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('idb-keyval', () => import('./idb-maps'))
-import type { Book } from '../../src/core/model'
+import { newBook, type Book } from '../../src/core/model'
 import { parseProject, toJson } from '../../src/core/serialize'
 import { copyPhotos } from '../../src/platform/copyPhotos'
 import { createTrip, deleteTrip, getTrip, type DeviceTrip } from '../../src/platform/trips'
 import * as trips from '../../src/platform/trips'
+import { cacheThumb, thumbKey } from '../../src/platform/store'
 import { App } from '../../src/ui/App'
 import { Disk } from '../fixtures/disk'
 import { dbs, del, reset, trouble } from './idb-maps'
@@ -57,7 +58,8 @@ describe('adding someone\'s photos', () => {
     expect(await notice()).toContain('2 photos from Ravi. 1 was there already. None are picked yet.')
     expect(Object.keys(await trip.all()).sort()).toEqual([day(5), day(6), `Ravi/DCIM/${day(5, '120000')}`, 'Ravi/beach.jpg'])
     expect(people()).toEqual(['Everyone 4', 'Ravi 2', 'No name 2', 'Change names'])
-    expect(document.activeElement).toBe(button("Add someone's photos"))
+    // The button is out of use while the new photos are read, so the words get the focus.
+    expect(document.activeElement?.textContent).toContain('2 photos from Ravi.')
     fireEvent.click(button(/^Ravi 2$/))
     expect(screen.getByRole('button', { name: `Ravi/DCIM/${day(5, '120000')}, from Ravi, date from the file name, not picked` })).toBeTruthy()
     expect(screen.queryByRole('button', { name: new RegExp(`^${day(6)}`) })).toBeNull()
@@ -124,6 +126,86 @@ describe('adding someone\'s photos', () => {
     await notice()
     expect(Object.keys(await trip.all())).toContain(`Ravi 2/${day(5, '120000')}`)
   })
+  it('what was found is what the heading that has the focus is described by', async () => {
+    render(<App />)
+    await openTrip(new Disk({ [day(5)]: 'mine' }))
+    await ask('Ravi', new Disk({ [day(5, '120000')]: 'his', 'IMG_20210303_101500.jpg': 'old' }))
+    await within(dialog()).findByText(/Ravi's folder has 2 photos/)
+    const by = document.getElementById(document.activeElement!.getAttribute('aria-describedby')!)!
+    expect(document.activeElement!.textContent).toBe("Ravi's photos")
+    expect(by.textContent).toMatch(/Ravi's folder has 2 photos.*They are copied into "Goa 2024\/Ravi"/)
+  })
+  it('a second press of a quick double one does not stop the copying', async () => {
+    const trip = new Disk({ [day(5)]: 'mine' }), friend = new Disk(Object.fromEntries([1, 2, 3].map((n) => [day(5, `12000${n}`), `his ${n}`])))
+    render(<App />)
+    await openTrip(trip)
+    await ask('Ravi', friend)
+    const go = await within(dialog()).findByRole('button', { name: 'Copy the 3' })
+    let second: HTMLElement | null = null
+    trip.before = async (s) => { if (s === 'close' && !second) { second = within(dialog()).getByRole('button', { name: 'Stop' }); const at = { detail: 2, clientX: 101, clientY: 100 }; fireEvent.mouseDown(second, at); fireEvent.mouseUp(second, at); fireEvent.click(second, at) } }
+    fireEvent.click(go, { detail: 1, clientX: 100, clientY: 100 })
+    expect(await notice()).toContain('3 photos from Ravi. None are picked yet.')
+    expect(second).not.toBeNull()
+  })
+  it('a folder whose name the app cannot write to: said before anything is looked at', async () => {
+    const trip = new Disk({ [day(5)]: 'mine', [`Ravi: phone/${day(6)}`]: 'his' })
+    render(<App />)
+    await openTrip(trip)
+    await waitFor(() => expect(button("Add someone's photos").disabled).toBe(false))
+    fireEvent.click(button("Add someone's photos"))
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Say whose photos are in Ravi: phone' }))
+    fireEvent.change(within(dialog()).getByLabelText(/^Whose photos are in/), { target: { value: 'Ravi' } })
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Use this name' }))
+    fireEvent.change(within(dialog()).getByLabelText('Whose photos are they?'), { target: { value: 'Ravi' } })
+    fireEvent.click(within(dialog()).getByRole('button', { name: "Choose Ravi's folder" }))
+    expect(within(dialog()).getByRole('alert').textContent).toBe('The app can\'t add photos to "Ravi: phone", as not every computer takes that name for a folder. Give the folder a plain name, such as "Ravi phone", and open the trip again. Its photos stay Ravi\'s.')
+    expect(dialog().textContent).not.toContain('They go into the same folder')
+    expect((window as unknown as { showDirectoryPicker: { mock: { calls: unknown[] } } }).showDirectoryPicker.mock.calls).toHaveLength(1)
+  })
+  it('on a drive that takes accents apart they are his, at once and the next day', async () => {
+    const trip = new Disk({ [day(5)]: 'mine' }); trip.apart = true
+    render(<App />)
+    await openTrip(trip)
+    await ask('Jos\u00e9', new Disk({ [day(5, '120000')]: 'his', [day(6)]: 'his too' }))
+    fireEvent.click(await within(dialog()).findByRole('button', { name: 'Copy the 2' }))
+    expect(await notice()).toContain('2 photos from Jos\u00e9.')
+    expect(people()).toEqual(['Everyone 3', 'Jos\u00e9 2', 'No name 1', 'Change names'])
+    fireEvent.click(button('Change names'))
+    expect(within(dialog()).getAllByTestId('trip-folder').map((r) => r.querySelector('span')!.textContent)).toEqual(['Jos\u00e9, 2 photos'])
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Close' }))
+    await waitFor(() => expect(drafts().filter((b) => b.photos.length === 3)).not.toEqual([]), { timeout: 3000 })
+    cleanup()
+    pick(trip, 'Goa 2024')
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Open trip folder' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue where you left off' }))
+    await screen.findByTestId('people')
+    expect(people()).toEqual(['Everyone 3', 'Jos\u00e9 2', 'No name 1', 'Change names'])
+  })
+  it('cut off in a trip without photos of its own, the name is there at the next opening', async () => {
+    const trip = new Disk({ 'notes.txt': 'x' }), friend = new Disk({ [day(5, '110000')]: 'a', [day(5, '120000')]: 'bb', [day(5, '130000')]: 'ccc' })
+    render(<App />)
+    await openTrip(trip)
+    let n = 0, free = () => {}
+    trip.before = (s) => (s === 'open' && ++n === 3 ? new Promise((_r, no) => { free = () => no(new DOMException('', 'AbortError')) }) : undefined) // the computer stops here
+    await ask('Ravi', friend)
+    fireEvent.click(await within(dialog()).findByRole('button', { name: 'Copy all 3' }))
+    await waitFor(() => expect(n).toBe(3))
+    const files = await trip.all(), kept = new Map([...dbs].map(([k, m]) => [k, new Map(m)]))
+    cleanup(); reset(); for (const [k, m] of kept) dbs.set(k, m)
+    free()
+    const again = new Disk(files)
+    pick(again, 'Goa 2024')
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Open trip folder' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue where you left off' }))
+    await waitFor(() => expect(screen.getByTestId('status').dataset.phase).toBe('done'))
+    expect(people().slice(0, 2)).toEqual(['Everyone 2', 'Ravi 2'])
+    await ask('Ravi', friend)
+    fireEvent.click(await within(dialog()).findByRole('button', { name: 'Copy the photo' }))
+    await notice()
+    expect(Object.keys(await again.all()).filter((p) => p.endsWith('.jpg')).every((p) => p.startsWith('Ravi/'))).toBe(true)
+  })
   it('the first photos of a trip can be a friend\'s', async () => {
     const trip = new Disk({ 'notes.txt': 'x' })
     render(<App />)
@@ -167,6 +249,50 @@ describe('folders that are in the trip already', () => {
     inside(d, 'Ravi')
     fireEvent.click(within(dialog()).getByRole('button', { name: "Choose Meera's folder" }))
     await within(dialog()).findByText("This folder is already in your trip, and its photos are shown as Ravi's.")
+  })
+  it('one inside the folder of the person whose name was typed', async () => {
+    const d = new Disk({ [day(5)]: 'mine', [`Ravi/DCIM/${day(6)}`]: 'his' })
+    render(<App />)
+    await openTrip(d)
+    await ask('Ravi')
+    inside(d, 'Ravi')
+    fireEvent.click(within(dialog()).getByRole('button', { name: "Choose Ravi's folder" }))
+    fireEvent.click(await within(dialog()).findByRole('button', { name: "Show as Ravi's" }))
+    await ask('Ravi')
+    next.push(async () => (await d.handle('Goa 2024').getDirectoryHandle('Ravi')).getDirectoryHandle('DCIM'))
+    fireEvent.click(within(dialog()).getByRole('button', { name: "Choose Ravi's folder" }))
+    await within(dialog()).findByText("This folder is already in your trip, and its photos are shown as Ravi's.")
+  })
+  it('"Change names" starts at the folders, and gets the focus back', async () => {
+    render(<App />)
+    await openTrip(trip())
+    await waitFor(() => expect(button("Add someone's photos").disabled).toBe(false))
+    fireEvent.click(button("Add someone's photos"))
+    expect(document.activeElement).toBe(dialog())
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Say whose photos are in Ravi' }))
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Use this name' }))
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Close' }))
+    expect(document.activeElement).toBe(button("Add someone's photos"))
+    fireEvent.click(button('Change names'))
+    expect(document.activeElement).toBe(within(dialog()).getByRole('heading', { name: 'Folders in your trip' }))
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(document.activeElement).toBe(button('Change names'))
+    // With the last name the row goes, and that button with it.
+    fireEvent.click(button('Change names'))
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Change the name Ravi' }))
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Take the name away' }))
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Close' }))
+    expect(document.activeElement).toBe(button("Add someone's photos"))
+  })
+  it('says when a name moves photos to another day', async () => {
+    // The chat photo has its day from between those of Ravi's camera, until they are known as his.
+    render(<App />)
+    await openTrip(new Disk({ [day(5)]: 'mine', 'IMG-20241107-WA0001.jpg': 'sent', [`Ravi/${day(8)}`]: 'his' }))
+    await waitFor(() => expect(button("Add someone's photos").disabled).toBe(false))
+    fireEvent.click(button("Add someone's photos"))
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Say whose photos are in Ravi' }))
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Use this name' }))
+    expect(dialog().textContent).toContain('The photos in "Ravi" are shown as Ravi\'s. 1 photo is on another day now, or has none.')
   })
   it('the trip folder itself, and one that holds it', async () => {
     const d = new Disk({ [`Goa/${day(5)}`]: 'mine' })
@@ -218,6 +344,52 @@ describe('folders that are in the trip already', () => {
     expect(dialog().textContent).toContain('into "Goa 2024"')
     expect(within(dialog()).queryByLabelText('Whose photos are they?')).toBeNull()
     expect(within(dialog()).getByRole('button', { name: 'Say whose photos are in Ravi' })).toBeTruthy()
+  })
+})
+
+describe('"Pick the best again" in a book from before decisions were noted', () => {
+  const names = Array.from({ length: 12 }, (_, i) => day(5, `${10 + i}0000`)), files = Object.fromEntries(names.map((n, i) => [n, 'mine ' + 'x'.repeat(i)]))
+  const hash = (i: number) => BigInt.asUintN(64, 0x9e3779b97f4a7c15n * BigInt(i + 1)).toString(16).padStart(16, '0')
+  async function old(picks: string[], friend: string, meanwhile = () => {}) {
+    const his = `Ravi/${friend}`, all = { ...files, [his]: 'a' }
+    for (const [i, n] of Object.keys(all).entries()) await cacheThumb(thumbKey('Goa 2024', { relPath: n, size: all[n].length }), { id: n, dataUrl: 'data:,t', width: 100, height: 75, features: { sharpness: 100 + i * 200, meanLuma: 110, clipped: 0, dhash: hash(i), isScreenshot: false } })
+    const book: Book = { ...newBook('Goa', 'A'), photos: names.map((n) => ({ id: n, relPath: n, size: files[n].length, takenAt: null })), picks }
+    pick(new Disk({ ...files, 'travelbook.json': toJson(book) }), 'Goa 2024')
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Open trip folder' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue where you left off' }))
+    await waitFor(() => expect(screen.getByTestId('status').dataset.phase).toBe('done'))
+    expect(document.body.textContent).toContain('in an earlier version of the app')
+    await ask('Ravi', new Disk({ [friend]: 'a' }))
+    fireEvent.click(await within(dialog()).findByRole('button', { name: 'Copy the photo' }))
+    await notice()
+    await waitFor(() => expect(button('Pick the best again').disabled).toBe(false))
+    meanwhile()
+    fireEvent.click(button('Pick the best again'))
+    return (await notice()).replace(/\s+/g, ' ')
+  }
+  const picked = () => [...names, ...[5, 6].map((d) => `Ravi/${day(d, '090000')}`)].filter((n) => screen.queryByRole('button', { name: new RegExp(`^${n.replace('.', '\\.')}.*, picked$`) }))
+  it('keeps the picks there are, and adds to them', async () => {
+    const text = await old(names.slice(0, 3), day(6, '090000'))
+    expect(picked()).toEqual([...names.slice(0, 3), `Ravi/${day(6, '090000')}`])
+    expect(text).toContain('Picked again: all your picks stayed, and the best photos were added where a day has room.')
+    expect(document.body.textContent).toContain('in an earlier version of the app')
+  })
+  it('says so when no day had room', async () => {
+    expect(await old(names.slice(0, 3), day(5, '090000'))).toContain('No day has room for more, so your picks stayed as they are. To add a photo, press it.')
+    expect(picked()).toEqual(names.slice(0, 3))
+  })
+  const slide = () => { fireEvent.change(screen.getByRole('slider', { name: /Photos per day/ }), { target: { value: '4' } }); expect(picked()).not.toEqual(expect.arrayContaining(names.slice(0, 3))) }
+  it('also after the slider was moved and that was undone', async () => {
+    await old(names.slice(0, 3), day(6, '090000'), () => { slide(); fireEvent.click(button('Undo')); expect(picked()).toEqual(names.slice(0, 3)) })
+    expect(picked()).toEqual([...names.slice(0, 3), `Ravi/${day(6, '090000')}`])
+  })
+  it('and one that was pressed since stays with them', async () => {
+    await old(names.slice(0, 3), day(6, '090000'), () => fireEvent.click(button(new RegExp(`^${names[5]}`))))
+    expect(picked()).toEqual([...names.slice(0, 3), names[5], `Ravi/${day(6, '090000')}`])
+  })
+  it('once the slider has picked, its picks are the app\'s', async () => {
+    expect(await old(names.slice(0, 3), day(6, '090000'), slide)).toContain('What you chose yourself stayed.')
   })
 })
 

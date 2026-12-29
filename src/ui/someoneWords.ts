@@ -34,9 +34,9 @@ export interface Offer {
 /** What can be copied of what was found. `undated`: those without a date too. */
 export function offerOf(f: Found, undated: boolean): Offer {
   const every = both(f.near, f.undated, f.far), n = every.photos.length
-  // Without days of the trip to go by there is nothing to choose.
-  const asks = !!f.tripDays && f.undated.photos.length > 0 && f.undated.photos.length < n
-  const first = !f.tripDays || !(f.near.photos.length || f.far.photos.length) ? null : undated && asks ? both(f.near, f.undated) : f.near
+  // Without days of the trip to go by, or any photo from them, there is nothing to choose.
+  const asks = !!f.tripDays && f.near.photos.length > 0 && f.undated.photos.length > 0 && f.undated.photos.length < n
+  const first = !f.tripDays || !f.near.photos.length ? null : undated && asks ? both(f.near, f.undated) : f.near
   const main = first && first.photos.length > 0 && first.photos.length < n ? { files: first.photos, label: `Copy the ${first.photos.length === 1 ? 'photo' : count(first.photos.length)}` } : null
   const all = n ? { files: every.photos, label: n === 1 ? 'Copy the photo' : main ? `Copy all ${count(n)} (${sizeText(every.bytes)})` : `Copy ${f.near.photos.length === n && f.tripDays ? 'the' : 'all'} ${count(n)}` } : null
   return { main, all, undated: asks ? f.undated.photos.length : 0, size: sizeText((main && first ? first : every).bytes) }
@@ -55,8 +55,8 @@ export function foundWords(name: string, f: Found): string {
     friendDays && undated.photos.length > 0 && `${count(undated.photos.length)} ${undated.photos.length === 1 ? 'has' : 'have'} no date.`,
   ].filter(Boolean).join(' ')
 }
-/** None is from the trip's days, and some are from others: perhaps for a wrong clock. */
-export const wrongDays = (f: Found): boolean => !!f.tripDays && !f.near.photos.length && f.far.photos.length > 0
+/** None is from the trip's days, not even of those that are in the trip already, and some are from others: perhaps for a wrong clock. */
+export const wrongDays = (f: Found): boolean => !!f.tripDays && !f.near.photos.length && !f.sameNear && f.far.photos.length > 0
 
 /** What stays behind. */
 export function leftWords(f: Found): string {

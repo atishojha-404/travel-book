@@ -51,6 +51,7 @@ describe('the page and its worker', () => {
     o.start(); await until(() => expect(idles).toBe(1)); expect(registered).toEqual([])
     go(); await until(() => expect(o.state().kind).toBe('getting'))
     expect(registered).toEqual([[`${SCOPE}sw.js`, { scope: SCOPE, updateViaCache: 'none' }]])
+    await until(() => expect(idles).toBe(2)) // before it waits, `go` would let nothing on
     go(); await until(() => expect(idles).toBe(3)); go()
     expect(o.state().kind).toBe('getting') // from the first, long step on
     await until(() => expect(o.state().kind).toBe('ready'))

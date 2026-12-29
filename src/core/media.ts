@@ -8,7 +8,9 @@ export interface MediaItem {
   size: number
   kind: 'jpg' | 'png' | 'heic' | 'dng'
   takenAt: string | null // what the file itself says: local wall-clock, YYYY-MM-DDTHH:mm:ss, no timezone
-  camera: string | null
+  camera: string | null // below a named folder, with its path before it (see ./whose)
+  /** The path of the named folder it is below (see ./whose). */
+  from?: string
   orientation: number
   width: number
   height: number

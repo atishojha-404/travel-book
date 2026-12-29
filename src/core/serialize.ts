@@ -16,6 +16,7 @@ import { MOOD, PIECE_FIELDS, WEATHER } from './pieces'
 import { MAX_TRIM_MM, MIN_TRIM_MM, PRINT_MARGIN_LIMITS, PRINT_SHOP_LIMITS, SIZE_PT_LIMITS } from './units'
 import { repairPanoramas } from './layout/panorama'
 import { cleanPrinter, lookPrinter, printerForTrim } from './printerChoice'
+import { cleanFolders } from './whose'
 
 export class InvalidProject extends Error {
   constructor(message: string) {
@@ -34,7 +35,7 @@ export interface ToJsonOptions { savedAt?: string; userStickerData?: Record<stri
 // ---- writing ---------------------------------------------------------------------------------------
 
 const TOP_ORDER = [
-  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'cover', 'backCover', 'trim', 'bleed', 'safe', 'gutterSafe', 'copyNameOnCover', 'printShop', 'homePrint', 'printer', 'pageLook', 'lang', 'langReady', 'keepHome', 'choosing',
+  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'cover', 'backCover', 'trim', 'bleed', 'safe', 'gutterSafe', 'copyNameOnCover', 'printShop', 'homePrint', 'printer', 'pageLook', 'lang', 'langReady', 'keepHome', 'choosing', 'folders',
   'photos', 'picks', 'crew', 'pages', 'cameraOffsetsMin', 'userStickers', 'userStickerData',
 ]
 const FIRST = ['id', 'type', 'kind']
@@ -564,9 +565,9 @@ export function parseProject(text: string): Project {
   }
   if (v !== 1) fail('"version" is missing or not 1')
   const { userStickerData } = raw
-  const { userStickerData: _omit, pages: _pages, cover: _cover, backCover: _back, ...rest } = raw
-  void _omit; void _pages; void _cover; void _back
-  checkStrings(rest) // pages: per element, in readPages; the covers: field by field, below
+  const { userStickerData: _omit, pages: _pages, cover: _cover, backCover: _back, folders: _folders, ...rest } = raw
+  void _omit; void _pages; void _cover; void _back; void _folders
+  checkStrings(rest) // pages: per element, in readPages; the covers and folders: field by field, below
   validate(raw)
   const data = readStickerData(userStickerData)
   const printShop = cleanPrintShop(raw.printShop)
@@ -592,6 +593,9 @@ export function parseProject(text: string): Project {
   const choosing = cleanChoosing(raw.choosing)
   if (choosing) book.choosing = choosing
   else delete book.choosing
+  const folders = cleanFolders(raw.folders)
+  if (folders) book.folders = folders
+  else delete book.folders
   for (const p of raw.pages as Record<string, unknown>[]) {
     if (isStr(p.id) && p.id.length > LIMITS.stringChars) fail('it contains a text that is far too long')
   }

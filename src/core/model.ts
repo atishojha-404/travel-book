@@ -153,6 +153,8 @@ export interface CoverMeasure { pages: number; w: Mm; h: Mm; spineMm?: Mm; cover
  * said that this page size, which the app's rules don't list, is from the printer's own page.
  */
 export interface BookPrinter { id: string; kind?: string; rules?: number; size?: { w: Mm; h: Mm }; measures?: CoverMeasure[] }
+/** The photos below a folder of the trip are this person's. `path` ends in one '/', such as `Ravi/` (see ./whose). */
+export interface PersonFolder { path: string; name: string }
 export interface Book {
   version: 1; title: string; author: string; dateRange: [string, string] | null
   theme: StyleId; cover?: CoverChoice; backCover?: BackChoice; trim: { w: Mm; h: Mm; preset: string }; bleed: Mm; safe: Mm; gutterSafe: Mm
@@ -169,6 +171,8 @@ export interface Book {
   /** The maps keep the start and end of the trip near the first photo; absent leaves home off them. */
   keepHome?: true
   choosing?: Choosing
+  /** Whose photos are below which folder; absent when nobody is named. */
+  folders?: PersonFolder[]
   photos: PhotoRef[]; picks: string[]; crew: CrewMember[]; pages: Page[]
   cameraOffsetsMin: Record<string, number>; userStickers: { id: string; relPath: string }[]
 }

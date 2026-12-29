@@ -81,11 +81,11 @@ export function bestOf(ids: readonly string[], feats: ReadonlyMap<string, Featur
 }
 
 export interface Standing {
-  /** How many the person kept, skipped, and has not decided on; among photos with a day, but that a skipped one stays skipped without. */
+  /** How many the person kept, skipped, and has not decided on: a photo that was decided on counts also when it has lost its day since. */
   kept: number; skipped: number; left: number
-  /** How many days have photos, and how many other photos have no day. */
+  /** How many days have photos, and how many photos have no day, kept ones too, but not those skipped. */
   days: number; undated: number
-  /** How many were kept, by date. */
+  /** How many were kept, by date; those without a day are not in it. */
   keptOn: ReadonlyMap<string, number>
   /** What else is in the book: the app's picks and the days (numbers) they are from, and how many were put on a day by hand and not looked at since. */
   others: { app: string[]; days: number[]; byHand: number }
@@ -97,7 +97,12 @@ export function howItStands(days: readonly Day[], book: Book): Standing {
   const keptOn = new Map<string, number>(), app: string[] = [], appDays: number[] = []
   let kept = 0, skipped = 0, left = 0, undated = 0, count = 0, hand = 0
   for (const { date, day, items } of days) {
-    if (date === 'undated') { undated = items.filter((i) => !m.skipped(i.id)).length; skipped += items.length - undated; continue }
+    if (date === 'undated') {
+      undated = items.filter((i) => !m.skipped(i.id)).length
+      skipped += items.length - undated
+      kept += items.filter((i) => m.decided.get(i.id) && m.picked.has(i.id)).length
+      continue
+    }
     count++
     for (const { id } of items) {
       if (m.skipped(id)) skipped++

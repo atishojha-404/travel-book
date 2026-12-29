@@ -53,7 +53,7 @@ interface Props {
   /** Some picks were changed by hand before the book noted that. */
   oldPicks?: boolean
   /** What such a book notes of its picks together with the first decision. */
-  noteOld?: Op
+  noteOld?(b: Book, origin?: number): Book
   /** Chooses more photos, for a trip whose photos were chosen. */
   onAddPhotos?(): void
   /** The same from the file chooser, where that is another one. */

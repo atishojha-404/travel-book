@@ -51,7 +51,11 @@ describe('what a folder has', () => {
     expect(labels(found(120, 14, 0))).toEqual(['Copy the 120', 'Copy all 134 (536 MB)', 14, '480 MB'])
     expect(labels(found(120, 14, 0), true)).toEqual([undefined, 'Copy all 134', 14, '536 MB'])
     expect(labels(found(0, 0, 30))).toEqual([undefined, 'Copy all 30', 0, '120 MB'])
-    expect(labels(found(0, 2, 2))).toEqual([undefined, 'Copy all 4', 0, '16 MB'])
+    // Those of the trip's days are there already; else the camera may have been wrong, and all go first.
+    expect(labels(found(0, 14, 1266, { same: 120, sameNear: 120 }))).toEqual(['Copy the 14 without a date', 'Copy all 1,280 (5.1 GB)', 0, '56 MB'])
+    expect(labels(found(0, 14, 1266))).toEqual(['Copy the 14 without a date', 'Copy all 1,280 (5.1 GB)', 0, '5.1 GB'])
+    expect(labels(found(0, 1, 1, { same: 1, sameNear: 1 }))).toEqual(['Copy the photo without a date', 'Copy all 2 (8 MB)', 0, '4 MB'])
+    expect(labels(found(0, 2, 2, { tripDays: null }))).toEqual([undefined, 'Copy all 4', 0, '16 MB'])
     expect(labels(found(0, 14, 0))).toEqual([undefined, 'Copy all 14', 0, '56 MB'])
     expect(labels(found(3, 2, 0, { tripDays: null }))).toEqual([undefined, 'Copy all 5', 0, '20 MB'])
     expect(labels(found(1, 0, 0))).toEqual([undefined, 'Copy the photo', 0, '4 MB'])

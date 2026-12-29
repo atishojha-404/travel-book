@@ -340,14 +340,14 @@ export function AddSomeone({ folder, scanned, items, onCopied, onKeep, saving, a
       )
     }
     if (step.at === 'found') {
-      const { found, to } = step, offer = offerOf(found, undated), left = leftWords(found)
+      const { found, to } = step, offer = offerOf(found, undated), left = leftWords(found), wrong = wrongDays(found)
       return (
         <>
           {heading(`${called}'s photos`, 'someone-about')}
           <div className="tb-someone">
             <div id="someone-about" className="tb-someone">
               <p>{foundWords(called, found)}</p>
-              {wrongDays(found) && <Callout tone="info">If {called}&apos;s camera had the wrong date, copy all and correct it under Camera clocks.</Callout>}
+              {wrong && <Callout tone="info">If {called}&apos;s camera had the wrong date, copy all and correct it under Camera clocks.</Callout>}
               {step.renamed && <Callout tone="warning">Something in your trip folder has that name by now, so the folder has another one. Nothing is copied yet.</Callout>}
               <p>They are copied into {folder.device ? 'this browser' : <strong>&quot;{folder.name}/{plain(to.path)}&quot;</strong>} ({offer.size}){folder.device ? ', beside the other photos of this trip' : ''}. {called}&apos;s own folder is not changed.</p>
               {left && <p className="tb-hint">{left}</p>}
@@ -361,8 +361,8 @@ export function AddSomeone({ folder, scanned, items, onCopied, onKeep, saving, a
           </div>
           <div className="tb-dialog-actions">
             <Button onClick={onClose}>Cancel</Button>
-            {offer.all && <Button variant={offer.main ? 'secondary' : 'primary'} onClick={(e) => pressCopy(e, offer.all!.files, step)}>{offer.all.label}</Button>}
-            {offer.main && <Button variant="primary" onClick={(e) => pressCopy(e, offer.main!.files, step)}>{offer.main.label}</Button>}
+            {offer.all && <Button variant={offer.main && !wrong ? 'secondary' : 'primary'} onClick={(e) => pressCopy(e, offer.all!.files, step)}>{offer.all.label}</Button>}
+            {offer.main && <Button variant={wrong ? 'secondary' : 'primary'} onClick={(e) => pressCopy(e, offer.main!.files, step)}>{offer.main.label}</Button>}
           </div>
         </>
       )
@@ -423,7 +423,7 @@ function Offered({ names, chosen, onChoose }: { names: string[]; chosen: string;
 function FoldersInside({ scanned, onName }: { scanned: MediaItem[]; /** Gives the name, and returns what is to be said of photos that changed their day by it. */ onName(path: string, name: string): string }) {
   const { book, applyThroughout } = useBook()
   const folders = book.folders ?? []
-  const [editing, setEditing] = useState<{ path: string; text: string; problem?: string; /** So many photos change their day when the name goes: asked first. */ moved?: number } | null>(null)
+  const [editing, setEditing] = useState<{ path: string; text: string; problem?: string; /** So many photos change their day when the name goes: asked first. */ moved?: number; /** Its cameras have a clock correction, which goes too. */ clock?: boolean } | null>(null)
   const [said, setSaid] = useState('')
   const list = useRef<HTMLUListElement>(null), focusOn = useRef<string | null>(null)
   useEffect(() => {
@@ -450,14 +450,14 @@ function FoldersInside({ scanned, onName }: { scanned: MediaItem[]; /** Gives th
     setSaid(`The photos in "${plain(path)}" are shown as ${name}'s.${moved}`)
     close(path)
   }
-  function takeAway(path: string, name: string, moved = 0) {
+  function takeAway(path: string, name: string, moved = 0, clock = false) {
     applyThroughout(unnameFolder(path))
-    setSaid(`${name}'s name is taken away. The photos stay.${moved ? ` ${photosOf(moved)} ${moved === 1 ? 'is' : 'are'} on another day now.` : ''}`)
+    setSaid(`${name}'s name is taken away. The photos stay.${!moved ? '' : clock ? ` ${photosOf(moved)} ${moved === 1 ? 'is' : 'are'} on another day now.` : ` ${photosOf(moved)} moved to another day or got one.`}`)
     close(path)
   }
   function askToTake(path: string, name: string) {
     const moved = daysMoved(scanned, book, unnameFolder(path)(book))
-    if (moved) setEditing({ path, text: name, moved })
+    if (moved) setEditing({ path, text: name, moved, clock: Object.keys(book.cameraOffsetsMin).some((c) => personOf(c, folders)?.path === path) })
     else takeAway(path, name)
   }
   return (
@@ -468,14 +468,14 @@ function FoldersInside({ scanned, onName }: { scanned: MediaItem[]; /** Gives th
         {rows.map(({ path, count: n }) => {
           const f = folders.find((x) => x.path === path)
           if (f && editing?.path === path && editing.moved) {
-            const { moved } = editing
+            const { moved, clock } = editing, move = moved === 1 ? 'moves' : 'move'
             return (
               <li key={path} className="tb-versions__row" data-own-escape onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(path) } }}>
                 <div className="tb-someone__edit" role="group" aria-labelledby="someone-take">
-                  <p id="someone-take">The clock correction of {f.name}&apos;s camera goes with the name, so {photosOf(moved)} {moved === 1 ? 'moves' : 'move'} to another day. The photos stay. Take the name away?</p>
+                  <p id="someone-take">{clock ? `The clock correction of ${f.name}'s camera goes with the name, so ${photosOf(moved)} ${move} to another day.` : `Without the name, ${photosOf(moved)} ${move} to another day or ${moved === 1 ? 'gets' : 'get'} one.`} The photos stay. Take the name away?</p>
                   <div className="tb-row">
                     <Button size="sm" autoFocus onClick={() => close(path)}>Keep it</Button>
-                    <Button size="sm" variant="danger" onClick={() => takeAway(path, f.name, moved)}>Take it away</Button>
+                    <Button size="sm" variant="danger" onClick={() => takeAway(path, f.name, moved, clock)}>Take it away</Button>
                   </div>
                 </div>
               </li>

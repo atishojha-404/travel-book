@@ -22,12 +22,12 @@ function shortly([a, b]: Days): string {
 const both = (...groups: Group[]): Group => ({ photos: groups.flatMap((g) => g.photos), bytes: groups.reduce((n, g) => n + g.bytes, 0) })
 
 export interface Offer {
-  /** Those of the trip's days first, with a word for the button; null when there are none. */
+  /** Those of the trip's days, or when there are none those without a date, with a word for the button; null when that is nothing or all. */
   main: { files: FriendPhoto[]; label: string } | null
   all: { files: FriendPhoto[]; label: string } | null
   /** Whether it is asked if those without a date come too. */
   undated: number
-  /** How large it is what the first of the buttons copies. */
+  /** How large it is what the first of the buttons copies: with days that may be wrong that is all. */
   size: string
 }
 
@@ -37,9 +37,11 @@ export function offerOf(f: Found, undated: boolean): Offer {
   // Without days of the trip to go by, or any photo from them, there is nothing to choose.
   const asks = !!f.tripDays && f.near.photos.length > 0 && f.undated.photos.length > 0 && f.undated.photos.length < n
   const first = !f.tripDays || !f.near.photos.length ? null : undated && asks ? both(f.near, f.undated) : f.near
-  const main = first && first.photos.length > 0 && first.photos.length < n ? { files: first.photos, label: `Copy the ${first.photos.length === 1 ? 'photo' : count(first.photos.length)}` } : null
+  // With none from those days, perhaps as they are in the trip already, those without a date may be all that is still missing.
+  const only = f.tripDays && !f.near.photos.length ? f.undated : null, some = first ?? only, one = some?.photos.length === 1
+  const main = some && some.photos.length > 0 && some.photos.length < n ? { files: some.photos, label: `Copy the ${one ? 'photo' : count(some.photos.length)}${only ? ' without a date' : ''}` } : null
   const all = n ? { files: every.photos, label: n === 1 ? 'Copy the photo' : main ? `Copy all ${count(n)} (${sizeText(every.bytes)})` : `Copy ${f.near.photos.length === n && f.tripDays ? 'the' : 'all'} ${count(n)}` } : null
-  return { main, all, undated: asks ? f.undated.photos.length : 0, size: sizeText((main && first ? first : every).bytes) }
+  return { main, all, undated: asks ? f.undated.photos.length : 0, size: sizeText((main && some && !wrongDays(f) ? some : every).bytes) }
 }
 
 /** What is in the folder, as a few sentences. */

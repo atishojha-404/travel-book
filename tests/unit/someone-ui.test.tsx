@@ -294,6 +294,20 @@ describe('folders that are in the trip already', () => {
     fireEvent.click(within(dialog()).getByRole('button', { name: 'Use this name' }))
     expect(dialog().textContent).toContain('The photos in "Ravi" are shown as Ravi\'s. 1 photo is on another day now, or has none.')
   })
+  it('taking a name away blames no clock where none was corrected', async () => {
+    render(<App />)
+    await openTrip(new Disk({ [day(5)]: 'mine', 'IMG-20241107-WA0001.jpg': 'sent', 'IMG-20241107-WA0002.jpg': 'sent too', [`Ravi/${day(8)}`]: 'his' }))
+    await waitFor(() => expect(button("Add someone's photos").disabled).toBe(false))
+    fireEvent.click(button("Add someone's photos"))
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Say whose photos are in Ravi' }))
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Use this name' }))
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Change the name Ravi' }))
+    fireEvent.click(within(dialog()).getByRole('button', { name: 'Take the name away' }))
+    const asked = within(dialog()).getByRole('group', { name: /Take the name away\?/ })
+    expect(asked.textContent).toContain('Without the name, 2 photos move to another day or get one. The photos stay. Take the name away?')
+    fireEvent.click(within(asked).getByRole('button', { name: 'Take it away' }))
+    expect(dialog().textContent).toContain("Ravi's name is taken away. The photos stay. 2 photos moved to another day or got one.")
+  })
   it('the trip folder itself, and one that holds it', async () => {
     const d = new Disk({ [`Goa/${day(5)}`]: 'mine' })
     next.push(() => d.handle('Photos').getDirectoryHandle('Goa'))
@@ -415,6 +429,18 @@ describe('names when a trip is opened again', () => {
     await reopen({ [day(5)]: 'mine', 'Ravi/one.jpg': '' }, await book(was))
     expect(screen.getByTestId('relink-summary').textContent).toContain('No photos of Ravi were found.')
     expect(screen.getByText('Ravi/one.jpg: It is empty.')).toBeTruthy()
+  })
+  it('taken away with a clock correction: said, but not of another\'s', async () => {
+    const files = { [day(5)]: 'mine', 'IMG-20241107-WA0001.jpg': 'sent', [`Ravi/${day(8)}`]: 'his' }
+    for (const [camera, words] of [['Ravi/Pixel 7', "The clock correction of Ravi's camera goes with the name, so 1 photo moves to another day."], ['Pixel 7', 'Without the name, 1 photo moves to another day or gets one.']]) {
+      await reopen(files, await book(files, { cameraOffsetsMin: { [camera]: 60 } }))
+      await waitFor(() => expect(button('Change names').disabled).toBe(false))
+      fireEvent.click(button('Change names'))
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Change the name Ravi' }))
+      fireEvent.click(within(dialog()).getByRole('button', { name: 'Take the name away' }))
+      expect(dialog().textContent).toContain(`${words} The photos stay. Take the name away?`)
+      cleanup()
+    }
   })
   it('stay when a book is started afresh, if they have photos', async () => {
     await reopen(was, await book(was, { folders: [{ path: 'Ravi/', name: 'Ravi' }, { path: 'Meera/', name: 'Meera' }] }), 'Start fresh')

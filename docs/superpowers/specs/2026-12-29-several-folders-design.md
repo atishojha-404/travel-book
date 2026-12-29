@@ -20,7 +20,7 @@ their folder. The app reads the photos there, and then says what it found and wh
 > [Copy the 120]  [Copy all 1,400 (6 GB)]  [Cancel]
 
 When none are from the trip's days it shows both ranges and adds: "If Ravi's camera had the wrong date, copy all and correct
-it under Camera clocks."
+it under Camera clocks." Those without a date can then be copied alone too, as the others may be in the trip already.
 
 After that the photos are the trip's, and Ravi's folder or stick is not needed any more. A line says what came: "120 photos
 from Ravi. None are picked yet." with the button "Pick the best again", which keeps every choice made by hand.
@@ -55,7 +55,10 @@ can choose one, and copies them in as "Add photos" does.
 - **A person here is a name on a folder**, not a crew member. The crew decides who gets a copy of the book.
 - **New photos are not picked by themselves**, as with "Add photos" today.
 - **In a book from before choices were noted, "Pick the best again" only adds.** Picks made by hand can't be told from the app's
-  there, so all of them stay, and the line says that, or that no day has room for more.
+  there, so all of them stay, and the line says that, or that no day has room for more. The first decision or goal, or
+  the picks it adds, would make the book look like a new one at the next opening. So the same edit notes on those picks that they are
+  `unsure`. A noted pick stays at "Pick the best again", but not when the slider is moved, as before, which takes the note
+  away; and it is still asked about when going through photos one by one. What the app added itself is not noted.
 - **Nobody's days are moved by somebody else's camera.** The trip's days, by which a friend's photos are offered, are those of
   the owner's photos, and of all only when the owner's have none. A date in the name of a chat photo counts within the days of
   that person's own photos, and for a friend's also within the owner's.
@@ -75,7 +78,8 @@ can choose one, and copies them in as "Add photos" does.
   leaves a photo that has `from` alone. The longest path wins; without names the list is returned as it is.
 - **Clock corrections.** For a new folder the name is saved before the first photo is copied, no correction is copied, and
   the name goes again if nothing came. For a folder that is inside already, its cameras' corrections are copied once, never
-  over one that exists. Taking a name away gives them up, and the person is told if days change by it. A friend's photos are
+  over one that exists. Taking a name away gives them up, and the person is told if days change by it; also without a
+  correction, as chat photos then go by everyone's days. A friend's photos are
   matched to the trip's days without the owner's corrections.
 - **Names that come and go.** Restoring a version puts the present names on it by the same function as for a folder inside.
   Start fresh keeps the names whose folders still have photos. When all photos found again from below a named path are now

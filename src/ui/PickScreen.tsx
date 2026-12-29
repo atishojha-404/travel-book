@@ -9,7 +9,7 @@ import { groupByDay, type MediaItem } from '../core/media'
 import type { Book } from '../core/model'
 import { homeTrimmed } from '../core/layout/routeMap'
 import { decidePhotos, howItStands } from '../core/choose'
-import { setKeepHome } from '../core/ops'
+import { setKeepHome, type Op } from '../core/ops'
 import type { Features } from '../core/score'
 import { cameraLabel, personOf } from '../core/whose'
 import { useArrangement } from './arrangement'
@@ -52,6 +52,8 @@ interface Props {
   busy: boolean
   /** Some picks were changed by hand before the book noted that. */
   oldPicks?: boolean
+  /** What such a book notes of its picks together with the first decision. */
+  noteOld?: Op
   /** Chooses more photos, for a trip whose photos were chosen. */
   onAddPhotos?(): void
   /** The same from the file chooser, where that is another one. */
@@ -65,11 +67,12 @@ interface Props {
 
 const NONE = new Map<string, Features>()
 const NO_ITEMS: MediaItem[] = []
+const same: Op = (b) => b
 
 /** Its words may take three lines on a narrow phone. */
 const OTHERS_H = 84
 
-export function PickScreen({ items, others: allOthers = NO_ITEMS, videos: allVideos, features = NONE, perDay, onPerDay, onBuild, onTrim, hasPages, busy, oldPicks, onAddPhotos, onAddFiles, onAddZip, onAddSomeone, someoneButton }: Props) {
+export function PickScreen({ items, others: allOthers = NO_ITEMS, videos: allVideos, features = NONE, perDay, onPerDay, onBuild, onTrim, hasPages, busy, oldPicks, noteOld = same, onAddPhotos, onAddFiles, onAddZip, onAddSomeone, someoneButton }: Props) {
   const { book, apply } = useBook()
   const picked = useMemo(() => new Set(book.picks), [book.picks])
   const days = useMemo(() => groupByDay(items, book.cameraOffsetsMin), [items, book.cameraOffsetsMin])
@@ -146,7 +149,7 @@ export function PickScreen({ items, others: allOthers = NO_ITEMS, videos: allVid
     const item = picked.has(id) && items.find((i) => i.id === id)
     // It goes to those without a date, and another photo takes its place under the finger.
     if (item && dates.unpicked(item)) guardPress(e, { keyTwice: true })
-    apply(decidePhotos(new Map([[id, !picked.has(id)]])), { choice: true })
+    apply((b) => decidePhotos(new Map([[id, !picked.has(id)]]))(noteOld(b)), { choice: true })
   }
 
   const renderCell = (c: Cell) => {
@@ -233,7 +236,7 @@ export function PickScreen({ items, others: allOthers = NO_ITEMS, videos: allVid
       {/* In reach wherever the photos are scrolled to, unless a day is being chosen there. */}
       {phone && dates.selected.size === 0 && <div className="tb-pick__foot">{build}</div>}
       <DateBar dates={dates} days={days} />
-      {choosing && <ChooseView days={days} features={features} hasPages={hasPages} onBuild={buildFromThere} onClose={() => { chosenAt.current = performance.now(); setChoosing(false) }} onDates={dates.start} returnFocusTo={chooseButton} />}
+      {choosing && <ChooseView noteOld={noteOld} days={days} features={features} hasPages={hasPages} onBuild={buildFromThere} onClose={() => { chosenAt.current = performance.now(); setChoosing(false) }} onDates={dates.start} returnFocusTo={chooseButton} />}
     </div>
   )
 }

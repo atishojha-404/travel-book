@@ -14,6 +14,8 @@ export interface PhotoRef {
   setDay?: string | null
   /** The person kept or skipped it: whether it is in `picks` is their choice, and nothing but they change it. */
   decided?: true
+  /** It was in `picks` when the first choice was noted, in a book from before that was done: it may be the person's or the app's. */
+  unsure?: true
 }
 /** How many photos to choose may be aimed at. */
 export const MIN_GOAL = 10

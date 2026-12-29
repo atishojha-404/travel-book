@@ -604,6 +604,7 @@ export function parseProject(text: string): Project {
   book.photos = book.photos.map((ph) => (ph.place === undefined || validPlace(ph.place) ? ph : without(ph, 'place')))
     .map((ph) => (ph.setDay === undefined || validSetDay(ph.setDay) ? ph : without(ph, 'setDay')))
     .map((ph) => (ph.decided === undefined || ph.decided === true ? ph : without(ph, 'decided')))
+    .map((ph) => (ph.unsure === undefined || ph.unsure === true ? ph : without(ph, 'unsure')))
   const knownPhotos = new Set(book.photos.map((ph) => ph.id))
   // A damaged cover field is dropped alone; the cover keeps its design.
   if (book.cover) book.cover = cleanCover(book.cover, knownPhotos)
@@ -626,14 +627,14 @@ const validPlace = (v: unknown): boolean => isStr(v) && v.length > 0 && v.length
 /** Any day a photo could have been taken on. Not bound to today: a wrong clock must not lose what was set. */
 const validSetDay = (v: unknown): boolean => v === null || (isStr(v) && isRealDay(v) && v >= MIN_SET_DAY && v < '2100')
 export const MIN_SET_DAY = '1900-01-01'
-function without(ph: PhotoRef, key: 'place' | 'setDay' | 'decided'): PhotoRef {
+function without(ph: PhotoRef, key: 'place' | 'setDay' | 'decided' | 'unsure'): PhotoRef {
   const out = { ...ph }
   delete out[key]
   return out
 }
 /** A photo as the folder has it now, on the day the owner set and with what they decided. Its place is found again. */
 const refOf = (id: string, it: MediaItem, old?: PhotoRef): PhotoRef =>
-  ({ id, relPath: it.relPath, size: it.size, takenAt: it.takenAt, ...(old?.setDay !== undefined ? { setDay: old.setDay } : {}), ...(old?.decided ? { decided: true } : {}) })
+  ({ id, relPath: it.relPath, size: it.size, takenAt: it.takenAt, ...(old?.setDay !== undefined ? { setDay: old.setDay } : {}), ...(old?.decided ? { decided: true } : {}), ...(old?.unsure ? { unsure: true } : {}) })
 
 export const fromJson = (text: string): Book => parseProject(text).book
 

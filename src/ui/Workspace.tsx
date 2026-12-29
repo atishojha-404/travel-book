@@ -9,7 +9,7 @@ import { dayOf, groupByDay, type MediaItem } from '../core/media'
 import { spreadOf } from '../core/layout/spreads'
 import type { Book } from '../core/model'
 import type { Clip } from '../core/clipboard'
-import { begun, perDayOf, rePick, settledIn } from '../core/choose'
+import { begun, hasUnsure, noteUnsure, perDayOf, rePick, settledIn } from '../core/choose'
 import { setTrim, type ApplyOptions } from '../core/ops'
 import { withPhotos } from '../core/serialize'
 import { datedItems } from '../core/photoDates'
@@ -183,7 +183,13 @@ export function Workspace({ assets, items: raw, videos, features, phase, autoPic
   if (phase === 'done' && !isRead) setIsRead(true)
   const told = useMemo(() => (autoPick || slid || !isRead ? perDay : perDayOf(choices, features, book, perDay, [MIN_PER_DAY, MAX_PER_DAY])), [isRead]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!slid) setPerDay(told) }, [told]) // eslint-disable-line react-hooks/exhaustive-deps
-  const oldPicks = useMemo(() => !autoPick && isRead && pickedByHand(choices, features, told, book), [isRead]) // eslint-disable-line react-hooks/exhaustive-deps
+  // A photo may have been tapped before that: the picks are looked at as they were at opening.
+  const opened = useRef(book)
+  const oldPicks = useMemo(() => {
+    if (autoPick || !isRead) return false
+    const then = begun(opened.current) || !begun(book) ? book : { ...book, picks: opened.current.picks, choosing: undefined, photos: book.photos.map((p) => ({ ...p, decided: undefined })) }
+    return hasUnsure(then) || pickedByHand(choices, features, told, then)
+  }, [isRead]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // A friend's photos: adding them, and what came of it, with the way to have them among the picks.
   const [someoneOpen, setSomeoneOpen] = useState<'add' | 'names' | null>(null)
@@ -195,15 +201,28 @@ export function Workspace({ assets, items: raw, videos, features, phase, autoPic
   const someoneFrom = useRef<HTMLElement | null>(null)
   const someoneBack = useMemo(() => ({ get current() { return someoneText.current ?? (someoneFrom.current?.isConnected ? someoneFrom.current : someoneButton.current) } }), [])
   // Picks changed by hand before the book noted that can't be told from the app's: until the slider has replaced them all
-  // of them stay, also when that was undone.
+  // of them stay, also when that was undone. The book notes them with the first change after which it could not be told
+  // any more that it is from before: a decision, a goal, or these picks among new ones.
   const picksThen = useRef<readonly string[]>([])
-  useEffect(() => { if (isRead) picksThen.current = book.picks }, [isRead]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!isRead) return
+    const tapped = oldPicks && begun(book) && !hasUnsure(book)
+    picksThen.current = tapped ? opened.current.picks : book.picks
+    if (tapped) applyThroughout((b) => noteUnsure(b, picksThen.current))
+  }, [isRead]) // eslint-disable-line react-hooks/exhaustive-deps
+  const noteOld = (b: Book): Book => {
+    if (!oldPicks || begun(b) || hasUnsure(b)) return b
+    const has = new Set(b.picks)
+    return !slid || picksThen.current.every((id) => has.has(id)) ? noteUnsure(b) : b
+  }
   function pickAgain() {
-    if (oldPicks && (!slid || picksThen.current.every((id) => picks.has(id)))) {
-      const op = rePick(inTheRunning(), features, perDay, { keepPicks: true }), more = op(book).picks.length > book.picks.length
-      if (more) apply(op)
+    const noted = noteOld(book)
+    if (hasUnsure(noted)) {
+      const next = rePick(inTheRunning(), features, perDay, { keepUnsure: true })(noted), now = new Set(next.picks)
+      const more = next.picks.some((id) => !picks.has(id)), all = book.picks.every((id) => now.has(id))
+      if (more) apply(() => next)
       someoneText.current?.focus()
-      setSomeone({ text: more ? 'Picked again: all your picks stayed, and the best photos were added where a day has room.' : 'No day has room for more, so your picks stayed as they are. To add a photo, press it.', came: false })
+      setSomeone({ text: more ? `Picked again: ${all ? 'all your picks stayed, and the best photos were added where a day has room.' : 'the best photos of each day. Your picks from before stayed, and so did what you chose since.'}` : 'No day has room for more, so your picks stayed as they are. To add a photo, press it.', came: false })
       return
     }
     slide(perDay, {}) // a step of its own
@@ -382,7 +401,7 @@ export function Workspace({ assets, items: raw, videos, features, phase, autoPic
           {tab === 'pick' && folder?.device && <PlaceNote tripId={folder.device} items={items} done={!busy} />}
           {tab === 'pick' && (
             <PickScreen items={choices} others={others} videos={videos} features={features} perDay={perDay} busy={busy || findingPlaces} hasPages={hasPages}
-              onPerDay={(n) => { setPerDay(n); slide(n) }} oldPicks={oldPicks && !slid && !begun(book)}
+              noteOld={noteOld} onPerDay={(n) => { setPerDay(n); slide(n) }} oldPicks={oldPicks && !slid && !begun(book)}
               onBuild={() => (hasPages ? setConfirmRebuild(true) : build())} onTrim={changeTrim} onAddPhotos={onAddPhotos} onAddFiles={onAddFiles} onAddZip={onAddZip}
               onAddSomeone={folder && (folder.device ? onKeep : onCopied) ? (from, atNames) => { someoneFrom.current = from; setSomeone(null); setSomeoneOpen(atNames ? 'names' : 'add') } : undefined} someoneButton={someoneButton} />
           )}

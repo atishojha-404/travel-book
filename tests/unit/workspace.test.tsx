@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { decidePhotos, rePick, setGoal } from '../../src/core/choose'
+import { decidePhotos, hasUnsure, rePick, setGoal } from '../../src/core/choose'
 import type { MediaItem } from '../../src/core/media'
 import { newBook, type Book } from '../../src/core/model'
 import type { Features } from '../../src/core/score'
@@ -207,6 +207,39 @@ describe('Workspace', () => {
       expect(said()).toContain('earlier version')
       act(() => w.api().applyThroughout(setGoal(20)))
       expect(said()).not.toContain('earlier version')
+    })
+    it('a photo tapped in such a book before the others were read: the picks there were are noted all the same', async () => {
+      const book: Book = { ...newBook('Goa', ''), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: ['p1.jpg', 'p2.jpg', 'p3.jpg'] }
+      const w = setup({ book, phase: 'thumbnails' })
+      fireEvent.click(tile('p9.jpg'))
+      expect(hasUnsure(w.api().book)).toBe(false)
+      w.rerender('done')
+      await act(async () => {})
+      expect(w.api().book.photos.filter((p) => p.unsure).map((p) => p.id)).toEqual(book.picks)
+      expect(w.api().book.picks).toEqual([...book.picks, 'p9.jpg'])
+      cleanup()
+      // Of the app's own picks nothing is noted.
+      const own = setup({ book: rePick(items, features, 4)({ ...book, picks: [] }), phase: 'thumbnails' })
+      fireEvent.click(tile('p9.jpg'))
+      own.rerender('done')
+      await act(async () => {})
+      expect(hasUnsure(own.api().book)).toBe(false)
+    })
+    it('a goal, too, notes them, and moving the slider replaces them as ever', async () => {
+      const book: Book = { ...newBook('Goa', ''), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: ['p1.jpg', 'p2.jpg', 'p3.jpg'] }
+      const w = setup({ book })
+      fireEvent.click(screen.getByRole('button', { name: 'Go through photos one by one' }))
+      await act(async () => { await new Promise((r) => setTimeout(r, 400)) })
+      fireEvent.click(screen.getByRole('button', { name: 'Start' }))
+      expect(w.api().book.choosing).toBeTruthy()
+      expect(w.api().book.photos.filter((p) => p.unsure).map((p) => p.id)).toEqual(book.picks)
+      act(() => w.api().apply(decidePhotos(new Map([['p9.jpg', true]]))))
+      cleanup()
+      const again = setup({ book: w.api().book })
+      slide(4)
+      expect([hasUnsure(again.api().book), again.api().book.picks.length]).toEqual([false, 8])
+      act(() => again.api().undo())
+      expect(hasUnsure(again.api().book)).toBe(true)
     })
   })
 

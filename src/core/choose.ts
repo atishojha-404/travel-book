@@ -2,7 +2,7 @@
 // photo (`PhotoRef.decided`), and whether it is in is `picks`, as for every other photo. So a photo not decided yet
 // keeps the app's choice, and where one left off is simply the first photo without the mark.
 import { correctedTime, groupByDay, type MediaItem } from './media'
-import { MAX_GOAL, MIN_GOAL, type Book } from './model'
+import { MAX_GOAL, MIN_GOAL, type Book, type PhotoRef } from './model'
 import type { Op } from './ops'
 import { hamming, isNearDup, isRejectedPhoto, pickerOf, pickPhotos, qualityScore, type Features, type Whose } from './score'
 import { personOf } from './whose'
@@ -119,6 +119,34 @@ export function howItStands(days: readonly Day[], book: Book): Standing {
   return { kept, skipped, left, days: count, undated, keptOn, others: { app, days: appDays, byHand: hand } }
 }
 
+const sure = (p: PhotoRef): PhotoRef => {
+  if (!p.unsure) return p
+  const { unsure: _was, ...rest } = p
+  void _was
+  return rest
+}
+/** The picks of which it isn't known whether the person or the app made them (see noteUnsure). */
+const unsureIn = (book: Book): string[] => {
+  const noted = new Set(book.photos.filter((p) => p.unsure && !p.decided && !p.setDay).map((p) => p.id))
+  return noted.size ? book.picks.filter((id) => noted.has(id)) : []
+}
+export const hasUnsure = (book: Book): boolean => unsureIn(book).length > 0
+
+/**
+ * Notes of the picks (`among` these) that nothing is known of that they may be the person's. For a book from before
+ * decisions were noted: once it has one, nothing else tells it from those in which all others are the app's.
+ */
+export const noteUnsure = (b: Book, among: readonly string[] = b.picks): Book => {
+  const ids = new Set(among), picked = new Set(b.picks)
+  let changed = false
+  const photos = b.photos.map((p) => {
+    if (p.unsure || p.decided || p.setDay || !ids.has(p.id) || !picked.has(p.id)) return p
+    changed = true
+    return { ...p, unsure: true as const }
+  })
+  return changed ? { ...b, photos } : b
+}
+
 /** Keeps (true) or skips (false) photos, as one edit. The same book when that is how they stand already. */
 export const decidePhotos = (choices: ReadonlyMap<string, boolean>): Op => (b) => {
   const add = new Set([...choices].filter(([, keep]) => keep).map(([id]) => id))
@@ -126,7 +154,7 @@ export const decidePhotos = (choices: ReadonlyMap<string, boolean>): Op => (b) =
   const photos = b.photos.map((p) => {
     if (p.decided || !choices.has(p.id)) return p
     marked = true
-    return { ...p, decided: true as const }
+    return { ...sure(p), decided: true as const }
   })
   for (const id of b.picks) add.delete(id)
   const out = b.picks.some((id) => choices.get(id) === false)
@@ -157,13 +185,14 @@ export function settledIn(book: Book): Map<string, boolean> {
   return new Map(book.photos.filter((p) => p.decided || p.setDay).map((p) => [p.id, picked.has(p.id)]))
 }
 
-/** The app's choice of `perDay` photos a day at most, around what is settled. `keepPicks`: every pick there is stays too. */
-export const rePick = (items: MediaItem[], feats: Map<string, Features>, perDay: number, { keepPicks = false } = {}): Op => (b) => {
-  const settled = settledIn(b)
-  if (keepPicks) for (const id of b.picks) settled.set(id, true)
+/** The app's choice of `perDay` photos a day at most, around what is settled. `keepUnsure`: so are the picks that may be the person's; else they are replaced like its own. */
+export const rePick = (items: MediaItem[], feats: Map<string, Features>, perDay: number, { keepUnsure = false } = {}): Op => (b) => {
+  const settled = settledIn(b), kept = new Set(keepUnsure ? unsureIn(b) : [])
+  for (const id of kept) settled.set(id, true)
   const picks = pickPhotos(items, feats, b.cameraOffsetsMin, perDay, settled), have = new Set(picks)
   // One that was kept stays also while it has no day.
-  return { ...b, picks: [...picks, ...b.picks.filter((id) => settled.get(id) && !have.has(id))] }
+  const photos = b.photos.some((p) => p.unsure && !kept.has(p.id)) ? b.photos.map((p) => (kept.has(p.id) ? p : sure(p))) : b.photos
+  return { ...b, photos, picks: [...picks, ...b.picks.filter((id) => settled.get(id) && !have.has(id))] }
 }
 
 /** Whether anything was decided in this book, or a goal set: so it was not last edited before there were such things. */
@@ -189,6 +218,7 @@ export function perDayOf(items: MediaItem[], feats: Map<string, Features>, book:
   const settled = settledIn(book), picked = new Set(book.picks), offsets = book.cameraOffsetsMin
   const own = (i: MediaItem) => picked.has(i.id) && !settled.has(i.id)
   if (!settled.size) return guess
+  for (const id of unsureIn(book)) settled.set(id, true)
   // Days without any may have been emptied, or be new.
   const some = groupByDay(items, offsets).filter((d) => d.date !== 'undated' && d.items.some(own)).flatMap((d) => d.items), loose = some.filter(own).length
   if (!loose) return guess

@@ -55,6 +55,8 @@ export interface ChooseViewProps {
   days: Days
   features: Map<string, Features>
   hasPages: boolean
+  /** See PickScreen. */
+  noteOld?: Op
   onBuild(): void
   onClose(): void
   /** To the photos without a date, on the Pick screen. */
@@ -62,7 +64,7 @@ export interface ChooseViewProps {
   returnFocusTo: RefObject<HTMLElement | null>
 }
 
-export function ChooseView({ days, features, hasPages, onBuild, onClose, onDates, returnFocusTo }: ChooseViewProps) {
+export function ChooseView({ days, features, hasPages, noteOld = (b) => b, onBuild, onClose, onDates, returnFocusTo }: ChooseViewProps) {
   const { book, apply, applyThroughout, undo, undoable } = useBook()
   const touch = useTouch()
   const items = useMemo(() => new Map(days.flatMap((d) => d.items.map((i) => [i.id, i] as const))), [days])
@@ -128,7 +130,7 @@ export function ChooseView({ days, features, hasPages, onBuild, onClose, onDates
   const next = () => { setTurn((t) => t + 1); setLarge(null) }
   function record(op: Op, entry: Omit<Done, 'changed'>) {
     const changed = op(book) !== book
-    if (changed) apply(op, { choice: true, visit })
+    if (changed) apply((b) => op(noteOld(b)), { choice: true, visit })
     setDone((d) => [...d, { ...entry, changed }])
   }
   function decide(keep: readonly string[]) {
@@ -279,7 +281,7 @@ export function ChooseView({ days, features, hasPages, onBuild, onClose, onDates
 
         {view === 'goal' && (
           <GoalForm title={title} field={field} first={goal === undefined} start={goal ?? clampGoal(book.picks.filter((id) => items.has(id)).length)} days={stands.days} decided={stands.kept + stands.skipped}
-            onSet={(n) => { if (!isMeant()) return; applyThroughout(setGoal(n)); setGoalOpen(false) }} onCancel={goalOpen ? meant(() => setGoalOpen(false)) : undefined} />
+            onSet={(n) => { if (!isMeant()) return; applyThroughout((b) => setGoal(n)(noteOld(b))); setGoalOpen(false) }} onCancel={goalOpen ? meant(() => setGoalOpen(false)) : undefined} />
         )}
 
         {view === 'step' && step && (

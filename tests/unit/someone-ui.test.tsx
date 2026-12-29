@@ -364,23 +364,42 @@ describe('folders that are in the trip already', () => {
 describe('"Pick the best again" in a book from before decisions were noted', () => {
   const names = Array.from({ length: 12 }, (_, i) => day(5, `${10 + i}0000`)), files = Object.fromEntries(names.map((n, i) => [n, 'mine ' + 'x'.repeat(i)]))
   const hash = (i: number) => BigInt.asUintN(64, 0x9e3779b97f4a7c15n * BigInt(i + 1)).toString(16).padStart(16, '0')
-  async function old(picks: string[], friend: string, meanwhile = () => {}) {
+  let disk: Disk
+  async function old(picks: string[], friend: string, meanwhile = () => {}, press = true) {
     const his = `Ravi/${friend}`, all = { ...files, [his]: 'a' }
     for (const [i, n] of Object.keys(all).entries()) await cacheThumb(thumbKey('Goa 2024', { relPath: n, size: all[n].length }), { id: n, dataUrl: 'data:,t', width: 100, height: 75, features: { sharpness: 100 + i * 200, meanLuma: 110, clipped: 0, dhash: hash(i), isScreenshot: false } })
     const book: Book = { ...newBook('Goa', 'A'), photos: names.map((n) => ({ id: n, relPath: n, size: files[n].length, takenAt: null })), picks }
-    pick(new Disk({ ...files, 'travelbook.json': toJson(book) }), 'Goa 2024')
-    render(<App />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Open trip folder' }))
-    fireEvent.click(await screen.findByRole('button', { name: 'Continue where you left off' }))
-    await waitFor(() => expect(screen.getByTestId('status').dataset.phase).toBe('done'))
+    disk = new Disk({ ...files, 'travelbook.json': toJson(book) })
+    await openOld()
     expect(document.body.textContent).toContain('in an earlier version of the app')
     await ask('Ravi', new Disk({ [friend]: 'a' }))
     fireEvent.click(await within(dialog()).findByRole('button', { name: 'Copy the photo' }))
     await notice()
     await waitFor(() => expect(button('Pick the best again').disabled).toBe(false))
     meanwhile()
+    if (!press) return ''
     fireEvent.click(button('Pick the best again'))
     return (await notice()).replace(/\s+/g, ' ')
+  }
+  async function openOld() {
+    pick(disk, 'Goa 2024')
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Open trip folder' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue where you left off' }))
+    await waitFor(() => expect(screen.getByTestId('status').dataset.phase).toBe('done'))
+  }
+  /** The next day, with a photo of Meera's that is better than any. */
+  async function nextDay(ready: (b: Book) => boolean) {
+    await waitFor(() => expect(drafts().some(ready)).toBe(true), { timeout: 3000 })
+    cleanup()
+    await openOld()
+    await cacheThumb(thumbKey('Goa 2024', { relPath: `Meera/${day(5, '093000')}`, size: 2 }), { id: 'm', dataUrl: 'data:,t', width: 100, height: 75, features: { sharpness: 9000, meanLuma: 110, clipped: 0, dhash: hash(40), isScreenshot: false } })
+    await ask('Meera', new Disk({ [day(5, '093000')]: 'mm' }))
+    fireEvent.click(await within(dialog()).findByRole('button', { name: 'Copy the photo' }))
+    await notice()
+    await waitFor(() => expect(button('Pick the best again').disabled).toBe(false))
+    fireEvent.click(button('Pick the best again'))
+    return notice()
   }
   const picked = () => [...names, ...[5, 6].map((d) => `Ravi/${day(d, '090000')}`)].filter((n) => screen.queryByRole('button', { name: new RegExp(`^${n.replace('.', '\\.')}.*, picked$`) }))
   it('keeps the picks there are, and adds to them', async () => {
@@ -401,6 +420,30 @@ describe('"Pick the best again" in a book from before decisions were noted', () 
   it('and one that was pressed since stays with them', async () => {
     await old(names.slice(0, 3), day(6, '090000'), () => fireEvent.click(button(new RegExp(`^${names[5]}`))))
     expect(picked()).toEqual([...names.slice(0, 3), names[5], `Ravi/${day(6, '090000')}`])
+  })
+  const his = day(6, '090000')
+  it('keeps them also when something was decided and the trip opened again', async () => {
+    await old(names.slice(0, 3), his, () => fireEvent.click(button(new RegExp(`^Ravi/${his}`))), false)
+    const text = await nextDay((b) => b.photos.some((p) => p.decided))
+    expect(picked()).toEqual([...names.slice(0, 3), `Ravi/${his}`])
+    expect(text).toContain('your picks stayed')
+  })
+  it('keeps them also when it was pressed, something decided, and the trip opened again', async () => {
+    await old(names.slice(0, 3), his)
+    fireEvent.click(button(new RegExp(`^${names[5]}`)))
+    await nextDay((b) => b.photos.some((p) => p.decided))
+    expect(picked()).toEqual(expect.arrayContaining([...names.slice(0, 3), names[5]]))
+  })
+  it('one Undo takes back the first decision and what was noted with it', async () => {
+    let before: Book | undefined
+    await old(names.slice(0, 3), his, () => {}, false)
+    await waitFor(() => expect(drafts().some((b) => b.photos.length === 13)).toBe(true), { timeout: 3000 })
+    before = drafts().find((b) => b.photos.length === 13)
+    fireEvent.click(button(new RegExp(`^${names[5]}`)))
+    await waitFor(() => expect(drafts().some((b) => b.photos.some((p) => p.unsure))).toBe(true), { timeout: 3000 })
+    fireEvent.click(button('Undo'))
+    expect(button('Undo').disabled).toBe(true)
+    await waitFor(() => expect(drafts().some((b) => toJson(b) === toJson(before!))).toBe(true), { timeout: 3000 })
   })
   it('once the slider has picked, its picks are the app\'s', async () => {
     expect(await old(names.slice(0, 3), day(6, '090000'), slide)).toContain('What you chose yourself stayed.')

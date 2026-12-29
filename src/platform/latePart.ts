@@ -1,6 +1,7 @@
 // Getting the parts of the app that are loaded when they are first needed. A request can stay without any answer, for
 // good, so nobody waits for one without an end. The limits are on a part's coming only, never on what it then does; and
-// where it can be seen to move, on the time without any movement, so that a slow download is left alone.
+// where it can be seen to move, on the time without any movement, so that a slow download is left alone. On a poor line
+// a file may get nothing while others use it, so what counts is that nothing at all moves on the line.
 // The errors are worded as missingPart.ts knows them.
 import { allKept } from '../offline/room'
 
@@ -13,19 +14,62 @@ export const LOST_MS = 10_000
 export const SILENT_MS = 30_000
 /**
  * And where it may be on a slow way. Nothing can be seen of an import() until it is there: the largest, with all it needs,
- * is 0.6 MB to download, so this is less than 4 kB a second. A file may have to wait for the others before it comes.
+ * is 0.6 MB to download, so alone on the line this is less than 4 kB a second.
  */
 export const UNSEEN_MS = 180_000
+
+// ---- The line
+
+/**
+ * Nothing can be seen of the files that the service worker gets to keep. So long after the last sign that it is at it
+ * others have had their turn; longer than one step of it takes, as timers hardly run in a window out of sight.
+ */
+const TURN_MS = 90_000
+const BEAT_MS = 10_000
+/** When something last came, for any part, as far as is known here. */
+let moved = -Infinity, told = -Infinity
+const note = (keeping: boolean) => { moved = Math.max(moved, performance.now() - (keeping ? UNSEEN_MS - TURN_MS : 0)) }
+/** The app's workers and other windows use the same line; the worker that reads HEIC photos has a part of its own to get. */
+let others: BroadcastChannel | null | undefined
+function channel(): BroadcastChannel | null {
+  if (others !== undefined) return others
+  try {
+    others = new BroadcastChannel('travel-book-line')
+    others.onmessage = (e: MessageEvent<unknown>) => note(e.data === 'keeping')
+  } catch { others = null } // Safari before 15.4: each then knows of its own files
+  return others
+}
+function lineMoves(keeping = false): void {
+  note(keeping)
+  if (performance.now() - told < BEAT_MS / 2) return
+  told = performance.now()
+  channel()?.postMessage(keeping ? 'keeping' : 'moves')
+}
+/** `p` is a step of the service worker in which it gets files to keep: that uses the line too. Each step has an end. */
+export async function whileKeeping<T>(p: Promise<T>): Promise<T> {
+  lineMoves(true)
+  const beat = setInterval(() => lineMoves(true), BEAT_MS)
+  try { return await p } finally { clearInterval(beat); lineMoves(true) }
+}
+
+// ---- Waiting
 
 /** Told by its name, which also comes across from a worker. */
 class NoAnswer extends Error { name = 'NoAnswer' }
 const cancelled = () => new DOMException('Cancelled', 'AbortError')
 
-/** `p`, but no longer than `ms`, nor than until `signal`. */
-export function inTime<T>(p: Promise<T>, what: string, signal?: AbortSignal, ms = UNSEEN_MS): Promise<T> {
+/** `p`, but no longer than `ms`, nor than until `signal`. With `quiet`, longer: until nothing came for any part for so long. */
+export function inTime<T>(p: Promise<T>, what: string, signal?: AbortSignal, ms = UNSEEN_MS, quiet?: number): Promise<T> {
   return new Promise<T>((ok, no) => {
     const stop = () => no(cancelled())
-    const timer = ms === Infinity ? undefined : setTimeout(() => no(new NoAnswer(`Could not load ${what}: no answer`)), ms)
+    const from = performance.now()
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const look = () => {
+      const left = (quiet === undefined ? from + ms : Math.max(from + ms, moved + quiet)) - performance.now()
+      if (left > 0) timer = setTimeout(look, Math.ceil(left))
+      else no(new NoAnswer(`Could not load ${what}: no answer`))
+    }
+    if (ms !== Infinity) timer = setTimeout(look, ms)
     p.then(ok, no).finally(() => { clearTimeout(timer); signal?.removeEventListener('abort', stop) })
     if (signal?.aborted) stop()
     else signal?.addEventListener('abort', stop, { once: true })
@@ -38,9 +82,10 @@ export function inTime<T>(p: Promise<T>, what: string, signal?: AbortSignal, ms 
  * as that has no answer.
  */
 export async function loadPart<T>(p: Promise<T>, what: string, signal?: AbortSignal): Promise<T> {
-  try { return await inTime(p, what, signal, SILENT_MS) } catch (e) {
+  channel() // from now on it hears of the others
+  try { return await inTime(p, what, signal, SILENT_MS, SILENT_MS) } catch (e) {
     if (!(e instanceof NoAnswer) || await inTime(allKept(), 'the store', signal, LOST_MS).catch(() => false)) throw e
-    return inTime(p, what, signal, UNSEEN_MS - SILENT_MS)
+    return inTime(p, what, signal, UNSEEN_MS - SILENT_MS, UNSEEN_MS)
   }
 }
 
@@ -59,11 +104,12 @@ export async function loadFile(url: string, signal?: AbortSignal): Promise<Respo
       if (!(e instanceof NoAnswer)) throw e
       return loadPart(Promise.any([first, ask()]), url, signal)
     })
-    endAll(stop)
+    endAll(stop); lineMoves()
     if (!r.ok || !r.body) return r
     const parts: Uint8Array<ArrayBuffer>[] = [], reader = r.body.getReader()
     for (;;) {
       const { done, value } = await loadPart(reader.read(), url, signal)
+      lineMoves()
       if (done) break
       parts.push(value)
     }

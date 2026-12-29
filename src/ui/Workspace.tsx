@@ -66,6 +66,8 @@ interface Props {
   folderKey?: string
   /** The book was continued from the browser's own copy. */
   continued?: boolean
+  /** The screen it opens at, when it has pages; Edit by default. */
+  startAt?: Tab
   /** Photos found again, or still missing, after opening a saved book. */
   relink?: RelinkInfo | null
   /** What came of copying the photos in. */
@@ -89,7 +91,7 @@ function savedPerDay(items: MediaItem[], book: Book): number {
   return most ? Math.min(MAX_PER_DAY, Math.max(MIN_PER_DAY, most)) : PICKS_PER_DAY
 }
 
-export function Workspace({ assets, items: scanned, videos, features, phase, autoPick, onChangeFolder, onStart, status, folder = null, folderKey = '', continued = false, relink = null, notice = null, onNoticeClose, onAddPhotos, onAddFiles, onAddZip }: Props) {
+export function Workspace({ assets, items: scanned, videos, features, phase, autoPick, onChangeFolder, onStart, status, folder = null, folderKey = '', continued = false, startAt = 'edit', relink = null, notice = null, onNoticeClose, onAddPhotos, onAddFiles, onAddZip }: Props) {
   const { book, apply, rewriteQuiet, keepVersion, backup, closeReminder, canSaveProject, projectError, projectState, keepDraft } = useBook()
   const { size } = useArrangement()
   const compact = size !== 'wide'
@@ -121,7 +123,7 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
   const noDate = items.filter((i) => picks.has(i.id) && dayOf(i, book.cameraOffsetsMin) === null).length
   const noDateWarning = noDate ? ` ${noDate} picked ${noDate === 1 ? 'photo has no date and is' : 'photos have no date and are'} left out; put ${noDate === 1 ? 'it' : 'them'} on a day first to keep ${noDate === 1 ? 'it' : 'them'}.` : ''
   const hasPages = book.pages.length > 0
-  const [chosen, setTab] = useState<Tab>(hasPages ? 'edit' : 'pick')
+  const [chosen, setTab] = useState<Tab>(hasPages ? startAt : 'pick')
   // Undoing the build leaves no pages: fall back to Pick rather than render nothing.
   const tab: Tab = (chosen === 'edit' || chosen === 'export') && !hasPages ? 'pick' : chosen
   const [perDay, setPerDay] = useState(() => savedPerDay(items, book))

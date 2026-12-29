@@ -15,6 +15,7 @@ import { askToKeepStorage } from '../platform/keepStorage'
 import { isFull } from '../platform/idbWrite'
 import { NO_PHOTOS, isArchive, readZips, usable, type Incoming, type LeftOut, type Taken, type Zips } from '../platform/incoming'
 import { TripGone, createTrip, deleteTrip, getTrip, type DeviceTrip } from '../platform/trips'
+import { forgetBack, readBack } from './comeBack'
 import { ChangeFolderDialog } from './ChangeFolderDialog'
 import { ConfirmDialog } from './ConfirmDialog'
 import { ResumePrompt } from './ResumePrompt'
@@ -45,6 +46,14 @@ export function App() {
   const { folder, items, videos, failures, phase, error, setError, resume, resumeError, initial, relinkInfo, key, assets, opening, progress, now, thumbCount, ask, setAsk } = trip
   // Deleted in another tab while it is open here: only its book is left to offer, over whatever else was going on.
   const gone = useTripGone(folder?.device && initial ? key : null)
+  // Back from a reload that an export asked for (see comeBack).
+  const [back, setBack] = useState(readBack)
+  useEffect(() => {
+    if (!back) return
+    forgetBack()
+    if (back.trip) void getTrip(back.trip).then((t) => { if (t) return trip.openTrip(deviceFolder(t)) }).catch(() => {})
+  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (initial) setBack(null) }, [initial]) // the first book that opens has read it
   // A travelbook.json picked by hand (read-only browsers cannot find one that is not inside the folder).
   const [chosen, setChosen] = useState<{ name: string; text: string } | null>(null)
   // Reading it takes a moment: only the last file chosen counts, and none once it was forgotten.
@@ -303,7 +312,7 @@ export function App() {
       <>
       <BookProvider key={key} initial={initial.book} folderKey={key} persist={trip.persist} savedProject={initial.savedProject} backup={initial.backup}>
         <Workspace assets={assets} items={items} videos={videos} features={trip.features} phase={phase === 'idle' ? 'scanning' : phase}
-          autoPick={initial.auto} onChangeFolder={folder?.device ? leave : changeFolder} onStart={!folder?.device && inOwnWindow() ? leave : undefined} notice={notice} onNoticeClose={() => setNotice(null)} onAddPhotos={folder?.device ? () => void addPhotos() : undefined} onAddFiles={folder?.device && galleryOnly() ? () => void addPhotos(true) : undefined} onAddZip={folder?.device ? () => void addZip() : undefined} status={status} folder={folder} folderKey={key} continued={initial.continued} relink={relinkInfo} />
+          autoPick={initial.auto} onChangeFolder={folder?.device ? leave : changeFolder} onStart={!folder?.device && inOwnWindow() ? leave : undefined} notice={notice} onNoticeClose={() => setNotice(null)} onAddPhotos={folder?.device ? () => void addPhotos() : undefined} onAddFiles={folder?.device && galleryOnly() ? () => void addPhotos(true) : undefined} onAddZip={folder?.device ? () => void addZip() : undefined} status={status} folder={folder} folderKey={key} continued={initial.continued} startAt={back?.key === key && !initial.auto ? 'export' : undefined} relink={relinkInfo} />
         {gone && <TripGoneDialog name={folder?.name ?? ''} onLeave={leave} />}
       </BookProvider>
       {changing && (

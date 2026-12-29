@@ -2,6 +2,7 @@
 // has it load the files bit by bit, and knows what to tell the person. Nothing here may keep the app from working:
 // whatever fails, it goes on as if there were no worker, and it is tried again at the next visit.
 import { useSyncExternalStore } from 'react'
+import { whileKeeping } from '../platform/latePart'
 import { appScope, noteFull, onGivenUp, onGivenUpElsewhere, wasFull } from './room'
 import type { Ask, Status } from './worker'
 
@@ -90,7 +91,7 @@ export function createOffline({ container, version, scope, saveData, idle, pause
       givenUp = false
       let tries = 0, left = Infinity
       for (let ask: Ask['type'] = 'state'; worker; ask = 'keep') {
-        const s = await say(worker, ask)
+        const s = await (ask === 'keep' ? whileKeeping(say(worker, ask)) : say(worker, ask))
         if (givenUp) return // its room is for the person's own things
         if (s?.failed === 'full') noteFull(now())
         else if (s?.failed) {

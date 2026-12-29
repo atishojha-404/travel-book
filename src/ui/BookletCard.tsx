@@ -11,7 +11,7 @@ import type { ExportProgress, ExportResult } from '../core/pdf/plan'
 import { volumeLabel } from '../core/pdf/volumes'
 import type { TripFolder } from '../platform/folder'
 import { loadPart } from '../platform/latePart'
-import { LimitedNumber, ResultSummary, failure, plural, useSaveWith, withDeps, type Failure } from './exportParts'
+import { LimitedNumber, ReloadButton, ResultSummary, failure, plural, useSaveWith, withDeps, type Failure } from './exportParts'
 import { Button, Callout, Card, ProgressBar } from './kit'
 import { mainlyTouch } from './touch'
 import { useBook } from './useBook'
@@ -165,7 +165,7 @@ export function BookletCard({ items, folder, folderKey, run, copies, blocked, on
       )}
       {status.state === 'cancelled' && <div className="tb-export__notice"><Callout tone="info"><p data-testid="booklet-status" className="tb-export__flat">Cancelled.</p></Callout></div>}
       {status.state === 'error' && <div className="tb-export__notice"><Callout tone="error"><p data-testid="booklet-status" className="tb-export__flat">{status.part ?? `Making the booklet failed: ${status.message}`}</p>
-        {folder?.device && !status.part && <p className="tb-export__flat">Your book is safe. The Screen quality takes less of this device&apos;s memory, and may work.</p>}</Callout></div>}
+        {folder?.device && !status.part && <p className="tb-export__flat">Your book is safe. The Screen quality takes less of this device&apos;s memory, and may work.</p>}</Callout>{status.reload && <ReloadButton folder={folder} folderKey={folderKey} busy={off} />}</div>}
       {status.state === 'done' && (
         <ResultSummary id="booklet" folder={folder} result={status.result} what={status.kind === 'test' ? 'Test sheet' : plural(status.result.files.length, 'PDF')}
           length={(f) => plural(status.hand ? f.pages : f.pages / 2, 'sheet')} />

@@ -325,6 +325,17 @@ describe('exportAll', () => {
     expect(ok.missingStickers).toEqual([])
   })
 
+  test('papers and illustrations of the app that cannot be had are reported in the result, each once', async () => {
+    const b = sampleBook(), of = (id: string, more: Partial<Page>): Page => ({ id, kind: 'content', background: 'plain', elements: [], ...more })
+    b.pages = [of('c', { kind: 'cover', illustration: 'mountains' }), of('a', { background: 'watercolour' }), of('b', { background: 'map' }), of('d', { background: 'map' })]
+    b.crew = [{ id: 'a', name: 'Asha' }, { id: 'b', name: 'Bina' }]
+    const gone = { loadPaper: async () => null, loadIllustration: async () => null }
+    const res = await exportAll(b, print, { ...fakeDeps().deps, ...gone }, memFolder(true).folder, () => {})
+    expect(res.missingArt).toEqual(['Mountains illustration', 'Watercolour paper', 'Old map paper'])
+    const ok = await exportAll(b, print, { ...fakeDeps().deps, loadPaper: async () => new Uint8Array(readFileSync('public/papers/map.jpg')), loadIllustration: async () => readFileSync('public/illustrations/mountains.svg', 'utf8') }, memFolder(true).folder, () => {})
+    expect(ok.missingArt).toEqual([])
+  })
+
   test('read-only folder: several files are downloaded as one zip', async () => {
     const { folder, written } = memFolder(false)
     const download = vi.fn()

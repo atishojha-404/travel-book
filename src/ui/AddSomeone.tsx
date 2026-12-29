@@ -292,7 +292,7 @@ export function AddSomeone({ folder, scanned, items, onCopied, saving, onDone, o
       <>
         {heading(`Adding ${called}'s photos`)}
         <ProgressBar label={`Adding ${called}'s photos`} value={done ? (done / total) * 100 : null} valueText={done ? `${count(done)} of ${photosOf(total)}` : 'Getting ready'} />
-        <p role="status" className="tb-hint">
+        <p role="status" className="tb-hint" style={{ marginTop: 8 }}>
           {step.at === 'reading' ? 'Reading the photos that came…' : done ? `${count(done)} of ${photosOf(total)} copied. Keep this page open until it's done.` : 'Looking which of them are in your trip already…'}
         </p>
         {step.at === 'copying' && <div className="tb-dialog-actions"><Button onClick={leave}>Stop</Button></div>}
@@ -380,7 +380,7 @@ function FoldersInside({ scanned, onName }: { scanned: MediaItem[]; onName(path:
               <li key={path} className="tb-versions__row" data-own-escape onKeyDown={(e) => { if (e.key === 'Escape') { e.stopPropagation(); close(path) } }}>
                 <form className="tb-someone__edit" onSubmit={(e) => { e.preventDefault(); save() }}>
                   <label>Whose photos are in &quot;{plain(path)}&quot;?
-                    <input className="tb-input" autoFocus value={editing.text} maxLength={MAX_PERSON_NAME} autoComplete="off" aria-invalid={!!editing.problem} onFocus={(e) => e.target.select()} onChange={(e) => setEditing({ path, text: e.target.value })} />
+                    <input className="tb-input" autoFocus value={editing.text} maxLength={MAX_PERSON_NAME} autoComplete="off" aria-invalid={!!editing.problem} onFocus={(e) => { e.target.select(); e.target.form?.scrollIntoView?.({ block: 'nearest' }) }} onChange={(e) => setEditing({ path, text: e.target.value })} />
                   </label>
                   {editing.problem && <p role="alert" className="tb-pick__error">{editing.problem}</p>}
                   <div className="tb-row">

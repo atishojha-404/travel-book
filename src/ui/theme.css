@@ -1271,6 +1271,7 @@ input[type='radio'] {
 
 .tb-someone__edit {
   display: grid;
+  scroll-margin-bottom: 84px; /* the dialog's buttons stand over the end of what scrolls */
   flex: 1;
   gap: var(--tb-space-2);
   min-width: 0;
@@ -1291,6 +1292,17 @@ input[type='radio'] {
 
 .tb-notice.tb-notice--someone p {
   flex: 1 1 14em;
+}
+
+/* The words above, and both buttons below them, so that neither gets a line of its own. */
+@media (max-width: 599px) {
+  .tb-notice.tb-notice--someone p {
+    flex-basis: 100%;
+  }
+
+  .tb-notice.tb-notice--someone p ~ button:last-child {
+    margin-left: auto;
+  }
 }
 
 .tb-notice {

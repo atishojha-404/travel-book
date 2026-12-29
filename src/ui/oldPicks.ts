@@ -3,7 +3,7 @@ import { untracked } from '../core/choose'
 import type { MediaItem } from '../core/media'
 import type { Book } from '../core/model'
 import type { Features } from '../core/score'
-import { personOf } from '../core/whose'
+import { laterStarts, personOf } from '../core/whose'
 
 /** How many times photos may have been added since the picks were made. */
 const MOST = 8
@@ -21,15 +21,8 @@ export function pickedByHand(items: MediaItem[], feats: Map<string, Features>, p
   const books = [book, ...(some < all ? [{ ...book, cameraOffsetsMin: owners }] : []), ...(some ? [{ ...book, cameraOffsetsMin: {} }] : [])]
   const byHand = (among: MediaItem[]) => books.every((b) => untracked(among, feats, perDay, b))
   if (!byHand(items)) return false
-  const picked = new Set(book.picks), known = new Set<string>()
-  const last = photos.findLastIndex((p) => picked.has(p.id)), here = new Set(items.map((i) => i.id))
-  const starts: number[] = []
-  let prev: string | null = null
-  photos.forEach((p, k) => {
-    if (!here.has(p.id)) return
-    if (k > last && prev !== null && (prev.localeCompare(p.relPath) > 0 || personOf(prev, folders)?.path !== personOf(p.relPath, folders)?.path)) starts.push(k)
-    prev = p.relPath
-  })
+  const known = new Set<string>()
+  const starts = laterStarts(book, new Set(items.map((i) => i.id)), new Set(book.picks))
   let k = 0
   for (const start of starts.slice(0, MOST)) {
     for (; k < start; k++) known.add(photos[k].id)

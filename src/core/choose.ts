@@ -5,7 +5,7 @@ import { correctedTime, groupByDay, type MediaItem } from './media'
 import { MAX_GOAL, MIN_GOAL, type Book, type PhotoRef } from './model'
 import type { Op } from './ops'
 import { hamming, isNearDup, isRejectedPhoto, pickerOf, pickPhotos, qualityScore, type Features, type Whose } from './score'
-import { personOf } from './whose'
+import { laterStarts, personOf } from './whose'
 
 type Day = ReturnType<typeof groupByDay>[number]
 
@@ -229,11 +229,16 @@ function distance(items: MediaItem[], feats: Map<string, Features>, book: Book, 
  * that would pick the most like them around what was decided (or else did before that), nearest to `guess`. Picks that
  * may be the person's are asked only where the app's own don't tell: there are none, or they fit several numbers. It is
  * `guess` too where nothing was decided or neither are left.
+ * All of them, or those that may be the person's, are held against the photos there were when they were picked: a
+ * friend's that came later may be better, and would push them out at any number.
  */
 export function perDayOf(items: MediaItem[], feats: Map<string, Features>, book: Book, guess: number, [lo, hi]: readonly [number, number]): number {
   const settled = settledIn(book)
   if (!settled.size) return guess
-  const unsure = unsureIn(book), all = distance(items, feats, book, settled)
+  const unsure = unsureIn(book), then = new Set(unsure.length ? unsure : book.picks.filter((id) => !settled.has(id)))
+  const later = laterStarts(book, new Set(items.map((i) => i.id)), then)[0]
+  const came = new Set(later === undefined ? [] : book.photos.slice(later).map((p) => p.id))
+  const all = distance(came.size ? items.filter((i) => !came.has(i.id)) : items, feats, book, settled)
   if (!all) return guess
   const own = unsure.length ? distance(items, feats, book, new Map([...settled, ...unsure.map((id) => [id, true] as const)])) : null
   let best = guess, least = [Infinity, Infinity]

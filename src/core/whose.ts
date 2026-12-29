@@ -252,3 +252,18 @@ export function folderNameFor(name: string, taken: Iterable<string>): string {
   for (let n = 2; DEVICE.test(out) || used.has(nameKey(out)); n++) out = `${base} ${n}`
   return out
 }
+
+/**
+ * Where in `Book.photos` those of a later reading start, after the last of `ids`: the photos of one reading are in the
+ * order of their paths, each person's together, and those of the next stand behind them. Only photos in `here` count.
+ */
+export function laterStarts({ photos, folders }: Pick<Book, 'photos' | 'folders'>, here: ReadonlySet<string>, ids: ReadonlySet<string>): number[] {
+  const last = photos.findLastIndex((p) => ids.has(p.id)), starts: number[] = []
+  let prev: string | null = null
+  photos.forEach((p, k) => {
+    if (!here.has(p.id)) return
+    if (k > last && prev !== null && (prev.localeCompare(p.relPath) > 0 || personOf(prev, folders)?.path !== personOf(p.relPath, folders)?.path)) starts.push(k)
+    prev = p.relPath
+  })
+  return starts
+}

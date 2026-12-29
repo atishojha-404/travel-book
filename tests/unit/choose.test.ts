@@ -429,3 +429,33 @@ describe('history', () => {
     }
   })
 })
+
+describe("the slider's number after someone's photos were added", () => {
+  const some = (pre: string, day: number, n: number, sharp: (i: number) => number, base: number) => Array.from({ length: n }, (_, i) => {
+    const id = `${pre}d${day}_${p2(i)}.jpg`
+    return { it: item(id, at(day, i * 900 + (pre ? 400 : 0))), f: feat(base + day * 100 + i, { sharpness: sharp(i) }) }
+  })
+  const mine = [5, 6, 7].flatMap((d) => some('', d, 40, (i) => 400 + ((i * 37) % 40) * 45, 0))
+  // As good as the others on the same days, and three on a day that had none.
+  const his = [...[5, 6, 7].flatMap((d) => some('Ravi/', d, 40, (i) => 420 + ((i * 23) % 40) * 45, 5000)), ...some('Ravi/', 8, 3, () => 2000, 5000)]
+  const its = mine.map((x) => x.it), fs = new Map([...mine, ...his].map((x) => [x.it.id, x.f] as const))
+  const folders = [{ path: 'Ravi/', name: 'Ravi' }], all = withPeople([...its, ...his.map((x) => x.it)], folders)
+  const auto = rePick(its, fs, 8)(bookOf(its))
+  const old = noteUnsure({ ...auto, picks: [...auto.picks.slice(1), its.find((i) => !auto.picks.includes(i.id))!.id] })
+  const added = (b: Book): Book => ({ ...b, folders, photos: [...b.photos, ...bookOf(his.map((x) => x.it)).photos] })
+  const number = (b: Book, guess: number) => perDayOf(all, fs, b, guess, [2, 15])
+
+  for (const [name, start] of [['an old book', old], ['a new book', auto]] as const) {
+    const one = added(decide({ [start.picks[3]]: true })(start))
+    it(`${name}: where it was, before the best are picked again and after`, () => {
+      for (const guess of [5, 8, 11]) {
+        expect(number(one, guess)).toBe(8)
+        expect(number(rePick(all, fs, 8, { keepUnsure: true })(one), guess)).toBe(8)
+      }
+    })
+    it(`${name}: also when some of the new photos were kept or skipped by hand`, () => {
+      const kept = decide({ [his[3].it.id]: true, [his.at(-1)!.it.id]: true, [his[50].it.id]: false })(one)
+      for (const guess of [5, 8, 11]) expect(number(kept, guess)).toBe(8)
+    })
+  }
+})

@@ -2004,6 +2004,7 @@ input[type='radio'] {
 
 .tb-pick__panel {
   flex: 1 1 320px;
+  min-width: 0;
   padding: 0;
   box-shadow: var(--tb-shadow-sm);
 }
@@ -2091,6 +2092,12 @@ input[type='radio'] {
 
 .tb-pick__clock {
   margin-block: var(--tb-space-1);
+}
+
+/* A camera's label has a person's name in it, which may be long and without a space. */
+.tb-pick__clock .tb-pick__field {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .tb-pick__error {

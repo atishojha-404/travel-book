@@ -249,6 +249,19 @@ for (const [width, height] of [[320, 568], [390, 844], [1440, 900]] as const) {
     await shot(page, `long-${width}`)
     await page.keyboard.press('Escape')
     await expect(people(page).filter({ hasText: 'Change names' })).toBeFocused()
+
+    // Nor the card of the camera clocks, which hides what sticks out of it.
+    const card = page.locator('.tb-pick__panel').filter({ hasText: 'Camera clocks' })
+    const cut = () => card.evaluate((c) => {
+      const { left, right } = c.getBoundingClientRect(), side = Math.min(right, document.documentElement.clientWidth)
+      return [...(right > document.documentElement.clientWidth ? ['the card'] : []), ...Array.from(c.querySelectorAll('label, input, button, .tb-pick__wrong')).filter((e) => { const r = e.getBoundingClientRect(); return r.right > side || r.left < left }).map((e) => e.getAttribute('aria-label') ?? e.textContent)]
+    })
+    expect(await cut()).toEqual([])
+    await card.getByRole('button', { name: `Wrong date? Pixel 7 (${long})` }).click()
+    await expect(card.getByLabel(/When was it taken\?/)).toBeFocused()
+    expect(await cut()).toEqual([])
+    await fits()
+    await shot(page, `long-clock-${width}`)
     await ctx.close()
   })
 }

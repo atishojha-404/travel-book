@@ -56,7 +56,9 @@ The print check doesn't look for words that a photo covers, in the book or in a 
 
 **Behind photos that are not there.** The front's photos leave with Plain, Pattern or Full photo. What was put behind them all
 then goes behind the last line of words (the dates, or the title where there are none), above which the next photos come; so
-it needs nothing saved, and still lies over the title. On the back, the first photos go above what lies behind the app's parts.
+it needs nothing saved, and still lies over the title. What was put *between* them, or between the cover photo and its tape,
+stays above the words and is noted in the choice of cover (`between`: what, and on how many of the photos) until photos come
+again; one brought to the front meanwhile stays in front. An older copy of the app drops the note. On the back, the first photos go above what lies behind the app's parts.
 
 **The cover photo's tape** goes and moves with it. On a cover nobody reordered it is known by lying right after the photo.
 An edit that ends that (another order, a cut, deleting the tape) notes its id on the photo (`tapeId`), so the photo and the
@@ -112,7 +114,7 @@ dragging the selected things stay the same. A tap on paper keeps the selection. 
 
 **A full page.** A page has at most 500 things, or the book could not be opened again; a paste that would pass that is refused.
 
-Of all this only a note on a reordered cover is saved in the book: `version: 1`, and older copies of the app open it. Whether Line up is on is
+Of all this only two notes on a reordered cover are saved in the book: `version: 1`, and older copies of the app open it. Whether Line up is on is
 remembered in the browser.
 
 ## How it is built
@@ -139,8 +141,8 @@ remembered in the browser.
 
 ## Known
 
-- What lay between two photos of a collage, or between the cover photo and its tape, is on top of them after a design without
-  photos; so is what was behind a cover photo that was deleted by itself, and anything on a cover without words.
+- What was behind a cover photo that was deleted by itself is on top of the next one.
+- On the back, what lay between two photos of a collage is behind them after a design without photos.
 - On a crew page without the app's stamp, one the person put right after the title counts as the app's, reworded, and comes on top.
 - The cover photo's tape stays behind at a change of design in a book where, before the app noted it (29 December 2026),
   something was put between the two *and* the photo was moved: nothing then tells it from a copy the person made.

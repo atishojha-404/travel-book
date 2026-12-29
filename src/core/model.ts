@@ -99,9 +99,13 @@ export interface CoverChoice {
   wordsOn?: BackPage
   /** The app took its corner stickers away, so it may put them back. */
   stickersOff?: true
+  /** What the person put between the photos, while the design shows none. */
+  between?: StackNote[]
 }
+/** A thing of the person's, and on how many of the app's it lay. */
+export interface StackNote { id: string; on: number }
 /** The back cover's own choice; without a `design` it follows the front. */
-export type BackChoice = Partial<Omit<CoverChoice, 'titleAt' | 'stickersOff' | 'fitted' | 'wordsOn'>> & {
+export type BackChoice = Partial<Omit<CoverChoice, 'titleAt' | 'stickersOff' | 'fitted' | 'wordsOn' | 'between'>> & {
   /** The parts the owner unticked. */
   off?: BackPart[]
   /** The owner has the small photos on a design that shows a photo of its own, where they start unticked. */

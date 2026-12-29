@@ -13,11 +13,11 @@ import {
 } from './layout/coverLayout'
 import { isCoverText, refitWords, relaidText } from './layout/coverWords'
 import type { MediaItem } from './media'
-import type { BackChoice, Book, Box, CoverChoice, CoverDesign, Element, IllustrationId, Page, PatternId, StyleId, TitlePlace } from './model'
+import type { BackChoice, Book, Box, CoverChoice, CoverDesign, Element, IllustrationId, Page, PatternId, StackNote, StyleId, TitlePlace } from './model'
 import { FULL_CROP, setPagePaper, withPaper, type Op } from './ops'
 import { CLOTH_COLOURS } from './style'
 import { STYLES, coverChoice, coverPaper, effectiveBack, patternOf, pickTapeColor, placeOf, restyleText, samePaper, splitBack, stylePaper } from './styles'
-import { renewed } from './stack'
+import { notedStack, putBetween, renewed } from './stack'
 import { near, onPage, sameBox } from './units'
 
 
@@ -49,7 +49,7 @@ function untouchedStickers(b: Book, els: Element[], cover: CoverChoice): (Elemen
  * The corner stickers for the new cover: they leave with the old designs when both are as the app put them, come
  * back with an old design if the app took them, and an untouched one changes corners with the title.
  */
-function relaidStickers(b: Book, els: Element[], from: CoverChoice, to: CoverChoice): { els: Element[]; stickersOff: boolean } {
+function relaidStickers(b: Book, els: Element[], from: CoverChoice, to: CoverChoice, between: readonly StackNote[]): { els: Element[]; stickersOff: boolean } {
   const wasOld = !isColourDesign(from.design), isOld = !isColourDesign(to.design)
   if (!isOld) {
     const own = wasOld ? untouchedStickers(b, els, from) : []
@@ -62,6 +62,8 @@ function relaidStickers(b: Book, els: Element[], from: CoverChoice, to: CoverCho
     let at = aboveTexts(els)
     const hero = els.findIndex(isCoverPhoto)
     if (hero >= 0) at = Math.max(at, Math.max(hero, heroTapeIndex(els, hero)) + 1)
+    // On a photo cover too, what lay between the photos lies under them.
+    while (between.some((n) => n.id === els[at]?.id)) at++
     return { els: [...els.slice(0, at), ...cornerStickers(b, to), ...els.slice(at)], stickersOff: false }
   }
   if ((titleAtOf(from) === 'bottom') === (titleAtOf(to) === 'bottom')) return { els, stickersOff: false }
@@ -72,7 +74,7 @@ function relaidStickers(b: Book, els: Element[], from: CoverChoice, to: CoverCho
 /** The photos of `old` that are not on a cover showing `ids`. */
 const goneFrom = (old: readonly PhotoEl[], ids: readonly (string | undefined)[]): PhotoEl[] => old.filter((e) => !ids.includes(e.photoId))
 
-interface Relaid { els: Element[]; gone: PhotoEl[]; stickersOff: boolean; fitted?: CoverChoice['fitted'] }
+interface Relaid { els: Element[]; gone: PhotoEl[]; stickersOff: boolean; fitted?: CoverChoice['fitted']; between?: CoverChoice['between'] }
 /**
  * The cover's elements moved from one choice's layout to another's, which shows `ids` in its cells (its cover photo
  * first). What the app placed moves; elements without a role stay where they are. Also the photos it took off the cover.
@@ -111,10 +113,12 @@ function relayout(b: Book, page: Page, slots: CoverSlots, from: CoverChoice, to:
     if (text.fitted !== undefined) fitted[e.role] = text.fitted
     out.push(text.e)
   })
-  const at = aboveTexts(out)
-  const all = out.some(isPlaced) ? renewed(placed.length ? out : keptBehind(out, isPlaced), isPlaced, placed) : [...out.slice(0, at), ...placed, ...out.slice(at)]
+  const had = out.some(isPlaced), kept = had && !placed.length ? keptBehind(out, isPlaced) : out
+  const all = had ? renewed(kept, isPlaced, placed) : putBetween(out, aboveTexts(out), placed, from.between)
+  // Where the photos were is noted for as long as there are none.
+  const between = placed.length ? [] : had ? notedStack(kept, isPlaced, aboveTexts(kept)) : from.between ?? []
 
-  return { ...relaidStickers(b, all, from, to), gone: goneFrom(old, ids), ...(Object.keys(fitted).length ? { fitted } : {}) }
+  return { ...relaidStickers(b, all, from, to, between), gone: goneFrom(old, ids), ...(Object.keys(fitted).length ? { fitted } : {}), ...(between.length ? { between } : {}) }
 }
 
 /** The cover's app-coloured words for another cover colour; the same array when none changes. */
@@ -152,14 +156,14 @@ function changeCover(b: Book, page: Page, to: CoverChoice, items: readonly Media
 
   const slots = coverSlots(b), laid = slots.shown.length
   const fill = newDesign ? coverHeroId(b) !== null : newCount || refill
-  const { stickersOff: _off, fitted: _fitted, wordsOn: _on, ...bare } = withoutPhotos(to)
-  void _off; void _fitted; void _on
+  const { stickersOff: _off, fitted: _fitted, wordsOn: _on, between: _between, ...bare } = withoutPhotos(to)
+  void _off; void _fitted; void _on; void _between
   // A collage made before the book grew keeps its number of photos when only its title moves.
   const choice: CoverChoice = !fill && to.design === 'collage' && laid !== collageCount(b, to) ? { ...bare, photoCount: laid as 2 | 3 | 4 } : bare
   const { ids, notes } = laidPhotos(b, 'front', choice, items, fill)
-  const { els, gone, stickersOff, fitted } = relayout(b, page, slots, from, choice, ids)
+  const { els, gone, stickersOff, fitted, between } = relayout(b, page, slots, from, choice, ids)
   return withFrontPage(b, {
-    ...choice, ...notes, ...remembered(b, 'front', to.design, gone, ids), ...(fitted ? { fitted } : {}), ...(stickersOff ? { stickersOff: true } : {}),
+    ...choice, ...notes, ...remembered(b, 'front', to.design, gone, ids), ...(fitted ? { fitted } : {}), ...(stickersOff ? { stickersOff: true } : {}), ...(between ? { between } : {}),
   }, page, { ...page, elements: els })
 }
 

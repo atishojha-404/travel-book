@@ -826,10 +826,10 @@ describe('cover styles', () => {
   const look = { crop: { x: 0.125, y: 0, w: 0.75, h: 1 }, filter: 'sepia' as const, brighten: true as const, caption: 'Day 1', captionSaid: { key: 'day' as const, args: [1] } }
   const front: CoverChoice = {
     design: 'collage', illustration: 'snow', clothColor: '#2c3e5c', color: '#b5d3e2', pattern: 'dots', titleAt: 'bottom', photoIds: ['a.jpg', 'c.jpg'],
-    placedIds: ['a.jpg', 'sub/b.jpg', 'a.jpg'], fitted: { title: 21.5 }, photoCount: 2, keptPhotoId: 'sub/b.jpg', photoLooks: { 'a.jpg': look, 'c.jpg': { crop } }, stickersOff: true,
+    placedIds: ['a.jpg', 'sub/b.jpg', 'a.jpg'], fitted: { title: 21.5 }, photoCount: 2, keptPhotoId: 'sub/b.jpg', photoLooks: { 'a.jpg': look, 'c.jpg': { crop } }, stickersOff: true, between: [{ id: 's1', on: 1 }, { id: 's2', on: 3 }],
   }
-  const { titleAt: _t, stickersOff: _s, fitted: _f, ...shared } = front
-  void _t; void _s; void _f
+  const { titleAt: _t, stickersOff: _s, fitted: _f, between: _b, ...shared } = front
+  void _t; void _s; void _f; void _b
   const back: BackChoice = { ...shared, design: 'pattern', off: ['made', 'photos'], strip: true, taken: ['facts'] }
   const withCovers = (cover: unknown, backCover?: unknown): string => {
     const o = JSON.parse(toJson(sample()))
@@ -888,11 +888,11 @@ describe('cover styles', () => {
     ['photoLooks', 'x'], ['photoLooks', [1, 2]], ['photoLooks', { 'gone.jpg': look }], ['photoLooks', { 'a.jpg': { crop: 'all' }, 'c.jpg': null }],
     ['photoLooks', Object.fromEntries(Array.from({ length: 20_000 }, (_, i) => [`x${i}.jpg`, look]))],
   ]
-  it.each([...damaged, ['illustration', 'moon'], ['illustration', 4], ['titleAt', 'left'], ['titleAt', 1], ['stickersOff', 'yes'], ['stickersOff', false], ['somethingElse', 1]] as [string, unknown][])(
+  it.each([...damaged, ['illustration', 'moon'], ['illustration', 4], ['titleAt', 'left'], ['titleAt', 1], ['stickersOff', 'yes'], ['stickersOff', false], ['between', 's1'], ['between', [{ id: 1, on: 1 }, { id: 's1' }, null, { id: 's1', on: -1 }]], ['somethingElse', 1]] as [string, unknown][])(
     'front: drops a damaged %s alone (case %#)', (key, bad) => {
       expect(fromJson(withCovers({ ...front, [key]: bad }))).toEqual({ ...sample(), cover: without(front, key) })
     })
-  it.each([...damaged, ['illustration', 'moon'], ['off', 'photos'], ['off', ['title', 4]], ['strip', 'yes'], ['taken', 'facts'], ['taken', ['title']], ['titleAt', 'top'], ['stickersOff', true]] as [string, unknown][])(
+  it.each([...damaged, ['illustration', 'moon'], ['off', 'photos'], ['off', ['title', 4]], ['strip', 'yes'], ['taken', 'facts'], ['taken', ['title']], ['titleAt', 'top'], ['stickersOff', true], ['between', [{ id: 's1', on: 1 }]]] as [string, unknown][])(
     'back: drops a damaged %s alone (case %#)', (key, bad) => {
       expect(fromJson(withCovers(undefined, { ...back, [key]: bad }))).toEqual({ ...sample(), backCover: without(back, key) })
     })

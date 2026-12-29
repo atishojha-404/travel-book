@@ -10,7 +10,7 @@ import type { Look } from './bookLook'
 import { LANGS, SAY_KEYS, type LangId, type Said, type SayArg, type SayKey } from './lang'
 import { DOODLE_MAX_NUMBERS, DOODLE_MAX_STROKES, DOODLE_PT_MARGIN } from './doodle'
 import { isBackPhoto } from './backRoles'
-import { BACK_LINES, BACK_PARTS, FILTER_IDS, FRAMES, HOME_PAPERS, HOME_TURNS, LOOK_KINDS, MAX_GOAL, MAX_PHOTO_LOOKS, MIN_GOAL, PATTERN_IDS, PIECE_KINDS, PLACE_MAX_CHARS, TITLE_PLACES, type BackChoice, type BackPage, type BackPart, type Book, type Box, type Choosing, type CoverChoice, type CrewMember, type Element, type LaidPage, type PageLook, type PhotoLook, type PhotoRef, type PieceKind, type Stroke } from './model'
+import { BACK_LINES, BACK_PARTS, FILTER_IDS, FRAMES, HOME_PAPERS, HOME_TURNS, LOOK_KINDS, MAX_GOAL, MAX_PHOTO_LOOKS, MIN_GOAL, PATTERN_IDS, PIECE_KINDS, PLACE_MAX_CHARS, TITLE_PLACES, type BackChoice, type BackPage, type BackPart, type Book, type Box, type Choosing, type CoverChoice, type CrewMember, type Element, type LaidPage, type PageLook, type PhotoLook, type PhotoRef, type PieceKind, type StackNote, type Stroke } from './model'
 import { QR_CAPTION_MM, QR_MIN_W, cleanQrCaption, cleanQrLink, qrBoxHeight } from './qrCode'
 import { MOOD, PIECE_FIELDS, WEATHER } from './pieces'
 import { MAX_TRIM_MM, MIN_TRIM_MM, PRINT_MARGIN_LIMITS, PRINT_SHOP_LIMITS, SIZE_PT_LIMITS } from './units'
@@ -427,17 +427,24 @@ function cleanCoverFields(v: Record<string, unknown>, photoIds: Set<string>): Om
   return out
 }
 
+/** What lay between the cover's photos; undefined when nothing usable is said. */
+function cleanBetween(v: unknown): StackNote[] | undefined {
+  const out = Array.isArray(v) ? v.slice(0, LIMITS.elementsPerPage).flatMap((n) => (isObj(n) && isStr(n.id) && isNum(n.on) && n.on >= 0 ? [{ id: n.id, on: Math.min(Math.round(n.on), MAX_COVER_PHOTOS) }] : [])) : []
+  return out.length ? out : undefined
+}
+
 /** The front cover's choice; validate() has already refused an unknown design. */
 function cleanCover(v: CoverChoice, photoIds: Set<string>): CoverChoice {
   const raw: unknown = v.fitted
   const fitted = isObj(raw) ? (['title', 'dates'] as const).flatMap((role) => { const pt = raw[role]; return isNum(pt) && pt > 0 ? [[role, clamp(pt, SIZE_PT_LIMITS[0], SIZE_PT_LIMITS[1])]] : [] }) : []
-  const wordsOn = cleanBackPage(v.wordsOn)
+  const wordsOn = cleanBackPage(v.wordsOn), between = cleanBetween(v.between)
   return {
     ...cleanCoverFields({ ...v }, photoIds), design: v.design,
     ...(inList(TITLE_PLACES, v.titleAt) ? { titleAt: v.titleAt } : {}),
     ...(fitted.length ? { fitted: Object.fromEntries(fitted) } : {}),
     ...(wordsOn ? { wordsOn } : {}),
     ...(v.stickersOff === true ? { stickersOff: true } : {}),
+    ...(between ? { between } : {}),
   }
 }
 

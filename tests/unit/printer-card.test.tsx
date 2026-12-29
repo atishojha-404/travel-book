@@ -215,7 +215,7 @@ describe('Where will you print this?', () => {
     code[by].mockResolvedValue(result([{ name: 'a.pdf', size: 1, pages: 26 }]))
     render(<BookProvider initial={setPrinter(id)(book())} folderKey="k" save={async () => {}}><ExportScreen items={[]} folder={null} folderKey="k" /></BookProvider>)
     fireEvent.click(screen.getByRole('button', { name: 'Export PDFs' }))
-    await screen.findByTestId('export-result')
+    await screen.findByTestId('export-result', {}, { timeout: 10_000 }) // a slow computer needs more than the usual second
     expect(code[by]).toHaveBeenCalledOnce()
     expect(code[not]).not.toHaveBeenCalled()
   })

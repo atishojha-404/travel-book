@@ -275,6 +275,24 @@ describe('where the slider was', () => {
     const b = noteUnsure(bookOf(trip, { picks: [0, 1, 2].flatMap((d) => trip.slice(d * 40, d * 40 + 4).map((i) => i.id)) }))
     for (const n of [5, 6, 8]) expect(told(decide({ 'p020.jpg': true })(rePick(trip, fs, n, { keepUnsure: true })(b)), 3)).toBe(n)
   })
+  // Picks the app made at `n` a day, one of them changed by hand in a version that didn't note it.
+  const changed = (n: number) => {
+    const b = rePick(trip, fs, n)(bookOf(trip))
+    return noteUnsure({ ...b, picks: [...b.picks.slice(1), trip.find((i) => !b.picks.includes(i.id))!.id] })
+  }
+  const keepOnEach = (b: Book, n: number) => decide(Object.fromEntries([0, 1, 2].flatMap((d) => trip.slice(d * 40, d * 40 + 40).filter((i) => b.picks.includes(i.id)).slice(0, n).map((i) => [i.id, true]))))(b)
+  it('is told by picks that may be the person\'s where there are no others, however many were kept on each day', () => {
+    for (const n of [4, 6, 8]) for (let kept = 1; kept < n; kept++) expect(told(keepOnEach(changed(n), kept), Math.max(2, n - kept))).toBe(n)
+  })
+  it('and also where the app\'s own fit any number, as one on a day with a single photo', () => {
+    const more = [...trip, item('new.jpg', at(9, 0))], feats = new Map([...fs, ['new.jpg', feat(500)]])
+    for (const kept of [1, 2, 3]) {
+      const old = changed(4), b = keepOnEach({ ...old, photos: [...old.photos, ...bookOf(more.slice(-1)).photos] }, kept)
+      const next = rePick(more, feats, 4, { keepUnsure: true })(b)
+      expect(next.picks).toContain('new.jpg')
+      expect(perDayOf(more, feats, next, Math.max(2, 4 - kept), [2, 15])).toBe(4)
+    }
+  })
   it('a book with decisions or a goal is not taken for one from before', () => {
     const b = bookOf(trip, { picks: ['p001.jpg', 'p002.jpg'] })
     expect(untracked(trip, fs, 8, b)).toBe(true)

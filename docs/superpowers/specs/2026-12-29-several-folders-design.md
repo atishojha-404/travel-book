@@ -59,6 +59,7 @@ can choose one, and copies them in as "Add photos" does.
   the picks it adds, would make the book look like a new one at the next opening. So the same edit notes on those picks that they are
   `unsure`. A noted pick stays at "Pick the best again", but not when the slider is moved, as before, which takes the note
   away; and it is still asked about when going through photos one by one. What the app added itself is not noted.
+  Where the slider was is told by the app's own picks, and by the noted ones where there are no others or those fit several numbers.
 - **Nobody's days are moved by somebody else's camera.** The trip's days, by which a friend's photos are offered, are those of
   the owner's photos, and of all only when the owner's have none. A date in the name of a chat photo counts within the days of
   that person's own photos, and for a friend's also within the owner's.

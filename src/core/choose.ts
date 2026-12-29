@@ -210,24 +210,36 @@ function everNamed(items: MediaItem[], { folders = [] }: Book): Whose[] {
 }
 
 /**
- * How many a day (from `lo` to `hi`) the app's own picks in the book were made at, as nearly as they tell: the number
- * that would pick the most like them around what was decided (or else did before that), nearest to `guess`. That is the
- * answer too where nothing was decided or none of the app's picks are left.
+ * How far the picks that are not in `settled` are from what the app would pick at `n` a day, around those that are (or
+ * before they were); null where there are no such picks.
  */
-export function perDayOf(items: MediaItem[], feats: Map<string, Features>, book: Book, guess: number, [lo, hi]: readonly [number, number]): number {
-  const settled = settledIn(book), picked = new Set(book.picks), offsets = book.cameraOffsetsMin
+function distance(items: MediaItem[], feats: Map<string, Features>, book: Book, settled: Map<string, boolean>): ((n: number) => number) | null {
+  const picked = new Set(book.picks), offsets = book.cameraOffsetsMin
   const own = (i: MediaItem) => picked.has(i.id) && !settled.has(i.id)
-  if (!settled.size) return guess
-  for (const id of unsureIn(book)) settled.set(id, true)
   // Days without any may have been emptied, or be new.
   const some = groupByDay(items, offsets).filter((d) => d.date !== 'undated' && d.items.some(own)).flatMap((d) => d.items), loose = some.filter(own).length
-  if (!loose) return guess
+  if (!loose) return null
   const off = (picks: string[]) => { const free = picks.filter((id) => !settled.has(id)), same = free.filter((id) => picked.has(id)).length; return free.length + loose - 2 * same }
   const around = pickerOf(some, feats, offsets, settled), plain = pickerOf(some, feats, offsets), ways = everNamed(some, book)
-  let best = guess, least = Infinity
+  return (n) => Math.min(...ways.flatMap((whose) => [off(around(n, whose)), off(plain(n, whose)) + 0.5]))
+}
+
+/**
+ * How many a day (from `lo` to `hi`) the app's own picks in the book were made at, as nearly as they tell: the number
+ * that would pick the most like them around what was decided (or else did before that), nearest to `guess`. Picks that
+ * may be the person's are asked only where the app's own don't tell: there are none, or they fit several numbers. It is
+ * `guess` too where nothing was decided or neither are left.
+ */
+export function perDayOf(items: MediaItem[], feats: Map<string, Features>, book: Book, guess: number, [lo, hi]: readonly [number, number]): number {
+  const settled = settledIn(book)
+  if (!settled.size) return guess
+  const unsure = unsureIn(book), all = distance(items, feats, book, settled)
+  if (!all) return guess
+  const own = unsure.length ? distance(items, feats, book, new Map([...settled, ...unsure.map((id) => [id, true] as const)])) : null
+  let best = guess, least = [Infinity, Infinity]
   for (const n of Array.from({ length: hi - lo + 1 }, (_, i) => lo + i).sort((a, b) => Math.abs(a - guess) - Math.abs(b - guess))) {
-    const d = Math.min(...ways.flatMap((whose) => [off(around(n, whose)), off(plain(n, whose)) + 0.5]))
-    if (d < least) { best = n; least = d }
+    const d = [own?.(n) ?? 0, all(n)]
+    if (d[0] < least[0] || (d[0] === least[0] && d[1] < least[1])) { best = n; least = d }
   }
   return best
 }

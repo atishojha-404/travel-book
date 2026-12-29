@@ -225,6 +225,26 @@ describe('Workspace', () => {
       await act(async () => {})
       expect(hasUnsure(own.api().book)).toBe(false)
     })
+    it('such a book opened again, the slider is where it was, however many of its picks were kept on each day', async () => {
+      const empty: Book = { ...newBook('Goa', ''), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })) }
+      const auto = rePick(items, features, 4)(empty).picks, other = items.find((i) => !auto.includes(i.id))!.id
+      const picks = [...auto.slice(1), other], slider = () => screen.getByRole<HTMLInputElement>('slider', { name: /per day/i }).value
+      for (const kept of [1, 2, 3]) {
+        const w = setup({ book: { ...empty, picks } })
+        expect(slider()).toBe('4')
+        for (const day of [items.slice(0, 16), items.slice(16)]) for (const { id } of day.filter((i) => picks.includes(i.id)).slice(0, kept)) {
+          fireEvent.click(tile(id)) // out, and in again: kept
+          fireEvent.click(tile(id))
+        }
+        const saved = w.api().book
+        expect([saved.photos.filter((p) => p.decided).length, saved.picks.length, hasUnsure(saved)]).toEqual([2 * kept, 8, true])
+        cleanup()
+        setup({ book: saved })
+        await act(async () => {})
+        expect(slider()).toBe('4')
+        cleanup()
+      }
+    })
     it('a goal, too, notes them, and moving the slider replaces them as ever', async () => {
       const book: Book = { ...newBook('Goa', ''), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: ['p1.jpg', 'p2.jpg', 'p3.jpg'] }
       const w = setup({ book })

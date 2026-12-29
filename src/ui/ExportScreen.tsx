@@ -20,7 +20,7 @@ import { loadPart } from '../platform/latePart'
 import type { ShareKind, ShareResult } from '../platform/share'
 import { BookOpen, CircleCheck, FileDown, Images } from 'lucide-react'
 import { BookletCard, type RunBooklet } from './BookletCard'
-import { LimitedNumber, LostLetters, ResultSummary, failure, mb, plural, withDeps, type Failure } from './exportParts'
+import { LimitedNumber, LostLetters, ResultSummary, failure, mb, plural, useSaveWith, withDeps, type Failure } from './exportParts'
 import { PrintCheck } from './PrintCheck'
 import { PrinterCard } from './PrinterCard'
 import { useBook } from './useBook'
@@ -85,7 +85,8 @@ type Status =
   | ({ state: 'error' } & Failure)
 
 export function ExportScreen({ items, folder, folderKey, run, share, booklet, onShow, onTrim, active = true, onRunning }: Props) {
-  const { book, apply, saveProject, canSaveProject } = useBook()
+  const { book, apply } = useBook()
+  const saveWith = useSaveWith()
   const [quality, setQuality] = useState<ExportSettings['quality']>('print')
   const [perPerson, setPerPerson] = useState(true)
   const [plain, setPlain] = useState(true)
@@ -140,7 +141,7 @@ export function ExportScreen({ items, folder, folderKey, run, share, booklet, on
       setStatus({ state: 'done', result, made })
       // The folder copy of the book is written on Save and on export (the PDFs are only as good as the
       // project that made them). It asks before replacing a file it has not seen, and a decline is not an error.
-      if (result.target === 'folder' && canSaveProject) void saveProject()
+      saveWith(result)
     } catch (e) {
       const f = await failure(e, ac)
       setStatus(f ? { state: 'error', ...f } : { state: 'cancelled' })

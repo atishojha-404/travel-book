@@ -11,7 +11,7 @@ import type { ExportProgress, ExportResult } from '../core/pdf/plan'
 import { volumeLabel } from '../core/pdf/volumes'
 import type { TripFolder } from '../platform/folder'
 import { loadPart } from '../platform/latePart'
-import { LimitedNumber, ResultSummary, failure, plural, withDeps, type Failure } from './exportParts'
+import { LimitedNumber, ResultSummary, failure, plural, useSaveWith, withDeps, type Failure } from './exportParts'
 import { Button, Callout, Card, ProgressBar } from './kit'
 import { mainlyTouch } from './touch'
 import { useBook } from './useBook'
@@ -52,7 +52,8 @@ export function printedSize(trim: { w: number; h: number }, paper: HomePaper): s
 }
 
 export function BookletCard({ items, folder, folderKey, run, copies, blocked, onRunning }: Props) {
-  const { book, apply, saveProject, canSaveProject } = useBook()
+  const { book, apply } = useBook()
+  const saveWith = useSaveWith()
   const [split, setSplit] = useState(false)
   const [typed, setTyped] = useState<number | null>(null)
   const [status, setStatus] = useState<Status>({ state: 'idle' })
@@ -84,7 +85,7 @@ export function BookletCard({ items, folder, folderKey, run, copies, blocked, on
       const result = await (run ?? browserRun(items, folder, folderKey))(kind, book, settings, (p) => { if (!ac.signal.aborted) setStatus({ state: 'running', kind, progress: p }) }, ac.signal)
       setStatus({ state: 'done', kind, result, hand: settings.turn === 'hand' })
       // As on every export of the book: the folder's copy of it goes with the PDFs.
-      if (kind === 'booklet' && result.target === 'folder' && canSaveProject) void saveProject()
+      if (kind === 'booklet') saveWith(result)
     } catch (e) {
       const f = await failure(e, ac)
       setStatus(f ? { state: 'error', ...f } : { state: 'cancelled' })

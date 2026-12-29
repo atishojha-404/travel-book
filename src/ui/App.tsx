@@ -312,7 +312,7 @@ export function App() {
       <>
       <BookProvider key={key} initial={initial.book} folderKey={key} persist={trip.persist} savedProject={initial.savedProject} backup={initial.backup} byHand={initial.byHand}>
         <Workspace assets={assets} items={items} videos={videos} features={trip.features} phase={phase === 'idle' ? 'scanning' : phase}
-          autoPick={initial.auto} onChangeFolder={folder?.device ? leave : changeFolder} onStart={!folder?.device && inOwnWindow() ? leave : undefined} notice={notice} onNoticeClose={() => setNotice(null)} onAddPhotos={folder?.device ? () => void addPhotos() : undefined} onAddFiles={folder?.device && galleryOnly() ? () => void addPhotos(true) : undefined} onAddZip={folder?.device ? () => void addZip() : undefined} status={status} folder={folder} folderKey={key} continued={initial.continued} startAt={back?.key === key && !initial.auto ? 'export' : undefined} relink={relinkInfo} />
+          autoPick={initial.auto} onChangeFolder={folder?.device ? leave : changeFolder} onStart={!folder?.device && inOwnWindow() ? leave : undefined} notice={notice} onNoticeClose={() => setNotice(null)} onAddPhotos={folder?.device ? () => void addPhotos() : undefined} onAddFiles={folder?.device && galleryOnly() ? () => void addPhotos(true) : undefined} onAddZip={folder?.device ? () => void addZip() : undefined} onCopied={folder?.device ? undefined : trip.addFolder} status={status} folder={folder} folderKey={key} continued={initial.continued} startAt={back?.key === key && !initial.auto ? 'export' : undefined} relink={relinkInfo} />
         {gone && <TripGoneDialog name={folder?.name ?? ''} onLeave={leave} />}
       </BookProvider>
       {changing && (

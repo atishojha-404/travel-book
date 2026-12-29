@@ -29,6 +29,8 @@ export type ProjectState = 'saved' | 'unsaved' | 'saving' | 'error'
 
 export interface BookApi {
   book: Book
+  /** Which book this one was made from, the opened one (0) or one restored since; Undo and Redo bring it back too. */
+  origin: number
   apply(op: Op, opts?: ApplyOptions): void
   /**
    * Applies `fn` to the book and every undo/redo snapshot without an undo step, for facts found out rather than
@@ -39,7 +41,7 @@ export interface BookApi {
    * The same for a setting that undo leaves alone (how many photos are wanted): no undo step either, but it is a change
    * to the book, which is then autosaved and not yet saved.
    */
-  applyThroughout(fn: Op): void
+  applyThroughout(fn: (b: Book, origin: number) => Book): void
   undo(): void
   redo(): void
   /** How many of the next undos take back just a choice made with `ApplyOptions.visit`. */
@@ -288,7 +290,7 @@ export function BookProvider({ initial, folderKey, save = autosave, byHand = fal
     if (saved.current === before) saved.current = after
     setTick((t) => t + 1)
   }, [h])
-  const applyThroughout = useCallback((fn: Op) => {
+  const applyThroughout = useCallback((fn: (b: Book, origin: number) => Book) => {
     const before = h.current
     h.rewrite(fn)
     if (h.current !== before) bump()
@@ -297,10 +299,10 @@ export function BookProvider({ initial, folderKey, save = autosave, byHand = fal
 
   const api = useMemo<BookApi>(
     () => ({
-      book, apply, rewriteQuiet, applyThroughout, undo, redo, undoable, canUndo: h.canUndo, canRedo: h.canRedo, saveState, keepDraft, settle,
+      book, origin: h.origin, apply, rewriteQuiet, applyThroughout, undo, redo, undoable, canUndo: h.canUndo, canRedo: h.canRedo, saveState, keepDraft, settle,
       projectState, projectError, projectWarning, projectTarget, backup, closeReminder, canSaveProject: !!persist, saveProject, keepVersion, versionsFull,
     }),
-    [book, apply, rewriteQuiet, applyThroughout, undo, redo, undoable, h.canUndo, h.canRedo, saveState, keepDraft, settle, projectState, projectError, projectWarning, projectTarget, backup, closeReminder, persist, saveProject, keepVersion, versionsFull],
+    [book, h.origin, apply, rewriteQuiet, applyThroughout, undo, redo, undoable, h.canUndo, h.canRedo, saveState, keepDraft, settle, projectState, projectError, projectWarning, projectTarget, backup, closeReminder, persist, saveProject, keepVersion, versionsFull],
   )
   return createElement(BookContext.Provider, { value: api }, children)
 }

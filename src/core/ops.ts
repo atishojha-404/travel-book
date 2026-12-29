@@ -25,6 +25,8 @@ export const CHOICE_LIMIT = 200
 export const MERGE_WINDOW_MS = 500
 
 export interface ApplyOptions {
+  /** Another book takes the place of this one, as a restored version does (see History.origin). */
+  restored?: boolean
   mergeKey?: string
   /**
    * The key names one gesture (it changes when the gesture ends, e.g. a slider drag), so applies sharing it merge
@@ -318,12 +320,14 @@ export const setTrim = (trim: Book['trim']): Op => b =>
   b.trim.w === trim.w && b.trim.h === trim.h && b.trim.preset === trim.preset ? b : repairPanoramas({ ...withPageNoted(b), trim: { ...trim }, ...(b.printer ? { printer: printerForTrim(b.printer, trim) } : {}) }, true)
 
 /** A book to go back or forth to, whether the step between it and the next was a choice of photos, and of which visit. */
-interface Step { book: Book; choice: boolean; visit?: object }
+interface Step { book: Book; origin: number; choice: boolean; visit?: object }
 
 export class History {
   private past: Step[] = []
   private future: Step[] = []
   private cur: Book
+  private from = 0
+  private origins = 0
   private last: { key: string; at: number } | null = null
   /** What Redo had before the merged edits in progress, for when they come to nothing. */
   private undone: Step[] = []
@@ -332,6 +336,8 @@ export class History {
   constructor(b: Book, now: () => number = Date.now) { this.cur = b; this.now = now }
 
   get current(): Book { return this.cur }
+  /** Which book the current one was made from: 0 for the one that was opened, and a number of its own for each restored since. */
+  get origin(): number { return this.from }
   get canUndo(): boolean { return this.past.length > 0 }
   get canRedo(): boolean { return this.future.length > 0 }
 
@@ -341,28 +347,31 @@ export class History {
     const at = this.now()
     const merge = opts.mergeKey !== undefined && this.last?.key === opts.mergeKey && (opts.gesture || at - this.last.at <= MERGE_WINDOW_MS) && this.past.length > 0
     if (merge && next === this.past.at(-1)?.book) { // a gesture back where it began leaves no step
-      this.cur = this.past.pop()!.book
+      const back = this.past.pop()!
+      this.cur = back.book
+      this.from = back.origin
       this.future = this.undone
       this.last = null
       return
     }
     if (!merge) {
-      this.past.push({ book: this.cur, choice: !!opts.choice, visit: opts.visit })
+      this.past.push({ book: this.cur, origin: this.from, choice: !!opts.choice, visit: opts.visit })
       this.trim()
       this.undone = this.future
     }
     this.cur = next
+    if (opts.restored) this.from = ++this.origins
     this.future = []
     this.last = opts.mergeKey !== undefined ? { key: opts.mergeKey, at } : null
   }
 
   /**
    * Applies `fn` to the current book and to every undo/redo snapshot, without adding an undo step: for facts that
-   * are true whatever is undone (e.g. the file name a sticker was saved under).
+   * are true whatever is undone (e.g. the file name a sticker was saved under). It is told each one's `origin`.
    */
-  rewrite(fn: Op): void {
-    this.cur = fn(this.cur)
-    const all = (steps: Step[]) => steps.map((s) => ({ ...s, book: fn(s.book) }))
+  rewrite(fn: (b: Book, origin: number) => Book): void {
+    this.cur = fn(this.cur, this.from)
+    const all = (steps: Step[]) => steps.map((s) => ({ ...s, book: fn(s.book, s.origin) }))
     this.past = all(this.past)
     this.future = all(this.future)
     this.undone = all(this.undone)
@@ -374,7 +383,7 @@ export class History {
     for (const s of this.past) if (s.choice) choices++
     if (choices > CHOICE_LIMIT) {
       const i = this.past.findIndex((s, k) => s.choice && this.past[k + 1]?.choice)
-      if (i >= 0) { this.past.splice(i, 2, { book: this.past[i].book, choice: true }); choices-- }
+      if (i >= 0) { this.past.splice(i, 2, { book: this.past[i].book, origin: this.past[i].origin, choice: true }); choices-- }
     }
     // Choices with an edit between each are at most one more than those edits.
     while (this.past.length - choices > HISTORY_LIMIT) if (this.past.shift()!.choice) choices--
@@ -391,8 +400,9 @@ export class History {
     this.last = null
     const prev = this.past.pop()
     if (!prev) return false
-    this.future.push({ ...prev, book: this.cur })
+    this.future.push({ ...prev, book: this.cur, origin: this.from })
     this.cur = prev.book
+    this.from = prev.origin
     return true
   }
 
@@ -400,8 +410,9 @@ export class History {
     this.last = null
     const next = this.future.pop()
     if (!next) return false
-    this.past.push({ ...next, book: this.cur })
+    this.past.push({ ...next, book: this.cur, origin: this.from })
     this.cur = next.book
+    this.from = next.origin
     return true
   }
 }

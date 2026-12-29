@@ -7,7 +7,7 @@ import { BookOpen, Check, CircleCheck, Maximize2, Minus, Pencil, Plus, Undo2, X 
 import { alikeGroups, bestOf, clampGoal, decidePhotos, howItStands, leaveOut, passGoal, setGoal, stepsToGo, type ChoiceStep } from '../core/choose'
 import { shortDate } from '../core/dates'
 import type { MediaItem, groupByDay } from '../core/media'
-import { MAX_GOAL, MIN_GOAL } from '../core/model'
+import { MAX_GOAL, MIN_GOAL, type Book } from '../core/model'
 import type { Op } from '../core/ops'
 import type { Features } from '../core/score'
 import { personOf } from '../core/whose'
@@ -56,7 +56,7 @@ export interface ChooseViewProps {
   features: Map<string, Features>
   hasPages: boolean
   /** See PickScreen. */
-  noteOld?: Op
+  noteOld?(b: Book, origin?: number): Book
   onBuild(): void
   onClose(): void
   /** To the photos without a date, on the Pick screen. */
@@ -281,7 +281,7 @@ export function ChooseView({ days, features, hasPages, noteOld = (b) => b, onBui
 
         {view === 'goal' && (
           <GoalForm title={title} field={field} first={goal === undefined} start={goal ?? clampGoal(book.picks.filter((id) => items.has(id)).length)} days={stands.days} decided={stands.kept + stands.skipped}
-            onSet={(n) => { if (!isMeant()) return; applyThroughout((b) => setGoal(n)(noteOld(b))); setGoalOpen(false) }} onCancel={goalOpen ? meant(() => setGoalOpen(false)) : undefined} />
+            onSet={(n) => { if (!isMeant()) return; applyThroughout((b, origin) => setGoal(n)(noteOld(b, origin))); setGoalOpen(false) }} onCancel={goalOpen ? meant(() => setGoalOpen(false)) : undefined} />
         )}
 
         {view === 'step' && step && (

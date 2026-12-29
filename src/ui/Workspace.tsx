@@ -100,8 +100,20 @@ function savedPerDay(items: MediaItem[], book: Book): number {
   return most ? Math.min(MAX_PER_DAY, Math.max(MIN_PER_DAY, most)) : PICKS_PER_DAY
 }
 
+/** What is known of the picks of a book that was opened or restored. */
+interface OfPicks {
+  /** As it was then. */
+  opened: Book
+  /** Where the slider starts until more is known. */
+  start: number
+  /** It came before the photos had been read. */
+  early: boolean
+  /** How many a day they were made at, and whether some may have been changed by hand before the book noted that. */
+  judged?: { told: number; oldPicks: boolean }
+}
+
 export function Workspace({ assets, items: raw, videos, features, phase, autoPick, onChangeFolder, onStart, status, folder = null, folderKey = '', continued = false, startAt = 'edit', relink = null, notice = null, onNoticeClose, onAddPhotos, onAddFiles, onAddZip, onCopied, onKeep }: Props) {
-  const { book, apply, applyThroughout, rewriteQuiet, keepVersion, backup, closeReminder, canSaveProject, projectError, projectState, keepDraft } = useBook()
+  const { book, origin, apply, applyThroughout, rewriteQuiet, keepVersion, backup, closeReminder, canSaveProject, projectError, projectState, keepDraft } = useBook()
   const { size } = useArrangement()
   const compact = size !== 'wide'
   // A trip kept in the browser has no folder to change: its way out is to the list of them.
@@ -141,7 +153,8 @@ export function Workspace({ assets, items: raw, videos, features, phase, autoPic
   const [chosen, setTab] = useState<Tab>(hasPages ? startAt : 'pick')
   // Undoing the build leaves no pages: fall back to Pick rather than render nothing.
   const tab: Tab = (chosen === 'edit' || chosen === 'export') && !hasPages ? 'pick' : chosen
-  const [perDay, setPerDay] = useState(() => savedPerDay(items, book))
+  /** Where the slider was moved to, by `origin`. */
+  const [moved, setMoved] = useState<Record<number, number>>({})
   const [spread, setSpread] = useState(0)
   const [clip, setClip] = useState<Clip | null>(null) // what was copied in the editor, kept while other screens are shown
   const [page, setPage] = useState<number | undefined>(undefined) // the page last used, where one is shown at a time
@@ -174,22 +187,29 @@ export function Workspace({ assets, items: raw, videos, features, phase, autoPic
   const inTheRunning = () => offered(datedItems(scanned, { ...book, picks: [...new Set([...book.picks, ...oncePicked.current])] }), book.picks)
   const slide = (n: number, opts: ApplyOptions = { mergeKey: 'repick-slider' }) => {
     apply(rePick(inTheRunning(), features, n), opts)
-    setSlid(true)
+    setMoved((m) => ({ ...m, [origin]: n }))
   }
-  // Said beside the slider until it is moved: it replaces what was picked by hand before decisions were noted.
-  const [slid, setSlid] = useState(false)
-  // Worked out once, when the photos have been read: those added after that were not there when the picks were made.
+  // What is known of the picks goes by the book they are in: the opened one, or a version restored since (`origin`), as
+  // Undo and Redo lead from one to the other. Each is judged once, when the photos have been read: those added after that
+  // were not there when the picks were made.
   const [isRead, setIsRead] = useState(phase === 'done')
   if (phase === 'done' && !isRead) setIsRead(true)
-  const told = useMemo(() => (autoPick || slid || !isRead ? perDay : perDayOf(choices, features, book, perDay, [MIN_PER_DAY, MAX_PER_DAY])), [isRead]) // eslint-disable-line react-hooks/exhaustive-deps
-  useEffect(() => { if (!slid) setPerDay(told) }, [told]) // eslint-disable-line react-hooks/exhaustive-deps
-  // A photo may have been tapped before that: the picks are looked at as they were at opening.
-  const opened = useRef(book)
-  const oldPicks = useMemo(() => {
-    if (autoPick || !isRead) return false
-    const then = begun(opened.current) || !begun(book) ? book : { ...book, picks: opened.current.picks, choosing: undefined, photos: book.photos.map((p) => ({ ...p, decided: undefined })) }
-    return hasUnsure(then) || pickedByHand(choices, features, told, then)
-  }, [isRead]) // eslint-disable-line react-hooks/exhaustive-deps
+  const ofPicks = useRef(new Map<number, OfPicks>())
+  if (!ofPicks.current.has(origin)) ofPicks.current.set(origin, { opened: book, start: savedPerDay(items, book), early: !isRead })
+  const known = ofPicks.current.get(origin)!
+  // A new book has no picks yet: the app makes them.
+  const isNew = (o: number) => autoPick && o === 0
+  if (isRead) for (const [o, k] of ofPicks.current) if (!k.judged) {
+    // A photo may have been tapped before that: the picks are looked at as they were at opening.
+    const { opened } = k, now = o === origin ? book : opened
+    const b = begun(opened) || !begun(now) ? now : { ...now, picks: opened.picks, choosing: undefined, photos: now.photos.map((p) => ({ ...p, decided: undefined })) }
+    const its = o === origin ? choices : itemsFor(b)
+    const told = moved[o] ?? (isNew(o) ? k.start : perDayOf(its, features, now, k.start, [MIN_PER_DAY, MAX_PER_DAY]))
+    k.judged = { told, oldPicks: !isNew(o) && (hasUnsure(b) || pickedByHand(its, features, told, b)) }
+  }
+  const perDay = moved[origin] ?? known.judged?.told ?? known.start
+  // Said beside the slider until it is moved: it replaces what was picked by hand before decisions were noted.
+  const oldPicks = !!known.judged?.oldPicks && moved[origin] === undefined
 
   // A friend's photos: adding them, and what came of it, with the way to have them among the picks.
   const [someoneOpen, setSomeoneOpen] = useState<'add' | 'names' | null>(null)
@@ -203,17 +223,19 @@ export function Workspace({ assets, items: raw, videos, features, phase, autoPic
   // Picks changed by hand before the book noted that can't be told from the app's: until the slider has replaced them all
   // of them stay, also when that was undone. The book notes them with the first change after which it could not be told
   // any more that it is from before: a decision, a goal, or these picks among new ones.
-  const picksThen = useRef<readonly string[]>([])
   useEffect(() => {
     if (!isRead) return
-    const tapped = oldPicks && begun(book) && !hasUnsure(book)
-    picksThen.current = tapped ? opened.current.picks : book.picks
-    if (tapped) applyThroughout((b) => noteUnsure(b, picksThen.current))
+    // Where that came before the photos had been read.
+    applyThroughout((b, o) => {
+      const k = ofPicks.current.get(o)
+      return k?.judged?.oldPicks && begun(b) && !begun(k.opened) && !hasUnsure(b) ? noteUnsure(b, k.opened.picks) : b
+    })
   }, [isRead]) // eslint-disable-line react-hooks/exhaustive-deps
-  const noteOld = (b: Book): Book => {
-    if (!oldPicks || begun(b) || hasUnsure(b)) return b
+  const noteOld = (b: Book, o = origin): Book => {
+    const k = ofPicks.current.get(o)
+    if (!k?.judged?.oldPicks || begun(b) || hasUnsure(b)) return b
     const has = new Set(b.picks)
-    return !slid || picksThen.current.every((id) => has.has(id)) ? noteUnsure(b) : b
+    return moved[o] === undefined || k.opened.picks.every((id) => has.has(id)) ? noteUnsure(b) : b
   }
   function pickAgain() {
     const noted = noteOld(book)
@@ -230,10 +252,11 @@ export function Workspace({ assets, items: raw, videos, features, phase, autoPic
     setSomeone({ text: 'Picked again: the best photos of each day, and one of each person where a day has room. What you chose yourself stayed.', came: false })
   }
 
-  const picked = useRef(false)
+  // A version restored before that is not picked over, unless it has none.
+  const picked = useRef(new Set<number>())
   useEffect(() => {
-    if (!autoPick || phase !== 'done' || picked.current) return
-    picked.current = true
+    if (!autoPick || phase !== 'done' || picked.current.has(origin) || (origin && (!known.early || known.opened.picks.length))) return
+    picked.current.add(origin)
     // Photos put on a day, or decided on, while the thumbnails were still arriving stay as they are.
     apply((b) => rePick(itemsFor(b), features, perDay)(b))
   }) // eslint-disable-line react-hooks/exhaustive-deps
@@ -401,7 +424,7 @@ export function Workspace({ assets, items: raw, videos, features, phase, autoPic
           {tab === 'pick' && folder?.device && <PlaceNote tripId={folder.device} items={items} done={!busy} />}
           {tab === 'pick' && (
             <PickScreen items={choices} others={others} videos={videos} features={features} perDay={perDay} busy={busy || findingPlaces} hasPages={hasPages}
-              noteOld={noteOld} onPerDay={(n) => { setPerDay(n); slide(n) }} oldPicks={oldPicks && !slid && !begun(book)}
+              noteOld={noteOld} onPerDay={(n) => slide(n)} oldPicks={oldPicks && !begun(book)}
               onBuild={() => (hasPages ? setConfirmRebuild(true) : build())} onTrim={changeTrim} onAddPhotos={onAddPhotos} onAddFiles={onAddFiles} onAddZip={onAddZip}
               onAddSomeone={folder && (folder.device ? onKeep : onCopied) ? (from, atNames) => { someoneFrom.current = from; setSomeone(null); setSomeoneOpen(atNames ? 'names' : 'add') } : undefined} someoneButton={someoneButton} />
           )}

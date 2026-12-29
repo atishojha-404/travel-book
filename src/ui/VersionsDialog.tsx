@@ -118,7 +118,7 @@ export function VersionsDialog({ folder, folderKey, items, onClose, onRestored, 
     const { folders } = book, moved = moveNames(linked.book, linked.relinked, items)
     const lost = moved.lost.filter((name) => folders?.some((f) => f.name === name))
     const restored = withPhotos(putNames(folders, items)(moved.book), items)
-    apply(() => restored)
+    apply(() => restored, { restored: true })
     const skipped = r.skipped ?? []
     const any = linked.relinked.length || linked.missing.length || linked.ambiguous.length || linked.changed.length || skipped.length || lost.length
     onRestored(any ? { relinked: linked.relinked, missing: linked.missing, ambiguous: linked.ambiguous, changed: linked.changed, skipped, lost } : null)

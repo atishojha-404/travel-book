@@ -24,6 +24,23 @@ function sample(): Book {
 }
 
 describe('ops', () => {
+  it('tells which book the current one was made from, the opened one or a restored version, whatever is undone', () => {
+    const title = (t: string) => (b: Book): Book => ({ ...b, title: t }), h = new History(sample()), at: number[] = []
+    h.apply(title('a'))
+    h.apply(title('b'), { restored: true })
+    h.apply(title('c'))
+    h.apply(title('d'), { restored: true })
+    expect(h.origin).toBe(2)
+    while (h.undo()) at.push(h.origin)
+    while (h.redo()) at.push(h.origin)
+    expect(at).toEqual([1, 1, 0, 0, 0, 1, 1, 2])
+    h.undo()
+    h.apply(title('e'), { restored: true })
+    expect(h.origin).toBe(3) // not the number of the one it takes the place of
+    const seen: [string, number][] = []
+    h.rewrite((b, origin) => { seen.push([b.title, origin]); return b })
+    expect(seen).toEqual([['e', 3], [sample().title, 0], ['a', 0], ['b', 1], ['c', 1], ['d', 2]])
+  })
   it('ops are immutable', () => {
     const b = deepFreeze(sample())
     const snap = structuredClone(b)

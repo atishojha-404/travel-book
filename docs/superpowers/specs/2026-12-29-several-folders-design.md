@@ -91,8 +91,8 @@ can choose one, and copies them in as "Add photos" does.
   used when it is added again. Only photos without a small file are given numbers.
 - The folder's name is made from the person's: without characters that Windows or macOS refuse, no dot in front, not a name
   the app uses, and with a number when it is taken ("Ravi 2"). Folders inside the friend's folder are kept.
-- The friend's folder is chosen with `mode: 'read'` and a picker id of its own, or read-only where Chrome refuses it. Its own
-  travelbook.json, exports, stickers and versions, hidden files and videos are not copied.
+- The friend's folder is chosen with `mode: 'read'` and a picker id of its own, or read-only where Chrome refuses it. Hidden
+  files and videos are not copied, nor, when it is a trip of this app (it has a travelbook.json), its exports, stickers and versions.
 - A photo is known to be there already by size and then by its bytes, only against photos of the trip.
 - Cancel, a pulled stick or a full disk keep what was copied, and the line says how many; adding the same folder again copies
   the rest. Leaving the trip while copying asks first, and stops it.

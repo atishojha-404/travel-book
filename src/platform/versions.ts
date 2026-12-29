@@ -9,6 +9,7 @@ import { isDeviceKey } from './folder'
 import { withRoom } from '../offline/room'
 import { isFull, putSafely } from './idbWrite'
 import { isDeleted } from './store'
+import { TripGone, onlyIfThere } from './tripGone'
 import { photosAllIn, sameBook, sharesPhotos } from '../core/serialize'
 
 export type VersionReason =
@@ -179,8 +180,9 @@ const isEntry = (e: unknown): e is IndexEntry => {
 }
 
 const putVersion = async (key: string, v: Version): Promise<void> => {
-  if (isDeleted(v.folderKey)) throw new Error('This trip was deleted.')
+  if (isDeleted(v.folderKey)) throw new TripGone()
   await putSafely(versionStore(), key, v)
+  await onlyIfThere(v.folderKey, () => del(key, versionStore()))
 }
 
 /**

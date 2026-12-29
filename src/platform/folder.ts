@@ -197,6 +197,9 @@ export const PHOTO_ACCEPT = 'image/*'
 /** Reported to open Android's file chooser, which hands over photos with their places, rather than the gallery, which takes them out. */
 export const PHOTO_FILES_ACCEPT = 'image/*,application/octet-stream'
 
+/** Where choosing pictures brings only the gallery, so that files kept elsewhere need a chooser of their own; other systems offer both in one. */
+export const galleryOnly = (): boolean => /Android/.test(navigator.userAgent)
+
 /** The device's own chooser for photos, many at once. Must be called from a press. Rejects with an AbortError on cancel. */
 export const pickPhotos = (accept = PHOTO_ACCEPT): Promise<File[]> => pickFiles(accept, 'photos-input', 'No photos chosen')
 /** The same for zips. */

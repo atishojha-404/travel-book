@@ -323,3 +323,87 @@ test('a trip cut short says how to go on; one deleted in another tab stops being
   })).toBe(6)
   await page.context().close()
 })
+
+const SHOTS = process.env.SHOTS // a folder to put pictures of the new questions in
+const shot = async (page: Page, name: string) => {
+  if (!SHOTS) return
+  for (const colorScheme of ['light', 'dark'] as const) { await page.emulateMedia({ colorScheme }); await page.waitForTimeout(500); await page.screenshot({ path: `${SHOTS}/${name}-${page.viewportSize()!.width}-${colorScheme}.png` }) }
+}
+const fits = async (page: Page, where: string) => { expect(await small(page), where).toEqual([]); expect(await sticksOut(page), where).toBeLessThanOrEqual(0) }
+
+test('leaving a book while its files are made is asked about first', async ({ browser }) => {
+  test.setTimeout(90_000)
+  for (const dim of [[320, 568], PHONE, LAPTOP] as Dim[]) {
+    const page = await start(browser, dim)
+    await choose(page, SIX.slice(0, 3)); await make(page, 'Goa'); await opened(page)
+    await page.getByRole('button', { name: 'Build book' }).click(); await expect(page.getByTestId('editor')).toBeVisible()
+    await goTo(page, 'Export')
+    let go!: () => void
+    const held = new Promise<void>((ok) => { go = ok })
+    await page.route(/\.(js|ttf|woff2?|wasm)$/, async (r) => { await held; await r.continue() }) // its parts are slow to come
+    await page.getByRole('radio', { name: /^Screen/ }).check()
+    await page.getByRole('button', { name: 'Export PDFs' }).click()
+    await expect(page.getByTestId('export-status')).toBeVisible()
+    const out = async () => {
+      const more = page.getByRole('button', { name: 'More options' })
+      if (await more.count()) { await more.click(); await page.getByRole('menuitem', { name: 'Your trips' }).click() }
+      else await page.getByRole('button', { name: 'Your trips' }).click()
+    }
+    await out()
+    const q = page.getByRole('alertdialog', { name: 'Leave this book?' })
+    await expect(q).toContainText('still being made'); await shot(page, 'leave-export'); if (dim !== LAPTOP) await fits(page, `Leave ${dim}`)
+    const download = page.waitForEvent('download')
+    await q.getByRole('button', { name: 'Stay' }).click(); go(); await download // it went on
+    await out(); await expect(trip(page, 'Goa')).toBeVisible()
+    await page.context().close()
+  }
+})
+
+for (const [how, dim] of [['is told', [320, 568]], ['is told', PHONE], ['looks when it comes to the front', LAPTOP], ['finds out as it saves', LAPTOP]] as [string, Dim][]) {
+  test(`a trip deleted in another tab ends here, which ${how}, at ${dim[0]} px`, async ({ browser }) => {
+    const page = await start(browser, dim), errors: string[] = []
+    page.on('pageerror', (e) => errors.push(e.message))
+    if (how !== 'is told') { await page.addInitScript(() => { delete (window as { BroadcastChannel?: unknown }).BroadcastChannel }); await page.reload() }
+    await choose(page, SIX.slice(0, 3)); await make(page, 'Goa'); await opened(page)
+    await page.getByRole('button', { name: 'Build book' }).click(); await expect(page.getByTestId('editor')).toBeVisible(); await settled(page)
+    const other = await page.context().newPage(); await other.goto('/')
+    await trip(other, 'Goa').getByRole('button', { name: 'Delete' }).click()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await other.getByRole('button', { name: 'Delete trip' }).click(); await expect(trip(other, 'Goa')).toHaveCount(0)
+    const d = page.getByRole('dialog', { name: '"Goa" was deleted' })
+    if (how !== 'is told') { await other.waitForTimeout(300); await expect(d).toHaveCount(0) }
+    if (how.startsWith('looks')) await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    if (how.startsWith('finds')) await page.getByRole('button', { name: 'Undo' }).click()
+    await expect(d).toBeVisible(); await shot(page, 'deleted'); if (dim !== LAPTOP) await fits(page, `Deleted ${dim}`)
+    const download = page.waitForEvent('download')
+    await d.getByRole('button', { name: 'Download the book' }).click()
+    expect(JSON.parse(readFileSync(await (await download).path(), 'utf8'))).toBeTruthy()
+    await expect(d).toContainText('was downloaded'); await shot(page, 'deleted-kept')
+    await d.getByRole('button', { name: 'Your trips' }).click()
+    await expect(page.getByRole('button', { name: 'Choose photos' })).toBeVisible(); await settled(page)
+    // Nothing of it came back, in any store.
+    expect(await page.evaluate(async () => {
+      let n = 0
+      for (const { name } of await indexedDB.databases()) {
+        if (!/trips|trip-photos|autosave|stickers|versions$/.test(name!)) continue
+        const db = await new Promise<IDBDatabase>((ok) => { const r = indexedDB.open(name!); r.onsuccess = () => ok(r.result) })
+        for (const s of Array.from(db.objectStoreNames)) n += await new Promise<number>((ok) => { const r = db.transaction(s).objectStore(s).count(); r.onsuccess = () => ok(r.result) })
+      }
+      return n
+    })).toBe(0)
+    expect(errors).toEqual([])
+    await page.context().close()
+  })
+}
+
+test('on Android there is a way to photos the gallery does not show', async ({ browser }) => {
+  for (const [width, height] of [[320, 568], PHONE]) {
+    const ctx = await browser.newContext({ viewport: { width, height }, hasTouch: true, isMobile: true, userAgent: 'Mozilla/5.0 (Linux; Android 16) AppleWebKit/537.36 Chrome/145 Mobile Safari/537.36' }), page = await ctx.newPage()
+    await page.goto('/')
+    await choose(page, SIX.slice(0, 2)); await make(page, 'Goa'); await opened(page)
+    await choose(page, [SIX[2], P('RAW_0007.DNG')], 'Add from files')
+    await expect(page.getByTestId('copy-notice')).toContainText('2 photos added')
+    await opened(page); await page.getByRole('button', { name: 'Add from files' }).scrollIntoViewIfNeeded(); await fits(page, `Pick ${width}`); await shot(page, 'pick-files')
+    await ctx.close()
+  }
+})

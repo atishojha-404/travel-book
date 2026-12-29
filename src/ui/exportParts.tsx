@@ -1,5 +1,5 @@
 // What the exports on the Export screen share: running with what a PDF needs, saying why one failed, and showing the result.
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { CircleCheck, FileText } from 'lucide-react'
 import type { MediaItem } from '../core/media'
 import type { Book } from '../core/model'
@@ -8,6 +8,7 @@ import type { ExportResult } from '../core/pdf/plan'
 import type { TripFolder } from '../platform/folder'
 import { loadPart } from '../platform/latePart'
 import { missingPart } from '../platform/missingPart'
+import { useBook } from './useBook'
 
 /** Runs with what an export needs; a part of the app found lacking half-way ends it, rather than leaving holes in the book. */
 export async function withDeps<T>(o: { book: Book; items: MediaItem[]; folder: TripFolder | null; folderKey: string }, signal: AbortSignal, run: (deps: ExportDeps, signal: AbortSignal) => Promise<T>): Promise<T> {
@@ -20,6 +21,14 @@ export async function withDeps<T>(o: { book: Book; items: MediaItem[]; folder: T
     const deps = await createExportDeps({ ...o, signal: stop.signal, onLacking: (e) => { lacking ??= e; stop.abort() } })
     return await run(deps, stop.signal)
   } catch (e) { throw lacking ?? e } finally { signal.removeEventListener('abort', cancel) }
+}
+
+/** The folder's copy of the book goes with an export into it; not when its pages were undone meanwhile, as these files are of no such book. */
+export function useSaveWith(): (r: ExportResult) => void {
+  const { book, saveProject, canSaveProject } = useBook()
+  const pages = useRef(0)
+  pages.current = book.pages.length
+  return (r) => { if (r.target === 'folder' && canSaveProject && pages.current > 0) void saveProject() }
 }
 
 export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`

@@ -73,6 +73,8 @@ export function assertAppWritePath(rel: string): void {
 export interface AddPhotoOptions {
   /** Under this very name or not at all (NameTaken), as Google's small files are found by the name. Always so for those themselves. */
   exact?: boolean
+  /** Not under its plain name but with a number, though there is no such file. */
+  numbered?: boolean
   signal?: AbortSignal
 }
 /** There is a file of that name already, and this one may have no other. */
@@ -127,7 +129,7 @@ interface Seen { path: string; at: number; names: Map<string, string[]> }
 const SEEN_MS = 2000
 
 /** The files beside it may be the only copies a person has: each step here keeps them safe (docs/superpowers/specs/2026-12-29-several-folders-design.md, "How"). */
-async function addPhotoTo(root: FileSystemDirectoryHandle, dirs: readonly string[], name: string, file: File, { exact = false, signal }: AddPhotoOptions, last: { seen?: Seen }): Promise<string> {
+async function addPhotoTo(root: FileSystemDirectoryHandle, dirs: readonly string[], name: string, file: File, { exact = false, numbered = false, signal }: AddPhotoOptions, last: { seen?: Seen }): Promise<string> {
   const only = exact || /\.json$/i.test(name), at: string[] = []
   const namesIn = async (d: FileSystemDirectoryHandle): Promise<string[]> => { const all: string[] = []; for await (const h of (d as DirHandle).values()) all.push(h.name); return all }
   let dir = root, there = 0
@@ -153,7 +155,12 @@ async function addPhotoTo(root: FileSystemDirectoryHandle, dirs: readonly string
   }
 
   // That it can be read, before anything is made.
-  const piece = async (from: number) => { try { return await file.slice(from, from + PIECE).arrayBuffer() } catch (e) { throw new PhotoUnreadable(e) } }
+  const piece = async (from: number) => {
+    const data = await file.slice(from, from + PIECE).arrayBuffer().catch((e: unknown) => { throw new PhotoUnreadable(e) })
+    // One that came short must not be closed, or half a photo would stay.
+    if (data.byteLength !== Math.min(PIECE, file.size - from)) throw new PhotoUnreadable('It came short.')
+    return data
+  }
   if (!file.size) throw new Error('It is empty.')
   const first = await piece(0)
   signal?.throwIfAborted()
@@ -167,7 +174,7 @@ async function addPhotoTo(root: FileSystemDirectoryHandle, dirs: readonly string
       at.push(seg)
     }
     const dot = name.lastIndexOf('.')
-    for (let n = 1; n < 100_000; n++) {
+    for (let n = numbered ? 2 : 1; n < 100_000; n++) {
       const as = n === 1 ? name : `${name.slice(0, dot)} (${n})${name.slice(dot)}`
       if (await writeNew(as)) { note(as); return [...at, as].join('/') }
       if (only) throw new NameTaken([...at, name].join('/'))
@@ -210,7 +217,10 @@ async function addPhotoTo(root: FileSystemDirectoryHandle, dirs: readonly string
       // Closing puts what was written in place of what is there, so there must still be nothing.
       if (await size()) { await w.abort().catch(() => {}); return false }
       await w.close()
-      if (await size() !== file.size) throw new Error('It was not kept whole.')
+      // It is in its place now, so a drive that does not answer for a moment has not failed to take it.
+      const kept = await size().catch(() => new Promise((r) => setTimeout(r, 200)).then(size)).catch(() => null)
+      if (kept === null) throw new Error('It could not be checked after copying.')
+      if (kept !== file.size) throw new Error('It was not kept whole.')
       return true
     } catch (e) {
       await w?.abort().catch(() => {})

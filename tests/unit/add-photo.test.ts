@@ -55,6 +55,11 @@ describe('never over a file', () => {
   test('nor in the place of a folder so called', async () => {
     expect(await add(new Disk({ 'Ravi/a.jpg/b.jpg': 'one' }), 'Ravi', 'a.jpg', photo('new'))).toBe('Ravi/a (2).jpg')
   })
+  test('one that may not have its plain name gets a number at once', async () => {
+    const d = new Disk({ 'Ravi/b (2).jpg': 'one' })
+    expect(await add(d, 'Ravi', 'a.jpg', photo('new'), { numbered: true })).toBe('Ravi/a (2).jpg')
+    expect(await add(d, 'Ravi', 'b.jpg', photo('new'), { numbered: true })).toBe('Ravi/b (3).jpg')
+  })
   test('small files, and what must keep its name, are not numbered', async () => {
     const d = new Disk({ 'Ravi/a.jpg': 'one', 'Ravi/a.jpg.json': '{}' })
     await expect(add(d, 'Ravi', 'a.jpg.json', photo('new'))).rejects.toBeInstanceOf(NameTaken)
@@ -170,6 +175,24 @@ describe('when it goes wrong', () => {
     at(d, step, () => c.abort())
     await expect(add(d, 'Ravi', 'IMG_1.jpg', photo('new'), { signal: c.signal })).rejects.toMatchObject({ name: 'AbortError' })
     expect([await d.all(), d.dirs()]).toEqual([{}, []])
+  })
+  test.each([0, 1])('a photo that gives fewer bytes than it has leaves nothing (piece %s)', async (nth) => {
+    const d = new Disk(), short = photo('x'.repeat(9 << 20)), slice = short.slice.bind(short)
+    let n = 0
+    short.slice = (a, b) => (n++ === nth ? slice(a, a! + 4) : slice(a, b))
+    await expect(add(d, 'Ravi', 'IMG_1.jpg', short)).rejects.toBeInstanceOf(PhotoUnreadable)
+    expect([await d.all(), d.dirs()]).toEqual([{}, []])
+  })
+  test('one that cannot be looked at for a moment after it was kept is kept; for longer, it is said so', async () => {
+    for (const times of [1, 99]) {
+      const d = new Disk()
+      let closed = false, left = times
+      d.before = (s) => { if (s === 'close') closed = true; else if (closed && s === 'read' && left-- > 0) fail('NotReadableError')() }
+      const kept = add(d, 'Ravi', 'IMG_1.jpg', photo('new'))
+      if (times === 1) expect(await kept).toBe('Ravi/IMG_1.jpg')
+      else await expect(kept).rejects.toThrow('It could not be checked after copying.')
+      expect(await d.all()).toEqual({ 'Ravi/IMG_1.jpg': 'new' })
+    }
   })
   test('one that came out shorter is said to have failed', async () => {
     const d = new Disk()

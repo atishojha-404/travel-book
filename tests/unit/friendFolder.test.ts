@@ -58,6 +58,33 @@ describe('what is there', () => {
     const f = await lookAt(open(new Disk({ 'x.jpg': 'same', 'y.jpg': 'DIFF' })), open(trip), await items(open(trip)))
     expect([f.same, f.photos, paths(f.undated)]).toEqual([1, 2, ['y.jpg']])
   })
+  test.each([['looked at', 0], ['copied', 1]])('among many of one size each is opened a few times only when %s, and a stop is heard at once', async (_what, copying) => {
+    const many = (who: string) => new Disk(Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`${i}.jpg`, `${who} ${String(i).padStart(2, '0')}`])))
+    const trip = many('t'), friend = many('f'), known = await items(open(trip)), f = await lookAt(open(friend), open(trip), known)
+    const run = (signal?: AbortSignal) => (copying ? copyIn(open(trip), 'Ravi', all(f), { signal }) : lookAt(open(friend), open(trip), known, { signal }))
+    let reads = 0
+    const c = new AbortController()
+    trip.before = (s, p) => { if (s === 'read' && !p.includes('/') && ++reads === (copying ? 65 : 5)) c.abort() }
+    if (copying) expect(await run(c.signal)).toMatchObject({ cancelled: true, added: [] })
+    else await expect(run(c.signal)).rejects.toMatchObject({ name: 'AbortError' })
+    expect(reads).toBe(copying ? 65 : 5)
+    trip.before = (s, p) => { if (s === 'read' && !p.includes('/')) reads++ }
+    reads = 0
+    const r = await run()
+    expect([r.same, reads <= 180]).toEqual([0, true])
+  })
+  test('photos of one size that begin alike are still told apart', async () => {
+    const body = (end: string) => 'x'.repeat(20_000) + end, trip = new Disk({ '1.jpg': body('1'), '2.jpg': body('2') })
+    const f = await lookAt(open(new Disk({ 'a.jpg': body('2'), 'b.jpg': body('3') })), open(trip), await items(open(trip)))
+    expect([f.same, paths(f.undated)]).toEqual([1, ['b.jpg']])
+  })
+  test('folders called as the app\'s own are left out only of a trip of this app', async () => {
+    const theirs = { 'exports/IMG_1.jpg': '1', 'versions/2.jpg': '22', 'stickers/3.png': '333', 'a.jpg': '4' }
+    const f = await lookAt(open(new Disk(theirs)), open(new Disk()), [])
+    expect(paths(f.undated).sort()).toEqual(['a.jpg', 'exports/IMG_1.jpg', 'stickers/3.png', 'versions/2.jpg'])
+    expect((await copyIn(open(new Disk()), 'Ravi', all(f))).added).toContain('Ravi/exports/IMG_1.jpg')
+    expect(paths((await lookAt(open(new Disk({ ...theirs, 'travelbook.json': '{}' })), open(new Disk()), [])).undated)).toEqual(['a.jpg'])
+  })
   test('can be stopped', async () => {
     const c = new AbortController(), friend = new Disk({ 'a/1.jpg': '1', 'a/2.jpg': '2' })
     friend.before = (s) => { if (s === 'read') c.abort() }
@@ -111,6 +138,42 @@ describe('copying', () => {
   test('an exported picture is no photo of the trip', async () => {
     const trip = new Disk({ 'exports/p1.png': 'pic' })
     expect((await bring(trip, new Disk({ 'p.png': 'pic' }))).added).toEqual(['Ravi/p.png'])
+  })
+})
+
+describe('where they go', () => {
+  const stick = () => new Disk({ 'IMG_1.jpg': 'same', 'IMG_2.jpg': 'two', 'IMG_3.jpg': 'three' })
+  test('one photo that is in another folder does not take the others there', async () => {
+    const r = await bring(new Disk({ 'Ravi/x.jpg': 'x', 'Ravi/Meera/IMG_1.jpg': 'same' }), stick())
+    expect(r.added).toEqual(['Ravi/IMG_2.jpg', 'Ravi/IMG_3.jpg'])
+  })
+  test('where most of them are, or in the folder made for them, the others follow', async () => {
+    expect((await bring(new Disk({ 'Ravi/Phone/IMG_1.jpg': 'same', 'Ravi/Phone/IMG_2.jpg': 'two' }), stick())).added).toEqual(['Ravi/Phone/IMG_3.jpg'])
+    expect((await bring(new Disk({ 'Ravi/Goa 2/IMG_1.jpg': 'same' }), stick())).added).toEqual(['Ravi/Goa 2/IMG_2.jpg', 'Ravi/Goa 2/IMG_3.jpg'])
+  })
+  test('never into a folder that is someone else\'s, whatever is there or what theirs is called', async () => {
+    const others = ['Ravi/', 'Ravi/Meera/', 'Other/']
+    const most = new Disk({ 'Ravi/Meera/IMG_1.jpg': 'same', 'Ravi/Meera/IMG_2.jpg': 'two' })
+    expect((await bring(most, stick(), 'Meera', { others })).added).toEqual(['Ravi/IMG_3.jpg'])
+    expect((await bring(new Disk({ 'Ravi/Meera/x.jpg': 'x' }), new Disk({ 'meera/a.jpg': 'a', 'b.jpg': 'b' }), 'Meera', { others })).added.sort()).toEqual(['Ravi/Meera 2/b.jpg', 'Ravi/Meera 2/meera/a.jpg'])
+  })
+  test('a name that cannot be had there means a folder of their own, not a failure each time', async () => {
+    const one = { 'IMG_1.jpg': '1', 'IMG_1.jpg.json': sidecar('IMG_1.jpg') }, sub = { 'DCIM/a.jpg': '1', 'DCIM/a.jpg.json': sidecar('a.jpg') }
+    for (const [there, friend, at] of [
+      [{ 'Ravi/img_1.jpg': '' }, one, 'Ravi/Goa/IMG_1.jpg'],
+      [{ 'Ravi/IMG_1.jpg.JSON': '' }, one, 'Ravi/Goa/IMG_1.jpg'],
+      [{ 'Ravi/IMG_1.jpg': 'older', 'Ravi/img_1.jpg': '' }, one, 'Ravi/Goa/IMG_1.jpg'],
+      [{ 'Ravi/IMG_1.jpg/x.txt': 'x' }, one, 'Ravi/Goa/IMG_1.jpg'],
+      [{ 'Ravi/DCIM': 'a file' }, sub, 'Ravi/Goa/DCIM/a.jpg'],
+      [{ 'Ravi/dcim': '' }, { 'DCIM/a.jpg': '1' }, 'Ravi/Goa/DCIM/a.jpg'],
+    ] as [Record<string, string>, Record<string, string>, string][]) {
+      const trip = new Disk(there)
+      expect(await bring(trip, new Disk(friend)), JSON.stringify(there)).toMatchObject({ added: [at], failed: [] })
+      expect(await trip.all()).toMatchObject(there)
+    }
+  })
+  test('nor is one tried for ever when the person\'s folder is a file', async () => {
+    expect(await bring(new Disk({ Ravi: 'a file' }), stick())).toMatchObject({ added: [], failed: [{}, {}, {}] })
   })
 })
 
@@ -174,6 +237,27 @@ describe('Google\'s small files', () => {
     await bring(trip, friend)
     expect((await items(open(trip))).find((i) => i.id === 'Ravi/beach-edited.jpg')!.google).toBeUndefined()
     expect(await trip.all()).toHaveProperty(['Ravi/beach.png.json'])
+  })
+  test.each([
+    ['IMG_1.jpg', 'IMG_1.jpg.json', {}, 'IMG_1 (2).jpg'],
+    ['IMG_1.jpg', 'IMG_1.jpg.supplemental-metadata.json', {}, 'IMG_1 (2).jpg'],
+    ['IMG_1.jpg', 'IMG_1.json', {}, 'IMG_1 (2).jpg'],
+    ['IMG_1(1).jpg', 'IMG_1.jpg(1).json', {}, 'IMG_1(1) (2).jpg'],
+    [`${'long'.repeat(12)}.jpg`, `${'long'.repeat(12).slice(0, 46)}.json`, {}, `${'long'.repeat(12)} (2).jpg`],
+    ['IMG_1-edited.jpg', 'IMG_1.jpg.json', { 'Ravi/IMG_1.jpg': 'older' }, 'IMG_1-edited (2).jpg'],
+    ['IMG_10.jpg', 'IMG_1.jpg.json', {}, 'IMG_10.jpg'],
+  ] as [string, string, Record<string, string>, string][])('one that is there gives its date to no other photo: %s beside %s', async (name, json, more, as) => {
+    const title = json.includes('long') ? name : 'IMG_1.jpg', trip = new Disk({ [`Ravi/${json}`]: sidecar(title, 1577880000), ...more })
+    expect((await bring(trip, new Disk({ [name]: 'ravi1' }))).added).toEqual([`Ravi/${as}`])
+    const now = await items(open(trip))
+    expect(now.find((i) => i.id === `Ravi/${as}`)!.google).toBeUndefined()
+    expect(now.every((i) => !i.standIn)).toBe(true)
+  })
+  test('none is left of a photo that cannot be read', async () => {
+    const trip = new Disk(), friend = goa(), f = await lookAt(open(friend), open(trip), [])
+    friend.before = (s, p) => { if (s === 'read' && p === 'IMG_1.jpg') throw new DOMException('gone', 'NotReadableError') }
+    expect((await copyIn(open(trip), 'Ravi', all(f).filter((p) => p.relPath === 'IMG_1.jpg'))).failed).toEqual([{ name: 'IMG_1.jpg', why: 'it could not be read' }])
+    expect(await trip.all()).toEqual({})
   })
   // Whole made-up libraries: what the trip then knows of each photo is what their own folder said.
   test.each([{ rare: false, long: false }, { rare: true, long: false }, { rare: true, long: true }])('nothing is lost or mixed up by copying (%o)', async (o) => {

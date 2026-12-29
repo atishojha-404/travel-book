@@ -38,14 +38,15 @@ export const errorText = (e: unknown): string => (e instanceof Error ? `${e.name
 export type ScanPhase = 'listing' | 'reading' | 'comparing'
 export type ScanProgress = (phase: ScanPhase, done: number, total: number | null) => void
 
-export async function scanFolder(folder: TripFolder, exif: (b: Blob) => Promise<ExifInfo> = readExif, onProgress?: ScanProgress): Promise<ScanResult> {
+/** `ofTheApp`: false for a folder that is no trip, where one called exports is the person's own. */
+export async function scanFolder(folder: TripFolder, exif: (b: Blob) => Promise<ExifInfo> = readExif, onProgress?: ScanProgress, ofTheApp = true): Promise<ScanResult> {
   // The app's own output (project file, exports, uploaded stickers) is neither a trip photo nor part of the folder
   // key: otherwise saving would re-scan stickers/exports as photos and orphan this trip's autosave. The key covers
   // the photos only, so Finder's .DS_Store, Thumbs.db, sidecars or a new video never change it.
   const all: TripFile[] = []
   let listed = 0
   for await (const e of folder.list()) {
-    if (APP_OUTPUT.test(e.relPath) || HIDDEN.test(e.relPath)) continue
+    if ((ofTheApp && APP_OUTPUT.test(e.relPath)) || HIDDEN.test(e.relPath)) continue
     all.push(e)
     if (isMediaPath(e.relPath)) onProgress?.('listing', ++listed, null)
   }
@@ -111,8 +112,7 @@ export async function scanFolder(folder: TripFolder, exif: (b: Blob) => Promise<
       byName = new Map()
       for (const j of jsons) { const of = PHOTO_JSON.exec(baseOf(j.path)); if (of) { const k = nameKey(j.path, of[1]); byName.set(k, [...byName.get(k) ?? [], j]) } }
     }
-    const { stem, n } = nameParts(relPath), dash = stem.lastIndexOf('-')
-    return [...new Set([stem, stem + n, ...(dash > 0 ? [stem.slice(0, dash)] : [])])].flatMap((name) => byName!.get(nameKey(relPath, name)) ?? [])
+    return namesOf(relPath).flatMap((name) => byName!.get(nameKey(relPath, name)) ?? [])
   }
   const smallFiles = async (id: string): Promise<TripFile[]> => {
     const e = files.get(id), f = e && found.get(e)
@@ -129,6 +129,24 @@ export async function scanFolder(folder: TripFolder, exif: (b: Blob) => Promise<
 
 const PHOTO_JSON = /^(.+?)\.(?:jpe?g|png|hei[cf]|dng)(?:\.[a-z-]*)?(?:\(\d+\))?\.json$/i
 const nameKey = (path: string, name: string) => `${folderOf(path)}\n${name.normalize('NFC').toLowerCase()}`
+/** What a small file that says something of a photo may be named after: the photo, without or with its number, or the one it is an edited copy of. */
+function namesOf(relPath: string): string[] {
+  const { stem, n } = nameParts(relPath), dash = stem.lastIndexOf('-')
+  return [...new Set([stem, stem + n, ...(dash > 0 ? [stem.slice(0, dash)] : [])])]
+}
+/** Google cuts long names, but not to fewer letters than this. */
+const CUT = 40
+/** Tells of a photo's path whether one of these small files may be taken for its own, going by names alone. */
+export function spokenFor(jsons: readonly string[]): (relPath: string) => boolean {
+  const names = new Set<string>(), cut = new Map<string, string[]>()
+  for (const j of jsons) {
+    const of = PHOTO_JSON.exec(baseOf(j)), body = baseOf(j).replace(/(?:\(\d+\))?\.json$/i, '')
+    if (of) names.add(nameKey(j, of[1]))
+    names.add(nameKey(j, body))
+    if (body.length >= CUT) cut.set(folderOf(j), [...cut.get(folderOf(j)) ?? [], nameKey(j, body)])
+  }
+  return (p) => namesOf(p).some((name) => names.has(nameKey(p, name))) || !!cut.get(folderOf(p))?.some((k) => nameKey(p, baseOf(p)).startsWith(k))
+}
 /** Undefined for a file that is not Google's. */
 const titleOf = async (j: FolderFile): Promise<string | null | undefined> => readSidecar(await jsonText(j).catch(() => ''))?.title
 /** Whether a small file has a part in what is known of a photo, if only that nobody can tell. */

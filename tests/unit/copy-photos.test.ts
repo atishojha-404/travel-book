@@ -60,6 +60,12 @@ describe('copying photos into a trip', () => {
     expect((await getTrip(trip.id))!.incomplete).toEqual({ chosen: 5, sizes: [2, 2, 1] }) // and says so in the list
     await updateTrip(trip.id, { placeNoteSeen: true }) // there is room to write again
   })
+  it('a full store: what follows is no photo and is counted as what it is', async () => {
+    trouble.bytes = 6
+    const r = await copyPhotos(trip, [file('a.jpg', [1, 1]), file('v1.mp4', [1], 'video/mp4'), file('b.jpg', [2, 2]), file('c.jpg', [3, 3, 3]), file('v2.mov', [1], 'video/quicktime'), file('n.txt', [1], 'text/plain'), file('d.jpg', [4, 4]), file('clip', [1], 'video/mp4')], { room })
+    expect([r.added, r.full, r.videos, r.notPhotos]).toEqual([['a.jpg'], ['b.jpg', 'c.jpg', 'd.jpg'], 3, 1])
+    expect(copySummary(r)).toBe('1 photo added. 3 videos left out. 1 other file left out. There was no room for 3 more: b.jpg, c.jpg, d.jpg.')
+  })
   it('a full store takes back only what was just added, never what the trip had', async () => {
     await copyPhotos(trip, [file('a.jpg', [1, 1]), file('b.jpg', [2, 2])])
     trouble.bytes = 5

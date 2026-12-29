@@ -86,6 +86,12 @@ describe('the hint about picks made by hand', () => {
     expect(pickedByHand([...own, ...late], feats, 6, withPhotos(start, late))).toBe(false)
     expect(pickedByHand(withPeople([...own, ...ravi, ...late], folders), feats, 6, withPhotos(b, late))).toBe(false)
   })
+  it('does not come for a clock that was corrected since', () => {
+    const all = withPeople([...own, ...ravi].map((i) => ({ ...i, camera: 'c' })), folders)
+    const b = rePick(all, feats, 6)({ ...withPhotos(newBook('Goa', ''), all), folders })
+    expect(pickedByHand(all, feats, 6, { ...b, cameraOffsetsMin: { 'Ravi/c': 1440 } })).toBe(false)
+    expect(pickedByHand(all, feats, 6, { ...b, cameraOffsetsMin: { c: 1440 } })).toBe(false)
+  })
   it('comes when they were changed, with a friend\'s photos or without', () => {
     const by = { ...start, picks: [...start.picks.slice(1), own.find((i) => !start.picks.includes(i.id))!.id] }
     expect(pickedByHand(own, feats, 6, by)).toBe(true)

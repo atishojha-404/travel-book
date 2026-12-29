@@ -265,6 +265,19 @@ describe('Versions dialog', () => {
     expect(api().book.title).toBe('From folder')
   })
 
+  it('a restored version keeps whose photos are whose as it is now, with each photo on its day', async () => {
+    const items = [{ ...item('Ravi/1.jpg', 'Ravi/1.jpg', 100), camera: 'Pixel', takenAt: '2024-11-05T10:00:00' }, { ...item('Meera/2.jpg', 'Meera/2.jpg', 200), camera: 'Pixel', takenAt: '2024-11-05T11:00:00' }]
+    const photos = items.map(({ id, relPath, size, takenAt }) => ({ id, relPath, size, takenAt }))
+    // Kept before Ravi had a name, when both cameras were one; and Meera was called otherwise.
+    const old: Book = { ...withPhotos('Old', photos), folders: [{ path: 'Meera/', name: 'M' }, { path: 'Zoe/', name: 'Zoe' }], cameraOffsetsMin: { Pixel: 60 } }
+    const folders = [{ path: 'Ravi/', name: 'Ravi' }, { path: 'Meera/', name: 'Meera' }]
+    const { api, onRestored } = setup(fakeStore([version({ book: old })]), { initial: { ...withPhotos('Now', photos), folders }, items })
+    fireEvent.click(within((await screen.findAllByTestId('version-row'))[0]).getByRole('button', { name: 'Restore' }))
+    fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: 'Restore' }))
+    expect(api().book).toMatchObject({ title: 'Old', folders, cameraOffsetsMin: { Pixel: 60, 'Ravi/Pixel': 60 } })
+    expect(onRestored).toHaveBeenCalledWith(null) // of Zoe, who has no name now, nothing is said
+  })
+
   it('a read-only folder shows no folder section and is never listed', async () => {
     const folder = { name: 'Ladakh', canWrite: false, listVersionFiles: vi.fn(async () => []), readText: vi.fn() } as unknown as TripFolder
     setup(fakeStore([]), { folder })

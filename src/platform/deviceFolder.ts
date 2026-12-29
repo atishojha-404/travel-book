@@ -20,6 +20,7 @@ export function deviceFolder(trip: Pick<DeviceTrip, 'id' | 'name'>): TripFolder 
     },
     readText: async () => null,
     getFile: (rel) => getPhoto(trip.id, rel),
+    topNames: async () => [...new Set(((await getTrip(trip.id))?.photos ?? []).map((p) => p.relPath.split('/')[0]))],
     async writeFile() { throw new ReadOnlyFolder() },
     listVersionFiles: async () => [],
     async removeVersionFile() { throw new ReadOnlyFolder() },

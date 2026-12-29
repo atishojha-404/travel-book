@@ -15,6 +15,8 @@ account to make, and your photos are never uploaded.
   and fix a camera whose clock was wrong.
 - **Takes albums from Google Photos.** The start screen tells how to download them. Choose or drop the zips as they
   are, several parts at once; photos without a date or place get what Google wrote beside them.
+- **Takes friends' photos too.** Add someone's photos under their name, from a stick, a shared drive or a phone. You see
+  whose each photo is, everyone is among the picks where a day has room, and each camera's clock is corrected apart.
 - **Helps you choose, a few minutes at a time.** Go through the photos one by one, large on the screen: keep or skip
   each, by button, key or swipe. Alike shots come together, dark ones and screenshots last. Say how many you want, stop
   whenever you like, and carry on where you left off.
@@ -70,6 +72,17 @@ saved as `travelbook.json` in your trip folder (and, as a backup, in your browse
 Where the browser can't write into the folder, your browser's storage is the only place until you
 press Save.
 
+What the app writes into your trip folder is only this:
+
+- the book, `travelbook.json`, with earlier copies of it in `versions/`;
+- the PDFs and other files you export, in `exports/`;
+- stickers you upload, in `stickers/`;
+- friends' photos, only when you add someone's photos and press **Copy**: into the folder named there, such as `Ravi/`, with
+  the small `.json` files Google Photos put beside them.
+
+It never changes, replaces, moves or deletes a photo, neither yours nor your friend's: a photo whose name is taken gets a
+number or a folder of its own. A friend's own folder is only read.
+
 ## Without internet
 
 Once the app has started, it downloads the rest of its own files (about 6 MB, 12 MB when unpacked) and keeps them in
@@ -99,9 +112,9 @@ app; the browser asks whether to delete its data as well.
 ## Browser support
 
 - **Chrome, Edge and other Chromium browsers:** everything works. The app can write into your
-  trip folder (File System Access API): `travelbook.json` is saved there, and PDFs go to
-  `<trip>/exports/`.
-- **Firefox and Safari:** the folder is opened read-only. Save downloads `travelbook.json`, and
+  trip folder (File System Access API): `travelbook.json` is saved there, PDFs go to
+  `<trip>/exports/`, and friends' photos you add are copied into a folder of theirs. [Privacy](#privacy) lists all it writes.
+- **Firefox and Safari:** the folder is opened read-only, so friends' photos have to be copied into it by hand (the app says how). Save downloads `travelbook.json`, and
   the PDFs download (several at once come as one `.zip`). Until then a book is kept in your browser,
   which can clear it if you don't come back for a while. Press Save to download a copy; the words
   beside the button say whether you have one ("Not backed up", "Downloaded today at 14:05",
@@ -109,7 +122,7 @@ app; the browser asks whether to delete its data as well.
 
 - **Trips on this device** (from **Choose photos**, in any browser): the browser keeps copies of the photos, and may
   clear them when the app was not opened for a while; Safari does so after about a week of use without a visit. Keep
-  your own photos. **Save** downloads the book, without them. Private windows keep nothing. A phone may leave out the
+  your own photos, and those friends gave you. **Save** downloads the book, without them. Private windows keep nothing. A phone may leave out the
   places photos were taken at; the app says so, as the route map and place names need them.
 - **Photos from Google Photos**: a `.zip` is read a piece at a time and only its photos are copied into the browser,
   never the zip itself. For very large downloads unpack it on a computer and use **Open trip folder**, which copies
@@ -119,7 +132,8 @@ app; the browser asks whether to delete its data as well.
 
 1. **Open trip folder** and choose the folder with your photos (JPG, PNG, HEIC and DNG previews).
 2. **Pick**: the app suggests the best photos (sharp, well exposed, no near-duplicates). Toggle
-   photos, move the target slider, and fix camera clock offsets if a camera was off.
+   photos, move the target slider, and fix camera clock offsets if a camera was off. When its date was wrong, press
+   **Wrong date?** and say when one photo was taken.
    - **Go through photos one by one** shows each photo large. **Keep** or **Skip** it, with a swipe (right
      keeps, left skips) or the arrow keys, and **Undo last** when it was the wrong one. Of photos that look alike you
      choose the best together (keys 1 to 9, then Enter). Skipping only leaves a photo out of the book.
@@ -135,6 +149,18 @@ app; the browser asks whether to delete its data as well.
      **Other versions**.
    - The rest are under **No date**: select one or many (Shift for a range, Ctrl+A for all) and
      put them on a day of the trip or on another date. That also picks them.
+   - **Add someone's photos** adds what a friend took. Type their name and choose their folder. The app says what is in it and
+     offers the photos from the days of your trip first; what you choose is copied into a folder of theirs in your trip
+     folder, so the stick can go back. A photo that is in the trip already is not copied again.
+     - They are not picked by themselves: press **Pick the best again**, which keeps every choice you made. On a day with
+       room, each person with a good photo has at least one. (In a book from before December 2026 it keeps all picks and
+       only adds.)
+     - The row above the photos shows everyone's or one person's. **Camera clocks** has a friend's camera apart from yours.
+     - Is a friend's folder in the trip folder already? Press **Whose?** beside it in the same place. There you also change a
+       name or take it away; the photos stay.
+     - If you stop, or the disk is full, what came stays; add the same folder again for the rest.
+     - In a trip kept in the browser, as on a phone, choose their photos, or their folder where the browser can open one. The
+       copies are kept in the browser.
 3. **Crew**: add everyone on the trip, with an optional nickname, face photo and a personal
    dedication note. Each person gets their own dedication page in their copy.
 4. **Build book**, then edit: drag, resize and rotate photos; edit captions and text; add stickers,
@@ -187,9 +213,9 @@ Check the exported PDF before you send it to the printer.
 
 ## Editing later
 
-Everything lives in `travelbook.json` in the trip folder. Open the same folder again and choose
+The book lives in `travelbook.json` in the trip folder, beside the photos. Open the same folder again and choose
 "Continue where you left off". If you moved or renamed photos, the app relinks them by name,
-size and date, and tells you about any it could not find (they show as placeholders). To share a
+size and date, and tells you about any it could not find (they show as placeholders). A friend's folder that you renamed keeps their name. To share a
 book, send a friend `travelbook.json` and they open it together with their copy of the photos.
 
 ## Development
@@ -208,7 +234,7 @@ Built with React, TypeScript and Vite. How the code is laid out:
 - `src/core`: the book itself, with no browser code. The data model, page layout, the editing
   operations behind undo, the styles, and the PDF writer (pdf-lib, with HarfBuzz for text).
 - `src/platform`: the browser side. Reading the trip folder, decoding JPEG, HEIC and DNG
-  photos, saving, and the background workers that make thumbnails and PDFs.
+  photos, copying friends' photos, saving, and the background workers that make thumbnails and PDFs.
 - `src/ui`: the React screens. Each page is drawn once on screen (`src/ui/render`) and once in
   the PDF (`src/core/pdf`) from the same description, so the two match.
 - `scripts/`: the generators for the watercolour and old-map paper textures and the app's icons, and the part of the

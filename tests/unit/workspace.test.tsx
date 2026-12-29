@@ -2,7 +2,7 @@
 import type { ReactNode } from 'react'
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { decidePhotos, setGoal } from '../../src/core/choose'
+import { decidePhotos, hasUnsure, rePick, setGoal } from '../../src/core/choose'
 import type { MediaItem } from '../../src/core/media'
 import { newBook, type Book } from '../../src/core/model'
 import type { Features } from '../../src/core/score'
@@ -121,6 +121,39 @@ describe('Workspace', () => {
       for (let i = 0; i < 2 + 3; i++) act(() => w.api().undo())
       expect(decided(w.api().book)).toEqual([])
     })
+    it('photos added while a folder is open are known to every step back, and change neither the slider nor its hint', async () => {
+      const book = { ...rePick(items, features, 3)({ ...newBook('Goa', ''), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })) }), folders: [{ path: 'Ravi/', name: 'Ravi' }] }
+      const his = items.map((i, k) => ({ ...i, id: `Ravi/${i.id}`, relPath: `Ravi/${i.id}`, takenAt: i.takenAt!.replace(':00:00', ':30:00'), f: { ...features.get(i.id)!, sharpness: 9000, dhash: BigInt.asUintN(64, BigInt(k + 99) * 0x9e3779b97f4a7c15n).toString(16).padStart(16, '0') } }))
+      const feats = new Map(features)
+      let api!: ReturnType<typeof useBook>
+      function Probe() { api = useBook(); return null }
+      const view = (all: MediaItem[], phase: 'thumbnails' | 'done') => (
+        <BookProvider initial={book} folderKey="k" save={async () => {}} newestVersionAt={async () => null}>
+          <Probe />
+          <Workspace assets={assets} items={all} videos={[]} features={feats} phase={phase} autoPick={false} onChangeFolder={() => {}} status={null} folder={{ name: 'Goa', canWrite: true } as never} />
+        </BookProvider>
+      )
+      const r = render(view(items, 'done'))
+      const slider = () => screen.getByRole<HTMLInputElement>('slider', { name: /per day/i }).value
+      expect([slider(), api.book.photos.length]).toEqual(['3', 32])
+      act(() => api.apply((b) => ({ ...b, title: 'Other' })))
+      for (const h of his) feats.set(h.id, h.f)
+      const all = [...his.map(({ f: _f, ...i }) => i), ...items]
+      r.rerender(view(all, 'thumbnails')); r.rerender(view(all, 'done'))
+      expect([slider(), api.book.photos.length, api.book.picks]).toEqual(['3', 64, book.picks])
+      expect(screen.queryByText(/in an earlier version of the app/)).toBeNull()
+      act(() => api.undo())
+      expect([api.book.title, api.book.photos.length, api.canUndo]).toEqual(['Goa', 64, false])
+      // And the next time the book is opened.
+      const kept = api.book
+      cleanup()
+      render(
+        <BookProvider initial={kept} folderKey="k" save={async () => {}} newestVersionAt={async () => null}>
+          <Workspace assets={assets} items={all} videos={[]} features={feats} phase="done" autoPick={false} onChangeFolder={() => {}} status={null} />
+        </BookProvider>)
+      expect(slider()).toBe('3')
+      expect(screen.queryByText(/in an earlier version of the app/)).toBeNull()
+    })
     it('photos tapped while the thumbnails still arrive stay as they are when the app picks', async () => {
       const w = setup({ phase: 'thumbnails', autoPick: true })
       fireEvent.click(tile('p3.jpg')); fireEvent.click(tile('p5.jpg')); fireEvent.click(tile('p5.jpg'))
@@ -174,6 +207,59 @@ describe('Workspace', () => {
       expect(said()).toContain('earlier version')
       act(() => w.api().applyThroughout(setGoal(20)))
       expect(said()).not.toContain('earlier version')
+    })
+    it('a photo tapped in such a book before the others were read: the picks there were are noted all the same', async () => {
+      const book: Book = { ...newBook('Goa', ''), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: ['p1.jpg', 'p2.jpg', 'p3.jpg'] }
+      const w = setup({ book, phase: 'thumbnails' })
+      fireEvent.click(tile('p9.jpg'))
+      expect(hasUnsure(w.api().book)).toBe(false)
+      w.rerender('done')
+      await act(async () => {})
+      expect(w.api().book.photos.filter((p) => p.unsure).map((p) => p.id)).toEqual(book.picks)
+      expect(w.api().book.picks).toEqual([...book.picks, 'p9.jpg'])
+      cleanup()
+      // Of the app's own picks nothing is noted.
+      const own = setup({ book: rePick(items, features, 4)({ ...book, picks: [] }), phase: 'thumbnails' })
+      fireEvent.click(tile('p9.jpg'))
+      own.rerender('done')
+      await act(async () => {})
+      expect(hasUnsure(own.api().book)).toBe(false)
+    })
+    it('such a book opened again, the slider is where it was, however many of its picks were kept on each day', async () => {
+      const empty: Book = { ...newBook('Goa', ''), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })) }
+      const auto = rePick(items, features, 4)(empty).picks, other = items.find((i) => !auto.includes(i.id))!.id
+      const picks = [...auto.slice(1), other], slider = () => screen.getByRole<HTMLInputElement>('slider', { name: /per day/i }).value
+      for (const kept of [1, 2, 3]) {
+        const w = setup({ book: { ...empty, picks } })
+        expect(slider()).toBe('4')
+        for (const day of [items.slice(0, 16), items.slice(16)]) for (const { id } of day.filter((i) => picks.includes(i.id)).slice(0, kept)) {
+          fireEvent.click(tile(id)) // out, and in again: kept
+          fireEvent.click(tile(id))
+        }
+        const saved = w.api().book
+        expect([saved.photos.filter((p) => p.decided).length, saved.picks.length, hasUnsure(saved)]).toEqual([2 * kept, 8, true])
+        cleanup()
+        setup({ book: saved })
+        await act(async () => {})
+        expect(slider()).toBe('4')
+        cleanup()
+      }
+    })
+    it('a goal, too, notes them, and moving the slider replaces them as ever', async () => {
+      const book: Book = { ...newBook('Goa', ''), photos: items.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.takenAt })), picks: ['p1.jpg', 'p2.jpg', 'p3.jpg'] }
+      const w = setup({ book })
+      fireEvent.click(screen.getByRole('button', { name: 'Go through photos one by one' }))
+      await act(async () => { await new Promise((r) => setTimeout(r, 400)) })
+      fireEvent.click(screen.getByRole('button', { name: 'Start' }))
+      expect(w.api().book.choosing).toBeTruthy()
+      expect(w.api().book.photos.filter((p) => p.unsure).map((p) => p.id)).toEqual(book.picks)
+      act(() => w.api().apply(decidePhotos(new Map([['p9.jpg', true]]))))
+      cleanup()
+      const again = setup({ book: w.api().book })
+      slide(4)
+      expect([hasUnsure(again.api().book), again.api().book.picks.length]).toEqual([false, 8])
+      act(() => again.api().undo())
+      expect(hasUnsure(again.api().book)).toBe(true)
     })
   })
 

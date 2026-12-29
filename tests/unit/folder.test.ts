@@ -97,6 +97,13 @@ describe('scanFolder', () => {
     expect(r.files.get('IMG_1.JPG')?.relPath).toBe('IMG_1.JPG')
   })
 
+  test('an empty photo below a folder is left out and told of apart; one in the trip folder itself is not', async () => {
+    const root = fdir('Trip', [ffile('a.jpg', ''), fdir('Ravi', [ffile('b.jpg', ''), ffile('c.jpg', 'c'), ffile('d.jpg', new DOMException('gone', 'NotReadableError'))])])
+    const r = await scanFolder(folderFromHandle(root as unknown as FileSystemDirectoryHandle, true))
+    expect(r.items.map((i) => i.id)).toEqual(['a.jpg', 'Ravi/c.jpg'])
+    expect([r.empty.map((f) => f.id), r.failures.map((f) => f.id), r.key]).toEqual([['Ravi/b.jpg'], ['Ravi/d.jpg'], 'Trip|4|1'])
+  })
+
   test('a photo whose EXIF cannot be read is kept with empty metadata', async () => {
     const folder = folderFromFiles([dirFile('T/a.jpg', 'x')])
     const r = await scanFolder(folder, async () => { throw new Error('bad exif') })

@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest'
 import type { MediaItem } from '../../src/core/media'
-import { computeFeatures, hamming, isRejected, MAX_CLIPPED, MAX_LUMA, MIN_LUMA, pickPhotos, qualityScore, type Features } from '../../src/core/score'
+import { computeFeatures, hamming, isRejected, MAX_CLIPPED, MAX_LUMA, MIN_LUMA, pickerOf, pickPhotos, qualityScore, type Features } from '../../src/core/score'
 
 const W = 256
 const H = 192
@@ -189,6 +189,81 @@ describe('pickPhotos', () => {
     const feats = new Map([['a', feat({ dhash: far(0) })], ['b', feat({ dhash: far(0), sharpness: 900 })]])
     expect(pickPhotos(items, feats, {})).toEqual(['b'])
     expect(pickPhotos(items, feats, { Late: 60 }).sort()).toEqual(['a', 'b'])
+  })
+})
+
+describe('fair picking among several people', () => {
+  const d = (n: number, day = 1) => `2024-05-0${day}T${String(8 + n).padStart(2, '0')}:00:00`
+  const ravi = { from: 'Ravi/' }, meera = { from: 'Meera/' }
+  // Eight sharp photos of the owner's (two of them are picked at 2 a day), then one or two softer ones of others.
+  const own = Array.from({ length: 8 }, (_, i) => item(`o${i}`, d(i)))
+  const q = (sharpness: number, i: number, over: Partial<Features> = {}) => feat({ sharpness, dhash: far(i), ...over })
+  const ownFeats = own.map((o, i): [string, Features] => [o.id, q(3000 - i * 10, i)])
+  const whose = (picks: string[]) => picks.map((id) => id[0]).sort().join('')
+  const both = (items: MediaItem[], feats: Map<string, Features>, settled = new Map<string, boolean>(), n = 8) => ({ fair: pickerOf(items, feats, {}, settled)(n), plain: pickerOf(items, feats, {}, settled)(n, () => '') })
+
+  test('someone without any gets their best in place of the poorest, and the number stays', () => {
+    const items = [...own, item('r1', d(8), ravi), item('r2', d(9), ravi)], feats = new Map([...ownFeats, ['r1', q(300, 20)], ['r2', q(400, 21)]] as [string, Features][])
+    // Ten good photos: three picks. Ravi's are in the first hour, which the owner's best is from.
+    const early = items.map((i) => (i.from ? { ...i, takenAt: d(0).replace(':00:00', i.id === 'r1' ? ':20:00' : ':40:00') } : i))
+    const { fair, plain } = both(early, feats)
+    expect(whose(plain)).toBe('ooo')
+    expect(whose(fair)).toBe('oor')
+    expect(fair).toContain('r2')
+    const quality = (id: string) => qualityScore(feats.get(id)!), out = plain.filter((id) => !fair.includes(id))
+    expect(out).toEqual([[...plain].sort((a, b) => quality(a) - quality(b))[0]])
+    const time = (id: string) => early.find((i) => i.id === id)!.takenAt!
+    expect(fair).toEqual([...fair].sort((a, b) => time(a).localeCompare(time(b))))
+    expect(pickPhotos(early, feats, {})).toEqual(fair)
+  })
+  test('nobody loses their only one: with fewer places than people the best are first', () => {
+    const items = [...own.slice(0, 5), item('r', d(0).replace(':00:00', ':10:00'), ravi), item('m', d(0).replace(':00:00', ':20:00'), meera)]
+    const feats = new Map([...ownFeats.slice(0, 5), ['r', q(300, 20)], ['m', q(400, 21)]] as [string, Features][])
+    const { fair, plain } = both(items, feats)
+    expect(whose(plain)).toBe('oo')
+    expect(whose(fair)).toBe('mo')
+  })
+  test('one kept photo counts, a poor one too, and is never taken out', () => {
+    const early = (id: string, m: number) => item(id, d(0).replace(':00:00', `:${m}:00`), ravi)
+    const items = [...own, early('r1', 20), early('r2', 40)], feats = new Map([...ownFeats, ['r1', q(300, 20)], ['r2', q(400, 21)]] as [string, Features][])
+    const kept = both(items, feats, new Map([['r1', true]]))
+    expect(kept.fair).toEqual(kept.plain)
+    expect(whose(kept.fair)).toBe('oor')
+    const poor = both(items, new Map([...feats, ['r1', q(300, 20, { meanLuma: 20 })]]), new Map([['r1', true]]))
+    expect(poor.fair).toEqual(poor.plain)
+    const mine = both(items, feats, new Map([['o7', true], ['o6', true], ['o5', true]]))
+    expect(mine.fair).toEqual(mine.plain) // no pick of the app's to give
+    const one = both(items, feats, new Map([['o7', true], ['o6', true]]))
+    expect(whose(one.fair)).toBe('oor')
+    expect(one.fair).toEqual(expect.arrayContaining(['o6', 'o7', 'r2']))
+  })
+  test('a photo that was skipped is not brought back', () => {
+    const items = [...own, item('r1', d(0).replace(':00:00', ':20:00'), ravi)], feats = new Map([...ownFeats, ['r1', q(300, 20)]] as [string, Features][])
+    const { fair, plain } = both(items, feats, new Map([['r1', false]]))
+    expect(fair).toEqual(plain)
+  })
+  test('someone with only poor photos, or ones like another\'s, gets none', () => {
+    const items = [...own, item('r1', d(0).replace(':00:00', ':20:00'), ravi), item('r2', d(1).replace(':00:00', ':20:00'), ravi)]
+    const { fair, plain } = both(items, new Map([...ownFeats, ['r1', q(300, 20, { meanLuma: 20 })], ['r2', q(300, 1)]] as [string, Features][]))
+    expect(fair).toEqual(plain)
+    expect(whose(fair)).toBe('oo')
+  })
+  test('each day by itself', () => {
+    const items = [...own, item('r1', d(0).replace(':00:00', ':20:00'), ravi), ...own.map((o) => ({ ...o, id: `p${o.id}`, takenAt: o.takenAt!.replace('05-01', '05-02') }))]
+    const feats = new Map([...ownFeats, ['r1', q(300, 20)], ...ownFeats.map(([id, f]) => [`p${id}`, f])] as [string, Features][])
+    const { fair, plain } = both(items, feats)
+    expect(fair).toContain('r1')
+    expect(fair.filter((id) => id[0] === 'p')).toEqual(plain.filter((id) => id[0] === 'p'))
+  })
+  test('with one person, named or not, nothing changes', () => {
+    for (const from of [undefined, 'Ravi/']) for (const n of [2, 3, 8, 15]) {
+      const items = own.map((o) => (from ? { ...o, from } : o)), feats = new Map(ownFeats)
+      for (const settled of [new Map<string, boolean>(), new Map([['o3', true], ['o0', false]])]) {
+        const { fair, plain } = both(items, feats, settled, n)
+        expect(fair).toEqual(plain)
+        expect(fair).toEqual(pickerOf(own, feats, {}, settled)(n))
+      }
+    }
   })
 })
 

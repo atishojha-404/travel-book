@@ -10,6 +10,7 @@ import type { MediaItem, groupByDay } from '../core/media'
 import { MAX_GOAL, MIN_GOAL } from '../core/model'
 import type { Op } from '../core/ops'
 import type { Features } from '../core/score'
+import { personOf } from '../core/whose'
 import { EDGE, TAP_SLOP, swipeOf } from './Editor/gestures'
 import { isTyping } from './keys'
 import { Button, IconButton, Modal, ProgressBar } from './kit'
@@ -54,6 +55,8 @@ export interface ChooseViewProps {
   days: Days
   features: Map<string, Features>
   hasPages: boolean
+  /** See PickScreen. */
+  noteOld?: Op
   onBuild(): void
   onClose(): void
   /** To the photos without a date, on the Pick screen. */
@@ -61,7 +64,7 @@ export interface ChooseViewProps {
   returnFocusTo: RefObject<HTMLElement | null>
 }
 
-export function ChooseView({ days, features, hasPages, onBuild, onClose, onDates, returnFocusTo }: ChooseViewProps) {
+export function ChooseView({ days, features, hasPages, noteOld = (b) => b, onBuild, onClose, onDates, returnFocusTo }: ChooseViewProps) {
   const { book, apply, applyThroughout, undo, undoable } = useBook()
   const touch = useTouch()
   const items = useMemo(() => new Map(days.flatMap((d) => d.items.map((i) => [i.id, i] as const))), [days])
@@ -69,6 +72,8 @@ export function ChooseView({ days, features, hasPages, onBuild, onClose, onDates
   const toGo = useMemo(() => stepsToGo(groups, book), [groups, book.photos, book.picks]) // eslint-disable-line react-hooks/exhaustive-deps
   const stands = useMemo(() => howItStands(days, book), [days, book.photos, book.picks]) // eslint-disable-line react-hooks/exhaustive-deps
   const goal = book.choosing?.goal
+
+  const whose = (id: string) => personOf(items.get(id)?.relPath ?? id, book.folders)?.name
 
   const [goalOpen, setGoalOpen] = useState(false)
   const [poorOpen, setPoorOpen] = useState(false)
@@ -125,7 +130,7 @@ export function ChooseView({ days, features, hasPages, onBuild, onClose, onDates
   const next = () => { setTurn((t) => t + 1); setLarge(null) }
   function record(op: Op, entry: Omit<Done, 'changed'>) {
     const changed = op(book) !== book
-    if (changed) apply(op, { choice: true, visit })
+    if (changed) apply((b) => op(noteOld(b)), { choice: true, visit })
     setDone((d) => [...d, { ...entry, changed }])
   }
   function decide(keep: readonly string[]) {
@@ -216,8 +221,9 @@ export function ChooseView({ days, features, hasPages, onBuild, onClose, onDates
     if (view !== 'step' || !step) return ''
     const when = step.date === 'undated' ? 'no date' : `day ${step.day}, ${dayName(step.date)}`
     if (alike) return `${step.ids.length} alike photos, ${when}.`
+    const name = whose(step.ids[0])
     const from = items.get(step.ids[0])?.dated?.from
-    return `Photo ${baseName(step.ids[0])}, ${when}.${isSuggested(step.ids[0]) ? ' Suggested.' : ''}${from ? ` ${DATE_WORDS[from]}.` : ''}`
+    return `Photo ${baseName(step.ids[0])}, ${when}.${name ? ` From ${name}.` : ''}${isSuggested(step.ids[0]) ? ' Suggested.' : ''}${from ? ` ${DATE_WORDS[from]}.` : ''}`
   })()
   const far = stands.kept > goal! ? `${stands.kept} kept, you wanted ${goal}` : `${stands.kept} of ${goal} kept`
 
@@ -275,7 +281,7 @@ export function ChooseView({ days, features, hasPages, onBuild, onClose, onDates
 
         {view === 'goal' && (
           <GoalForm title={title} field={field} first={goal === undefined} start={goal ?? clampGoal(book.picks.filter((id) => items.has(id)).length)} days={stands.days} decided={stands.kept + stands.skipped}
-            onSet={(n) => { if (!isMeant()) return; applyThroughout(setGoal(n)); setGoalOpen(false) }} onCancel={goalOpen ? meant(() => setGoalOpen(false)) : undefined} />
+            onSet={(n) => { if (!isMeant()) return; applyThroughout((b) => setGoal(n)(noteOld(b))); setGoalOpen(false) }} onCancel={goalOpen ? meant(() => setGoalOpen(false)) : undefined} />
         )}
 
         {view === 'step' && step && (
@@ -296,8 +302,9 @@ export function ChooseView({ days, features, hasPages, onBuild, onClose, onDates
                   <Shot id={step.ids[0]} picture={picture(step.ids[0])} box={size} onDrawn={drawn} label={`Photo ${baseName(step.ids[0])}`}>
                     {isSuggested(step.ids[0]) && <span className="tb-choose__tag">Suggested</span>}
                     <DateTag item={items.get(step.ids[0])} />
+                    <WhoTag name={whose(step.ids[0])} />
                   </Shot>
-                ) : <Alike ids={step.ids} chosen={chosen} size={size} picture={picture} onDrawn={drawn} onMark={(id) => { if (isMeant()) mark(id) }} onLarge={(id) => { if (isMeant()) setLarge(id) }} numbers={!touch} />)}
+                ) : <Alike ids={step.ids} chosen={chosen} size={size} picture={picture} onDrawn={drawn} onMark={(id) => { if (isMeant()) mark(id) }} onLarge={(id) => { if (isMeant()) setLarge(id) }} numbers={!touch} whose={whose} />)}
             </Stage>
             <div className="tb-choose__foot">
               {large ? (
@@ -399,6 +406,11 @@ function GoalForm({ title, field, first, start, days, decided, onSet, onCancel }
 
 function DateTag({ item }: { item?: MediaItem }) {
   return item?.dated ? <span className="tb-choose__tag tb-choose__tag--date">{DATE_WORDS[item.dated.from]}</span> : null
+}
+
+/** Whose photo it is, where the book has a name for that. */
+function WhoTag({ name }: { name?: string }) {
+  return name ? <span className="tb-choose__tag tb-choose__tag--who">{name}</span> : null
 }
 
 interface Size { w: number; h: number }
@@ -517,8 +529,8 @@ const cell = (cols: number, n: number, size: Size): Size => {
   return { w: (size.w - GAP * (cols - 1)) / cols, h: (size.h - GAP * (rows - 1)) / rows }
 }
 
-function Alike({ ids, chosen, size, picture, onDrawn, onMark, onLarge, numbers }: {
-  ids: string[]; chosen: string[]; size: Size; picture(id: string): Picture | null | undefined; onDrawn(id: string): void; onMark(id: string): void; onLarge(id: string): void; numbers: boolean
+function Alike({ ids, chosen, size, picture, onDrawn, onMark, onLarge, numbers, whose }: {
+  ids: string[]; chosen: string[]; size: Size; picture(id: string): Picture | null | undefined; onDrawn(id: string): void; onMark(id: string): void; onLarge(id: string): void; numbers: boolean; whose(id: string): string | undefined
 }) {
   const cols = columnsFor(ids.map((id) => picture(id)?.ratio ?? 4 / 3), size), box = cell(cols, ids.length, size)
   const held = useRef<{ timer: ReturnType<typeof setTimeout>; x: number; y: number } | null>(null), wasHeld = useRef(false)
@@ -530,7 +542,7 @@ function Alike({ ids, chosen, size, picture, onDrawn, onMark, onLarge, numbers }
         const on = chosen.includes(id), p = picture(id), frame = fitIn(p?.ratio ?? 4 / 3, box)
         return (
           <div key={id} className={`tb-choose__tile${on ? ' is-on' : ''}`} style={frame}>
-            <button type="button" data-photo={id} aria-pressed={on} aria-label={`${baseName(id)}, ${i + 1} of ${ids.length}`}
+            <button type="button" data-photo={id} aria-pressed={on} aria-label={`${baseName(id)}, ${whose(id) ? `from ${whose(id)}, ` : ''}${i + 1} of ${ids.length}`}
               onPointerDown={(e) => {
                 wasHeld.current = false; letGo()
                 held.current = { x: e.clientX, y: e.clientY, timer: setTimeout(() => { wasHeld.current = true; onLarge(id) }, LONG_PRESS_MS) }
@@ -539,6 +551,7 @@ function Alike({ ids, chosen, size, picture, onDrawn, onMark, onLarge, numbers }
               onPointerUp={letGo} onPointerCancel={letGo} onPointerLeave={letGo} onContextMenu={(e) => e.preventDefault()}
               onClick={() => { if (!wasHeld.current) onMark(id); wasHeld.current = false }}>
               <Shot id={id} picture={p} box={box} label="" onDrawn={onDrawn} />
+              <WhoTag name={whose(id)} />
             </button>
             {on ? <span className="tb-choose__tag tb-choose__tag--on" aria-hidden="true"><Check className="tb-icon" strokeWidth={3} /> Keep</span>
               : numbers && <span className="tb-choose__tag" aria-hidden="true">{i + 1}</span>}

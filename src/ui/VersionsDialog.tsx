@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { MediaItem } from '../core/media'
 import type { Book } from '../core/model'
 import { relink, sharesPhotos, withPhotos } from '../core/serialize'
+import { moveNames, putNames } from '../core/whose'
 import type { TripFolder } from '../platform/folder'
 import { readProjectText } from '../platform/project'
 import {
@@ -26,6 +27,7 @@ const DEFAULT_DEPS: VersionsDeps = { listVersions, deleteVersion, deleteAllVersi
 interface Props {
   folder: TripFolder | null
   folderKey: string
+  /** As they were scanned. */
   items: MediaItem[]
   onClose(): void
   /** After a restore: what was relinked or is missing, or null when every photo was found where it was. */
@@ -112,11 +114,14 @@ export function VersionsDialog({ folder, folderKey, items, onClose, onRestored, 
     // Not awaited: the provider's queue has already taken the current book, and a slow store must not hold this up.
     void keepVersion('before-restore')
     const linked = relink(r.book, items)
-    const restored = withPhotos(linked.book, items)
+    // Whose photos are whose is a fact of the trip: the names there are now stay, also in an older version.
+    const { folders } = book, moved = moveNames(linked.book, linked.relinked, items)
+    const lost = moved.lost.filter((name) => folders?.some((f) => f.name === name))
+    const restored = withPhotos(putNames(folders, items)(moved.book), items)
     apply(() => restored)
     const skipped = r.skipped ?? []
-    const any = linked.relinked.length || linked.missing.length || linked.ambiguous.length || linked.changed.length || skipped.length
-    onRestored(any ? { relinked: linked.relinked, missing: linked.missing, ambiguous: linked.ambiguous, changed: linked.changed, skipped } : null)
+    const any = linked.relinked.length || linked.missing.length || linked.ambiguous.length || linked.changed.length || skipped.length || lost.length
+    onRestored(any ? { relinked: linked.relinked, missing: linked.missing, ambiguous: linked.ambiguous, changed: linked.changed, skipped, lost } : null)
     onClose()
   }
 

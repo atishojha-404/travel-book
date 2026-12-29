@@ -16,6 +16,7 @@ import { MOOD, PIECE_FIELDS, WEATHER } from './pieces'
 import { MAX_TRIM_MM, MIN_TRIM_MM, PRINT_MARGIN_LIMITS, PRINT_SHOP_LIMITS, SIZE_PT_LIMITS } from './units'
 import { repairPanoramas } from './layout/panorama'
 import { cleanPrinter, lookPrinter, printerForTrim } from './printerChoice'
+import { cleanFolders, isBelow, personOf } from './whose'
 
 export class InvalidProject extends Error {
   constructor(message: string) {
@@ -34,7 +35,7 @@ export interface ToJsonOptions { savedAt?: string; userStickerData?: Record<stri
 // ---- writing ---------------------------------------------------------------------------------------
 
 const TOP_ORDER = [
-  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'cover', 'backCover', 'trim', 'bleed', 'safe', 'gutterSafe', 'copyNameOnCover', 'printShop', 'homePrint', 'printer', 'pageLook', 'lang', 'langReady', 'keepHome', 'choosing',
+  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'cover', 'backCover', 'trim', 'bleed', 'safe', 'gutterSafe', 'copyNameOnCover', 'printShop', 'homePrint', 'printer', 'pageLook', 'lang', 'langReady', 'keepHome', 'choosing', 'folders',
   'photos', 'picks', 'crew', 'pages', 'cameraOffsetsMin', 'userStickers', 'userStickerData',
 ]
 const FIRST = ['id', 'type', 'kind']
@@ -564,9 +565,9 @@ export function parseProject(text: string): Project {
   }
   if (v !== 1) fail('"version" is missing or not 1')
   const { userStickerData } = raw
-  const { userStickerData: _omit, pages: _pages, cover: _cover, backCover: _back, ...rest } = raw
-  void _omit; void _pages; void _cover; void _back
-  checkStrings(rest) // pages: per element, in readPages; the covers: field by field, below
+  const { userStickerData: _omit, pages: _pages, cover: _cover, backCover: _back, folders: _folders, ...rest } = raw
+  void _omit; void _pages; void _cover; void _back; void _folders
+  checkStrings(rest) // pages: per element, in readPages; the covers and folders: field by field, below
   validate(raw)
   const data = readStickerData(userStickerData)
   const printShop = cleanPrintShop(raw.printShop)
@@ -592,6 +593,9 @@ export function parseProject(text: string): Project {
   const choosing = cleanChoosing(raw.choosing)
   if (choosing) book.choosing = choosing
   else delete book.choosing
+  const folders = cleanFolders(raw.folders)
+  if (folders) book.folders = folders
+  else delete book.folders
   for (const p of raw.pages as Record<string, unknown>[]) {
     if (isStr(p.id) && p.id.length > LIMITS.stringChars) fail('it contains a text that is far too long')
   }
@@ -600,6 +604,7 @@ export function parseProject(text: string): Project {
   book.photos = book.photos.map((ph) => (ph.place === undefined || validPlace(ph.place) ? ph : without(ph, 'place')))
     .map((ph) => (ph.setDay === undefined || validSetDay(ph.setDay) ? ph : without(ph, 'setDay')))
     .map((ph) => (ph.decided === undefined || ph.decided === true ? ph : without(ph, 'decided')))
+    .map((ph) => (ph.unsure === undefined || ph.unsure === true ? ph : without(ph, 'unsure')))
   const knownPhotos = new Set(book.photos.map((ph) => ph.id))
   // A damaged cover field is dropped alone; the cover keeps its design.
   if (book.cover) book.cover = cleanCover(book.cover, knownPhotos)
@@ -622,14 +627,14 @@ const validPlace = (v: unknown): boolean => isStr(v) && v.length > 0 && v.length
 /** Any day a photo could have been taken on. Not bound to today: a wrong clock must not lose what was set. */
 const validSetDay = (v: unknown): boolean => v === null || (isStr(v) && isRealDay(v) && v >= MIN_SET_DAY && v < '2100')
 export const MIN_SET_DAY = '1900-01-01'
-function without(ph: PhotoRef, key: 'place' | 'setDay' | 'decided'): PhotoRef {
+function without(ph: PhotoRef, key: 'place' | 'setDay' | 'decided' | 'unsure'): PhotoRef {
   const out = { ...ph }
   delete out[key]
   return out
 }
 /** A photo as the folder has it now, on the day the owner set and with what they decided. Its place is found again. */
 const refOf = (id: string, it: MediaItem, old?: PhotoRef): PhotoRef =>
-  ({ id, relPath: it.relPath, size: it.size, takenAt: it.takenAt, ...(old?.setDay !== undefined ? { setDay: old.setDay } : {}), ...(old?.decided ? { decided: true } : {}) })
+  ({ id, relPath: it.relPath, size: it.size, takenAt: it.takenAt, ...(old?.setDay !== undefined ? { setDay: old.setDay } : {}), ...(old?.decided ? { decided: true } : {}), ...(old?.unsure ? { unsure: true } : {}) })
 
 export const fromJson = (text: string): Book => parseProject(text).book
 
@@ -754,12 +759,17 @@ export function relink(book: Book, items: MediaItem[]): RelinkResult {
  * Whether a saved book of a same-name folder is about these photos: at least half of its photos are here with the
  * same size (same path, or same file name after a move), or at least SHARED_PHOTOS_ENOUGH of them are (so deleting most
  * of a trip's photos does not orphan its draft). Two different trips in folders both called "Photos" easily share
- * a name like IMG_0001.JPG, but not its size, let alone several. A book with no photos cannot be told apart from
- * another trip's, so it is not claimed.
+ * a name like IMG_0001.JPG, but not its size, let alone several. A friend's photos don't count when nothing is left in
+ * their folder. A book with no photos cannot be told apart from another trip's, so it is not claimed, unless it has a
+ * name for a folder that holds photos now: then copying a friend's into an empty trip was cut off.
  */
-export function sharesPhotos(book: Pick<Book, 'photos'>, items: readonly { relPath: string; size: number }[]): boolean {
-  const here = photosHere(book, items)
-  return here > 0 && (here * 2 >= book.photos.length || here >= SHARED_PHOTOS_ENOUGH)
+export function sharesPhotos(book: Pick<Book, 'photos' | 'folders'>, items: readonly { relPath: string; size: number }[]): boolean {
+  const { photos, folders = [] } = book, isHere = (f: { path: string }) => items.some((i) => isBelow(i.relPath, f.path))
+  if (!photos.length) return folders.some(isHere)
+  const enough = (among: Book['photos']) => { const here = photosHere({ photos: among }, items); return here > 0 && (here * 2 >= among.length || here >= SHARED_PHOTOS_ENOUGH) }
+  if (enough(photos)) return true
+  const gone = new Set(folders.filter((f) => !isHere(f)).map((f) => f.path))
+  return gone.size > 0 && enough(photos.filter((p) => !gone.has(personOf(p.relPath, folders)?.path ?? '')))
 }
 export const SHARED_PHOTOS_ENOUGH = 5
 /** The stricter form: every photo of the book is here, or at least SHARED_PHOTOS_ENOUGH of them. */

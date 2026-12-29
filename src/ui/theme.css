@@ -1164,6 +1164,169 @@ input[type='radio'] {
   gap: var(--tb-space-2);
 }
 
+/* ---------- Friends' photos (AddSomeone, PeopleRow) ---------- */
+.tb-people,
+.tb-someone__names {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tb-space-2);
+}
+
+.tb-people__one {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tb-space-2);
+  max-width: 100%;
+  min-height: 32px;
+  box-sizing: border-box;
+  padding: 2px var(--tb-space-3);
+  border: 1px solid var(--tb-border-strong);
+  border-radius: var(--tb-radius-pill);
+  background: var(--tb-surface);
+  color: var(--tb-ink);
+  font: inherit;
+  font-size: var(--tb-fs-sm);
+  cursor: pointer;
+}
+
+.tb-people__one:hover {
+  background: var(--tb-surface-2);
+}
+
+.tb-people__one:focus-visible {
+  outline: 2px solid var(--tb-focus);
+  outline-offset: 2px;
+}
+
+.tb-people__one[aria-pressed='true'] {
+  border-color: var(--tb-accent);
+  background: var(--tb-accent-tint);
+  color: var(--tb-accent-ink);
+  font-weight: 600;
+}
+
+.tb-people__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tb-people__count {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.8;
+}
+
+@media (pointer: coarse) {
+  .tb-people__one {
+    min-height: 44px;
+  }
+}
+
+.tb-someone {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr); /* a long name shortens instead of making it wider */
+  gap: var(--tb-space-3);
+  overflow-wrap: anywhere;
+}
+
+.tb-someone > *,
+.tb-someone__inside > * {
+  min-width: 0;
+}
+
+.tb-someone-dialog {
+  overflow-wrap: anywhere;
+}
+
+.tb-someone p,
+.tb-someone__inside p,
+.tb-someone__edit p {
+  margin: 0;
+}
+
+.tb-someone__choose {
+  justify-self: start;
+  max-width: 100%;
+  padding-block: var(--tb-space-1);
+  white-space: normal;
+  text-align: start;
+}
+
+.tb-someone .tb-start__readonly {
+  justify-self: start;
+}
+
+.tb-someone__steps {
+  margin: 0;
+  padding-inline-start: 1.4em;
+}
+
+.tb-someone__also {
+  display: flex;
+  align-items: center;
+  gap: var(--tb-space-2);
+  min-height: 44px;
+}
+
+.tb-someone__inside {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--tb-space-2);
+  min-width: 0;
+  margin-top: var(--tb-space-5);
+}
+
+.tb-someone__inside h3 {
+  margin: 0;
+  font-size: var(--tb-fs-md);
+}
+
+.tb-someone__edit {
+  display: grid;
+  scroll-margin-bottom: 84px; /* the dialog's buttons stand over the end of what scrolls */
+  flex: 1;
+  gap: var(--tb-space-2);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.tb-someone__edit .tb-input {
+  width: 100%;
+  box-sizing: border-box;
+  margin-top: var(--tb-space-1);
+}
+
+.tb-notice.tb-notice--someone {
+  flex-wrap: wrap;
+  gap: var(--tb-space-1) var(--tb-space-3);
+  padding-block: var(--tb-space-1);
+}
+
+.tb-notice.tb-notice--someone p {
+  flex: 1 1 14em;
+}
+
+/* The words above, and both buttons below them, so that neither gets a line of its own. One button stays beside them. */
+@media (max-width: 599px) {
+  .tb-notice.tb-notice--someone:not(.tb-notice--pick) {
+    flex-wrap: nowrap;
+  }
+
+  .tb-notice.tb-notice--someone:not(.tb-notice--pick) p {
+    flex-basis: 0;
+  }
+
+  .tb-notice.tb-notice--pick p {
+    flex-basis: 100%;
+  }
+
+  .tb-notice.tb-notice--pick p ~ button:last-child {
+    margin-left: auto;
+  }
+}
+
 .tb-notice {
   display: flex;
   flex: none;
@@ -1841,6 +2004,7 @@ input[type='radio'] {
 
 .tb-pick__panel {
   flex: 1 1 320px;
+  min-width: 0;
   padding: 0;
   box-shadow: var(--tb-shadow-sm);
 }
@@ -1905,8 +2069,21 @@ input[type='radio'] {
   margin: var(--tb-space-1) 0 0;
 }
 
-.tb-pick__short {
-  width: 80px;
+.tb-pick__offset {
+  width: 104px; /* +26304:00, for a clock three years off */
+}
+
+.tb-pick__wrong {
+  display: grid;
+  gap: var(--tb-space-2);
+  margin-block: var(--tb-space-1) var(--tb-space-3);
+  font-size: var(--tb-fs-sm);
+  overflow-wrap: anywhere;
+}
+
+.tb-pick__wrong .tb-input {
+  display: block;
+  margin-top: var(--tb-space-1);
 }
 
 .tb-pick__num {
@@ -1915,6 +2092,12 @@ input[type='radio'] {
 
 .tb-pick__clock {
   margin-block: var(--tb-space-1);
+}
+
+/* A camera's label has a person's name in it, which may be long and without a space. */
+.tb-pick__clock .tb-pick__field {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .tb-pick__error {
@@ -4838,6 +5021,18 @@ html:not([data-size='wide']) .tb-editor__main {
 .tb-choose__tag--date {
   top: auto;
   bottom: var(--tb-space-2);
+}
+
+.tb-choose__tag--who {
+  top: auto;
+  right: var(--tb-space-2);
+  bottom: var(--tb-space-2);
+  left: auto;
+  display: block;
+  max-width: calc(50% - var(--tb-space-3));
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .tb-choose__tag--on {

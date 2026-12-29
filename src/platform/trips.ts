@@ -27,9 +27,10 @@ export interface DeviceTrip {
   /**
    * Copying was cut short, or not all had room: how many the trip was to have, whether they came in a zip, and which
    * are still to come: from zips (see `markOf`), and the sizes of those that were chosen, as phones give these another
-   * name each time. Earlier versions noted neither.
+   * name each time. Earlier versions noted neither. `into`: the folders they were for, as `Ravi/`, and '' for the trip's
+   * own; left out when they are all its own.
    */
-  incomplete?: { chosen: number; zip?: true; due?: number[]; sizes?: number[] }
+  incomplete?: { chosen: number; zip?: true; due?: number[]; sizes?: number[]; into?: string[] }
   /** The note that the photos came without their places was closed. */
   placeNoteSeen?: true
 }

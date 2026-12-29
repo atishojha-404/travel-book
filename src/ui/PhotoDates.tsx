@@ -114,7 +114,7 @@ export function usePhotoDates(items: MediaItem[], days: Day[]) {
     setSaid(text)
     // The pressed button is gone: on to the next photo without a date, or to the words when there is none.
     const rest = new Set(left)
-    const next1 = order.slice(Math.max(0, order.indexOf(ids[0]))).find((id) => rest.has(id)) ?? left[0]
+    const next1 = order.slice(Math.max(0, order.indexOf(ids[0]))).find((id) => rest.has(id)) ?? order.find((id) => rest.has(id)) // one that is shown
     if (next1 === undefined) focusNext.current = 'text'
     else focusTile(next1)
   }

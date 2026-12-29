@@ -19,8 +19,8 @@ const assets = (url: string | null = 'data:image/png;base64,AAAA'): AssetSource 
   photoUrl: async () => url, userStickerUrl: async () => null, saveUserSticker: async () => ({ id: 'x', relPath: 'x' }),
 })
 
-function setup(items: MediaItem[], opts: { videos?: string[]; picks?: string[]; url?: string | null; pages?: boolean; busy?: boolean; at?: Arrangement; onAddPhotos?(): void } = {}) {
-  const book: Book = { ...newBook('T', 'A'), picks: opts.picks ?? [], pages: opts.pages ? [{ id: 'pg', kind: 'cover', background: 'kraft', elements: [] }] : [] }
+function setup(items: MediaItem[], opts: { videos?: string[]; picks?: string[]; url?: string | null; pages?: boolean; busy?: boolean; at?: Arrangement; onAddPhotos?(): void; folders?: Book['folders'] } = {}) {
+  const book: Book = { ...newBook('T', 'A'), picks: opts.picks ?? [], ...(opts.folders ? { folders: opts.folders } : {}), pages: opts.pages ? [{ id: 'pg', kind: 'cover', background: 'kraft', elements: [] }] : [] }
   let api!: ReturnType<typeof useBook>
   function Probe() { api = useBook(); return null }
   const onPerDay = vi.fn(), onBuild = vi.fn()
@@ -46,6 +46,59 @@ describe('Add photos', () => {
     const with_ = setup([item(0)], { onAddPhotos })
     fireEvent.click(within(with_.r.container).getByRole('button', { name: 'Add photos' }))
     expect(onAddPhotos).toHaveBeenCalled()
+  })
+})
+
+describe('photos of several people', () => {
+  const folders = [{ path: 'Ravi/', name: 'Ravi' }, { path: 'Meera/', name: 'Meera' }]
+  const at = (path: string, i: number, extra: Partial<MediaItem> = {}) => item(i, { id: path, relPath: path, ...(path.startsWith('Ravi/') ? { from: 'Ravi/', camera: 'Ravi/Pixel 7' } : { camera: 'Pixel 7' }), ...extra })
+  const trip = [at('a.jpg', 0), at('Ravi/b.jpg', 4), at('Ravi/u.jpg', 1, { takenAt: null }), at('v.jpg', 2, { takenAt: null })]
+  const tiles = (c: HTMLElement) => Array.from(c.querySelectorAll('.tb-pick__tile')).map((t) => t.getAttribute('aria-label'))
+  it('shows one person\'s, with the days called as before, and counts all', () => {
+    const { r } = setup(trip, { videos: ['Ravi/c.mp4', 'd.mp4'], folders })
+    const w = within(r.container), row = within(w.getByRole('group', { name: 'Whose photos to show' }))
+    expect(row.getAllByRole('button').map((b) => [b.textContent, b.getAttribute('aria-pressed')])).toEqual([['Everyone 4', 'true'], ['Ravi 2', 'false'], ['Meera 0', 'false'], ['No name 2', 'false']])
+    fireEvent.click(row.getByRole('button', { name: 'Ravi 2' }))
+    expect(tiles(r.container)).toEqual(['Ravi/b.jpg, from Ravi, not picked', 'Ravi/u.jpg, from Ravi, no date', 'Ravi/c.mp4, from Ravi (video)'])
+    expect(r.container.textContent).toContain('Day 2 · 6 Nov 2024')
+    expect(w.getByTestId('pick-count').textContent).toBe('0 of 2 photos picked')
+    // Only what is seen is selected.
+    fireEvent.click(w.getByRole('button', { name: 'Select all' }))
+    expect(w.getByTestId('date-bar').textContent).toContain('1 selected')
+    fireEvent.click(row.getByRole('button', { name: 'No name 2' }))
+    expect(tiles(r.container)).toEqual(['a.jpg, not picked', 'v.jpg, no date', 'd.mp4 (video)'])
+  })
+  it('lists a camera once for each person, and corrects only theirs', () => {
+    const { r, api } = setup(trip, { folders })
+    const w = within(r.container)
+    expect(w.getByLabelText('Clock offset for Pixel 7')).toBeTruthy()
+    const his = w.getByLabelText('Clock offset for Pixel 7 (Ravi)')
+    fireEvent.change(his, { target: { value: '+1:00' } }); fireEvent.blur(his)
+    expect(api().book.cameraOffsetsMin).toEqual({ 'Ravi/Pixel 7': 60 })
+  })
+  it('a camera whose date was wrong is corrected by saying when one of its photos was taken', () => {
+    const { r, api } = setup([item(0, { takenAt: '2024-11-05T10:00:00' }), item(1, { takenAt: '2021-11-06T22:00:00', camera: 'Old' }), item(2, { takenAt: '2021-11-04T09:00:00', camera: 'Old' })])
+    const w = within(r.container)
+    fireEvent.click(w.getByRole('button', { name: 'Wrong date? Old' }))
+    const field = w.getByLabelText('Its photo "p2.jpg" says 4 Nov 2021. When was it taken?')
+    expect(document.activeElement).toBe(field)
+    fireEvent.click(w.getByRole('button', { name: 'Use this date' }))
+    expect(w.getByRole('alert').textContent).toBe('Choose a date first.')
+    fireEvent.change(field, { target: { value: '2024-11-04' } })
+    fireEvent.click(w.getByRole('button', { name: 'Use this date' }))
+    expect(api().book.cameraOffsetsMin).toEqual({ Old: 1096 * 24 * 60 })
+    expect((w.getByLabelText('Clock offset for Old') as HTMLInputElement).value).toBe('+26304:00')
+    expect(document.activeElement).toBe(w.getByRole('button', { name: 'Wrong date? Old' }))
+    expect(w.getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual([expect.stringContaining('4 Nov 2024'), expect.stringContaining('5 Nov 2024'), expect.stringContaining('6 Nov 2024')])
+    // Once more, from where it stands: the hours that were set stay.
+    fireEvent.change(w.getByLabelText('Clock offset for Old'), { target: { value: '+26304:30' } }); fireEvent.blur(w.getByLabelText('Clock offset for Old'))
+    fireEvent.click(w.getByRole('button', { name: 'Wrong date? Old' }))
+    fireEvent.change(w.getByLabelText(/says 4 Nov 2024/), { target: { value: '2024-11-05' } })
+    fireEvent.click(w.getByRole('button', { name: 'Use this date' }))
+    expect(api().book.cameraOffsetsMin).toEqual({ Old: 1097 * 24 * 60 + 30 })
+  })
+  it('has no such row while nobody has a name', () => {
+    expect(within(setup(trip).r.container).queryByTestId('people')).toBeNull()
   })
 })
 

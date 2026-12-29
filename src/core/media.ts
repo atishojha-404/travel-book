@@ -8,7 +8,9 @@ export interface MediaItem {
   size: number
   kind: 'jpg' | 'png' | 'heic' | 'dng'
   takenAt: string | null // what the file itself says: local wall-clock, YYYY-MM-DDTHH:mm:ss, no timezone
-  camera: string | null
+  camera: string | null // below a named folder, with its path before it (see ./whose)
+  /** The path of the named folder it is below (see ./whose). */
+  from?: string
   orientation: number
   width: number
   height: number
@@ -266,11 +268,11 @@ export function groupByDay(items: MediaItem[], offsets: Record<string, number>):
   return days
 }
 
-/** '+1:30', '-0:45', '2' (hours) or '' -> minutes; null when it is not an offset. */
+/** '+1:30', '-0:45', '2' (hours) or '' -> minutes; null when it is not an offset. A clock can be off by years: '+26304:00'. */
 export function parseOffset(s: string): number | null {
   const t = s.trim()
   if (!t) return 0
-  const m = /^([+-])?(\d{1,2})(?::(\d{1,2}))?$/.exec(t)
+  const m = /^([+-])?(\d{1,6})(?::(\d{1,2}))?$/.exec(t)
   if (!m) return null
   const mins = Number(m[3] ?? 0)
   if (mins > 59) return null

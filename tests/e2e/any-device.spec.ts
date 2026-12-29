@@ -173,10 +173,10 @@ test('every drawer stays open on a tablet, either way up', async ({ browser }) =
   }))
 })
 
-/** To a step, by its menu on phones and its button elsewhere. */
+/** To a step, by its menu on phones and its button elsewhere: by the window's size, as the page may not have followed it yet. */
 async function goTo(page: Page, step: 'Pick' | 'Crew' | 'Edit' | 'Export') {
-  const menu = page.getByRole('button', { name: /^Step: / })
-  if (await menu.count()) { await menu.click(); await page.getByRole('menuitem', { name: step }).click() }
+  const { width, height } = page.viewportSize()!
+  if (width < 700 || height < 500) { await page.getByRole('button', { name: /^Step: / }).click(); await page.getByRole('menuitem', { name: step }).click() }
   else await page.getByRole('navigation', { name: 'Book steps' }).getByRole('button', { name: step }).click()
 }
 /** No box that scrolls on this screen scrolls sideways. */

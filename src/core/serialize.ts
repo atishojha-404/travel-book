@@ -238,6 +238,7 @@ function readElement(e: unknown): Record<string, unknown> | null {
     if (!inList(FRAMES, e.frame)) out.frame = 'none'
     if (!inList(FILTER_IDS, e.filter)) delete out.filter
     if (e.brighten !== true) delete out.brighten
+    if (!isStr(e.tapeId)) delete out.tapeId
   }
   if (e.type === 'photo' && isStr(e.caption)) out.caption = clip(e.caption)
   if (e.type === 'text' && !isStr(e.noteBy)) delete out.noteBy

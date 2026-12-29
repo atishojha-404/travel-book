@@ -6,13 +6,12 @@ import {
   asLaid, asMoved, coverHeroId, coverPage, coverPhotoEls, coverPhotoIds, coverSlots, designProblem, hasGaps, isCoverPhoto, laidPhotos, pickedInto, placedPhotos, rememberLooks,
   savedChoice, shownChoice, withLook, type CoverSlots, type PhotoEl,
 } from './coverPhotos'
+import { heroTapeIndex, withoutTapeNote } from './coverTape'
 import { isBackStale, relayBack, restyleBackElement, withBackChoice } from './layout/backCover'
-import { isTaped } from './layout/backStrip'
 import {
   collageCount, cornerStickers, coverHero, coverPhotoEl, coverSpots, hasNoPhoto, hasPolaroid, photoBoxes, titleAtOf, titlePlaces, type CoverSide,
 } from './layout/coverLayout'
 import { isCoverText, refitWords, relaidText } from './layout/coverWords'
-import { rotatedBounds } from './layout/diary'
 import type { MediaItem } from './media'
 import type { BackChoice, Book, Box, CoverChoice, CoverDesign, Element, IllustrationId, Page, PatternId, StyleId, TitlePlace } from './model'
 import { FULL_CROP, setPagePaper, withPaper, type Op } from './ops'
@@ -23,21 +22,6 @@ import { near, onPage, sameBox } from './units'
 
 
 export { coverHeroId, coverPhotoIds, designProblem }
-
-/** How far (mm) beyond the hero's rotated bounds the centre of its tape may lie. */
-const TAPE_REACH = 10
-
-/** Index of the hero's tape: the element right after the hero, if it is tape centred on (or near) the hero; else, as the order may have been changed, one just as the app puts it there. */
-function heroTapeIndex(els: Element[], heroIdx: number): number {
-  if (heroIdx < 0) return -1
-  const t = els[heroIdx + 1], hero = els[heroIdx] as PhotoEl
-  const onTop = () => els.findIndex((e) => e.type === 'tape' && isTaped(hero, e))
-  if (t?.type !== 'tape') return onTop()
-  const r = rotatedBounds(els[heroIdx].box, els[heroIdx].rotation)
-  const cx = t.box.x + t.box.w / 2, cy = t.box.y + t.box.h / 2
-  const ok = cx >= r.x - TAPE_REACH && cx <= r.x + r.w + TAPE_REACH && cy >= r.y - TAPE_REACH && cy <= r.y + r.h + TAPE_REACH
-  return ok ? heroIdx + 1 : onTop()
-}
 
 /** Where new cover photos go in the stack: just above the title and dates, below everything else. */
 function aboveTexts(els: Element[]): number {
@@ -110,10 +94,10 @@ function relayout(b: Book, page: Page, slots: CoverSlots, from: CoverChoice, to:
       placed = [{ ...e, box: made[0].box, rotation: made[0].rotation }]
       if (tapeIdx >= 0) placed.push({ ...els[tapeIdx], box: made[1].box, rotation: made[1].rotation })
     } else if (made && e) {
-      placed = [{ ...e, box: made[0].box, rotation: made[0].rotation, frame: made[0].frame, caption: e.caption ?? '', role: 'cover-hero' }, made[1]]
+      placed = [{ ...withoutTapeNote(e), box: made[0].box, rotation: made[0].rotation, frame: made[0].frame, caption: e.caption ?? '', role: 'cover-hero' }, made[1]]
     } else if (made) placed = [withLook(made[0], from.photoLooks?.[heroId!]), made[1]]
   } else {
-    placed = placedPhotos(slots.els, ids, coverSpots(b, to, hasDates).photos, to.design, from.design, 'front', from.photoLooks)
+    placed = placedPhotos(slots.els, ids, coverSpots(b, to, hasDates).photos, to.design, from.design, 'front', from.photoLooks).map(withoutTapeNote)
   }
 
   // The photos take the place in the stack of those there were.

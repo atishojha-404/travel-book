@@ -58,8 +58,11 @@ The print check doesn't look for words that a photo covers, in the book or in a 
 then goes behind the last line of words (the dates, or the title where there are none), above which the next photos come; so
 it needs nothing saved, and still lies over the title. On the back, the first photos go above what lies behind the app's parts.
 
-**The cover photo's tape** goes and moves with it. Where the order was changed it is known by lying just as the app puts it; a
-tape of the person's own stays where it is.
+**The cover photo's tape** goes and moves with it. On a cover nobody reordered it is known by lying right after the photo.
+An edit that ends that (another order, a cut, deleting the tape) notes its id on the photo (`tapeId`), so the photo and the
+tape can be moved a little by hand after it. In a book reordered before there was a note it is known by lying just as the app
+puts it, and is noted at the next move of either. A tape of the person's own stays where it is, also one put between the two
+or in place of the app's. An older copy of the app keeps the note and doesn't look at it.
 
 **The bar on a phone held sideways.** Delete and Done stay whole at its foot, in one place, and the other buttons scroll above
 them. Shape comes only at the first touch, and used to push Delete under a finger that was on its way to Done.
@@ -109,7 +112,7 @@ dragging the selected things stay the same. A tap on paper keeps the selection. 
 
 **A full page.** A page has at most 500 things, or the book could not be opened again; a paste that would pass that is refused.
 
-Nothing new is saved in the book: `version: 1`, and older copies of the app open it. Whether Line up is on is
+Of all this only a note on a reordered cover is saved in the book: `version: 1`, and older copies of the app open it. Whether Line up is on is
 remembered in the browser.
 
 ## How it is built
@@ -118,6 +121,7 @@ remembered in the browser.
 - `core/arrange.ts`: moving, removing, ordering, lining up and spacing several, each one `Op`.
 - `core/clipboard.ts`: what a copy is, and where it lands.
 - `core/stack.ts`: the order of a page whose own things the app makes anew.
+- `core/coverTape.ts`: which tape on the front is the app's.
 - `ui/Editor/dragStore.ts`: what a drag shows meanwhile (the guide lines, how far a group has gone), outside React's state,
   so that a move draws only what moves.
 - `ui/Editor/useArrange.ts`: the commands and their words; `ArrangeFields.tsx`: their buttons; `SeveralBar.tsx`: the bar on
@@ -138,8 +142,8 @@ remembered in the browser.
 - What lay between two photos of a collage, or between the cover photo and its tape, is on top of them after a design without
   photos; so is what was behind a cover photo that was deleted by itself, and anything on a cover without words.
 - On a crew page without the app's stamp, one the person put right after the title counts as the app's, reworded, and comes on top.
-- The cover photo's tape stays behind at a change of design when something lies between the two and the photo was moved a
-  little by hand: its place no longer tells that it is the app's.
+- The cover photo's tape stays behind at a change of design in a book where, before the app noted it (29 December 2026),
+  something was put between the two *and* the photo was moved: nothing then tells it from a copy the person made.
 - At 667x375 five buttons fill the bar exactly, and nothing shows that Shape is there to scroll to.
 
 ## Left out

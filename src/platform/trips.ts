@@ -8,9 +8,11 @@ import { withRoom } from '../offline/room'
 import { deviceKeyOf } from './folder'
 import { changeSafely, isFull, putSafely } from './idbWrite'
 import { clearTripData, loadAutosave, markDeleted, unmarkDeleted } from './store'
+import { TripGone, tellDeleted, tripStore } from './tripGone'
 import { deleteAllVersions } from './versions'
 
 export { isDeviceKey } from './folder'
+export { TripGone } from './tripGone'
 
 export interface TripPhoto { relPath: string; size: number; type: string; lastModified: number; /** What came with it from Google Photos. */ google?: GoogleFacts
   /** Where in which of the trip's zips it was. */ from?: { zip: number; path: string; content?: number; of?: { path: string; size: number; content?: number } }
@@ -32,8 +34,7 @@ export interface DeviceTrip {
   placeNoteSeen?: true
 }
 
-let trips: UseStore | null = null, photos: UseStore | null = null
-const tripStore = () => (trips ??= createStore('travel-book-trips', 'trips'))
+let photos: UseStore | null = null
 const photoStore = () => (photos ??= createStore('travel-book-trip-photos', 'photos'))
 const photoKey = (id: string, relPath: string) => `${id}/${relPath}`
 
@@ -77,11 +78,6 @@ export async function lastChanged(t: DeviceTrip): Promise<string> {
 /** Changes a trip's record as it is now; false when the trip is gone. */
 export function updateTrip(id: string, change: Partial<DeviceTrip> | ((t: DeviceTrip) => DeviceTrip)): Promise<boolean> {
   return withRoom(() => changeSafely<DeviceTrip>(tripStore(), id, (t) => (typeof change === 'function' ? change(t) : { ...t, ...change })))
-}
-
-/** The trip was deleted, in another tab, while it was being copied into. */
-export class TripGone extends Error {
-  constructor() { super('This trip was deleted in another tab.'); this.name = 'TripGone' }
 }
 
 const turns = new Map<string, Promise<unknown>>()
@@ -168,15 +164,21 @@ export async function deleteTrip(id: string): Promise<void> {
   const trip = await getTrip(id)
   if (!trip) return
   const key = deviceKey(trip)
-  markDeleted(key)
-  try {
+  const clear = async () => {
     await deleteAllVersions(trip.name, (_b, v) => v.folderKey === key)
     await clearTripData(key)
+  }
+  markDeleted(key)
+  try {
+    await clear()
     await del(id, tripStore())
   } catch (e) {
     unmarkDeleted(key) // still there: what is done in it is kept again
     throw e
   }
+  tellDeleted(id)
+  // What another window wrote meanwhile; from here on it finds the record gone, and takes it out itself.
+  await clear().catch(() => {})
   await delMany((await keys(photoStore())).filter((k) => typeof k === 'string' && k.startsWith(`${id}/`)), photoStore())
 }
 

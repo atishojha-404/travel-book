@@ -407,6 +407,21 @@ describe('Print shop group', () => {
 
 const shared: ShareResult = { name: 'Langtang - flipbook.html', size: 8_400_000, target: 'download', overSize: false, missing: [], missingStickers: [], missingLetters: ['𓀀 Asha'] }
 
+describe('papers and illustrations of the app that could not be had', () => {
+  const missingArt = ['Mountains illustration', 'Old map paper']
+  it('are named after an export', async () => {
+    setup(vi.fn(async () => ({ ...result, missingArt })))
+    fireEvent.click(screen.getByRole('button', { name: 'Export PDFs' }))
+    expect((await screen.findAllByTestId('export-missing-art')).map((e) => e.textContent)).toEqual(missingArt)
+    expect(screen.getByTestId('export-result').textContent).toContain('2 papers or illustrations of the app missing (could not be loaded), left out of the PDFs:')
+  })
+  it('and after a flipbook', async () => {
+    setup(vi.fn(), book(), undefined, null, vi.fn(async () => ({ ...shared, missingArt: missingArt.slice(1) })))
+    fireEvent.click(screen.getByRole('button', { name: 'Make flipbook' }))
+    expect((await screen.findByTestId('share-result')).textContent).toContain('1 paper or illustration of the app missing, left out: Old map paper')
+  })
+})
+
 describe('ExportScreen: Share without printing', () => {
   it('shows the card with its words and both buttons', () => {
     setup(vi.fn())

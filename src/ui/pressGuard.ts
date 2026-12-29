@@ -1,5 +1,8 @@
-// When a press opens or closes something that covers the screen, the rest of that press belongs to it: the second half of a
-// double click or double tap, or a key still held down, must not reach what has come under it.
+// When a press opens or closes something that covers the screen, or puts something else in its own place, the rest of that
+// press belongs to it: the second half of a double click or double tap, or a key still held down, must not reach what has
+// come under it.
+
+import { isTyping } from './keys'
 
 /** A second press this soon (ms) and this near (px) to the first is part of it. */
 const SOON_MS = 500, NEAR = 30
@@ -9,8 +12,11 @@ const stop = (e: Event) => { if (e.cancelable) e.preventDefault(); e.stopImmedia
 
 let end: (() => void) | null = null
 
-/** Call with the click that opens or closes it, or with nothing when a key did. */
-export function guardPress(click?: { detail: number; clientX: number; clientY: number }): void {
+/**
+ * Call with the click that opens or closes it, or with nothing when a key did. With `keyTwice` a quick second Enter or
+ * Space is kept from the page too: for where the focus goes to another button at once, which that would press.
+ */
+export function guardPress(click?: { detail: number; clientX: number; clientY: number }, { keyTwice = false } = {}): void {
   end?.()
   let until = performance.now() + SOON_MS
   const pressed = !!click?.detail
@@ -30,14 +36,24 @@ export function guardPress(click?: { detail: number; clientX: number; clientY: n
       if (e.type === 'click') setTimeout(() => { down = false })
     } else if (starts || performance.now() >= until) finish()
   }
-  const onKey = (e: KeyboardEvent) => { if (pressed) return; if (e.repeat) stop(e); else finish() }
+  let second = false
+  const onKey = (e: KeyboardEvent) => {
+    if (pressed) return
+    second = keyTwice && !e.repeat && (e.key === 'Enter' || e.key === ' ') && !isTyping(e.target) && performance.now() < until
+    if (e.repeat || second) stop(e); else finish()
+  }
   const finish = () => {
     for (const type of PRESSES) window.removeEventListener(type, onPress, true)
     window.removeEventListener('keydown', onKey, true)
     window.removeEventListener('keyup', up, true)
     if (end === finish) end = null
   }
-  const up = () => { if (!pressed) finish() }
+  const up = (e: KeyboardEvent) => {
+    if (pressed) return
+    // Firefox presses a button on Space's key up, whatever the key down did.
+    if (second) stop(e)
+    if (!keyTwice || performance.now() >= until) finish()
+  }
   for (const type of PRESSES) window.addEventListener(type, onPress, { capture: true, passive: false })
   window.addEventListener('keydown', onKey, true)
   window.addEventListener('keyup', up, true)

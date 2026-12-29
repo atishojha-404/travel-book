@@ -18,6 +18,7 @@ import { namePhotos, needsPlaces } from '../core/places'
 import type { PrintIssue } from '../core/printCheck'
 import type { Features } from '../core/score'
 import type { TripFolder } from '../platform/folder'
+import { isDeleted } from '../platform/store'
 import { useOffline } from '../offline/page'
 import { askToKeepStorage } from '../platform/keepStorage'
 import { loadPlaces } from '../platform/places'
@@ -66,6 +67,8 @@ interface Props {
   folderKey?: string
   /** The book was continued from the browser's own copy. */
   continued?: boolean
+  /** The screen it opens at, when it has pages; Edit by default. */
+  startAt?: Tab
   /** Photos found again, or still missing, after opening a saved book. */
   relink?: RelinkInfo | null
   /** What came of copying the photos in. */
@@ -73,6 +76,7 @@ interface Props {
   onNoticeClose?(): void
   /** Chooses more photos for this trip. */
   onAddPhotos?(): void
+  onAddFiles?(): void
   /** The same from zips of Google Photos. */
   onAddZip?(): void
 }
@@ -88,7 +92,7 @@ function savedPerDay(items: MediaItem[], book: Book): number {
   return most ? Math.min(MAX_PER_DAY, Math.max(MIN_PER_DAY, most)) : PICKS_PER_DAY
 }
 
-export function Workspace({ assets, items: scanned, videos, features, phase, autoPick, onChangeFolder, onStart, status, folder = null, folderKey = '', continued = false, relink = null, notice = null, onNoticeClose, onAddPhotos, onAddZip }: Props) {
+export function Workspace({ assets, items: scanned, videos, features, phase, autoPick, onChangeFolder, onStart, status, folder = null, folderKey = '', continued = false, startAt = 'edit', relink = null, notice = null, onNoticeClose, onAddPhotos, onAddFiles, onAddZip }: Props) {
   const { book, apply, rewriteQuiet, keepVersion, backup, closeReminder, canSaveProject, projectError, projectState, keepDraft } = useBook()
   const { size } = useArrangement()
   const compact = size !== 'wide'
@@ -96,8 +100,16 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
   const leaving = folder?.device ? 'Your trips' : 'Change folder'
   // Its draft is all there is of its book, so it is not left before that is kept, or the person says so.
   const [askLeave, setAskLeave] = useState<(() => void) | null>(null)
-  const leaveBy = (way: () => void) => void keepDraft().then((kept) => { if (kept) way(); else setAskLeave(() => way) })
+  const leaveBy = (way: () => void) => void keepDraft().then((kept) => { if (kept) way(); else if (!isDeleted(folderKey)) setAskLeave(() => way) }) // of a deleted trip, App says so
   const leave = () => (folder?.device ? leaveBy(onChangeFolder) : onChangeFolder())
+  // Leaving ends a running export, so that is asked about before anything else. The button gets the focus back.
+  const [exporting, setExporting] = useState(false)
+  const [askStop, setAskStop] = useState<'folder' | 'start' | null>(null)
+  const folderButton = useRef<HTMLButtonElement>(null), startButton = useRef<HTMLButtonElement>(null)
+  const wayOut = useRef<'folder' | 'start'>('folder')
+  const goOut = () => (wayOut.current === 'start' ? leaveBy(onStart!) : leave())
+  const toWayOut = () => ((wayOut.current === 'start' ? startButton : folderButton).current ?? moreButton.current)?.focus()
+  const leaveFor = (to: 'folder' | 'start') => { wayOut.current = to; if (exporting) setAskStop(to); else goOut() }
   const saveWords = useSaveWords(!!folder?.canWrite)
   // Every screen and every build gets the photos on the days they count for (see photoDates), not only as scanned.
   const items = useMemo(() => datedItems(scanned, book), [scanned, book.photos, book.picks, book.cameraOffsetsMin]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -112,7 +124,7 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
   const noDate = items.filter((i) => picks.has(i.id) && dayOf(i, book.cameraOffsetsMin) === null).length
   const noDateWarning = noDate ? ` ${noDate} picked ${noDate === 1 ? 'photo has no date and is' : 'photos have no date and are'} left out; put ${noDate === 1 ? 'it' : 'them'} on a day first to keep ${noDate === 1 ? 'it' : 'them'}.` : ''
   const hasPages = book.pages.length > 0
-  const [chosen, setTab] = useState<Tab>(hasPages ? 'edit' : 'pick')
+  const [chosen, setTab] = useState<Tab>(hasPages ? startAt : 'pick')
   // Undoing the build leaves no pages: fall back to Pick rather than render nothing.
   const tab: Tab = (chosen === 'edit' || chosen === 'export') && !hasPages ? 'pick' : chosen
   const [perDay, setPerDay] = useState(() => savedPerDay(items, book))
@@ -204,7 +216,6 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
     document.addEventListener('visibilitychange', onHide)
     return () => document.removeEventListener('visibilitychange', onHide)
   }, [update]) // eslint-disable-line react-hooks/exhaustive-deps
-  const [exporting, setExporting] = useState(false)
 
   /** Lays out once the place names are in, waiting at most PLACES_WAIT_MS; at once when none are being looked up. */
   async function layOutAfterPlaces(layout: () => void) {
@@ -293,12 +304,12 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
             <SaveControls canWrite={!!folder?.canWrite} compact={compact} />
             {compact
               ? <MoreMenu buttonRef={moreButton} folderName={folder?.name} status={canSaveProject ? saveWords.label : null} versions={!!folderKey} leaving={leaving} start={!!onStart}
-                  onChoose={(k) => (k === 'versions' ? setVersionsOpen(true) : k === 'folder' ? leave() : k === 'start' ? leaveBy(onStart!) : setCreditsOpen(true))} />
+                  onChoose={(k) => (k === 'versions' ? setVersionsOpen(true) : k === 'folder' || k === 'start' ? leaveFor(k) : setCreditsOpen(true))} />
               : (
                 <>
                   {folderKey && <Button variant="ghost" size="sm" ref={versionsButton} title="Versions" onClick={() => setVersionsOpen(true)}>Versions</Button>}
-                  <Button variant="ghost" size="sm" title={leaving} onClick={leave}>{leaving}</Button>
-                  {onStart && <Button variant="ghost" size="sm" title="Start screen" onClick={() => leaveBy(onStart)}>Start screen</Button>}
+                  <Button variant="ghost" size="sm" ref={folderButton} title={leaving} onClick={() => leaveFor('folder')}>{leaving}</Button>
+                  {onStart && <Button variant="ghost" size="sm" ref={startButton} title="Start screen" onClick={() => leaveFor('start')}>Start screen</Button>}
                   <CreditsButton ref={creditsButton} onClick={() => setCreditsOpen(true)} />
                 </>
               )}
@@ -322,13 +333,13 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
           {tab === 'pick' && (
             <PickScreen items={choices} others={others} videos={videos} features={features} perDay={perDay} busy={busy || findingPlaces} hasPages={hasPages}
               onPerDay={(n) => { setPerDay(n); slide(n) }} oldPicks={oldPicks && !slid && !begun(book)}
-              onBuild={() => (hasPages ? setConfirmRebuild(true) : build())} onTrim={changeTrim} onAddPhotos={onAddPhotos} onAddZip={onAddZip} />
+              onBuild={() => (hasPages ? setConfirmRebuild(true) : build())} onTrim={changeTrim} onAddPhotos={onAddPhotos} onAddFiles={onAddFiles} onAddZip={onAddZip} />
           )}
           {tab === 'crew' && <CrewScreen items={items} />}
           {tab === 'edit' && hasPages && <Editor clip={clip} onClip={setClip} assets={assets} items={items} initialSpread={spread} onSpreadChange={setSpread}
             initialPage={size === 'small' ? page : undefined} onPageChange={setPage} initialSelection={showSelection} />}
-          {/* Kept mounted once opened, so a running export survives a look at another tab. */}
-          {exportOpened && hasPages && (
+          {/* Kept mounted once opened, so a running export, and how it ended, survives a look at another tab and undoing the build. */}
+          {exportOpened && (
             <div style={{ display: tab === 'export' ? 'contents' : 'none' }}>
               <ExportScreen items={items} folder={folder} folderKey={folderKey} onShow={showIssue} onTrim={changeTrim} active={tab === 'export'} onRunning={setExporting} />
             </div>
@@ -339,8 +350,15 @@ export function Workspace({ assets, items: scanned, videos, features, phase, aut
             onRestored={(info) => setRestored((r) => ({ info, n: (r?.n ?? 0) + 1 }))} />
         )}
         {creditsOpen && <CreditsDialog opener={creditsOpener} onClose={() => setCreditsOpen(false)} />}
+        {askStop && (
+          <ConfirmDialog title={askStop === 'folder' && !folder?.device ? 'Open another folder?' : 'Leave this book?'} cancelLabel="Stay"
+            confirmLabel={askStop === 'folder' && !folder?.device ? leaving : exporting ? 'Leave and stop it' : 'Leave'}
+            message={!exporting ? 'The export is no longer running. Your book is kept.'
+              : `The files of this book are still being made. ${askStop === 'folder' && !folder?.device ? 'Opening another folder' : 'Leaving'} stops that before they are finished. Your book is kept.`}
+            onCancel={() => { setAskStop(null); toWayOut() }} onConfirm={() => { setAskStop(null); toWayOut(); goOut() }} />
+        )}
         {askLeave && (
-          <ConfirmDialog title="Leave without keeping your changes?" confirmLabel="Leave and lose them" cancelLabel="Stay" onCancel={() => setAskLeave(null)} onConfirm={() => { setAskLeave(null); askLeave() }}
+          <ConfirmDialog title="Leave without keeping your changes?" confirmLabel="Leave and lose them" cancelLabel="Stay" onCancel={() => { setAskLeave(null); toWayOut() }} onConfirm={() => { setAskLeave(null); askLeave() }}
             message="The last changes could not be kept in this browser, which may be full. Stay and press Save to download a copy of the book, or free some space on this device." />
         )}
         {confirmRebuild && (

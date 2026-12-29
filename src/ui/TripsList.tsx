@@ -9,12 +9,13 @@ import { photosText, sizeText } from './sizeText'
 
 type Row = DeviceTrip & { changed: string }
 
-export function TripsList({ onContinue, onCount }: { onContinue(t: DeviceTrip): void; /** Told how many there are. */ onCount?(n: number): void }) {
+export function TripsList({ onContinue, onCount, onEmptied }: { onContinue(t: DeviceTrip): void; /** Told how many there are. */ onCount?(n: number): void; /** The last one was deleted, and the focus has nowhere to go here. */ onEmptied?(): void }) {
   const [rows, setRows] = useState<Row[]>([])
   const [asking, setAsking] = useState<Row | null>(null)
   const [error, setError] = useState<string | null>(null)
   const [unread, setUnread] = useState(false)
   const live = useRef(true)
+  const title = useRef<HTMLHeadingElement>(null), asker = useRef<HTMLElement | null>(null)
   const load = useCallback(async () => {
     try {
       const all = await listTrips()
@@ -27,9 +28,20 @@ export function TripsList({ onContinue, onCount }: { onContinue(t: DeviceTrip): 
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { live.current = true; void load().then(sweepPhotos).catch(() => {}); return () => { live.current = false } }, [load])
 
+  // Once the last trip is gone, unless something else was gone to meanwhile.
+  const emptied = useRef(false)
+  useEffect(() => {
+    if (!emptied.current) return
+    emptied.current = false
+    const at = document.activeElement
+    if (!rows.length && !error && (!at || at === document.body)) onEmptied?.()
+  }, [rows, error]) // eslint-disable-line react-hooks/exhaustive-deps
+
   async function remove(t: Row) {
     setAsking(null)
+    title.current?.focus() // its button goes with it
     try { await deleteTrip(t.id); setError(null) } catch (e) { setError(`"${t.name}" could not be deleted: ${e instanceof Error ? e.message : String(e)}`) }
+    emptied.current = true
     await load()
   }
 
@@ -47,7 +59,7 @@ export function TripsList({ onContinue, onCount }: { onContinue(t: DeviceTrip): 
   return (
     <section aria-labelledby="trips-title" className="tb-trips">
       <Card>
-        <h2 id="trips-title">Trips on this device</h2>
+        <h2 ref={title} tabIndex={-1} id="trips-title">Trips on this device</h2>
         {error && <Callout tone="error">{error}</Callout>}
         <ul className="tb-trips__list">
           {rows.map((t) => (
@@ -59,14 +71,14 @@ export function TripsList({ onContinue, onCount }: { onContinue(t: DeviceTrip): 
                 {t.incomplete && <span className="tb-trips__part">Not all photos were copied</span>}
               </span>
               <Button size="sm" variant="primary" icon={<BookOpen />} aria-label={`Continue ${t.name}`} onClick={() => onContinue(t)}>Continue</Button>
-              <Button size="sm" variant="ghost" icon={<Trash2 />} aria-label={`Delete ${t.name}`} className="tb-crew__remove" onClick={() => setAsking(t)}>Delete</Button>
+              <Button size="sm" variant="ghost" icon={<Trash2 />} aria-label={`Delete ${t.name}`} className="tb-crew__remove" onClick={(e) => { asker.current = e.currentTarget; setAsking(t) }}>Delete</Button>
             </li>
           ))}
         </ul>
         <p className="tb-hint">{MAY_BE_CLEARED}</p>
       </Card>
       {asking && (
-        <ConfirmDialog title={`Delete "${asking.name}"?`} confirmLabel="Delete trip" onCancel={() => setAsking(null)} onConfirm={() => void remove(asking)}
+        <ConfirmDialog title={`Delete "${asking.name}"?`} confirmLabel="Delete trip" onCancel={() => { setAsking(null); asker.current?.focus() }} onConfirm={() => void remove(asking)}
           message={`This deletes the copies of its ${photosText(asking.photos.length)}, its book, uploaded stickers and earlier versions from this browser. It cannot be undone. Your own photos stay where they are.`} />
       )}
     </section>

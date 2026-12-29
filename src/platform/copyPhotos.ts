@@ -169,13 +169,18 @@ async function copyInto(id: string, files: readonly Incoming[], { signal, onProg
     r.added.push(relPath)
   }
 
+  /** Counts what is no photo. */
+  const isPhoto = (f: Incoming): boolean => {
+    const name = nameOf(f), video = isVideoPath(name) || f.type.startsWith('video/')
+    if (video) r.videos++
+    else if (!isMediaPath(name)) r.notPhotos++
+    else return true
+    return false
+  }
   let through = 0
   for (const [i, f] of files.entries()) {
     if (signal?.aborted) break
-    const name = nameOf(f)
-    if (isVideoPath(name) || f.type.startsWith('video/')) r.videos++
-    else if (!isMediaPath(name)) r.notPhotos++
-    else {
+    if (isPhoto(f)) {
       // A damaged one gives way to a photo it was to stand in for, the first that is whole.
       for (const { photo, as } of [{ photo: f, as: null }, ...(f.or ?? [])]) {
         try {
@@ -184,7 +189,7 @@ async function copyInto(id: string, files: readonly Incoming[], { signal, onProg
           break
         } catch (e) {
           if (e instanceof TripGone) throw e
-          if (isFull(e)) { r.full = files.slice(i).map(nameOf).filter(isMediaPath); break }
+          if (isFull(e)) { r.full = [f, ...files.slice(i + 1).filter(isPhoto)].map(nameOf); break }
           r.failed.push({ name: photo.name, why: reason(e) })
           if (as && r.left) r.left[as]--
         }

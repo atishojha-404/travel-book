@@ -1,5 +1,5 @@
 // The order of a page whose own things the app makes anew: what a person put behind them stays behind.
-import type { Element } from './model'
+import type { Element, StackNote } from './model'
 
 /** What the app calls it by: the same thing made again has the same. */
 const kindOf = (e: Element): string => `${e.type} ${'role' in e ? e.role ?? '' : ''} ${e.type === 'text' ? e.part ?? '' : ''}`
@@ -36,6 +36,24 @@ export function renewed(els: readonly Element[], isApps: (e: Element) => boolean
   }
   const own = [...under].reverse()
   return [...fresh, null].flatMap((f, i) => [...own.filter(([, n]) => n === i).map(([e]) => e), ...(f ? [f] : [])])
+}
+
+/** What of the person's, from `at` on, lies behind any of the app's things, and on how many of them. */
+export function notedStack(els: readonly Element[], isApps: (e: Element) => boolean, at: number): StackNote[] {
+  const last = els.findLastIndex(isApps)
+  return els.slice(0, Math.max(0, last)).flatMap((e, i) => (i < at || isApps(e) ? [] : [{ id: e.id, on: els.slice(0, i).filter(isApps).length }]))
+}
+
+/** `els` with `fresh` put in at `at`, between those of the noted things still there in that order; one moved in front since stays on top. */
+export function putBetween(els: readonly Element[], at: number, fresh: readonly Element[], notes: readonly StackNote[] = []): Element[] {
+  const on = new Map(notes.map((n) => [n.id, n.on])), run: number[] = []
+  for (let i = at; i < els.length; i++) {
+    const n = on.get(els[i].id)
+    if (n === undefined || n < (run.at(-1) ?? 0)) break
+    run.push(n)
+  }
+  const own = (n: number) => els.slice(at, at + run.length).filter((_, i) => Math.min(run[i], fresh.length) === n)
+  return [...els.slice(0, at), ...own(0), ...fresh.flatMap((f, i) => [f, ...own(i + 1)]), ...els.slice(at + run.length)]
 }
 
 /** What the id of a copied stamp ends in: a stamp has no role to lose, and the crew page's would be taken for the app's. */

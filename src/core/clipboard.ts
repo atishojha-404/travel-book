@@ -2,6 +2,7 @@
 // finds its own by their role, and changes, replaces or removes them by it, so a copy has none. The table is in
 // docs/superpowers/specs/2026-12-28-arrange-items-design.md.
 import { around, meets, seenBox } from './arrange'
+import { coverTapeId } from './coverTape'
 import { isBackText, partOfText } from './backRoles'
 import { langOf, type LangId } from './lang'
 import { rewriteElement } from './language'
@@ -49,8 +50,8 @@ const shows = (e: Element): boolean => e.type !== 'text' || e.text.trim() !== ''
 function ownCopy(b: Book, e: Element, side: 'left' | 'right'): Element {
   switch (e.type) {
     case 'photo': {
-      if (e.panorama) return { ...without(e, 'panorama', 'role'), box: onOnePage(b, e.box, side), rotation: 0 }
-      return e.role === 'crew-face' ? { ...without(e, 'role'), frame: 'round' } : without(e, 'role')
+      if (e.panorama) return { ...without(e, 'panorama', 'role', 'tapeId'), box: onOnePage(b, e.box, side), rotation: 0 }
+      return e.role === 'crew-face' ? { ...without(e, 'role', 'tapeId'), frame: 'round' } : without(e, 'role', 'tapeId')
     }
     case 'text': return without(e, 'role', 'noteBy', 'block', 'part', 'label')
     case 'doodle': return without(e, 'role')
@@ -71,10 +72,14 @@ export const canCut = (e: Element): boolean => !isPanoramaHalf(e)
 export function copyElements(b: Book, pageId: string, ids: readonly string[], cut = false): Clip | null {
   const i = b.pages.findIndex((p) => p.id === pageId), page = b.pages[i]
   if (!page) return null
+  // A cut cover photo comes back in front of all, away from its tape.
+  const tapeId = cut ? coverTapeId(b, page) : undefined
   const elements = page.elements.filter((e) => ids.includes(e.id) && (cut ? canCut(e) : shows(e)))
+    .map((e) => (tapeId !== undefined && e.type === 'photo' && e.role === 'cover-hero' ? { ...e, tapeId } : e))
   if (!elements.length) return null
   const used = new Set(elements.flatMap((e) => (e.type === 'sticker' && e.stickerId.startsWith('user:') ? [e.stickerId.slice(5)] : [])))
-  const left = new Set(cut ? b.pages.flatMap((p) => p.elements.filter((e) => roleOf(e) && !elements.includes(e)).map((e) => e.id)) : [])
+  const taken = new Set(elements.map((e) => e.id))
+  const left = new Set(cut ? b.pages.flatMap((p) => p.elements.filter((e) => roleOf(e) && !taken.has(e.id)).map((e) => e.id)) : [])
   const shown = elements.find((e) => e.type === 'photo' && roleOf(e)), photos = shown ? page.elements.filter((e) => left.has(e.id) && isSameThing(shown, e)).length : 0
   return { elements, cut, title: b.title, lang: langOf(b), left, photos, from: { id: page.id, kind: page.kind, day: page.day, side: pageSide(i) }, stickers: b.userStickers.filter((s) => used.has(s.id)) }
 }

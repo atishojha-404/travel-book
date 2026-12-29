@@ -20,7 +20,7 @@ import { loadPart } from '../platform/latePart'
 import type { ShareKind, ShareResult } from '../platform/share'
 import { BookOpen, CircleCheck, FileDown, Images } from 'lucide-react'
 import { BookletCard, type RunBooklet } from './BookletCard'
-import { LimitedNumber, LostLetters, ResultSummary, failure, mb, plural, withDeps, type Failure } from './exportParts'
+import { LimitedNumber, LostLetters, ReloadButton, ResultSummary, artMissing, failure, mb, plural, useSaveWith, withDeps, type Failure } from './exportParts'
 import { PrintCheck } from './PrintCheck'
 import { PrinterCard } from './PrinterCard'
 import { useBook } from './useBook'
@@ -85,7 +85,8 @@ type Status =
   | ({ state: 'error' } & Failure)
 
 export function ExportScreen({ items, folder, folderKey, run, share, booklet, onShow, onTrim, active = true, onRunning }: Props) {
-  const { book, apply, saveProject, canSaveProject } = useBook()
+  const { book, apply } = useBook()
+  const saveWith = useSaveWith()
   const [quality, setQuality] = useState<ExportSettings['quality']>('print')
   const [perPerson, setPerPerson] = useState(true)
   const [plain, setPlain] = useState(true)
@@ -140,7 +141,7 @@ export function ExportScreen({ items, folder, folderKey, run, share, booklet, on
       setStatus({ state: 'done', result, made })
       // The folder copy of the book is written on Save and on export (the PDFs are only as good as the
       // project that made them). It asks before replacing a file it has not seen, and a decline is not an error.
-      if (result.target === 'folder' && canSaveProject) void saveProject()
+      saveWith(result)
     } catch (e) {
       const f = await failure(e, ac)
       setStatus(f ? { state: 'error', ...f } : { state: 'cancelled' })
@@ -208,6 +209,7 @@ export function ExportScreen({ items, folder, folderKey, run, share, booklet, on
   )
 
   const progress = status.state === 'running' ? status.progress : null
+  const reload = <ReloadButton folder={folder} folderKey={folderKey} busy={running} />
   const shareProgress = status.state === 'sharing' ? status.progress : null
   return (
     <div data-testid="export-screen" className="tb-page tb-export">
@@ -323,7 +325,7 @@ export function ExportScreen({ items, folder, folderKey, run, share, booklet, on
       )}
       {status.state === 'cancelled' && <div className="tb-export__notice"><Callout tone="info"><p data-testid="export-status" className="tb-export__flat">Export cancelled.</p></Callout></div>}
       {status.state === 'error' && <div className="tb-export__notice"><Callout tone="error"><p data-testid="export-status" className="tb-export__flat">{status.part ?? `Export failed: ${status.message}`}</p>
-        {folder?.device && !status.part && <p className="tb-export__flat">Your book is safe. The Screen quality takes less of this device&apos;s memory, and may work.</p>}</Callout></div>}
+        {folder?.device && !status.part && <p className="tb-export__flat">Your book is safe. The Screen quality takes less of this device&apos;s memory, and may work.</p>}</Callout>{status.reload && reload}</div>}
       {status.state === 'done' && <ResultSummary result={status.result} what={madeLine(status.result.files.length, status.made)} folder={folder} />}
       {big.length > 0 && <Callout tone="warning"><p data-testid="export-too-big" className="tb-export__flat">Bigger than {status.state === 'done' && status.made.printer!.printer.name} says it takes: {big.join(', ')}. Fewer photos, or volumes, make smaller files.</p></Callout>}
 
@@ -351,7 +353,7 @@ export function ExportScreen({ items, folder, folderKey, run, share, booklet, on
           </div>
         )}
         {status.state === 'share-cancelled' && <div className="tb-export__notice"><Callout tone="info"><p data-testid="share-notice" className="tb-export__flat">Cancelled. Nothing was made.</p></Callout></div>}
-        {status.state === 'share-error' && <div className="tb-export__notice"><Callout tone="error"><p data-testid="share-notice" className="tb-export__flat">{status.part ?? `Making the ${status.kind === 'flipbook' ? 'flipbook' : 'spread images'} failed: ${status.message}`}</p></Callout></div>}
+        {status.state === 'share-error' && <div className="tb-export__notice"><Callout tone="error"><p data-testid="share-notice" className="tb-export__flat">{status.part ?? `Making the ${status.kind === 'flipbook' ? 'flipbook' : 'spread images'} failed: ${status.message}`}</p></Callout>{status.reload && reload}</div>}
         {status.state === 'shared' && (
           <div data-testid="share-result" className="tb-export__result">
             <p className="tb-export__result-head"><CircleCheck className="tb-export__ok" aria-hidden="true" /><span>
@@ -361,6 +363,7 @@ export function ExportScreen({ items, folder, folderKey, run, share, booklet, on
             {status.result.overSize && <p className="tb-hint">It's over 20 MB, so some chat apps won't send it; send the spread images a few at a time instead.</p>}
             {status.result.missing.length > 0 && <p className="tb-hint">{plural(status.result.missing.length, 'photo')} missing, shown as a grey “Photo missing” box: {status.result.missing.join(', ')}</p>}
             {status.result.missingStickers.length > 0 && <p className="tb-hint">{plural(status.result.missingStickers.length, 'sticker')} missing, left out: {status.result.missingStickers.join(', ')}</p>}
+            {!!status.result.missingArt?.length && <p className="tb-hint">{artMissing(status.result.missingArt)}, left out: {status.result.missingArt.join(', ')}</p>}
             <LostLetters texts={status.result.missingLetters} />
           </div>
         )}

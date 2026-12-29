@@ -21,6 +21,14 @@ async function twice<T>(f: () => Promise<T>): Promise<T> {
 
 export const putSafely = (store: UseStore, key: string, value: unknown): Promise<void> => twice(() => once(store, (s) => { s.put(value, key); return () => undefined }))
 
+/** Puts `value` under `key` only where there is nothing yet, in one transaction. */
+export const putIfNone = (store: UseStore, key: string, value: unknown): Promise<void> =>
+  twice(() => once(store, (s) => {
+    const r = s.count(key)
+    r.onsuccess = () => { if (!r.result) s.put(value, key) }
+    return () => undefined
+  }))
+
 /** Changes what is under `key` as it is at that moment, in one transaction; false, and nothing written, when there is nothing. */
 export const changeSafely = <V>(store: UseStore, key: string, change: (v: V) => V): Promise<boolean> =>
   twice(() => once(store, (s) => {

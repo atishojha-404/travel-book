@@ -6,7 +6,7 @@ import {
   LineCapStyle, LineJoinStyle, PDFDocument, PDFPage, appendBezierCurve, clip, closePath, concatTransformationMatrix, endPath, fill, lineTo, moveTo,
   popGraphicsState, pushGraphicsState, rectangle, rgb, setFillingColor, setLineJoin, setLineWidth, setStrokingColor, stroke, type Color, type PDFImage, type PDFOperator,
 } from 'pdf-lib'
-import { illustrationBox } from '../illustrations'
+import { ILLUSTRATION_LABEL, illustrationBox } from '../illustrations'
 import { strokePath, strokeWidthMm } from '../doodle'
 import { graphemes } from '../graphemes'
 import type { Book, Box, DoodleEl, Element, FilterId, FontId, IllustrationId, Page, PatternId, QrEl } from '../model'
@@ -54,6 +54,8 @@ export interface ExportDeps {
   onMissing?(photoId: string): void
   /** A sticker that could not be loaded or drawn (left out of the page). */
   onMissingSticker?(stickerId: string): void
+  /** A paper or illustration of the app that could not be loaded or drawn, by its name for people (left out of the page). */
+  onMissingArt?(name: string): void
   /** Frees what the deps hold (the export worker); called when the export run ends. */
   dispose?(): void
   /** Debug hook: what was drawn on which page (0-based). */
@@ -165,6 +167,8 @@ function drawCoverPattern(ctx: DrawContext, id: PatternId, inkHex: string, width
   pdf.pushOperators(popGraphicsState())
 }
 
+const PAPER_NAMES = { watercolour: 'Watercolour paper', map: 'Old map paper' } as const
+
 /** The paper texture, embedded once per document, cover-fitted over the page and clipped to it. */
 async function drawTexture(ctx: DrawContext, name: 'watercolour' | 'map', width: number, height: number) {
   const key = `paper:${name}`
@@ -177,7 +181,7 @@ async function drawTexture(ctx: DrawContext, name: 'watercolour' | 'map', width:
     ctx.embedded.set(key, img)
   }
   const image = await img
-  if (!image) return
+  if (!image) { ctx.deps.onMissingArt?.(PAPER_NAMES[name]); return }
   const s = Math.max(width / image.width, height / image.height)
   const w = image.width * s, h = image.height * s
   ctx.page.pushOperators(pushGraphicsState(), rectangle(0, 0, width, height), clip(), endPath())
@@ -214,7 +218,7 @@ async function drawIllustration(ctx: DrawContext, id: IllustrationId, height: nu
     ctx.cache.illustrations.set(id, src)
   }
   const svg = await src
-  if (!svg) return
+  if (!svg) { ctx.deps.onMissingArt?.(`${ILLUSTRATION_LABEL[id]} illustration`); return }
   const { book } = ctx
   const [minX, minY, vw, vh] = svg.viewBox
   const box = illustrationBox(book.trim, book.bleed, vw / vh)

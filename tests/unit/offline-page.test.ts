@@ -2,6 +2,7 @@
 // The page's side of opening without internet: when it asks the worker for what, and what it makes of the answers.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { LOOK_AGAIN_MS, createOffline, type OfflineOptions } from '../../src/offline/page'
+import * as latePart from '../../src/platform/latePart'
 import { giveUpKeptApp, noteFull } from '../../src/offline/room'
 import type { Ask, Status } from '../../src/offline/worker'
 
@@ -80,6 +81,12 @@ describe('the page and its worker', () => {
     clock = LOOK_AGAIN_MS; hidden(true); hidden(false)
     await until(() => expect(o.state().kind).toBe('ready'))
     expect(updates).toBe(2)
+  })
+  it('has parts that others wait for wait on while files are being kept: nothing can be seen of those', async () => {
+    const keeping = vi.spyOn(latePart, 'whileKeeping')
+    let left = 2; answers = (a) => (a.type === 'keep' ? { ready: !--left, kept: !left } : {})
+    const o = make(); o.start(); await until(() => expect(o.state().kind).toBe('ready'))
+    expect(keeping).toHaveBeenCalledTimes(2); keeping.mockRestore()
   })
   it('tries again when the connection is back', async () => {
     answers = (a) => (a.type === 'keep' ? { failed: 'network' } : {})

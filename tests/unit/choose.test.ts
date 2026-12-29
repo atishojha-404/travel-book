@@ -152,6 +152,18 @@ describe('a skipped photo that loses its day', () => {
     expect(howItStands(groupByDay(datedItems(items, b), {}), b)).toMatchObject({ skipped: 1, undated: 0 })
     expect(ids(stepsToGo(groupsOf(b), b, 'skipped').days)).toEqual([['none.jpg']])
   })
+  it('counts as kept when it is kept after all, and still has no day', () => {
+    const lost = setPhotoDays(new Map([['none.jpg', null]]))(decide({ 'none.jpg': false, 'a.jpg': true })(setPhotoDays(new Map([['none.jpg', '2024-11-06']]))(bookOf(items))))
+    const stands = (b: Book) => howItStands(groupByDay(datedItems(items, b), {}), b)
+    expect(stands(lost)).toMatchObject({ kept: 1, skipped: 1, undated: 0 })
+    const b = decide({ 'none.jpg': true })(lost)
+    expect(stands(b)).toMatchObject({ kept: 2, skipped: 0, undated: 1 })
+    expect(stands(b).keptOn.get('2024-11-05')).toBe(1)
+    // Put on a day again it is counted once, there.
+    const back = setPhotoDays(new Map([['none.jpg', '2024-11-05']]))(b)
+    expect(stands(back)).toMatchObject({ kept: 2, undated: 0 })
+    expect(stands(back).keptOn.get('2024-11-05')).toBe(2)
+  })
 })
 
 describe('the goal', () => {

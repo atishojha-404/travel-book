@@ -4,8 +4,8 @@ import { createContext, createElement, useCallback, useContext, useEffect, useMe
 import { digest, type Backup } from '../core/backup'
 import type { Book } from '../core/model'
 import { History, type ApplyOptions, type Op } from '../core/ops'
-import { bookKey } from '../core/serialize'
-import { autosave } from '../platform/store'
+import { bookKey, sharesPhotos } from '../core/serialize'
+import { autosave, firstAutosave } from '../platform/store'
 import { addVersion, folderNameOf, listVersions, sameTrip, type AddResult as KeepResult, type NewVersion, type VersionReason } from '../platform/versions'
 
 export const AUTOSAVE_DELAY_MS = 1000
@@ -49,7 +49,11 @@ export interface BookApi {
   saveState: SaveState
   /** Keeps the draft now rather than in a moment; whether the browser has it. */
   keepDraft(): Promise<boolean>
-  /** Resolves once the browser has the book as it then is, and all earlier versions; false when it can't keep the book. */
+  /**
+   * Resolves once the browser has the book as it then is, and all earlier versions; false when it can't keep the book.
+   * A book not changed since it was opened is not written, as another window may have kept a newer one meanwhile; but
+   * one from a file chosen by hand (`byHand`) becomes the draft where there is none, being nowhere else to be found.
+   */
   settle(): Promise<boolean>
   /** Whether the book on screen is what travelbook.json holds (written to the folder or downloaded). */
   projectState: ProjectState
@@ -87,6 +91,10 @@ interface Props {
   initial: Book
   folderKey: string
   save?: (folderKey: string, book: Book, backup?: Backup) => Promise<void>
+  /** The book comes from a travelbook.json chosen by hand, which the app cannot find again. */
+  byHand?: boolean
+  /** Keeps the book as the draft where there is none. */
+  saveFirst?: (folderKey: string, book: Book, backup?: Backup) => Promise<void>
   /** What was remembered with the autosave. */
   backup?: Backup
   /** Writes or downloads travelbook.json; reports where it went. */
@@ -100,7 +108,9 @@ interface Props {
   children?: ReactNode
 }
 
-export function BookProvider({ initial, folderKey, save = autosave, persist, savedProject = null, backup: givenBackup, keep = addVersion, newestVersionAt, children }: Props) {
+const saveWhereNone = (k: string, b: Book, backup?: Backup) => firstAutosave(folderNameOf(k), k, b, (other) => sharesPhotos(other, b.photos), backup)
+
+export function BookProvider({ initial, folderKey, save = autosave, byHand = false, saveFirst = saveWhereNone, persist, savedProject = null, backup: givenBackup, keep = addVersion, newestVersionAt, children }: Props) {
   const history = useRef<History | null>(null)
   history.current ??= new History(initial)
   const [, setTick] = useState(0)
@@ -202,13 +212,17 @@ export function BookProvider({ initial, folderKey, save = autosave, persist, sav
   const flush = useCallback(() => { if (latest.current.book !== saved.current) write() }, [write])
   const keepDraft = useCallback(() => { flush(); return underWay.current }, [flush])
   const settle = useCallback(async () => {
+    const { book: b, folderKey: k } = latest.current, known = backupRef.current
+    if (byHand && !writes.current && b === saved.current) {
+      try { await (known.copy || known.closedKey ? saveFirst(k, b, known) : saveFirst(k, b)) } catch { return false }
+    }
     for (;;) {
       const b = latest.current.book
       if (!await keepDraft()) return false
       await queue.current
       if (latest.current.book === b) return true // not edited meanwhile
     }
-  }, [keepDraft])
+  }, [keepDraft, byHand, saveFirst])
   /** Notes something about the book's copies, at once: the book itself may never change again. */
   const remember = useCallback((next: Backup) => { backupRef.current = next; setBackup(next); write() }, [write])
   const closeReminder = useCallback(() => remember({ ...backupRef.current, closedKey: digest(latest.current.book) }), [remember])

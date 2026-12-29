@@ -71,7 +71,7 @@ Nothing new is saved: `version: 1`, and older copies of the app open the book.
   `PageView`, the editor's renderer, a few per frame, on their paper first; a page that didn't change isn't drawn again.
   `drawQueue.ts` keeps a page until it is on the screen and tries again whatever is thrown.
 - `pressGuard.ts`: what is left of the press that opens or closes the view (a double click's second half, a held key)
-  does not reach what comes under it.
+  does not reach what comes under it. Pick and ChooseView use it too, and have it stop a quick second Enter or Space.
 
 ## Edge cases
 

@@ -26,23 +26,26 @@ interface Props {
   /** An open dialog takes dropped files too. */
   dropInDialog?: boolean
   onContinue(t: DeviceTrip): void
+  /** Comes back from copying that was called off: the focus goes to what began it. */
+  focusPhotos?: boolean
   /** The row for choosing a travelbook.json to go with a folder. */
   chooser: ReactNode
   status: ReactNode
 }
 
-export function StartScreen({ error, mild, onOpen, onChoosePhotos, onChooseZip, onDrop, dropInDialog, onContinue, chooser, status }: Props) {
+export function StartScreen({ error, mild, onOpen, onChoosePhotos, onChooseZip, onDrop, dropInDialog, onContinue, focusPhotos, chooser, status }: Props) {
   const folders = canPickFolder(), touch = mainlyTouch() || !folders
   const [trips, setTrips] = useState(0)
   const [guide, setGuide] = useState(false)
   const guideButton = useRef<HTMLButtonElement>(null)
   const over = useFileDrop(onDrop, dropInDialog)
-  const photos = <Button key="photos" variant={touch ? 'primary' : 'secondary'} size="lg" icon={<Images />} onClick={onChoosePhotos} className="tb-start__open">Choose photos</Button>
+  const photosButton = useRef<HTMLButtonElement>(null)
+  const photos = <Button key="photos" ref={photosButton} autoFocus={focusPhotos} variant={touch ? 'primary' : 'secondary'} size="lg" icon={<Images />} onClick={onChoosePhotos} className="tb-start__open">Choose photos</Button>
   const folder = folders && <Button key="folder" variant={touch ? 'secondary' : 'primary'} size="lg" icon={<FolderOpen />} onClick={() => onOpen(false)} className="tb-start__open">{OPEN_FOLDER}</Button>
   return (
     <main className="tb-start">
       {/* First: who has a trip here has most often come back for it. */}
-      <TripsList onContinue={onContinue} onCount={setTrips} />
+      <TripsList onContinue={onContinue} onCount={setTrips} onEmptied={() => photosButton.current?.focus()} />
       <Card className="tb-start__card">
         <h1 className="tb-wordmark tb-start__wordmark">Travel Book</h1>
         <p className="tb-start__tagline">Turn your trip photos into a printable diary book</p>

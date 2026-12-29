@@ -1,5 +1,6 @@
 import { isBackText, partOfText } from './backRoles'
 import { isColourDesign } from './coverColour'
+import { withTapeNoted } from './coverTape'
 import { withPageNoted } from './layout/backCover'
 import { refitWords } from './layout/coverWords'
 import { rotatedBounds } from './layout/diary'
@@ -46,7 +47,7 @@ function withPage(b: Book, pageId: string, fn: (p: Page) => Page): Book {
   const next = fn(b.pages[i])
   if (next === b.pages[i]) return b
   const pages = b.pages.slice()
-  pages[i] = markUsed(next)
+  pages[i] = markUsed(withTapeNoted(b, b.pages[i], next))
   return { ...b, pages }
 }
 

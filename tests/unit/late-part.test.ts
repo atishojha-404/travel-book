@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 import type { MediaItem } from '../../src/core/media'
 import { newBook, type FontId } from '../../src/core/model'
 import type { TripFolder } from '../../src/platform/folder'
-import { loadPart } from '../../src/platform/latePart'
 import { isMissingPart, missingPart } from '../../src/platform/missingPart'
 import { ThumbnailQueue } from '../../src/platform/thumbs'
 import { withDeps } from '../../src/ui/exportParts'
@@ -18,6 +17,7 @@ const crop = { x: 0, y: 0, w: 1, h: 1 }, target = { w: 30, h: 20 }
 const JPEG = new Uint8Array([0xff, 0xd8, 1])
 
 /** Anew for each test, as fonts that came are kept. */
+let loadPart: typeof import('../../src/platform/latePart').loadPart
 let createExportDeps: typeof import('../../src/platform/exportDeps').createExportDeps, loadFont: typeof import('../../src/platform/exportDeps').loadFont, loadFonts: typeof import('../../src/platform/exportDeps').loadFonts
 let workers: Fake[], starts: (n: number) => boolean, asked: string[]
 let answer: (url: string, signal?: AbortSignal) => Promise<Response>
@@ -29,10 +29,10 @@ class Fake extends FakeWorker {
 /** As fetch: what is given up rejects at once. */
 const given = <T,>(p: Promise<T>, signal?: AbortSignal) => new Promise<T>((ok, no) => { p.then(ok, no); signal?.addEventListener('abort', () => no(new DOMException('', 'AbortError'))) })
 beforeEach(async () => {
-  vi.resetModules(); ({ createExportDeps, loadFont, loadFonts } = await import('../../src/platform/exportDeps'))
+  vi.resetModules(); ({ createExportDeps, loadFont, loadFonts } = await import('../../src/platform/exportDeps')); ({ loadPart } = await import('../../src/platform/latePart'))
   vi.useFakeTimers()
   workers = []; asked = []; starts = () => true; answer = async () => new Response('script')
-  vi.stubGlobal('Worker', Fake)
+  vi.stubGlobal('Worker', Fake); vi.stubGlobal('BroadcastChannel', undefined)
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => { asked.push(url); return given(answer(url), init?.signal ?? undefined) })
 })
 afterEach(() => { vi.useRealTimers(); vi.unstubAllGlobals() })
@@ -123,6 +123,57 @@ describe('files', () => {
     const font = watch(loadFont('amatic'))
     await minutes(10)
     expect([...new Uint8Array(font.done!)]).toEqual(Array.from({ length: 20 }, (_, i) => i + 1)); expect(asked).toHaveLength(1)
+  })
+})
+
+describe('on a poor line', () => {
+  /** Two fonts: the first gets a little every 50 s for `n` times, the second nothing until the first is all there. */
+  const oneByOne = (n: number) => {
+    let first = () => {}
+    const done = new Promise<void>((ok) => { first = ok })
+    answer = async (url) => {
+      if (url.includes('Nunito')) return done.then(() => new Response('font'))
+      let i = 0
+      return new Response(new ReadableStream({ async pull(c) { await new Promise((ok) => setTimeout(ok, 50_000)); if (i++ < n) c.enqueue(new Uint8Array(10)); else { c.close(); first() } } }))
+    }
+  }
+  test('a file that gets nothing waits on while another one still comes, however long', async () => {
+    oneByOne(20)
+    const slow = watch(loadFont('kalam')), waits = watch(loadFont('nunito'))
+    await minutes(16); expect(slow).toEqual({}); expect(waits).toEqual({})
+    await minutes(3); expect(slow.done?.byteLength).toBe(200); expect(waits.done?.byteLength).toBe(4)
+  })
+  test('it is given up when nothing at all comes any more', async () => {
+    let i = 0
+    answer = async (url) => (url.includes('Nunito') ? never : new Response(new ReadableStream({ async pull(c) { await new Promise((ok) => setTimeout(ok, i < 10 ? 50_000 : 1e9)); i++; c.enqueue(new Uint8Array(10)) } })))
+    const slow = watch(loadFont('kalam')), waits = watch(loadFont('nunito'))
+    await minutes(8.4 + 2.9); expect(waits).toEqual({}) // the last came after 8.3
+    await minutes(0.2); expect(isMissingPart(waits.error!.message)).toBe(true); expect(isMissingPart(slow.error!.message)).toBe(true)
+  })
+  test('a script waits on in the same way', async () => {
+    oneByOne(10)
+    const part = watch(loadPart(never, 'the PDF writer')); void loadFont('kalam')
+    await minutes(8.5); expect(part).toEqual({})
+    await minutes(4); expect(isMissingPart(part.error!.message)).toBe(true)
+  })
+  test('files wait while the app is being kept for use without internet, and a while more for their turn', async () => {
+    const { whileKeeping } = await import('../../src/platform/latePart')
+    answer = () => never
+    void whileKeeping(new Promise((ok) => setTimeout(ok, 8 * 60_000)))
+    const font = watch(loadFont('kalam'))
+    await minutes(9.4); expect(font).toEqual({})
+    await minutes(0.3); expect(isMissingPart(font.error!.message)).toBe(true)
+  })
+  test('workers and other windows hear that it moves', async () => {
+    const all = new Set<Channel>()
+    class Channel { onmessage: ((e: { data: unknown }) => void) | null = null; readonly name: string; constructor(name: string) { this.name = name; all.add(this) } postMessage(data: unknown) { for (const c of all) if (c !== this && c.name === this.name) c.onmessage?.({ data }) } }
+    vi.stubGlobal('BroadcastChannel', Channel)
+    vi.resetModules(); const here = await import('../../src/platform/latePart')
+    vi.resetModules(); const worker = await import('../../src/platform/latePart')
+    oneByOne(10)
+    const decoder = watch(worker.loadPart(never, 'the HEIC reader')); void here.loadFile('Kalam.ttf')
+    await minutes(8.5); expect(decoder).toEqual({})
+    await minutes(4); expect(isMissingPart(decoder.error!.message)).toBe(true)
   })
 })
 

@@ -84,6 +84,13 @@ describe('makeShare', () => {
     expect(renderer.destroy).toHaveBeenCalledTimes(1)
   })
 
+  test('papers and illustrations of the app that cannot be had are named', async () => {
+    const b = book()
+    b.pages[0].illustration = 'beach'; b.pages[1].background = 'map'
+    const res = await makeShare('flipbook', b, { ...deps(), loadPaper: async () => null, loadIllustration: async () => null }, null, () => {}, { download: vi.fn(), openRenderer: fakeRenderer().openRenderer, encode: smallJpeg() })
+    expect(res.missingArt).toEqual(['Beach illustration', 'Old map paper'])
+  })
+
   test('letters no font has are named by their text', async () => {
     const b = book()
     b.pages[1].elements.push({ id: 't', type: 'text', box: { x: 20, y: 90, w: 60, h: 20 }, rotation: 0, text: 'Hi 你好', font: 'kalam', sizePt: 12, color: '#000000', align: 'left' })

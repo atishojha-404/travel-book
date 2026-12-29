@@ -490,6 +490,17 @@ describe('a second press where the buttons have changed', () => {
     await press('Keep')
     expect(decided(s.api().book)).toEqual({ 'a.jpg': true })
   })
+  it('nor marks or enlarges one of the alike photos that come under it', async () => {
+    const s = setup({ items: small.slice(1, 4) })
+    fireEvent.click(open()); await settle(); await press('Start'); again(/^y1\.jpg/); again('Show y3.jpg large')
+    expect(button('Keep 1')).toBeTruthy()
+    await look(); await press('Skip all'); await press('Look again at the ones you skipped'); again(/^y1\.jpg/)
+    expect(button('Keep none')).toBeTruthy()
+    // The number keys are not a second press, and a moment later nor is a click.
+    key('1'); expect(button('Keep 1')).toBeTruthy()
+    await press(/^y3\.jpg/); expect(button('Keep 2')).toBeTruthy()
+    expect(s.api().book.picks).toEqual([])
+  })
   it('nor on the last ones, the end, and on going on from there', async () => {
     const s = setup({ items: small.slice(5) })
     await begin(10); await press('Keep'); await look(); await press('Skip')
@@ -594,8 +605,42 @@ describe('looking again', () => {
   })
 })
 
+describe('a skipped photo without a day', () => {
+  it('counts towards the goal when it is kept after all', async () => {
+    const eleven = many.slice(0, 11), gone = eleven[10].id
+    const photos = eleven.map((i) => ({ id: i.id, relPath: i.relPath, size: 1, takenAt: i.id === gone ? null : i.takenAt, decided: true as const }))
+    setup({ items: eleven.map((i) => (i.id === gone ? { ...i, takenAt: null } : i)), feats: manyFeats, book: { photos, picks: eleven.slice(0, 9).map((i) => i.id), choosing: { goal: 10 } } })
+    fireEvent.click(open()); await settle()
+    await press('Look again at the ones you skipped'); await look(); await press('Skip'); await look()
+    expect(shown()).toEqual([gone])
+    await press('Keep')
+    expect(within(dialog()).getByRole('heading').textContent).toBe('You have your 10 photos')
+    expect(button('Look at my 10')).toBeTruthy()
+    expect(dialog().textContent).toContain('1 photo has no date, so it is not in the book.')
+  })
+})
+
 describe('undo', () => {
   const title = (t: string) => (b: Book) => ({ ...b, title: t })
+  it('takes back one step for a double click or tap, and one for each press after another', async () => {
+    const s = setup({ items: many, feats: manyFeats }), n = () => s.api().book.picks.length
+    /** A press of the mouse or a finger, so long after the one before; `detail` counts as the browser does. */
+    const click = async (after: number, detail: number) => { now += after; fireEvent.click(button('Undo last'), { detail }); await settle() }
+    await begin(20)
+    for (let i = 0; i < 9; i++) { await press('Keep'); await look() }
+    await click(1000, 1); await click(120, 2)
+    expect(n()).toBe(8)
+    await click(1000, 1); await click(SEEN_MS + 20, 2); await click(SEEN_MS + 20, 3)
+    expect(n()).toBe(5)
+    // The keyboard and assistive tools press once each, however quickly, on the button too.
+    now += 1000
+    key('Backspace'); now += 60; key('z', { ctrlKey: true }); now += 60
+    await click(0, 0); await click(60, 0)
+    expect(n()).toBe(1)
+    // Straight after a choice it counts: that press was for another button.
+    await look(); await press('Keep'); await click(80, 1)
+    expect(n()).toBe(1)
+  })
   it('of a visit ends where the history can\'t take its steps back one by one', async () => {
     const some = Array.from({ length: 220 }, (_, i) => item(`k${String(i).padStart(3, '0')}.jpg`, 5 + Math.floor(i / 50), i % 50))
     const s = setup({ items: some, feats: new Map(some.map((it, i) => [it.id, feat(i)])) })

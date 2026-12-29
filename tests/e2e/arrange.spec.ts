@@ -250,6 +250,42 @@ test('Delete and Done are whole and in one place beside a photo chosen by finger
   }
 })
 
+test('on a phone held sideways the bar shows that there is more to scroll to', async ({ browser }, info) => {
+  test.setTimeout(120_000)
+  for (const [n, size] of ([[667, 375], [568, 320], [640, 360], [740, 360], [844, 390], [932, 430], [390, 844], [320, 568], [820, 1180]] as const).entries()) for (const dark of n < 2 || size[0] < 400 ? [false, true] : [false]) {
+    const page = await openAt(browser, info.outputPath(`trip${n}${dark}`), size, A, dark), bar = page.getByRole('toolbar', { name: 'Selected' }), more = page.getByTestId('more-below')
+    const shot = async (what: string) => { if (process.env.ARRANGE_SHOTS) await page.screenshot({ path: join(process.env.ARRANGE_SHOTS, `more-${what}-${size.join('x')}-${dark ? 'dark' : 'light'}.png`) }) }
+    await page.touchscreen.tap(...(await middle(page, 'p')))
+    const shape = bar.getByRole('button', { name: 'Keep shape' })
+    await expect(shape).toBeAttached()
+    const [room, all] = await bar.evaluate((e) => [e.clientHeight, e.scrollHeight])
+    if (all > room + 1) {
+      await expect(more, `${size}`).toBeVisible()
+      await expect(more, `${size}`).toBeInViewport({ ratio: 0.99 })
+      // It lies in the bar, on the line above Delete, covers no word and takes no press.
+      const m = (await more.boundingBox())!, d = (await bar.getByRole('button', { name: 'Delete' }).boundingBox())!, b = (await bar.boundingBox())!
+      expect(m.x).toBeGreaterThanOrEqual(b.x); expect(m.x + m.width).toBeLessThanOrEqual(b.x + b.width)
+      expect(Math.abs(m.y + m.height / 2 - d.y), `${size}`).toBeLessThan(3)
+      const words = await bar.evaluate((e) => Array.from(e.querySelectorAll('.tb-bar__btn')).map((x) => [x.textContent, x.querySelector('span')!.getBoundingClientRect(), x.querySelector('svg')!.getBoundingClientRect()] as const).map(([t, w, i]) => [t, w.bottom, i.top] as const))
+      if (size[0] === 667) expect(words.find(([t]) => t === 'Arrange')![1]).toBeLessThanOrEqual(m.y + 1.5)
+      expect(words.find(([t]) => t === 'Delete')![2]).toBeGreaterThanOrEqual(m.y + m.height - 1)
+      expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x, y)?.closest('button'), [m.x + m.width / 2, m.y + m.height / 2])).toBe(true)
+      expect(await small(page), `${size}`).toEqual([])
+      await shot('start')
+    } else await expect(more, `${size}`).toHaveCount(0)
+    await bar.evaluate((e) => e.scrollTo(0, e.scrollHeight))
+    await expect(more, `${size}, at the end`).toHaveCount(0)
+    await expect(shape, `${size}`).toBeInViewport({ ratio: 0.99 })
+    await shot('end')
+    if (size[0] === 667) {
+      expect(all).toBeGreaterThan(room + 1)
+      await page.setViewportSize({ width: 375, height: 667 }); await expect(more).toHaveCount(0)
+      await page.setViewportSize({ width: 667, height: 375 }); await bar.evaluate((e) => e.scrollTo(0, 0)); await expect(more).toBeVisible()
+    }
+    await page.context().close()
+  }
+})
+
 test('a finger on Done after the mouse chose a photo lets it go and deletes nothing', async ({ browser }, info) => {
   for (const [n, size] of ([[844, 390], [667, 375], [740, 360], [390, 844], [320, 568], [820, 1180], [1024, 768], [1180, 820]] as const).entries()) {
     const page = await openAt(browser, info.outputPath(`trip${n}`), size), done = page.getByRole('toolbar', { name: 'Selected' }).getByRole('button', { name: 'Done' })

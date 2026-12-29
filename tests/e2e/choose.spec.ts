@@ -273,6 +273,85 @@ test('a double click where the buttons change does what its first press says, an
   }
 })
 
+test('a double click or tap on "Undo last" takes back one, and presses one after another one each', async ({ browser }) => {
+  for (const dim of [[1440, 900], [390, 844]] as Dim[]) {
+    const page = await start(browser, dim), left = async () => parseInt((await page.getByTestId('choose-left').textContent())!)
+    await openFolder(page); await begin(page, 10)
+    const counts = [await left()]
+    for (let i = 0; i < 6; i++) { await press(page, /^Skip/); await look(page); counts.push(await left()) }
+    const undo = view(page).getByRole('button', { name: 'Undo last' }), box = (await undo.boundingBox())!, at = [box.x + box.width / 2, box.y + box.height / 2] as const
+    const twice = async (wait: number) => {
+      if (dim[0] < 1200) { await page.touchscreen.tap(...at); await page.waitForTimeout(wait); await page.touchscreen.tap(...at); return }
+      await page.mouse.click(...at); await page.waitForTimeout(wait); await page.mouse.down({ clickCount: 2 }); await page.mouse.up({ clickCount: 2 })
+    }
+    await twice(80)
+    expect(await left()).toBe(counts[5])
+    // Enter then keeps the photo shown, and takes back no other.
+    if (dim[0] >= 1200) await expect(view(page).getByRole('button', { name: /^Keep/ })).toBeFocused()
+    await page.waitForTimeout(600); await twice(350)
+    expect(await left()).toBe(counts[3])
+    await page.keyboard.press('Backspace'); await page.keyboard.press('Backspace')
+    expect(await left()).toBe(counts[1])
+    await page.context().close()
+  }
+})
+
+test('Enter or Space pressed twice on a button that closes it reaches nothing behind it', async ({ browser }) => {
+  test.setTimeout(120_000)
+  const page = await start(browser, [1440, 900]), question = page.getByRole('alertdialog'), opener = page.getByRole('button', { name: /^(Go on choosing|Look again at your choices)/ })
+  await openFolder(page)
+  await page.getByRole('button', { name: 'Build book' }).click(); await expect(page.getByTestId('editor')).toBeVisible()
+  await page.getByRole('button', { name: 'Pick', exact: true }).click()
+  await begin(page, 10)
+  const twice = async (name: string | RegExp, key: string, wait: number) => { await moment(page); await view(page).getByRole('button', { name }).focus(); await page.keyboard.press(key); await page.waitForTimeout(wait); await page.keyboard.press(key) }
+  for (const key of ['Enter', 'Space']) {
+    await twice(/^Close/, key, 100); await page.waitForTimeout(200)
+    await expect(view(page)).toHaveCount(0)
+    await expect(opener).toBeFocused()
+    // A press of its own opens it.
+    await page.waitForTimeout(400); await page.keyboard.press(key); await expect(view(page)).toBeVisible(); await look(page)
+  }
+  while (await view(page).locator('.tb-choose__in[data-view=step]').count()) { await look(page); await page.keyboard.press('k'); await page.waitForTimeout(50) }
+  for (const [key, wait] of [['Enter', 100], ['Space', 100], ['Enter', 380]] as const) {
+    await twice('Rebuild layout', key, wait)
+    await expect(question).toBeVisible()
+    await page.waitForTimeout(400)
+    await expect(question).toBeVisible(); await expect(view(page)).toHaveCount(0)
+    await expect(question.getByRole('button', { name: 'Cancel' })).toBeFocused()
+    // Read, it is answered by the same key.
+    await page.keyboard.press(key); await expect(question).toHaveCount(0)
+    await opener.click()
+  }
+  await twice('Put them on a day', 'Enter', 100)
+  await expect(view(page)).toHaveCount(0)
+  await expect(page.getByTestId('date-bar')).toHaveCount(0)
+  await page.context().close()
+})
+
+test('a quick second Enter on Pick\'s own "Rebuild layout" doesn\'t answer what it asks', async ({ browser }) => {
+  const page = await start(browser, [1440, 900]), question = page.getByRole('alertdialog')
+  await openFolder(page)
+  await page.getByRole('button', { name: 'Build book' }).click(); await expect(page.getByTestId('editor')).toBeVisible()
+  await page.getByRole('button', { name: 'Pick', exact: true }).click()
+  await page.getByRole('button', { name: 'Rebuild layout' }).focus()
+  await page.keyboard.press('Enter'); await page.waitForTimeout(100); await page.keyboard.press('Enter'); await page.waitForTimeout(300)
+  await expect(question).toBeVisible()
+  await page.waitForTimeout(300); await page.keyboard.press('Enter'); await expect(question).toHaveCount(0)
+  await page.context().close()
+})
+
+test('Enter held down on what asks for the number doesn\'t answer it', async ({ browser }) => {
+  const page = await start(browser, [1440, 900]), field = view(page).getByRole('spinbutton')
+  await openFolder(page)
+  const hold = async () => { for (let i = 0; i < 12; i++) { await page.keyboard.down('Enter'); await page.waitForTimeout(50) } await page.keyboard.up('Enter') }
+  await page.getByRole('button', { name: 'Go through photos one by one' }).focus(); await hold()
+  await expect(field).toBeFocused()
+  await page.keyboard.press('Enter'); await look(page)
+  await kept(page).focus(); await page.keyboard.press('Tab'); await page.keyboard.press('Shift+Tab'); await hold()
+  await expect(field).toBeFocused()
+  await page.context().close()
+})
+
 test('every part fits phones and tablets, and can be pressed by a finger', async ({ browser }) => {
   test.setTimeout(120_000)
   await Promise.all(([[320, 568], [390, 844], [844, 390], [568, 320], [820, 1180]] as Dim[]).map(async (dim) => {

@@ -152,6 +152,8 @@ export interface ExportResult {
   missing: string[]
   /** Stickers left out because their image could not be found or read (path of a user sticker, else its id). */
   missingStickers: string[]
+  /** Papers and illustrations of the app left out because they could not be loaded, by name. */
+  missingArt?: string[]
   /** Texts with letters neither the app's fonts nor the device can draw, shortened to the part with the first of them. */
   missingLetters: string[]
   target: 'folder' | 'download'

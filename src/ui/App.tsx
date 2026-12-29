@@ -25,6 +25,7 @@ import { NewTripDialog } from './NewTripDialog'
 import { OpeningView } from './OpeningView'
 import { ProgressPill } from './ProgressPill'
 import { StartScreen } from './StartScreen'
+import { TripGoneDialog, useTripGone } from './TripGoneDialog'
 import { BookProvider } from './useBook'
 import { useOpening } from './useOpening'
 import { Workspace } from './Workspace'
@@ -42,6 +43,8 @@ export function App() {
   useEffect(() => offline.start(), []) // the app is on screen: this version works
   const trip = useOpening()
   const { folder, items, videos, failures, phase, error, setError, resume, resumeError, initial, relinkInfo, key, assets, opening, progress, now, thumbCount, ask, setAsk } = trip
+  // Deleted in another tab while it is open here: only its book is left to offer, over whatever else was going on.
+  const gone = useTripGone(folder?.device && initial ? key : null)
   // A travelbook.json picked by hand (read-only browsers cannot find one that is not inside the folder).
   const [chosen, setChosen] = useState<{ name: string; text: string } | null>(null)
   // Reading it takes a moment: only the last file chosen counts, and none once it was forgotten.
@@ -194,7 +197,7 @@ export function App() {
       const result = await trip.addPhotos(files, { left: taken?.left, taken, signal: stop.signal, onProgress: (done, total) => setAdding({ done, total, stop }) })
       if (result) setNotice([copySummary(result), ...problems].join(' '))
     } catch (e) {
-      setNotice(`The photos could not be added: ${e instanceof Error ? e.message || e.name : String(e)}`)
+      if (!(e instanceof TripGone)) setNotice(`The photos could not be added: ${e instanceof Error ? e.message || e.name : String(e)}`)
     } finally {
       sleep()
       setAdding(null)
@@ -293,14 +296,15 @@ export function App() {
       <BookProvider key={key} initial={initial.book} folderKey={key} persist={trip.persist} savedProject={initial.savedProject} backup={initial.backup}>
         <Workspace assets={assets} items={items} videos={videos} features={trip.features} phase={phase === 'idle' ? 'scanning' : phase}
           autoPick={initial.auto} onChangeFolder={folder?.device ? leave : changeFolder} onStart={!folder?.device && inOwnWindow() ? leave : undefined} notice={notice} onNoticeClose={() => setNotice(null)} onAddPhotos={folder?.device ? () => void addPhotos() : undefined} onAddZip={folder?.device ? () => void addZip() : undefined} status={status} folder={folder} folderKey={key} continued={initial.continued} relink={relinkInfo} />
+        {gone && <TripGoneDialog name={folder?.name ?? ''} onLeave={leave} />}
       </BookProvider>
       {changing && (
         <ChangeFolderDialog error={error} onOpen={(readOnly) => open(readOnly)} returnFocusTo={changeFrom} chooser={chooser}
           onClose={() => { setChanging(false); setError(null); forgetChosen() }} />
       )}
-      {isLooking && <ZipLooking onCancel={stopLooking} />}
-      {zipToAdd && <NewTripDialog adding files={zipToAdd.zips} here={zipToAdd.here} onCancel={() => setZipToAdd(null)} onMake={(_name, photos, taken) => { setZipToAdd(null); void copyIn(photos, taken) }} />}
-      {adding && <AddingDialog done={adding.done} total={adding.total} onStop={() => adding.stop.abort()} />}
+      {isLooking && !gone && <ZipLooking onCancel={stopLooking} />}
+      {zipToAdd && !gone && <NewTripDialog adding files={zipToAdd.zips} here={zipToAdd.here} onCancel={() => setZipToAdd(null)} onMake={(_name, photos, taken) => { setZipToAdd(null); void copyIn(photos, taken) }} />}
+      {adding && !gone && <AddingDialog done={adding.done} total={adding.total} onStop={() => adding.stop.abort()} />}
       {ask && (
         <ConfirmDialog title="Replace travelbook.json?" confirmLabel="Replace travelbook.json"
           message={ask.message} onCancel={() => { ask.answer(false); setAsk(null) }} onConfirm={() => { ask.answer(true); setAsk(null) }} />

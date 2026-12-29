@@ -8,6 +8,7 @@ import { withRoom } from '../offline/room'
 import { isDeviceKey } from './folder'
 import { isFull, putSafely } from './idbWrite'
 import type { Thumb } from './thumbnail'
+import { TripGone, deleted, onlyIfThere } from './tripGone'
 
 // One database per store: idb-keyval creates a single object store per database.
 let thumbs: UseStore | null = null
@@ -49,8 +50,6 @@ export async function dropLegacyThumbs(folderName: string): Promise<void> {
 const ofFolder = (k: string, folderName: string, folderKey: string): boolean =>
   k.startsWith(`${folderName}|`) && !isDeviceKey(k) && !isDeviceKey(folderKey)
 
-/** Trips deleted from this device while this window is open: a write that waited for room must not bring any of it back. */
-const deleted = new Set<string>()
 export const isDeleted = (folderKey: string): boolean => deleted.has(folderKey)
 export const markDeleted = (folderKey: string): void => { deleted.add(folderKey); overtake(folderKey) }
 /** It could not be deleted after all. */
@@ -69,9 +68,10 @@ export function autosave(folderKey: string, book: Book, backup?: Backup): Promis
   const me = { done: Promise.resolve() }
   const put = () => {
     const newest = newestDraft.get(folderKey)
+    if (isDeleted(folderKey)) return Promise.reject(new TripGone())
     return newest && newest !== me ? newest.done : putSafely(saveStore(), folderKey, draft)
   }
-  if (isDeleted(folderKey)) return Promise.reject(new Error('This trip was deleted.'))
+  if (isDeleted(folderKey)) return Promise.reject(new TripGone())
   newestDraft.set(folderKey, me)
   me.done = put().catch(async (e) => {
     if (!isFull(e)) throw e
@@ -79,7 +79,7 @@ export function autosave(folderKey: string, book: Book, backup?: Backup): Promis
     await clear(thumbStore())
     // Nor does anyone want the app kept for later at the price of their book.
     await withRoom(put, true)
-  })
+  }).finally(() => onlyIfThere(folderKey, () => del(folderKey, saveStore())))
   return me.done
 }
 
@@ -136,8 +136,9 @@ export async function clearFolderAutosaves(folderName: string, folderKey: string
 /** User-uploaded sticker image (also the only copy when the trip folder is read-only). */
 export function putUserSticker(folderKey: string, id: string, blob: Blob): Promise<void> {
   return withRoom(async () => {
-    if (isDeleted(folderKey)) throw new Error('This trip was deleted.')
+    if (isDeleted(folderKey)) throw new TripGone()
     await putSafely(stickerStore(), `${folderKey}/${id}`, blob)
+    await onlyIfThere(folderKey, () => del(`${folderKey}/${id}`, stickerStore()))
   })
 }
 

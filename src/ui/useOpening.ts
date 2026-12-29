@@ -17,6 +17,7 @@ import { errorText, scanFolder, type ScanFailure, type ScanPhase, type ScanResul
 import { cacheThumb, clearAutosave, clearFolderAutosaves, dropLegacyThumbs, findAutosave, getThumb, loadAutosave, thumbKey, type FoundAutosave } from '../platform/store'
 import { ThumbnailQueue, type Thumb } from '../platform/thumbs'
 import { getTrip } from '../platform/trips'
+import { isGone } from '../platform/tripGone'
 import { addVersion, type NewVersion } from '../platform/versions'
 import { createAssetSource } from './assets'
 import type { RelinkInfo } from './RelinkSummary'
@@ -202,6 +203,10 @@ export function useOpening() {
       if (live()) { close(); setError(`The book of "${f.name}" could not be read just now, so it was not opened. Nothing is lost: try again in a moment.`) }
       return
     }
+    if (f.device && await isGone(scan.key)) {
+      if (live()) { close(); setError(`"${f.name}" was deleted in another tab or window.`) }
+      return
+    }
     if (!live()) return
     const choice = startChoice(project.kind === 'ok' ? project.project : null, saved)
     const problem = project.kind === 'bad' ? project.message : null
@@ -257,8 +262,8 @@ export function useOpening() {
   async function addPhotos(files: readonly (File | Incoming)[], opts: Parameters<typeof copyPhotos>[2] = {}): Promise<CopyResult | null> {
     const f = folder, token = run.current, live = () => run.current === token
     const kept = f?.device ? await getTrip(f.device) : null
-    if (!f || !kept) return null
-    const result = await copyPhotos(kept, files, opts)
+    if (!f || !kept) { if (key) void isGone(key); return null }
+    const result = await copyPhotos(kept, files, opts).catch((e) => { if (key) void isGone(key); throw e })
     const added = new Set(result.added), read = new Set([...result.added, ...(result.told ?? []), ...(result.paired ?? [])])
     if (!live() || !read.size) return result
     const scan = await scanFolder({ ...f, async *list() { for await (const e of f.list()) if (read.has(e.relPath)) yield e } })

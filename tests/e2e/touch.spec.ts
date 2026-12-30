@@ -381,7 +381,6 @@ test('why something cannot be used is written where there is no mouse to point w
     })()
     const says = async (text: string | RegExp) => { const t = page.locator('.tb-why', { hasText: text }).first(); await (coarse ? expect(t).toBeVisible() : expect(t).toBeHidden()) }
     await says('The cover, crew, dedication and back pages stay in the book')
-    await says("Go to a day's pages to write about it")
     for (let i = 0; i < 2; i++) await page.getByRole('button', { name: 'Next spread' }).click()
     await page.getByRole('radio', { name: 'Lined' }).click()
     await says(/^All .* already use this paper/)

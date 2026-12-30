@@ -3,6 +3,7 @@
 import type { DragEvent, Ref } from 'react'
 import type { StrokeMm } from '../../core/doodle'
 import type { Book, Element, Page } from '../../core/model'
+import type { ApplyOptions } from '../../core/ops'
 import { meets, type Placed } from '../../core/arrange'
 import { isPanoramaHalf } from '../../core/layout/panorama'
 import { PageView, PRINT_PREVIEW_FILTER } from '../render/PageView'
@@ -59,13 +60,15 @@ interface Props {
   onAutoEdit?(): void
   /** Where text is typed beside the page (see ElementBox). */
   onEditText?(el: Element): void
-  /** Ends typing in a writing prompt's answer `elId` on `pageId` (see finishAnswer). */
-  onFinishAnswer?(pageId: string, elId: string, value: string | null): void
+  /** Ends typing in a writing prompt's answer `elId` (see finishAnswer). */
+  onFinishAnswer?(elId: string, value: string | null, opts?: ApplyOptions): void
+  /** Typing in the prompt line or answer `elId` starts or has ended (see ElementBox). */
+  onTyping?(elId: string, key: string, on: boolean): void
   /** "How it will print": dim the pages (paper and content, not the selection chrome). */
   printPreview?: boolean
 }
 
-export function SpreadView({ book, sheet, spread, scale, showGuides, selection, picking = false, active = null, onSelect, onToggle, onLasso, onPageDown, onDropSticker, drawing = null, printPreview = false, only = null, autoEdit = null, onAutoEdit, onEditText, onFinishAnswer, keepShape = false, lineUp = false }: Props) {
+export function SpreadView({ book, sheet, spread, scale, showGuides, selection, picking = false, active = null, onSelect, onToggle, onLasso, onPageDown, onDropSticker, drawing = null, printPreview = false, only = null, autoEdit = null, onAutoEdit, onEditText, onFinishAnswer, onTyping, keepShape = false, lineUp = false }: Props) {
   const [l, r] = spreadPages(book.pages.length, spread)
   const dim = printPreview ? PRINT_PREVIEW_FILTER : undefined
   const blank = <div style={{ width: book.trim.w * scale, height: book.trim.h * scale, flex: 'none' }} />
@@ -107,7 +110,7 @@ export function SpreadView({ book, sheet, spread, scale, showGuides, selection, 
           selected={isSelected(page, el)} group={isSelected(page, el) ? group : null} picking={picking} covered={covered(page, el)} keepShape={keepShape && canKeepShape(el)} lineUp={lineUp} drawing={!!drawing} dim={dim} autoEdit={autoEdit === el.id} onAutoEdit={onAutoEdit} onEditText={onEditText && (() => onEditText(el))}
           onSelect={() => onSelect({ pageId: page.id, elId: el.id })}
           onToggle={() => onToggle({ pageId: page.id, elId: el.id })}
-          onFinishAnswer={onFinishAnswer && ((v) => onFinishAnswer(page.id, el.id, v))}>
+          onFinishAnswer={onFinishAnswer && ((v, opts) => onFinishAnswer(el.id, v, opts))} onTyping={onTyping && ((key, on) => onTyping(el.id, key, on))}>
           {content}
         </ElementBox>
       )} />

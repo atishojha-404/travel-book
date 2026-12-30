@@ -170,7 +170,7 @@ export function layoutCrewPage(book: Book): Page {
 export const DEDICATION_NOTE_MAX = 400
 
 /** Line height used by the estimate: deliberately above the real LINE_HEIGHT, so the estimate errs on the tall side. */
-const ESTIMATE_LINE_HEIGHT = LINE_HEIGHT + 0.15
+export const ESTIMATE_LINE_HEIGHT = LINE_HEIGHT + 0.15
 
 /**
  * Conservative (tall) estimate of text wrapped to a width: greedy word wrap on spaces, average glyph width

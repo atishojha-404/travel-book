@@ -45,7 +45,7 @@ export function MenuButton<K extends string>({ label, icon, items, title, disabl
   const own = useRef<HTMLButtonElement>(null)
   const button = buttonRef ?? own
   const refs = useRef<(HTMLDivElement | null)[]>([])
-  const menuId = useId(), buttonId = useId()
+  const menuId = useId(), buttonId = useId(), headId = useId()
 
   useEffect(() => {
     if (open === null) return
@@ -89,8 +89,8 @@ export function MenuButton<K extends string>({ label, icon, items, title, disabl
           if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); show(e.key === 'ArrowDown' ? 0 : items.length - 1) }
         }}>{hideLabel ? null : label}</Button>
       {open !== null && (
-        <div id={menuId} role="menu" aria-labelledby={buttonId} className={alignEnd ? 'tb-menu__list tb-menu__list--end' : 'tb-menu__list'} data-own-escape="">
-          {head && <div role="presentation" className="tb-menu__head">{head}</div>}
+        <div id={menuId} role="menu" aria-labelledby={buttonId} aria-describedby={head ? headId : undefined} className={alignEnd ? 'tb-menu__list tb-menu__list--end' : 'tb-menu__list'} data-own-escape="">
+          {head && <div id={headId} role="presentation" className="tb-menu__head">{head}</div>}
           {items.map((item, i) => (
             <MenuEntry key={item.key} item={item} setRef={(el) => { refs.current[i] = el }}
               onClick={() => choose(item)} onKeyDown={(e) => onMenuKey(e, i)} />

@@ -20,6 +20,7 @@ import { defaultLookName, LOOK_NAME_MAX, LOOKS_FULL, saveLook } from '../../plat
 import { Button, Modal, cx } from '../kit'
 import { chosenLook, FROM_FILE, FROM_FILE_LABEL, LooksDialog, reasonOf, useSavedLooks } from '../LooksDialog'
 import { pageSizeLabel } from '../PageSizeSetting'
+import { TOO_MANY_PAGES, loadFontsToChoose, relaid, withItsFonts } from '../measureWriting'
 import { PageView } from '../render/PageView'
 import { useBook } from '../useBook'
 import { CoverSection } from './CoverSection'
@@ -140,11 +141,17 @@ export function BookStylePanel({ onClose, returnFocusTo, items, at = null, inVie
   // A style or cover change keeps the book as a version first, throttled (in the provider, so closing the panel does
   // not restart it). Choosing what is already in use changes nothing worth keeping.
   const restyle = (op: Op, opts?: ApplyOptions) => {
-    const next = op(book)
-    if (next === book) return
-    void keepVersion('before-style', undefined, { throttleMs: STYLE_VERSION_MS })
-    apply((b) => (b === book ? next : op(b)), opts)
+    // On the book as it is by then: a style may have waited for its font.
+    apply((b) => {
+      const next = op(b)
+      if (next !== b) void keepVersion('before-style', undefined, { throttleMs: STYLE_VERSION_MS })
+      return next
+    }, opts)
   }
+  // Another style's letters take more room or less, so writing is laid out anew with them.
+  const [tooMany, setTooMany] = useState(false)
+  const chooseStyle = (id: StyleId) => { setTooMany(false); withItsFonts(book, applyStyle(id), () => restyle(relaid(applyStyle(id), () => setTooMany(true)))) }
+  useEffect(() => loadFontsToChoose(), [])
   const [clearOf, keepClearOf] = useClearOf(inView)
   // Beside the page, wherever it is: in a book with an odd number of pages the back is a right-hand page.
   const atEnd = pageSide(Math.max(0, book.pages.findIndex((p) => p.kind === (clearOf === 'back' ? 'back' : 'cover')))) === 'left'
@@ -209,7 +216,7 @@ export function BookStylePanel({ onClose, returnFocusTo, items, at = null, inVie
             const b = styled.get(id)!
             return (
               <button key={id} type="button" aria-pressed={book.theme === id} className="tb-bookstyle__style"
-                onClick={() => restyle(applyStyle(id))}>
+                onClick={() => chooseStyle(id)}>
                 <span className="tb-bookstyle__preview" aria-hidden="true">
                   {previewPages(b).map((p) => (
                     <PageView key={p.id} page={p} book={b} scale={scale} preview data-testid="style-preview" className="tb-bookstyle__page" />
@@ -220,6 +227,7 @@ export function BookStylePanel({ onClose, returnFocusTo, items, at = null, inVie
             )
           })}
         </div>
+        <p className="tb-hint" role="status">{tooMany && TOO_MANY_PAGES}</p>
 
         {/* A language change rewrites only words, so it is one undo step and keeps no version. */}
         <label className="tb-pick__field">Book language
@@ -326,11 +334,15 @@ function useLooks(items: MediaItem[]) {
     if (!c) return
     if ('message' in c) { setMessage(c.message); return }
     // Not awaited: the provider has already taken the current book, and a slow store must not hold this up.
-    void keepVersion('before-look')
-    apply(applyLook(c.look, { pageSize: false, items }))
-    const t = c.look.trim
-    const sameSize = Math.abs(t.w - book.trim.w) < 0.01 && Math.abs(t.h - book.trim.h) < 0.01
-    setMessage(sameSize ? `Used "${c.name}".` : `Used "${c.name}". The page size stays at ${pageSizeLabel(book.trim)}; change it under Page size.`)
+    const look = applyLook(c.look, { pageSize: false, items })
+    withItsFonts(book, look, () => {
+      void keepVersion('before-look')
+      let tooMany = false
+      apply(relaid(look, () => { tooMany = true }))
+      const t = c.look.trim
+      const sameSize = Math.abs(t.w - book.trim.w) < 0.01 && Math.abs(t.h - book.trim.h) < 0.01
+      setMessage(tooMany ? TOO_MANY_PAGES : sameSize ? `Used "${c.name}".` : `Used "${c.name}". The page size stays at ${pageSizeLabel(book.trim)}; change it under Page size.`)
+    })
   }
 
   return { saved, reload, menu, naming, setNaming, startSaving, save, use, managing, setManaging, message }

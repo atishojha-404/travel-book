@@ -6,6 +6,7 @@ import type { Book } from '../core/model'
 import { History, type ApplyOptions, type Op } from '../core/ops'
 import { bookKey, sharesPhotos } from '../core/serialize'
 import { autosave, firstAutosave } from '../platform/store'
+import { undoWaiting } from './waitingLetters'
 import { addVersion, folderNameOf, listVersions, sameTrip, type AddResult as KeepResult, type NewVersion, type VersionReason } from '../platform/versions'
 
 export const AUTOSAVE_DELAY_MS = 1000
@@ -124,7 +125,7 @@ export function BookProvider({ initial, folderKey, save = autosave, byHand = fal
   // A failed save is old news once the book changes again.
   const bump = useCallback(() => { setTick((t) => t + 1); setProjectError(null) }, [])
   const apply = useCallback((op: Op, opts?: ApplyOptions) => { h.apply(op, opts); bump() }, [h, bump])
-  const undo = useCallback(() => { if (h.undo()) bump() }, [h, bump])
+  const undo = useCallback(() => { if (!undoWaiting(h.current, h.before) && h.undo()) bump() }, [h, bump])
   const redo = useCallback(() => { if (h.redo()) bump() }, [h, bump])
   const undoable = useCallback((visit: object) => h.undoable(visit), [h])
 

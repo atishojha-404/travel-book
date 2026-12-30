@@ -24,6 +24,8 @@ account to make, and your photos are never uploaded.
   after a cover and a crew page. You get a finished first draft in one click.
 - **Makes it personal for each friend.** Add everyone on the trip with a nickname, a face photo
   and a dedication note. Each person gets their own copy with their own dedication page.
+- **Takes the diary you already wrote.** Paste it in, or open a text file: it is split by its dates, you check which day
+  each part goes to, and the words land on that day's writing pages.
 - **Lets you edit everything.** Drag, resize and rotate photos; write captions and notes; add
   stickers, stamps and washi tape; add or delete pages; undo and redo.
 - **All pages at a glance.** See the whole book as small pages in its printed spreads, go to one, and

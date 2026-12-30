@@ -14,7 +14,7 @@ interface Props {
 
 export function EditorToolbar({ actions, view, drawButton }: Props) {
   const writeButton = useRef<HTMLButtonElement>(null)
-  const { target, targetNo, day, drawing, printPreview } = view
+  const { target, targetNo, drawing, printPreview } = view
   return (
     <div role="toolbar" aria-label="Editor" className="tb-editor__bar">
       <div role="group" aria-label="Spreads" className="tb-editor__group">
@@ -27,8 +27,7 @@ export function EditorToolbar({ actions, view, drawButton }: Props) {
         <Button size="sm" variant="ghost" icon={<Stamp />} onClick={actions.addStamp}>Add stamp</Button>
         <Button size="sm" variant="ghost" icon={<QrCode />} onClick={(e) => actions.addQr(e.currentTarget)}
           title="Add a code that opens a link, such as a video or an album">Add QR code</Button>
-        <MenuButton buttonRef={writeButton} label="Write" icon={<NotebookPen />} disabled={day === undefined}
-          title={day === undefined ? "Go to a day's pages to write about it" : undefined} onOpen={actions.stopDrawing}
+        <MenuButton buttonRef={writeButton} label="Write" icon={<NotebookPen />} head={view.noPrompts} onOpen={actions.stopDrawing}
           items={view.writeItems} onChoose={(key) => actions.write(key, writeButton.current)} />
         <MenuButton label="Add piece" icon={<Ticket />} onOpen={() => { actions.stopDrawing(); actions.preparePieces() }}
           items={view.pieceItems} onChoose={actions.addPiece} />
@@ -37,7 +36,6 @@ export function EditorToolbar({ actions, view, drawButton }: Props) {
           title="Draw on the page with the mouse, a finger or a pen">Draw</Button>
         <Button size="sm" variant="ghost" icon={<ImagePlus />} onClick={(e) => actions.addPhoto(e.currentTarget)} disabled={!target}
           title={target ? `Add a photo to page ${targetNo}` : undefined}>Add photo</Button>
-        {day === undefined && <span className="tb-why">Write: Go to a day&apos;s pages to write about it</span>}
       </div>
       <div role="group" aria-label="Pages" className="tb-editor__group">
         <Button size="sm" variant="ghost" icon={<LayoutGrid />} onClick={(e) => { guardPress(e); actions.allPages(e.currentTarget) }} title="See the whole book, and move or copy pages">All pages</Button>

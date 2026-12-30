@@ -370,7 +370,7 @@ describe('copy, cut, paste and duplicate', () => {
   })
   it('on a phone: Paste is in Add once something is copied, Duplicate is in the bar for several', () => {
     const t = setup(FREE, PHONE)
-    press('Add'); expect(screen.queryByRole('button', { name: /^Paste/ })).toBeNull(); press('Add')
+    press('Add'); expect(screen.queryByRole('button', { name: 'Paste' })).toBeNull(); press('Add')
     t.click('a'); press('Arrange'); press('Copy')
     fireEvent.click(within(screen.getByRole('toolbar', { name: 'Selected' })).getByRole('button', { name: 'Done' }))
     press('Add'); press('Paste')

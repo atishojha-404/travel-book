@@ -5673,6 +5673,292 @@ html:not([data-size='wide']) .tb-editor__main {
   grid-template-columns: repeat(3, 1fr);
 }
 
+/* ---------- Pasting in a diary (PasteDiary): what scrolls, and under it what will happen and the buttons ----------
+   --tb-covered: the height the on-screen keyboard covers. */
+.tb-paste-backdrop {
+  padding-bottom: calc(var(--tb-space-4) + var(--tb-covered));
+}
+
+[data-size='small'] .tb-paste-backdrop:has(> [role='dialog']) {
+  padding-bottom: var(--tb-covered);
+}
+
+.tb-dialog.tb-paste[role='dialog'] {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  width: min(720px, 100%);
+  max-height: calc(100svh - 2 * var(--tb-space-4) - var(--tb-covered));
+  padding: 0;
+  overflow: hidden;
+}
+
+[data-size='small'] .tb-dialog.tb-paste[role='dialog'] {
+  width: 100%;
+  height: calc(100svh - var(--tb-covered));
+  height: calc(100dvh - var(--tb-covered));
+  max-height: none;
+}
+
+.tb-dialog.tb-paste[role='dialog'] > .tb-paste__body {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--tb-space-3);
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--tb-space-5) var(--tb-space-5) var(--tb-space-4);
+}
+
+.tb-paste__body > * {
+  flex: none;
+  margin: 0;
+}
+
+.tb-dialog .tb-paste__body h2 {
+  margin: 0;
+  outline: none;
+}
+
+.tb-paste__box {
+  display: flex;
+  flex-direction: column;
+  gap: var(--tb-space-1);
+  font-size: var(--tb-fs-sm);
+  font-weight: 600;
+}
+
+.tb-paste__body > .tb-paste__box {
+  flex: 1 1 auto;
+}
+
+.tb-paste__box textarea {
+  flex: 1 1 auto;
+  width: 100%;
+  height: 46svh;
+  min-height: 96px;
+  resize: none;
+  font-weight: 400;
+}
+
+[data-size='small'] .tb-paste__box textarea {
+  height: 0;
+}
+
+/* The keyboard is up: the room there is goes to what is typed. */
+[data-size='small'] .tb-paste__body[data-covered][data-step='paste'] > .tb-hint {
+  display: none;
+}
+
+.tb-paste__file {
+  align-self: flex-start;
+}
+
+.tb-paste__ask,
+.tb-paste__part {
+  padding: var(--tb-space-3);
+  border: 1px solid var(--tb-border);
+  border-radius: var(--tb-radius-control);
+}
+
+.tb-paste__ask {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--tb-space-1) var(--tb-space-5);
+  background: var(--tb-warning-tint);
+  border-color: var(--tb-warning-border);
+  color: var(--tb-warning-ink);
+  font-size: var(--tb-fs-sm);
+}
+
+.tb-paste__ask > p {
+  flex: 1 0 100%;
+  margin: 0;
+  font-weight: 600;
+}
+
+.tb-paste__ask > label,
+.tb-paste__tick {
+  display: flex;
+  align-items: center;
+  gap: var(--tb-space-2);
+  min-height: 28px;
+  font-size: var(--tb-fs-sm);
+  cursor: pointer;
+}
+
+.tb-paste__parts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--tb-space-3);
+  padding: 0;
+  list-style: none;
+}
+
+.tb-paste__part {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--tb-space-2);
+  overflow-wrap: anywhere;
+}
+
+.tb-paste__part[data-out] {
+  border-style: dashed;
+}
+
+.tb-paste__part[data-out] > :is(h3, .tb-paste__words) {
+  color: var(--tb-muted);
+}
+
+.tb-paste__part h3 {
+  margin: 0;
+  font-size: var(--tb-fs-md);
+}
+
+.tb-paste__words {
+  font-size: var(--tb-fs-sm);
+}
+
+.tb-paste__words p {
+  margin: 0;
+}
+
+/* Between two paragraphs, on a line that says what it does. */
+.tb-paste__cut {
+  display: flex;
+  align-items: center;
+  gap: var(--tb-space-2);
+  width: 100%;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--tb-accent-ink);
+  font: inherit;
+  font-size: var(--tb-fs-xs);
+  cursor: pointer;
+}
+
+.tb-paste__cut::before,
+.tb-paste__cut::after {
+  content: '';
+  flex: 1;
+  border-top: 1px dashed var(--tb-border-strong);
+}
+
+.tb-paste__cut:hover > span {
+  text-decoration: underline;
+}
+
+.tb-paste__cut:focus-visible {
+  outline: 2px solid var(--tb-focus);
+  outline-offset: -2px;
+  border-radius: var(--tb-radius-control);
+}
+
+.tb-paste__notes {
+  padding-inline-start: var(--tb-space-3);
+  border-inline-start: 3px solid var(--tb-warning-border);
+  font-size: var(--tb-fs-sm);
+}
+
+.tb-paste__notes p {
+  margin: 0;
+}
+
+.tb-paste__goes {
+  display: flex;
+  align-items: center;
+  gap: var(--tb-space-3);
+  font-size: var(--tb-fs-sm);
+  font-weight: 600;
+}
+
+.tb-paste__goes > span {
+  flex: none;
+}
+
+.tb-paste__goes > select {
+  flex: 0 1 380px;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.tb-paste__goes > select[aria-invalid] {
+  border-color: var(--tb-danger);
+}
+
+.tb-paste__more {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--tb-space-2);
+  /* The words of the buttons stand under the words above them. */
+  margin-inline-start: calc(-1 * var(--tb-space-3));
+}
+
+.tb-paste__more:empty {
+  display: none;
+}
+
+.tb-dialog.tb-paste[role='dialog'] > .tb-paste__foot {
+  flex: none;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--tb-space-2) var(--tb-space-4);
+  padding: var(--tb-space-3) var(--tb-space-5);
+  border-top: 1px solid var(--tb-border);
+}
+
+.tb-paste__say {
+  flex: 1 1 260px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: var(--tb-fs-sm);
+}
+
+/* Room for it from the start, so that the buttons don't jump. */
+.tb-paste__body[data-step='check'] + .tb-paste__foot > .tb-paste__say {
+  min-height: 2.9em;
+}
+
+.tb-paste__say p {
+  margin: 0;
+}
+
+.tb-paste__say p[data-stale] {
+  opacity: 0.55;
+}
+
+.tb-paste__problem {
+  color: var(--tb-danger-ink);
+  font-weight: 600;
+}
+
+.tb-paste__acts {
+  display: flex;
+  gap: var(--tb-space-2);
+  margin-inline-start: auto;
+}
+
+[data-size='small'] .tb-dialog.tb-paste[role='dialog'] > .tb-paste__body {
+  padding: max(var(--tb-space-3), env(safe-area-inset-top)) max(var(--tb-space-4), env(safe-area-inset-right)) var(--tb-space-3) max(var(--tb-space-4), env(safe-area-inset-left));
+}
+
+[data-size='small'] .tb-dialog.tb-paste[role='dialog'] > .tb-paste__foot {
+  padding: var(--tb-space-2) max(var(--tb-space-4), env(safe-area-inset-right)) max(var(--tb-space-2), env(safe-area-inset-bottom)) max(var(--tb-space-4), env(safe-area-inset-left));
+}
+
+[data-size='small'] .tb-paste__say:not(:has(p)) {
+  flex-basis: 0;
+}
+
+@media (max-width: 359px) {
+  .tb-paste__acts > .tb-btn {
+    padding-inline: var(--tb-space-3);
+  }
+}
+
 /* ---------- Where a finger is the main way to point: everything pressed is at least 44 px ----------
    By the device, not by the last press: nothing may grow under a finger at its first touch. */
 @media (pointer: coarse) {
@@ -5700,6 +5986,7 @@ html:not([data-size='wide']) .tb-editor__main {
   .tb-export__choice,
   .tb-bookstyle__check,
   .tb-crew__check,
+  .tb-paste__cut,
   .tb-pick__home .tb-pick__field,
   .tb-pick__perday,
   .tb-editor__zoom,

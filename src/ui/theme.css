@@ -3685,6 +3685,27 @@ html:not([data-size='wide']) .tb-editor__main {
   resize: vertical;
 }
 
+.tb-editor__style {
+  display: flex;
+  align-items: center;
+  gap: var(--tb-space-2);
+}
+
+.tb-editor__style .tb-btn {
+  flex: none;
+}
+
+.tb-editor__style .tb-hint {
+  margin: 0;
+  font-weight: 400;
+}
+
+.tb-editor__style .tb-btn[aria-pressed='true'] {
+  background: var(--tb-accent-tint);
+  border-color: var(--tb-accent);
+  color: var(--tb-accent-ink);
+}
+
 .tb-editor__colour {
   padding: 3px;
   cursor: pointer;

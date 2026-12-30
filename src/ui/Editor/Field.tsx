@@ -21,6 +21,8 @@ export interface FieldProps {
   max?: number
   step?: number
   maxLength?: number
+  /** The language of the words, where they are the book's: the browser then checks their spelling in it. */
+  lang?: string
   /** Marks the input invalid and tied to the element (by id) that explains why. */
   invalid?: boolean
   describedBy?: string
@@ -29,7 +31,7 @@ export interface FieldProps {
 }
 
 /** A draft-holding input: commits on blur, Enter (Ctrl/Cmd+Enter in a textarea) and unmount. */
-export function Field({ label, value, onCommit, live, takeFocus, multiline, type = 'text', min, max, step, maxLength, className, onDraft, invalid, describedBy }: FieldProps) {
+export function Field({ label, value, onCommit, live, takeFocus, multiline, type = 'text', min, max, step, maxLength, className, onDraft, lang, invalid, describedBy }: FieldProps) {
   const id = useId()
   const [draft, setDraft] = useState(value)
   const focused = useRef(false)
@@ -54,7 +56,7 @@ export function Field({ label, value, onCommit, live, takeFocus, multiline, type
   }
   const common = {
     ref: input,
-    'aria-label': label, value: draft, maxLength,
+    'aria-label': label, value: draft, maxLength, lang,
     'aria-invalid': invalid || undefined, 'aria-describedby': invalid ? describedBy : undefined,
     onFocus: () => { focused.current = true; visit.current++ },
     onBlur: () => { focused.current = false; commit(true) },

@@ -2,7 +2,7 @@
 // elements, and Draw mode (a Drawing bar, and a draw layer over each page; see DrawLayer). Draw mode ends on Done,
 // Draw again, Escape, changing spread or using any other toolbar button.
 // Keyboard (ignored while typing in a field; undo/redo live in the Workspace nav): Escape ends draw mode or else deselects, Delete/Backspace removes the selection, arrows nudge it 1 mm
-// (Shift 5 mm; a burst of nudges is one undo step). Handled here against the selection, not
+// (Shift 5 mm; a burst of nudges is one undo step), Ctrl/Cmd+B and I make the selected text bold and italic (also while its words are typed). Handled here against the selection, not
 // element focus, so they work right after adding from the tray or toolbar.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { PIECE_KINDS, uid, type Element, type Page } from '../../core/model'
@@ -10,7 +10,7 @@ import type { MediaItem } from '../../core/media'
 import { moveElements } from '../../core/arrange'
 import type { Clip } from '../../core/clipboard'
 import { isPanoramaHalf } from '../../core/layout/panorama'
-import { addElement, addUserSticker, canDeletePage, deletePage, insertPageAfter, setPagePaper, setPhoto, type ApplyOptions, type Op } from '../../core/ops'
+import { addElement, addUserSticker, canDeletePage, deletePage, insertPageAfter, setPagePaper, setPhoto, setTextLook, type ApplyOptions, type Op } from '../../core/ops'
 import type { CoverSide } from '../../core/layout/coverLayout'
 import { photoForPage } from '../../core/layout/diary'
 import { SPECIAL_LABEL, insertSpecial, specialDisabled, specialHint, type SpecialKind } from '../../core/layout/specialPages'
@@ -36,7 +36,7 @@ import { useStageGestures, type Point } from './useStageGestures'
 import { ZoomButtons } from './ZoomButtons'
 import { ConfirmDialog } from '../ConfirmDialog'
 import { PagesView } from '../PagesView'
-import { dialogOpen, isTyping, letterOf } from '../keys'
+import { dialogOpen, isTyping, letterOf, lookKey } from '../keys'
 import type { EditorActions, EditorView } from './actions'
 import { ArrangeFields } from './ArrangeFields'
 import { BookStylePanel } from './BookStylePanel'
@@ -46,7 +46,7 @@ import { AddDrawer, MoreDrawer, PageDrawer } from './CompactDrawers'
 import { isDragging } from './dragStore'
 import { CANCEL } from './gestures'
 import { EditorToolbar, SaveState } from './EditorToolbar'
-import { Inspector, PagePanel } from './Inspector'
+import { ALWAYS_BOLD, Inspector, PagePanel } from './Inspector'
 import { lineUpOn, setLineUpOn } from './lineUp'
 import { stepPage, type Show } from './paging'
 import { photoPatch } from './PagePaper'
@@ -293,6 +293,19 @@ export function Editor({ clip: givenClip, onClip, assets, scale: fixedScale, sti
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      const look = lookKey(e)
+      if (look && selected && !e.defaultPrevented && !dialogOpen()) {
+        const el = book.pages.find((p) => p.id === selected.pageId)?.elements.find((x) => x.id === selected.elId)
+        // A field that is not about this text, such as one in the header, keeps its keys.
+        const field = isTyping(e.target) ? e.target : null, own = !field || field.closest('[aria-label="Inspector"], .tb-drawer') || field.closest<HTMLElement>('[data-testid="el"]')?.dataset.id === selected.elId
+        if (el?.type === 'text' && own) {
+          e.preventDefault()
+          if (e.repeat || isDragging()) return
+          if (look === 'bold' && el.font === 'amatic') say(ALWAYS_BOLD)
+          else apply(setTextLook(selected.pageId, el.id, { [look]: !el[look] }))
+          return
+        }
+      }
       if (e.defaultPrevented || isTyping(e.target) || dialogOpen()) return
       if (e.key === 'Escape' && drawing) { stopDrawing(); return }
       if (e.key === 'Escape' && isDragging()) { window.dispatchEvent(new Event(CANCEL)); return }

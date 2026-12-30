@@ -1,6 +1,6 @@
 // Properties of the selected element. Typed fields commit on blur / Enter (not per keystroke),
 // so each edit is one undo step.
-import { Check, ClipboardPaste, Crop, ListChecks, MousePointerClick, Replace, Trash2 } from 'lucide-react'
+import { Bold, Check, ClipboardPaste, Crop, Italic, ListChecks, MousePointerClick, Replace, Trash2 } from 'lucide-react'
 import { useId, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Box, DoodleEl, QrEl, Element, FontId, Page, StyleId } from '../../core/model'
 import type { MediaItem } from '../../core/media'
@@ -8,14 +8,15 @@ import { isPanoramaHalf, makePanorama, unmakePanorama } from '../../core/layout/
 import { applyLayout } from '../../core/layout/pageLayouts'
 import { filtersForAll, framesForAll } from '../../core/bookLook'
 import { recolourDoodle, doodleColours } from '../../core/doodle'
-import { setCrop, setPhotoBrighten, setPhotoFilter, setPhotoFrame, setPieceField, updateElement, type ApplyOptions } from '../../core/ops'
+import { setCrop, setPhotoBrighten, setPhotoFilter, setPhotoFrame, setPieceField, setTextLook, updateElement, type ApplyOptions, type TextLookPatch } from '../../core/ops'
 import { PIECE_LABEL } from '../../core/pieces'
+import { langOf } from '../../core/lang'
 import { finishAnswer } from '../../core/prompts'
 import { QR_CAPTION_MAX, QR_LINK_MESSAGE, cleanQrLink, qrPatch } from '../../core/qrCode'
 import { pictureWindow } from '../../core/style'
 import { LIMITS } from '../../core/serialize'
 import { FONT_LABEL, FONT_STACK } from '../render/fonts'
-import { Button } from '../kit'
+import { Button, IconButton } from '../kit'
 import { useBook } from '../useBook'
 import { doodleSwatches } from './DrawBar'
 import { CropTool } from './CropTool'
@@ -36,6 +37,9 @@ function Select<T extends string>({ label, value, options, onChange, optionStyle
     </label>
   )
 }
+
+/** Why Bold does nothing in Amatic SC. */
+export const ALWAYS_BOLD = 'Amatic SC is always bold'
 
 const stampLines = (v: string): string[] => v.split('\n').map((l) => l.trim()).filter(Boolean)
 
@@ -132,7 +136,7 @@ function SelectedFields({ el, selection, onDelete, onReplacePhoto, onFinishAnswe
         ? (text, opts) => (onFinishAnswer ? onFinishAnswer(selection.pageId, el.id, text, opts) : apply(finishAnswer(selection.pageId, el.id, text), opts))
         : undefined}
       onRecolour={(name) => apply(recolourDoodle(selection.pageId, el.id, doodleColours(book.theme).find((c) => c.name === name)!.hex))}
-      theme={book.theme}
+      theme={book.theme} lang={langOf(book)} onTextLook={(l) => apply(setTextLook(selection.pageId, el.id, l))}
       onPieceField={(key, value, opts) => apply(setPieceField(selection.pageId, el.id, key, value), opts)}
       onBackToOnePage={() => apply(unmakePanorama(selection.pageId, el.id))}
       onReplacePhoto={onReplacePhoto} onCrop={(crop) => apply(setCrop(selection.pageId, el.id, crop))}
@@ -151,7 +155,7 @@ const label = (el: Element): string =>
     : el.type === 'piece' ? PIECE_LABEL[el.kind] : el.type === 'doodle' ? 'Doodle' : el.type === 'qr' ? 'QR code' : 'Stamp'
 
 interface FieldsProps {
-  el: Element; theme: StyleId; onRecolour(name: string): void; patch(p: Partial<Element>, opts?: ApplyOptions): void; onPieceField(key: string, value: string, opts?: ApplyOptions): void; onDelete(): void; onBackToOnePage(): void; onReplacePhoto?(opener: HTMLElement): void; onCrop(crop: Box): void
+  el: Element; theme: StyleId; lang: string; onTextLook(l: TextLookPatch): void; onRecolour(name: string): void; patch(p: Partial<Element>, opts?: ApplyOptions): void; onPieceField(key: string, value: string, opts?: ApplyOptions): void; onDelete(): void; onBackToOnePage(): void; onReplacePhoto?(opener: HTMLElement): void; onCrop(crop: Box): void
   look: Omit<PhotoLookProps, 'el'>
   /** Stores edited text in place of patch({ text }). */
   onText?(text: string, opts?: ApplyOptions): void
@@ -160,7 +164,7 @@ interface FieldsProps {
   takeFocus?: boolean
 }
 
-function Fields({ el, theme, onRecolour, patch, onPieceField, onDelete, onBackToOnePage, onReplacePhoto, onCrop, look, onText, arrange, part, takeFocus }: FieldsProps) {
+function Fields({ el, theme, lang, onTextLook, onRecolour, patch, onPieceField, onDelete, onBackToOnePage, onReplacePhoto, onCrop, look, onText, arrange, part, takeFocus }: FieldsProps) {
   const half = isPanoramaHalf(el)
   const [cropping, setCropping] = useState(part === 'crop')
   const text = !part || part === 'text', lookPart = !part || part === 'look'
@@ -170,7 +174,7 @@ function Fields({ el, theme, onRecolour, patch, onPieceField, onDelete, onBackTo
     <div>
       {el.type === 'text' && (
         <>
-          {text && <Field label="Text" multiline takeFocus={takeFocus} maxLength={LIMITS.stringChars} value={el.text} live={live ? (text, opts) => patch({ text }, opts) : undefined}
+          {text && <Field label="Text" lang={lang} multiline takeFocus={takeFocus} maxLength={LIMITS.stringChars} value={el.text} live={live ? (text, opts) => patch({ text }, opts) : undefined}
             onCommit={(text, opts) => (onText ? onText(text, opts) : patch({ text }, opts))} />}
           {lookPart && (
             <>
@@ -178,7 +182,8 @@ function Fields({ el, theme, onRecolour, patch, onPieceField, onDelete, onBackTo
               <Field label="Size (pt)" type="number" min={4} max={200} step={1} value={String(el.sizePt)}
                 onCommit={(v) => { const n = num(v, 4, 200); if (n !== null) patch({ sizePt: n }) }} />
               <Field label="Colour" type="color" value={el.color} onCommit={(color) => patch({ color })} />
-              <Select<'left' | 'center' | 'right'> label="Align" value={el.align} options={[['left', 'Left'], ['center', 'Centre'], ['right', 'Right']]} onChange={(align) => patch({ align })} />
+              <TextStyle el={el} onLook={onTextLook} />
+              <Select<NonNullable<TextLookPatch['align']>> label="Align" value={el.justify ? 'justify' : el.align} options={[['left', 'Left'], ['center', 'Centre'], ['right', 'Right'], ['justify', 'Even edges']]} onChange={(align) => onTextLook({ align })} />
             </>
           )}
         </>
@@ -187,7 +192,7 @@ function Fields({ el, theme, onRecolour, patch, onPieceField, onDelete, onBackTo
         <>
           {lookPart && el.role !== 'crew-face' && <PhotoLook el={el} {...look} hideFrames={half} />}
           {text && el.frame === 'polaroid' && el.role !== 'crew-face' && (
-            <Field label="Caption" takeFocus={takeFocus} maxLength={LIMITS.stringChars} value={el.caption ?? ''} live={live ? (caption, opts) => patch({ caption }, opts) : undefined}
+            <Field label="Caption" lang={lang} takeFocus={takeFocus} maxLength={LIMITS.stringChars} value={el.caption ?? ''} live={live ? (caption, opts) => patch({ caption }, opts) : undefined}
               onCommit={(caption, opts) => patch({ caption }, opts)} />
           )}
           {el.role !== 'crew-face' && (!part || (lookPart && half)) && (
@@ -203,13 +208,13 @@ function Fields({ el, theme, onRecolour, patch, onPieceField, onDelete, onBackTo
       )}
       {el.type === 'stamp' && (
         <>
-          {text && <Field label="Stamp lines (one per line)" multiline takeFocus={takeFocus} maxLength={1000} value={el.lines.join('\n')} live={live ? (v, opts) => patch({ lines: stampLines(v) }, opts) : undefined}
+          {text && <Field label="Stamp lines (one per line)" lang={lang} multiline takeFocus={takeFocus} maxLength={1000} value={el.lines.join('\n')} live={live ? (v, opts) => patch({ lines: stampLines(v) }, opts) : undefined}
             onCommit={(v, opts) => patch({ lines: stampLines(v) }, opts)} />}
           {lookPart && <Field label="Colour" type="color" value={el.color} onCommit={(color) => patch({ color })} />}
         </>
       )}
-      {text && el.type === 'qr' && <QrFields el={el} patch={patch} takeFocus={takeFocus} />}
-      {text && el.type === 'piece' && <PieceFields el={el} onField={onPieceField} live={live} onColor={(color) => patch({ color })} />}
+      {text && el.type === 'qr' && <QrFields el={el} lang={lang} patch={patch} takeFocus={takeFocus} />}
+      {text && el.type === 'piece' && <PieceFields el={el} lang={lang} onField={onPieceField} live={live} onColor={(color) => patch({ color })} />}
       {lookPart && el.type === 'tape' && <Field label="Colour" type="color" value={el.color} onCommit={(color) => patch({ color })} />}
       {lookPart && el.type === 'doodle' && <DoodleColour el={el} theme={theme} onPick={onRecolour} />}
       {lookPart && !half && <Field label="Rotation (°)" type="number" min={-180} max={180} step={0.5} value={String(el.rotation)}
@@ -222,8 +227,25 @@ function Fields({ el, theme, onRecolour, patch, onPieceField, onDelete, onBackTo
   )
 }
 
+/** Bold and italic, of the whole box. */
+function TextStyle({ el, onLook }: { el: Extract<Element, { type: 'text' }>; onLook(l: TextLookPatch): void }) {
+  const id = useId(), why = useId()
+  const always = el.font === 'amatic'
+  return (
+    <div className="tb-editor__field">
+      <span id={id}>Style</span>
+      <div role="group" aria-labelledby={id} className="tb-editor__style">
+        <IconButton variant="secondary" label="Bold" title={always ? ALWAYS_BOLD : 'Bold (Ctrl/Cmd+B)'} icon={<Bold />} disabled={always} aria-describedby={always ? why : undefined}
+          aria-pressed={!always && !!el.bold} onClick={() => onLook({ bold: !el.bold })} />
+        <IconButton variant="secondary" label="Italic" title="Italic (Ctrl/Cmd+I)" icon={<Italic />} aria-pressed={!!el.italic} onClick={() => onLook({ italic: !el.italic })} />
+        {always && <span id={why} className="tb-hint">{ALWAYS_BOLD}</span>}
+      </div>
+    </div>
+  )
+}
+
 /** A code's Link and Caption: a link that cannot be a code is not saved, and the message shows until it is fixed. */
-function QrFields({ el, patch, takeFocus }: { el: QrEl; patch(p: Partial<Element>): void; takeFocus?: boolean }) {
+function QrFields({ el, lang, patch, takeFocus }: { el: QrEl; lang: string; patch(p: Partial<Element>): void; takeFocus?: boolean }) {
   const [bad, setBad] = useState(false)
   const msg = useId()
   return (
@@ -231,7 +253,7 @@ function QrFields({ el, patch, takeFocus }: { el: QrEl; patch(p: Partial<Element
       <Field label="Link" takeFocus={takeFocus} invalid={bad} describedBy={msg} value={el.url} onDraft={(v) => setBad(!cleanQrLink(v))}
         onCommit={(url) => { const p = qrPatch(el, { url }); if (!p) return false; patch(p) }} />
       {bad && <p id={msg} role="alert" className="tb-hint">{QR_LINK_MESSAGE}</p>}
-      <Field label="Caption" maxLength={QR_CAPTION_MAX} value={el.caption ?? ''}
+      <Field label="Caption" lang={lang} maxLength={QR_CAPTION_MAX} value={el.caption ?? ''}
         onCommit={(caption) => { const p = qrPatch(el, { caption }); if (p) patch(p) }} />
     </>
   )

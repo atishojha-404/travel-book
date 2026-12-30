@@ -17,6 +17,8 @@ export interface PieceFieldsProps {
   onColor(hex: string): void
   /** Each letter typed is applied at once (see Field). */
   live?: boolean
+  /** The book's language. */
+  lang?: string
 }
 
 const NONE = 'none'
@@ -30,7 +32,7 @@ const choiceOptions = (list: PieceChoice[]): SwatchOption<string>[] => [
   })),
 ]
 
-export function PieceFields({ el, onField, onColor, live }: PieceFieldsProps) {
+export function PieceFields({ el, onField, onColor, live, lang }: PieceFieldsProps) {
   return (
     <>
       {PIECE_FIELDS[el.kind].map(({ key, label }) => {
@@ -44,7 +46,7 @@ export function PieceFields({ el, onField, onColor, live }: PieceFieldsProps) {
         }
         return (
           <Field key={key} label={label} value={el.fields[key] ?? ''} maxLength={LIMITS.stringChars}
-            multiline={el.kind === 'postcard' && key === 'message'}
+            multiline={el.kind === 'postcard' && key === 'message'} lang={key === 'message' ? lang : undefined}
             className={el.kind === 'day' && key === 'distance' ? 'tb-editor__field--short' : undefined}
             onCommit={(v, opts) => onField(key, v, opts)} live={live ? (v, opts) => onField(key, v, opts) : undefined} />
         )

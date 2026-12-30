@@ -1,11 +1,19 @@
 import type { Element } from '../../core/model'
 import { fill } from './common'
 import { LABEL, LINE_HEIGHT, PT_TO_MM } from '../../core/style'
+import { OUTLINE_EM, boldKind, justifies } from '../../core/textLook'
 import { FONT_STACK } from './fonts'
 
 type Text = Extract<Element, { type: 'text' }>
 
-export const textCss = (el: Pick<Text, 'font' | 'sizePt' | 'color' | 'align'>, scale: number) => ({
+/** Bold by the font's own bold letters or by an outline (see boldKind), never by the browser's own thickening. */
+const boldCss = (el: Pick<Text, 'font' | 'color' | 'bold'>) => {
+  const kind = boldKind(el.font, el.bold)
+  return kind === 'weight' ? { fontWeight: 700 } : kind === 'outline' ? { fontWeight: 400, WebkitTextStroke: `${OUTLINE_EM}em ${el.color}` } : {}
+}
+
+type Look = Pick<Text, 'font' | 'sizePt' | 'color' | 'align'> & Partial<Pick<Text, 'text' | 'bold' | 'italic' | 'justify'>>
+export const textCss = (el: Look, scale: number) => ({
   fontFamily: FONT_STACK[el.font],
   fontSize: el.sizePt * PT_TO_MM * scale,
   color: el.color,
@@ -13,6 +21,11 @@ export const textCss = (el: Pick<Text, 'font' | 'sizePt' | 'color' | 'align'>, s
   lineHeight: LINE_HEIGHT,
   whiteSpace: 'pre-wrap' as const,
   overflowWrap: 'anywhere' as const,
+  ...boldCss(el),
+  // No font here has an italic: the browser slants the letters, which theme.css turns off for the app.
+  ...(el.italic ? { fontStyle: 'italic', fontSynthesis: 'style' } : {}),
+  // Between words only, as in the PDF: Chromium would also widen the room beside emoji and signs.
+  ...(justifies({ ...el, text: el.text ?? '' }) ? { textAlign: 'justify' as const, textJustify: 'inter-word' as const } : {}),
 })
 
 /** The paper label of a line an export adds to a cover, as the PDF draws it. */

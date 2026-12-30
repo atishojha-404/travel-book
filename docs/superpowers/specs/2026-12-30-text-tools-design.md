@@ -17,7 +17,7 @@ Everything else here is a call made while designing.
 **Any text box** (panel, and the look drawer on phones):
 
 - A row "Style" with two on/off buttons, **B** (Bold) and *I* (Italic). Ctrl/Cmd+B and Ctrl/Cmd+I do the same while one
-  text box is selected or being typed in.
+  text box is selected or being typed in (on a Mac only Cmd, as Ctrl+B moves the cursor there).
 - "Align" gains a fourth choice, **Even edges**: both edges straight, the last line of each paragraph from the left.
 - In Amatic SC, which only exists in bold, the B button is off and says "Amatic SC is always bold".
 - Each is one undo step. All show while typing in place, and print as they look.
@@ -32,7 +32,8 @@ outside corner. Left off the covers, and where something lies there."
 - The PDF breaks lines where the screen does, in every combination of font, bold, italic and even edges.
 - No new downloads: only the font files already in the app.
 - Books saved before this open, look and print exactly as they did.
-- A book saved with this still opens in an older copy of the app, which only leaves the new looks out.
+- A book saved with this still opens in an older copy of the app, which leaves the new looks out. If the older copy then
+  saves it, the texts keep their looks but the page numbers tick is lost; older copies can't be changed.
 
 Not included: styling single words; bold or italic for captions, stamps, travel pieces, QR captions, the spine, or the
 lines an export adds to a cover; styling several selected boxes at once; choosing the place, look or first number of page
@@ -56,10 +57,13 @@ A text element gains `bold?: true`, `italic?: true` and `justify?: true`; each i
 app throws away a text whose `align` it does not know. On reading, a value other than `true` is dropped, and so is
 `justify` beside another alignment.
 
-The book gains `pageNumbers?: true`, read the same way.
+The book gains `pageNumbers?: true`, read the same way. It joins the list of the book's known keys in `serialize.ts`,
+without which it would be lost on saving.
 
-They are kept and lost exactly where a font chosen by hand is: copy, duplicate, a change of style, language or cover
-design, and a rebuild. A saved look carries neither these nor the page numbers.
+They are kept and lost where a font chosen by hand is: copy, duplicate, a change of style, language or cover design, and
+a rebuild. The back cover knows its own lines by their font and colour, so `isAppLine` must also count a line with any of
+the three as the owner's, or a change of design would delete it or make it plain. A saved look carries neither these nor
+the page numbers.
 
 ### Bold
 
@@ -72,8 +76,10 @@ design, and a rebuild. A saved look carries neither these nor the page numbers.
   Kalam are outlined like the rest. For the others, borrowed letters use Kalam Bold.
 - Letters the device draws use the same weight or outline through the canvas. Emoji are never outlined.
 
-Measured in Chromium: real bold is 1% to 6% wider than regular, and the outline changes no widths. Where the app
-estimates whether words fit, bold counts as 6% wider. Pressing B moves or resizes nothing else, as with a change of font.
+Measured in Chromium: real bold runs from 2% narrower to 8% wider than regular, and the outline changes no widths. Where
+the app estimates whether words fit, bold counts as 8% wider. Pressing B moves or resizes nothing else, as with a change
+of font. The covers know their own title, dates and lines by the size the app would have given them, so they accept the
+size for plain and for bold, as they do for two fonts now. A long title made bold is then still fitted to a new name.
 
 ### Italic
 
@@ -87,21 +93,33 @@ Lines are broken as for left alignment. Then in each line except the last of its
 among its spaces. A line without spaces stays at the left. A text with right-to-left letters, or with scripts written
 without spaces (Chinese, Japanese, Thai and others), is drawn from the left on screen and in the PDF alike, since
 browsers stretch those differently; the choice is still saved. Korean has spaces, but is treated the same way, for one
-simple rule.
+simple rule. So is a text with a tab.
+
+Chromium also widens the room beside emoji and signs such as ★ and †. `text-justify: inter-word`, on the page and in the
+typing box, stops that. In a browser that does not know it, words in a line with such a sign may sit slightly elsewhere on
+screen than in the PDF; the lines still break in the same places. A no-break space is not stretched.
 
 ### Page numbers
 
 - **Where:** the bottom outside corner, inside the safe area: left on left-hand pages, right on right-hand pages.
 - **Look:** 9 pt times the font's usual factor, in the style's body font, in the ink the style uses for body text.
-- **Which number:** the page's place in the file, the front cover being 1. This matches "Page 7" in the editor and in
-  the print check. Every volume of a split book starts again at 1, as each is a book of its own.
-- **Left off:** the front and back cover; a page whose paper is a photo; and a page where any element's box, turned as it
+- **Which number:** the one the editor and the print check call the page by, the front cover being 1. Every volume of a
+  split book starts again at 1, as each is a book of its own. The number and the side are settled for each page of a copy
+  or volume before a printer's file is put together, and go with the page. They are never taken from its place in the
+  file: some printers' files have a blank after the cover, which would make every number one too high and put it at the
+  fold.
+- **Left off:** the front and back cover; the blank pages a printer's file has in their place or adds to reach the
+  printer's least number of pages; a page whose paper is a photo; and a page where any element's box, turned as it
   is, touches the number's place. In automatic layouts of 60 photos that corner was free on 21 of 26 pages of an 8 inch
   square book and on all 26 in A4, A5 and A4 landscape.
 - It is not an element: it can't be selected, moved or deleted, and is worked out when a page is drawn. One function
   gives its text, box, font, size and colour, or nothing, for the screen and the PDF. So it is right after pages move.
-- It shows wherever a page of the book is shown or printed: editor, page view, previews, PDF, booklet, inside file for a
-  print shop, and flipbook. The page previews in the Crew screen show it as the PDF would.
+- It shows in the editor, All pages, the PDF, the booklet, a printer's inside file and the flipbook. The small previews in
+  Book style and on the Crew screen leave it out: those pages are made for the preview and have no place in the book.
+- All pages redraws a small page only when something it shows has changed, so its number counts as that while page numbers
+  are on.
+- It keeps to the book's own safe margin. When that is smaller than the chosen printer asks for, the printer check says
+  that the page numbers are nearer the edge than the printer wants.
 
 ### Spelling
 
@@ -117,6 +135,9 @@ under test has no dictionary, so this is checked by hand in a real browser.
 - A bold, an outlined and a slanted word compared as pictures, screen against PDF.
 - Even edges: last lines, single-word lines, blank lines, several spaces together, right-to-left and Japanese text.
 - Saving: old files unchanged, bad values dropped, a new book still passing the checks of the version before this.
-- Page numbers: sides, covers, covered corner, photo paper, moved pages, volumes, friends' copies, booklet.
-- Buttons and shortcuts with keyboard, in the panel and in the phone drawer; one undo step each.
+- Page numbers: sides, covers, covered corner, photo paper, moved pages (also in All pages), volumes, friends' copies,
+  booklet, and the files for Prodigi and WhiteWall, which add blanks.
+- A long bold title is refitted when the book is renamed; bold lines on the back cover survive a look and a new design.
+- Buttons and shortcuts: with a box selected, while typing on the page, and in the panel's and the phone drawer's text
+  field, but not in a photo caption. One undo step each, apart from the words being typed.
 - Everything offline, as now.

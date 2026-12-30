@@ -2,8 +2,9 @@
 // the glyph outlines become SVG path strings, drawn as vector paths. No font is embedded in the PDF.
 // Path units are pt, y down, origin at the left end of the baseline.
 import * as hb from 'harfbuzzjs'
-import { graphemes, isEastAsian, isEmoji } from '../graphemes'
+import { graphemes, isEastAsian, isEmoji, isRightToLeft } from '../graphemes'
 import { LINE_HEIGHT } from '../style'
+import { mayBreak } from './lineBreaks'
 
 interface HbFont {
   font: hb.Font
@@ -13,26 +14,31 @@ interface HbFont {
   glyphs: Map<number, hb.SvgPathCommand[]>
 }
 
-const fontCache = new WeakMap<ArrayBuffer, HbFont>()
+/** The weights a text is drawn in; a file with only one is that one in both. */
+type Weight = 400 | 700
+/** By file and weight: a shaped font keeps the weight it was given, and its glyphs' outlines. */
+const fontCache = new WeakMap<ArrayBuffer, Map<Weight, HbFont>>()
 
-function hbFont(data: ArrayBuffer): HbFont {
-  let f = fontCache.get(data)
+function hbFont(data: ArrayBuffer, weight: Weight = 400): HbFont {
+  let byWeight = fontCache.get(data)
+  if (!byWeight) fontCache.set(data, byWeight = new Map())
+  let f = byWeight.get(weight)
   if (!f) {
     const face = new hb.Face(new hb.Blob(data))
     const font = new hb.Font(face)
-    // Match CSS, which draws a variable font at weight 400 (Nunito's own default is 200).
+    // Match CSS, which draws a variable font at the weight it is asked for (Nunito's own default is 200).
     const wght = face.getAxisInfos().wght
-    if (wght && wght.min <= 400 && wght.max >= 400) font.setVariations([new hb.Variation('wght', 400)])
+    if (wght && wght.min <= weight && wght.max >= weight) font.setVariations([new hb.Variation('wght', weight)])
     const ext = font.hExtents()
     f = { font, upem: face.upem, ascender: ext.ascender, descender: Math.abs(ext.descender), glyphs: new Map() }
-    fontCache.set(data, f)
+    byWeight.set(weight, f)
   }
   return f
 }
 
 /** Ascent and descent of a font as fractions of the em. */
-export function fontMetrics(data: ArrayBuffer): { ascent: number; descent: number } {
-  const f = hbFont(data)
+export function fontMetrics(data: ArrayBuffer, weight?: 700): { ascent: number; descent: number } {
+  const f = hbFont(data, weight)
   return { ascent: f.ascender / f.upem, descent: f.descender / f.upem }
 }
 
@@ -48,7 +54,7 @@ export interface GlyphRun { text: string; font: ArrayBuffer; glyphs: ShapedGlyph
  * Splits text into runs by font (Devanagari, or anything `primary` has no glyph for, goes to
  * `fallback`) and shapes each run. Glyph values are in font units.
  */
-export function glyphRuns(text: string, primary: ArrayBuffer, fallback?: ArrayBuffer): GlyphRun[] {
+export function glyphRuns(text: string, primary: ArrayBuffer, fallback?: ArrayBuffer, weight?: 700): GlyphRun[] {
   const runs: { text: string; font: ArrayBuffer }[] = []
   const p = hbFont(primary)
   for (const ch of text) {
@@ -64,7 +70,7 @@ export function glyphRuns(text: string, primary: ArrayBuffer, fallback?: ArrayBu
     else runs.push({ text: ch, font })
   }
   return runs.map((r) => {
-    const f = hbFont(r.font)
+    const f = hbFont(r.font, weight)
     const buf = new hb.Buffer()
     buf.addText(r.text)
     buf.guessSegmentProperties()
@@ -81,14 +87,14 @@ export function glyphRuns(text: string, primary: ArrayBuffer, fallback?: ArrayBu
 
 // ---- Letters neither font has --------------------------------------------------------------------
 
+/** How the letters are drawn: `weight` 700 for the bold of a variable font, `slant` for how far italics lean to the right per unit up. */
+export interface LetterShape { weight?: 700; slant?: number }
 /** The fonts of a text: the chosen one, Kalam behind it, and the device's own for the letters both lack (their widths, in em). */
-export interface TextFonts { primary: ArrayBuffer; fallback?: ArrayBuffer; device?: { width(text: string): number } }
+export interface TextFonts extends LetterShape { primary: ArrayBuffer; fallback?: ArrayBuffer; device?: { width(text: string): number } }
 
-/** Letters written right to left. */
-const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u
 /** Whether a text is only right-to-left words: turned round whole, as HarfBuzz does it, they are in order. */
 const ONLY_RTL = /^[\u0590-\u05ff\ufb1d-\ufb4f]([\u0590-\u05ff\ufb1d-\ufb4f ]*[\u0590-\u05ff\ufb1d-\ufb4f])?$/u
-export const isRightToLeft = (text: string): boolean => RTL.test(text)
+export { isRightToLeft }
 /** An emoji asked for as a picture rather than a letter: the device's, as on screen, also when a font has the letter. */
 const AS_EMOJI = /\p{Emoji}\ufe0f/u
 /** A tab or an odd space without a glyph: nothing to see, and no letter. */
@@ -120,7 +126,7 @@ const isDevices = (g: string, primary: ArrayBuffer, fallback: ArrayBuffer): bool
  * other words or signs, which only the device puts in order.
  */
 const isWhole = (line: string, primary: ArrayBuffer, fallback: ArrayBuffer): boolean =>
-  RTL.test(line) && !(ONLY_RTL.test(line) && !graphemes(line).some((g) => lacks(g, primary, fallback)))
+  isRightToLeft(line) && !(ONLY_RTL.test(line) && !graphemes(line).some((g) => lacks(g, primary, fallback)))
 /** Whether the device draws some of `text`: only then is it asked. */
 export const needsDevice = (text: string, { primary, fallback = primary }: TextFonts): boolean =>
   !/^[\x20-\x7e\n]*$/.test(text)
@@ -168,6 +174,24 @@ function breakParts(word: string): string[] {
   return parts
 }
 
+/** The parts of a line's text it may be broken between on screen, each with the spaces after it. */
+function screenParts(para: string): string[] {
+  const parts: string[] = []
+  for (const [word] of para.matchAll(/[^ ]+| +/g)) {
+    if (word[0] === ' ') { parts.push((parts.pop() ?? '') + word); continue }
+    // Only the browser knows the words of some languages; within them a line ends nowhere else.
+    const units = NO_SPACES.test(word) ? breakParts(word).flatMap((p) => (NO_SPACES.test(p) ? [p] : graphemes(p))) : graphemes(word)
+    let part = ''
+    units.forEach((u, i) => {
+      const a = units[i - 1]
+      if (i && (NO_SPACES.test(a) || NO_SPACES.test(u) ? !NOT_FIRST.test(u) && !NOT_LAST.test(a) : mayBreak(units[i - 2] ?? '', a, u))) { parts.push(part); part = '' }
+      part += u
+    })
+    parts.push(part)
+  }
+  return parts
+}
+
 const num = (v: number) => {
   const r = Math.round(v * 1000) / 1000
   return Object.is(r, -0) ? '0' : String(r)
@@ -179,11 +203,14 @@ export interface ShapedText { d: string; width: number; /** Only when the device
 
 /**
  * Shaped glyph outlines of one line of text as an SVG path (pt, y down, baseline at y = 0). With `device`, the letters
- * neither font has are left out of it and listed in `pics`; without, they are boxes.
+ * neither font has are left out of it and listed in `pics`; without, they are boxes. Each space, no-break ones too, is `space`
+ * (pt) wider.
  */
-export function shapeToPath(text: string, font: ArrayBuffer, sizePt: number, fallback?: ArrayBuffer, device?: TextFonts['device']): ShapedText {
+export function shapeToPath(
+  text: string, font: ArrayBuffer, sizePt: number, fallback?: ArrayBuffer, device?: TextFonts['device'], shape: LetterShape = {}, space = 0,
+): ShapedText {
   const fonts = { primary: font, fallback }
-  if (!device || !needsDevice(text, fonts)) return outline(text, font, sizePt, fallback, 0)
+  if (!device || !needsDevice(text, fonts)) return outline(text, font, sizePt, fallback, 0, shape, space)
   const pics: DevicePart[] = []
   let d = '', pen = 0
   for (const run of splitRuns(text, fonts)) {
@@ -192,7 +219,7 @@ export function shapeToPath(text: string, font: ArrayBuffer, sizePt: number, fal
       pics.push({ text: run.text, x: pen, width })
       pen += width
     } else {
-      const o = outline(run.text, font, sizePt, fallback, pen)
+      const o = outline(run.text, font, sizePt, fallback, pen, shape, space)
       d += o.d
       pen = o.width
     }
@@ -200,23 +227,31 @@ export function shapeToPath(text: string, font: ArrayBuffer, sizePt: number, fal
   return { d, width: pen, pics }
 }
 
+/** The spaces that even edges make wider, as browsers do: no line ends at a no-break one, but it takes its share. */
+const SPACES = /[ \u00a0]/
+
 /** The outlines with the pen starting at `pen`; `width` is where it ends. */
-function outline(text: string, font: ArrayBuffer, sizePt: number, fallback: ArrayBuffer | undefined, pen: number): ShapedText {
+function outline(text: string, font: ArrayBuffer, sizePt: number, fallback: ArrayBuffer | undefined, pen: number, { weight, slant = 0 }: LetterShape, space: number): ShapedText {
   const parts: string[] = []
-  for (const run of glyphRuns(text, font, fallback)) {
-    const f = hbFont(run.font)
+  for (const run of glyphRuns(text, font, fallback, weight)) {
+    const f = hbFont(run.font, weight)
     const s = sizePt / f.upem
-    for (const g of run.glyphs) {
+    for (const [k, g] of run.glyphs.entries()) {
       let cmds = f.glyphs.get(g.id)
       if (!cmds) { cmds = f.font.glyphToJson(g.id); f.glyphs.set(g.id, cmds) }
       const ox = pen + g.xOffset * s, oy = g.yOffset * s
       for (const c of cmds) {
         const v = c.values
         const pts: string[] = []
-        for (let i = 0; i + 1 < v.length; i += 2) pts.push(`${num(ox + v[i] * s)},${num(-(oy + v[i + 1] * s))}`)
+        for (let i = 0; i + 1 < v.length; i += 2) {
+          const up = oy + v[i + 1] * s
+          pts.push(`${num(ox + v[i] * s + up * slant)},${num(-up)}`)
+        }
         parts.push(c.type + pts.join(' '))
       }
       pen += g.xAdvance * s
+      // Once for a space, also when a mark on it is a glyph of its own.
+      if (space && SPACES.test(run.text[g.cluster]) && run.glyphs[k + 1]?.cluster !== g.cluster) pen += space
     }
   }
   return { d: parts.join(''), width: pen }
@@ -234,24 +269,47 @@ export interface TextLayout {
 /**
  * Word-wraps text to `widthPt` with shaped advances, like the editor's CSS (pre-wrap, overflow-wrap:
  * anywhere): explicit newlines break, words wrap at spaces, a word longer than the line is split. Text the device draws
- * some of also breaks where its script does without spaces.
+ * some of also breaks where its script does without spaces. `justify` breaks as `left` does; then the spaces of each line
+ * but a paragraph's last share the room left over. Which texts may have that is for `justifies` (textLook.ts) to say.
+ * `wrap` 'screen', which `justify` always has, breaks where the browser does, so also after a hyphen or beside a long dash,
+ * and keeps the spaces a paragraph starts with. It is for the texts with a look of their own: a plain one breaks at spaces
+ * only, as it always did, or books made before would print differently.
  */
 export function layoutText(
   text: string, fonts: TextFonts, sizePt: number, widthPt: number,
-  align: 'left' | 'center' | 'right', lineHeight = LINE_HEIGHT, wrap = true,
+  align: 'left' | 'center' | 'right' | 'justify', lineHeight = LINE_HEIGHT, wrap: boolean | 'screen' = align === 'justify' ? 'screen' : true,
 ): TextLayout {
   const measure = new Map<string, ShapedText>()
   const shape = (t: string) => {
     let r = measure.get(t)
-    if (!r) { r = shapeToPath(t, fonts.primary, sizePt, fonts.fallback, fonts.device); measure.set(t, r) }
+    if (!r) { r = shapeToPath(t, fonts.primary, sizePt, fonts.fallback, fonts.device, fonts); measure.set(t, r) }
     return r
   }
   const fits = (t: string) => shape(t).width <= widthPt + 1e-6
+  /** A line that is broken off, as it is seen: without its last spaces, and with a hyphen where a soft one, as in pasted text, takes effect. */
+  const ending = (t: string) => t.replace(/ +$/, '').replace(/\u00ad$/, hbFont(fonts.primary).font.nominalGlyph(0x2010) === undefined ? '$&-' : '$&\u2010')
   const byScript = fonts.device && needsDevice(text, fonts)
   const out: string[] = []
+  /** The lines that end a paragraph. */
+  const ends = new Set<number>()
   for (const para of text.split('\n')) {
     if (!wrap) { out.push(para); continue }
     let line = ''
+    if (wrap === 'screen') {
+      // The spaces a line ends with hang past its edge, and never make another line.
+      const holds = (t: string) => fits(ending(t))
+      for (const part of screenParts(para)) {
+        if (holds(line + part)) { line += part; continue }
+        if (line) out.push(ending(line))
+        line = ''
+        if (holds(part)) { line = part; continue }
+        for (const g of graphemes(part)) {
+          if (line && !holds(line + g)) { out.push(ending(line)); line = g } else line += g
+        }
+      }
+      ends.add(out.push(line) - 1)
+      continue
+    }
     for (const word of para.split(' ')) for (const [i, part] of (byScript ? breakParts(word) : [word]).entries()) {
       const cand = line ? `${line}${i ? '' : ' '}${part}` : part
       if (fits(cand)) { line = cand; continue }
@@ -266,14 +324,20 @@ export function layoutText(
     out.push(line)
   }
   const lh = sizePt * lineHeight
-  const m = fontMetrics(fonts.primary)
+  const m = fontMetrics(fonts.primary, fonts.weight)
   const baseline = (lh - (m.ascent + m.descent) * sizePt) / 2 + m.ascent * sizePt
   return {
     lineHeight: lh,
     baseline,
-    lines: out.map((t) => {
-      const { d, width, pics } = shape(t)
-      const x = align === 'left' ? 0 : align === 'right' ? widthPt - width : (widthPt - width) / 2
+    lines: out.map((t, i) => {
+      let { d, width, pics } = shape(t)
+      if (align === 'justify' && !ends.has(i)) {
+        const n = [...t].filter((ch) => SPACES.test(ch)).length, room = widthPt - width
+        if (n && room > 0) ({ d, width, pics } = shapeToPath(t, fonts.primary, sizePt, fonts.fallback, fonts.device, fonts, room / n))
+      }
+      // Spaces at the end that go past the edge hang there on screen, and don't push the words out at the other side.
+      const taken = wrap === 'screen' && width > widthPt && t.endsWith(' ') ? Math.max(widthPt, shape(t.replace(/ +$/, '')).width) : width
+      const x = align === 'left' || align === 'justify' ? 0 : align === 'right' ? widthPt - taken : (widthPt - taken) / 2
       return { text: t, d, width, x, ...(pics ? { pics } : {}) }
     }),
   }

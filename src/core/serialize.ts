@@ -35,7 +35,7 @@ export interface ToJsonOptions { savedAt?: string; userStickerData?: Record<stri
 // ---- writing ---------------------------------------------------------------------------------------
 
 const TOP_ORDER = [
-  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'cover', 'backCover', 'trim', 'bleed', 'safe', 'gutterSafe', 'copyNameOnCover', 'printShop', 'homePrint', 'printer', 'pageLook', 'lang', 'langReady', 'keepHome', 'choosing', 'folders',
+  'version', 'savedAt', 'title', 'author', 'dateRange', 'theme', 'cover', 'backCover', 'trim', 'bleed', 'safe', 'gutterSafe', 'copyNameOnCover', 'printShop', 'homePrint', 'printer', 'pageLook', 'lang', 'langReady', 'keepHome', 'pageNumbers', 'choosing', 'folders',
   'photos', 'picks', 'crew', 'pages', 'cameraOffsetsMin', 'userStickers', 'userStickerData',
 ]
 const FIRST = ['id', 'type', 'kind']
@@ -245,6 +245,11 @@ function readElement(e: unknown): Record<string, unknown> | null {
   if (e.type === 'text' && !isStr(e.noteBy)) delete out.noteBy
   if (e.type === 'text' && !isStr(e.block)) delete out.block
   if (e.type === 'text' && !(inList(BACK_PARTS, e.part) && inList(['back-blurb', 'back-line'], e.role))) delete out.part
+  if (e.type === 'text') {
+    if (e.bold !== true) delete out.bold
+    if (e.italic !== true) delete out.italic
+    if (e.justify !== true || e.align !== 'left') delete out.justify
+  }
   if (e.type === 'text') { out.text = clip(e.text as string); out.sizePt = clamp(e.sizePt as number, SIZE_PT_LIMITS[0], SIZE_PT_LIMITS[1]) }
   if (e.type === 'qr') {
     out.url = cleanQrLink(e.url as string)
@@ -584,12 +589,13 @@ export function parseProject(text: string): Project {
   const pageLook = cleanPageLook(raw.pageLook)
   if (pageLook) book.pageLook = pageLook
   else delete book.pageLook
-  // An unknown language loads as English; langReady and keepHome are only ever true.
+  // An unknown language loads as English; langReady, keepHome and pageNumbers are only ever true.
   const lang = bookLang(raw.lang)
   if (lang) book.lang = lang
   else delete book.lang
   if (raw.langReady !== true) delete book.langReady
   if (raw.keepHome !== true) delete book.keepHome
+  if (raw.pageNumbers !== true) delete book.pageNumbers
   const choosing = cleanChoosing(raw.choosing)
   if (choosing) book.choosing = choosing
   else delete book.choosing

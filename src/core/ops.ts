@@ -72,6 +72,26 @@ export const updateElement = (pageId: string, elId: string, patch: Partial<Eleme
   return 'text' in patch ? refitWords(b, out) : out
 }
 
+/** What setTextLook changes; what is left out stays. */
+export interface TextLookPatch { bold?: boolean; italic?: boolean; align?: 'left' | 'center' | 'right' | 'justify' }
+/** Make a whole text box bold or italic, or align it. Nothing is moved or resized; what is off has no key, and what is so already returns the same book. */
+export const setTextLook = (pageId: string, elId: string, look: TextLookPatch): Op => b =>
+  withPage(b, pageId, p => {
+    const i = p.elements.findIndex(e => e.id === elId), el = p.elements[i]
+    if (el?.type !== 'text') return p
+    const next = { ...el }
+    for (const k of ['bold', 'italic'] as const) {
+      if (look[k]) next[k] = true
+      else if (look[k] === false) delete next[k]
+    }
+    if (look.align === 'justify') { next.align = 'left'; next.justify = true }
+    else if (look.align) { next.align = look.align; delete next.justify }
+    if ((['bold', 'italic', 'align', 'justify'] as const).every(k => next[k] === el[k])) return p
+    const elements = p.elements.slice()
+    elements[i] = next
+    return { ...p, elements }
+  })
+
 /** Set one text field of a piece, or remove it when `value` is ''. A key the piece's kind does not have is ignored. */
 export const setPieceField = (pageId: string, elId: string, key: string, value: string): Op => b =>
   withPage(b, pageId, p => {
@@ -429,6 +449,14 @@ export const setKeepHome = (on: boolean): Op => b => {
   if ((b.keepHome === true) === on) return b
   if (on) return { ...b, keepHome: true }
   const { keepHome: _drop, ...rest } = b
+  return rest
+}
+
+/** Whether the pages show their numbers; off removes the key. */
+export const setPageNumbers = (on: boolean): Op => b => {
+  if ((b.pageNumbers === true) === on) return b
+  if (on) return { ...b, pageNumbers: true }
+  const { pageNumbers: _drop, ...rest } = b
   return rest
 }
 

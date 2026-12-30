@@ -2,6 +2,7 @@
 // (loaded only here), cropped to the trim and joined into spreads, then written as one flipbook HTML file or a zip
 // of spread JPEGs. Everything stays on this machine; pdf.js and its worker come from the app's own files.
 import './oldBrowsers'
+import { pageMarks } from '../core/layout/pageNumbers'
 import type { Book } from '../core/model'
 import { mmToPt } from '../core/units'
 import { buildPdf, fileNameFor, pagesForCopy, zipWriter, type ExportDeps } from '../core/pdf/export'
@@ -174,7 +175,7 @@ export async function makeShare(
   onProgress({ done, total })
   try {
     const pdf = await buildPdf(book, { quality: 'screen', coverMode: 'same-pdf', perPerson: false, includePlainCopy: true }, runDeps, null,
-      { pages, signal, onPage: tick })
+      { pages, marks: pageMarks(book, pages), signal, onPage: tick })
     if (signal?.aborted) throw abortError()
     const renderer = await (opts.openRenderer ?? openPdfRenderer)(pdf, book, signal)
     try {

@@ -7,16 +7,19 @@ import type { FontId } from '../model'
 /** A run of letters as the device draws it: straight RGBA pixels, `left` from the pen to the picture and `baseline` from its top (px). Nothing to see: no pixels. */
 export interface LetterPicture { rgba: Uint8ClampedArray; w: number; h: number; left: number; baseline: number }
 
-/** The device's own fonts, through the font list the editor shows a text in. */
+/** A bold or italic text's letters: the bold `weight`, or an `outline` so wide (em) around the usual ones, never around emoji. */
+export interface LetterLook { weight?: 700; outline?: number; italic?: true }
+
+/** The device's own fonts, through the font list the editor shows a text in; `look` only for a text that has one. */
 export interface DeviceLetters {
   /** Loads what `text` needs; false when the device can't draw here. To be waited for before the others are used. */
-  ready(text: string, font: FontId): Promise<boolean>
+  ready(text: string, font: FontId, look?: LetterLook): Promise<boolean>
   /** The width of `text` on one line (em). */
-  width(text: string, font: FontId): number
+  width(text: string, font: FontId, look?: LetterLook): number
   /** `text` in `color` at `px` pixels per em; null when it can't. */
-  draw(text: string, font: FontId, px: number, color: string): LetterPicture | null
+  draw(text: string, font: FontId, px: number, color: string, look?: LetterLook): LetterPicture | null
   /** Whether the device itself has no letter for some of `text`. */
-  lacks(text: string, font: FontId): boolean
+  lacks(text: string, font: FontId, look?: LetterLook): boolean
 }
 
 /** Print sharpness of the pictures. */
@@ -79,8 +82,13 @@ export class DeviceFailed extends Error {}
 export function askDevice<T>(ask: () => T): T {
   try { return ask() } catch (e) { throw new DeviceFailed(String(e)) }
 }
-export function deviceWidth(device: DeviceLetters, text: string, font: FontId): number {
-  const w = askDevice(() => device.width(text, font))
+/** The look as a last argument, or none: a plain text asks as it always did. */
+export const withLook = (look?: LetterLook): [] | [LetterLook] => (look ? [look] : [])
+/** A look as part of a cache's key; nothing for a plain text. */
+export const lookKey = (look?: LetterLook): string => (look ? `${look.weight ?? ''}/${look.outline ?? ''}/${look.italic ?? ''}` : '')
+
+export function deviceWidth(device: DeviceLetters, text: string, font: FontId, look?: LetterLook): number {
+  const w = askDevice(() => device.width(text, font, ...withLook(look)))
   if (typeof w !== 'number' || !Number.isFinite(w) || w < 0) throw new DeviceFailed(`no width for ${text}`)
   return w
 }
@@ -88,22 +96,22 @@ export function deviceWidth(device: DeviceLetters, text: string, font: FontId): 
 const isPicture = (p: LetterPicture): boolean =>
   [p.w, p.h].every((v) => Number.isInteger(v) && v >= 0) && Number.isFinite(p.left) && Number.isFinite(p.baseline) && p.rgba.length === 4 * p.w * p.h
 
-export interface LettersAt { text: string; font: FontId; sizePt: number; color: string; opacity: number; x: number; y: number }
+export interface LettersAt { text: string; font: FontId; sizePt: number; color: string; opacity: number; look?: LetterLook; x: number; y: number }
 
 /**
- * Makes a run of the device's letters for the pen at (x, y) on the baseline (pt, y up), once per text, font, size and
- * colour in `cache` and once in each document, and gives what puts it on `page`. Nothing is on the page before that;
+ * Makes a run of the device's letters for the pen at (x, y) on the baseline (pt, y up), once per text, font, look, size
+ * and colour in `cache` and once in each document, and gives what puts it on `page`. Nothing is on the page before that;
  * a DeviceFailed when the device could not.
  */
 export async function makeLetters(doc: PDFDocument, page: PDFPage, cache: LetterCache, device: DeviceLetters, at: LettersAt): Promise<() => void> {
-  const { text, font, sizePt, color, opacity } = at
-  const key = [font, sizePt.toFixed(3), color, opacity, text].join('|')
+  const { text, font, sizePt, color, opacity, look } = at
+  const key = [font + lookKey(look), sizePt.toFixed(3), color, opacity, text].join('|')
   let made = cache.get(key)
   if (!made) {
     made = (async () => {
-      const width = Math.max(1, deviceWidth(device, text, font))
+      const width = Math.max(1, deviceWidth(device, text, font, look))
       const px = Math.min((sizePt / 72) * LETTER_DPI, Math.sqrt(LETTER_MAX_PX / (width * TALL)), LETTER_MAX_SIDE / width)
-      const p = device.draw(text, font, px, color)
+      const p = device.draw(text, font, px, color, ...withLook(look))
       if (!p || !isPicture(p)) return null
       return { w: p.w / px, h: p.h / px, left: p.left / px, baseline: p.baseline / px, px: { w: p.w, h: p.h }, ...split(p, color, opacity) }
     })().catch(() => null)

@@ -12,6 +12,7 @@ import { markUsed } from './model'
 import { deletePage, insertIndex, insertPagesAfter, type Op } from './ops'
 import { paperBase } from './paper'
 import { STYLES, fadeInk, stylePaper } from './styles'
+import { widerBy } from './textLook'
 import { safeBox } from './units'
 import { sunLabel } from './sun'
 
@@ -221,8 +222,8 @@ function restack(b: Book, pageId: string, lead: Block[] | null): Book {
   const s = safeBox(b, sideOf(b, pageId))
   const gem = glyphEmFor(b)
   const elH = (e: TextEl, pt: number) => (e.role === 'prompt'
-    ? estimateTextHeightMm(e.text, pt - PROMPT_SMALLER, s.w, gem)
-    : Math.max(estimateTextHeightMm(e.text, pt, s.w, gem), lineMm(pt, s.w, gem)))
+    ? estimateTextHeightMm(e.text, pt - PROMPT_SMALLER, s.w, gem * widerBy(e))
+    : Math.max(estimateTextHeightMm(e.text, pt, s.w, gem * widerBy(e)), lineMm(pt, s.w, gem)))
   const blockH = (k: Block, pt: number) => k.els.reduce((sum, e, i) => sum + (i ? INNER_GAP_MM : 0) + elH(e, pt), 0)
   const stackH = (ks: Block[], pt: number) => ks.reduce((sum, k, i) => sum + (i ? GAP_MM : 0) + blockH(k, pt), 0)
 
@@ -237,7 +238,7 @@ function restack(b: Book, pageId: string, lead: Block[] | null): Book {
     const answer = first.els.find((e) => e.role === 'prompt-answer')
     const heads = first.els.filter((e) => e !== answer)
     const cap = s.h - heads.reduce((sum, e) => sum + elH(e, MIN_PT) + INNER_GAP_MM, 0)
-    const parts = answer ? splitNote(answer.text, '', cap, s.w, gem) : []
+    const parts = answer ? splitNote(answer.text, '', cap, s.w, gem * widerBy(answer)) : []
     if (answer && parts.length > 1) {
       const more = parts.slice(1).map((t): Block => {
         const key = crypto.randomUUID()

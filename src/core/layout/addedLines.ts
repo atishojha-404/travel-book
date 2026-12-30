@@ -11,6 +11,7 @@ import type { Book, Box, Element, FontId, Page } from '../model'
 import { BAND_FRACTION, paperSpec, type PaperSpec } from '../paper'
 import { LABEL, LINE_HEIGHT, PT_TO_MM } from '../style'
 import { STYLES, sizeFactor } from '../styles'
+import { widerBy } from '../textLook'
 import { safeBox } from '../units'
 import { linePt, textWidthMm } from './coverLayout'
 
@@ -47,7 +48,7 @@ function meets(a: Box, b: Box, rotation = 0): boolean {
 
 /** About what the lines of a text, or its label, take of its box: a long title of the old designs runs over it. */
 function wordsBox(book: Book, e: TextEl): Box {
-  const width = (t: string) => textWidthMm(t, e.font, e.sizePt)
+  const width = (t: string) => widerBy(e) * textWidthMm(t, e.font, e.sizePt)
   // In a font or a size of the owner's, as many lines as it could take.
   const usual = e.font === STYLES[book.theme].headingFont && e.sizePt <= TITLE_PT * sizeFactor('title', e.font) + 1e-6
   const share = usual ? USUAL_WIDTH : 1

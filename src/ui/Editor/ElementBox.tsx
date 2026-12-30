@@ -8,6 +8,7 @@ import type { Box, Element, Mm, StyleId } from '../../core/model'
 import { CORNER_SIGN, pinCorner, type Corner } from '../../core/corner'
 import { around, moveElements, seenBox, type Placed } from '../../core/arrange'
 import { updateElement } from '../../core/ops'
+import { langOf } from '../../core/lang'
 import { finishAnswer } from '../../core/prompts'
 import { isPanoramaHalf } from '../../core/layout/panorama'
 import { PIECE_LABEL } from '../../core/pieces'
@@ -20,6 +21,7 @@ import { POLAROID_INSET } from '../../core/style'
 import { captionLook } from '../../core/styles'
 import { textCss } from '../render/TextEl'
 import { isFinger, useTouch } from '../touch'
+import { lookKey } from '../keys'
 import { useBook } from '../useBook'
 import { noteDragging, showMarks, showWay, useWay } from './dragStore'
 import { CANCEL, HANDLE_HIT, HANDLE_LOOK, TAP_SLOP, handleOut, rotateSide, settle } from './gestures'
@@ -297,7 +299,7 @@ export function ElementBox({ el, pageId, scale, selected, group = null, picking 
       {(selected || editing) && (
         // What is held is over everything on the page, also where the thing itself is behind another.
         <div data-front="" style={{ position: 'absolute', inset: 0, ...(under ? { zIndex: 1, transform: turn, boxShadow: RING, pointerEvents: drawing || group ? 'none' : 'auto' } : {}) }}>
-          {editing && <InlineEditor el={el} scale={scale} theme={book.theme} onDone={(v) => {
+          {editing && <InlineEditor el={el} scale={scale} theme={book.theme} lang={langOf(book)} onDone={(v) => {
             setEditing(false)
             if (el.type === 'text' && el.role === 'prompt-answer') {
               if (onFinishAnswer) onFinishAnswer(v)
@@ -341,7 +343,7 @@ function captionEditCss(theme: StyleId, scale: number) {
  * Textarea over the text (or the polaroid's caption strip). Blur commits, Escape cancels; in a writing prompt's answer
  * Escape keeps what was typed (and, with nothing typed, lets a never-written answer go), and the box scrolls.
  */
-function InlineEditor({ el, scale, theme, onDone }: { el: Element; scale: number; theme: StyleId; onDone(v: string | null): void }) {
+function InlineEditor({ el, scale, theme, lang, onDone }: { el: Element; scale: number; theme: StyleId; lang: string; onDone(v: string | null): void }) {
   const initial = el.type === 'text' ? el.text : el.type === 'photo' ? el.caption ?? '' : ''
   const [v, setV] = useState(initial)
   const done = useRef(false)
@@ -349,17 +351,17 @@ function InlineEditor({ el, scale, theme, onDone }: { el: Element; scale: number
   const isCaption = el.type === 'photo'
   const isAnswer = el.type === 'text' && el.role === 'prompt-answer'
   const style = el.type === 'text'
-    ? { ...textCss(el, scale), inset: 0 }
+    ? { ...textCss({ ...el, text: v }, scale), inset: 0 }
     : { ...captionEditCss(theme, scale),
       lineHeight: 1, left: POLAROID_INSET.side * scale, right: POLAROID_INSET.side * scale, bottom: 0, height: POLAROID_INSET.bottom * scale } // as the caption
   return (
-    <textarea autoFocus value={v} aria-label={isCaption ? 'Caption' : 'Text'} placeholder={isAnswer ? 'Start writing…' : undefined} maxLength={LIMITS.stringChars}
+    <textarea autoFocus lang={lang} value={v} aria-label={isCaption ? 'Caption' : 'Text'} placeholder={isAnswer ? 'Start writing…' : undefined} maxLength={LIMITS.stringChars}
       onChange={(e) => setV(e.target.value)}
       onBlur={() => finish(v)}
       onPointerDown={(e) => e.stopPropagation()}
       onDoubleClick={(e) => e.stopPropagation()}
       onKeyDown={(e) => {
-        e.stopPropagation()
+        if (!lookKey(e)) e.stopPropagation() // bold and italic are the Editor's, also while typing
         if (e.key === 'Escape') finish(isAnswer && v.trim() !== '' ? v : null)
         else if (e.key === 'Enter' && (isCaption || e.ctrlKey || e.metaKey)) { e.preventDefault(); finish(v) }
       }}

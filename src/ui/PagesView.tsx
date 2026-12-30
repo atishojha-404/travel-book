@@ -45,12 +45,12 @@ function contentsText(p: Page): string {
 // ---- Drawing the pages, nearest first, without holding up a scroll -----------------------------------
 
 /** What a page's drawing reads of the book besides the page. */
-const DRAWN_FROM = ['theme', 'cover', 'backCover', 'trim', 'bleed', 'safe', 'gutterSafe', 'photos', 'userStickers', 'lang'] as const satisfies readonly (keyof Book)[]
+const DRAWN_FROM = ['theme', 'cover', 'backCover', 'trim', 'bleed', 'safe', 'gutterSafe', 'photos', 'userStickers', 'lang', 'pageNumbers'] as const satisfies readonly (keyof Book)[]
 
-/** A page as the editor draws it, small. Its number isn't in it, so a page that only got another one isn't drawn again. */
-const Small = memo(function Small({ page, book, scale }: { page: Page; book: Book; scale: number }) {
+/** A page as the editor draws it, small. A page that only got another place is drawn again just when the book shows page numbers. */
+const Small = memo(function Small({ page, book, scale }: { page: Page; book: Book; index: number; scale: number }) {
   return <PageView page={page} book={book} scale={scale} data-testid="small-page" data-index={undefined} data-side={undefined} />
-}, (a, b) => a.page === b.page && a.scale === b.scale && DRAWN_FROM.every((k) => a.book[k] === b.book[k]))
+}, (a, b) => a.page === b.page && a.scale === b.scale && (a.index === b.index || !b.book.pageNumbers) && DRAWN_FROM.every((k) => a.book[k] === b.book[k]))
 
 /** Holds a page whose drawing threw: its paper stays, the other pages go on, and the queue tries it again. */
 class Tried extends Component<{ children: ReactNode; onFail(): void }, { failed: boolean }> {
@@ -98,7 +98,7 @@ const Tile = memo(function Tile({ page, book, index, count, x, y, w, h, under, o
       <button type="button" className="tb-pages__go" style={{ height: h }} tabIndex={stop ? 0 : -1} aria-current={current ? 'page' : undefined} aria-describedby="tb-pages-keys"
         aria-label={`Page ${index + 1}, ${contentsText(page)}${on ? ', selected' : ''}`} onFocus={() => act.focused(index)}
         onClick={(e) => act.press(e, index)} onPointerDown={(e) => act.down(e, index)} onContextMenu={act.menu}>
-        <span className="tb-pages__sheet" aria-hidden="true">{drawn && <Tried onFail={() => setDrawn(false)}><Small page={page} book={book} scale={w / book.trim.w} /><Drew onDrawn={onDrawn} /></Tried>}</span>
+        <span className="tb-pages__sheet" aria-hidden="true">{drawn && <Tried onFail={() => setDrawn(false)}><Small page={page} book={book} index={index} scale={w / book.trim.w} /><Drew onDrawn={onDrawn} /></Tried>}</span>
         {dayTag !== null && <span className="tb-pages__day" aria-hidden="true">Day {dayTag}</span>}
       </button>
       {stays === null ? (
@@ -574,7 +574,7 @@ export function PagesView({ current, onGo, onClose, returnFocusTo }: PagesViewPr
         </div>
         {drag && (
           <div ref={ghost} className="tb-pages__ghost" aria-hidden="true">
-            <div style={{ width: grid.w, height: grid.h }}><Small page={pages[drag.first]} book={book} scale={grid.w / book.trim.w} /></div>
+            <div style={{ width: grid.w, height: grid.h }}><Small page={pages[drag.first]} book={book} index={drag.first} scale={grid.w / book.trim.w} /></div>
             {drag.ids.size > 1 && <span>{drag.ids.size}</span>}
           </div>
         )}

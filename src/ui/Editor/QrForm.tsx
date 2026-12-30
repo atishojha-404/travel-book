@@ -5,7 +5,7 @@ import { QR_CAPTION_MAX, QR_LINK_MESSAGE, cleanQrLink, qrDefaultCaption } from '
 import { Button, Modal } from '../kit'
 
 interface Props {
-  /** The book's language: the caption starts as its "Scan to watch". */
+  /** The book's language: the caption starts as its "Scan to watch", and its spelling is checked in it. */
   lang: LangId
   onAdd(url: string, caption: string): void
   onCancel(): void
@@ -34,7 +34,7 @@ export function QrForm({ lang, onAdd, onCancel, returnFocusTo }: Props) {
         {showMsg && <p id={msg} role="alert" className="tb-hint">{QR_LINK_MESSAGE}</p>}
         <label className="tb-editor__field">
           <span>Caption</span>
-          <input aria-label="Caption" className="tb-input" value={caption} maxLength={QR_CAPTION_MAX} onChange={(e) => setCaption(e.target.value)} />
+          <input aria-label="Caption" lang={lang} className="tb-input" value={caption} maxLength={QR_CAPTION_MAX} onChange={(e) => setCaption(e.target.value)} />
         </label>
         <p className="tb-hint">Anyone holding the printed book can open this link.</p>
         <div className="tb-dialog-actions">

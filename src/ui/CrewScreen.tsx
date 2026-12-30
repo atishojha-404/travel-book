@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ArrowDown, ArrowUp, FileDown, FileUp, ImagePlus, Trash2, UserPlus } from 'lucide-react'
 import { applyCrew, setBookInfo, setCopyNameOnCover } from '../core/crew'
+import { langOf } from '../core/lang'
 import { hasNoPhoto } from '../core/layout/coverLayout'
 import { coverHeroId } from '../core/look'
 import { coverForCopy } from '../core/pdf/plan'
@@ -103,7 +104,7 @@ export function CrewScreen({ items }: { items: MediaItem[] }) {
         <Card title="Book" className="tb-crew__book">
           <div className="tb-crew__fields">
             <label className="tb-crew__field tb-crew__field--wide">Title
-              <input className="tb-input" value={book.title} onChange={(e) => apply(setBookInfo({ title: e.target.value }), { mergeKey: 'info:title' })} />
+              <input className="tb-input" lang={langOf(book)} value={book.title} onChange={(e) => apply(setBookInfo({ title: e.target.value }), { mergeKey: 'info:title' })} />
             </label>
             <label className="tb-crew__field">Made by
               <input className="tb-input" value={book.author} onChange={(e) => apply(setBookInfo({ author: e.target.value }), { mergeKey: 'info:author' })} />
@@ -195,7 +196,7 @@ export function CrewScreen({ items }: { items: MediaItem[] }) {
                 </div>
                 <div className="tb-crew__note">
                   <label className="tb-crew__label">Dedication note
-                    <textarea className="tb-input" rows={3} maxLength={DEDICATION_NOTE_MAX} value={m.note ?? ''} aria-describedby={`note-counter-${m.id}`}
+                    <textarea className="tb-input" rows={3} lang={langOf(book)} maxLength={DEDICATION_NOTE_MAX} value={m.note ?? ''} aria-describedby={`note-counter-${m.id}`}
                       placeholder="A few words for this person's own copy of the book"
                       onChange={(e) => update(m.id, { note: e.target.value.slice(0, DEDICATION_NOTE_MAX) || undefined }, `note:${m.id}`)} />
                   </label>

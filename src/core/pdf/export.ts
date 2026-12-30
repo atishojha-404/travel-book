@@ -5,11 +5,12 @@
 import { Zip, ZipPassThrough } from 'fflate'
 import { PDFDocument, type PDFPage } from 'pdf-lib'
 import type { Book, CrewMember, ExportSettings, Page } from '../model'
+import { pageMarks, type PageMark } from '../layout/pageNumbers'
 import { mmToPt } from '../units'
 import { downloadBlob } from '../../platform/download'
 import type { TripFolder } from '../../platform/folder'
 import { buildCoverPdf } from './coverSheet'
-import { EXPORT_DPI, JPEG_QUALITY, drawBackground, drawElement, newAssetCache, type AssetCache, type ExportDeps } from './draw'
+import { EXPORT_DPI, JPEG_QUALITY, drawBackground, drawElement, drawPageMark, newAssetCache, type AssetCache, type ExportDeps } from './draw'
 import { shownText } from './text'
 import { fileNameFor, pagesForCopy, pdfTitle, plannedFiles, type ExportProgress, type ExportResult } from './plan'
 
@@ -20,8 +21,8 @@ export type { ExportProgress, ExportResult } from './plan'
 
 const abortError = () => new DOMException('Export cancelled', 'AbortError')
 
-/** `pages`: what to draw (default: `dedicateTo`'s copy of the book). */
-interface RunOptions { cache?: AssetCache; signal?: AbortSignal; onPage?(): void; pages?: Page[]; /** Run on each page once it is drawn. */ finish?(page: PDFPage, index: number): void }
+/** `pages`: what to draw (default: `dedicateTo`'s copy of the book), with the numbers `marks` has for them. */
+interface RunOptions { cache?: AssetCache; signal?: AbortSignal; onPage?(): void; pages?: Page[]; marks?: ReadonlyMap<string, PageMark>; /** Run on each page once it is drawn. */ finish?(page: PDFPage, index: number): void }
 
 export async function buildPdf(book: Book, s: ExportSettings, deps: ExportDeps, dedicateTo: CrewMember | null, run: RunOptions = {}): Promise<Uint8Array> {
   const doc = await PDFDocument.create()
@@ -33,7 +34,10 @@ export async function buildPdf(book: Book, s: ExportSettings, deps: ExportDeps, 
   const trim = { x: mmToPt(book.bleed), y: mmToPt(book.bleed), w: mmToPt(book.trim.w), h: mmToPt(book.trim.h) }
   const cache = run.cache ?? newAssetCache()
   const embedded = new Map()
-  for (const [i, p] of (run.pages ?? pagesForCopy(book, dedicateTo)).entries()) {
+  const pages = run.pages ?? pagesForCopy(book, dedicateTo)
+  // Pages that are given may be a file with a printer's blanks in it: only who gives them knows their numbers.
+  const marks = run.marks ?? (run.pages ? undefined : pageMarks(book, pages))
+  for (const [i, p] of pages.entries()) {
     if (run.signal?.aborted) throw abortError()
     const page = doc.addPage([W, H])
     page.setMediaBox(0, 0, W, H)
@@ -42,6 +46,8 @@ export async function buildPdf(book: Book, s: ExportSettings, deps: ExportDeps, 
     const ctx = { doc, page, pageIndex: i, book, deps, dpi: EXPORT_DPI[s.quality], quality: JPEG_QUALITY[s.quality], cache, embedded }
     await drawBackground(ctx, p)
     for (const el of p.elements) await drawElement(ctx, el)
+    const mark = marks?.get(p.id)
+    if (mark) await drawPageMark(ctx, mark)
     run.finish?.(page, i)
     run.onPage?.()
   }
@@ -69,7 +75,7 @@ export async function exportAll(
       fileName: c.fileName, steps: c.pages.length, pages: c.part === 'cover' ? 1 : c.pages.length,
       build: (runDeps, run) => (c.part === 'cover'
         ? buildCoverPdf(book, s, runDeps, c.pages[0], c.pages[1], inside, c.volume, c.member, run)
-        : buildPdf(book, s, runDeps, c.member, { ...run, pages: c.pages })),
+        : buildPdf(book, s, runDeps, c.member, { ...run, pages: c.pages, marks: c.marks() })),
     }
   })
   return runJobs(book, jobs, fileNameFor(book.title, null, 'zip'), deps, folder, onProgress, opts)

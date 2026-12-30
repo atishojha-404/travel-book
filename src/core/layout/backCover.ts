@@ -10,11 +10,12 @@ import { BACK_LINES, type BackChoice, type BackPage, type BackPart, type Book, t
 import type { Op } from '../ops'
 import { renewed } from '../stack'
 import { coverChoice, effectiveBack, restyleText, roleDefault, sizeFactor, type StyledCover } from '../styles'
+import { widerBy } from '../textLook'
 import { middle, near, onPage, pageOf, safeBox, sameBox, samePage } from '../units'
 import { backElements, barStrokes, isWanted, makePart, showsPhoto, stripPhotos } from './backMake'
 import {
   LEAST_SCALE, ORDER, PARTS_H, appFactor, appTexts, appWords, backBlurb, backFacts, backSpots, blurbPt, blurbSaid, fitBlurb, guessedPage, hasOwnArea, ownArea, partOfPiece,
-  scaleOf, spotOf, type Piece, type Side, type Words,
+  scaleOf, spotOf, type Piece, type Side, type Wider, type Words,
 } from './backPlaces'
 import { broughtBack, findRow, isEditedStrip, isPlainStrip, withPlaces } from './backStrip'
 import { photoBoxes } from './coverLayout'
@@ -62,6 +63,13 @@ function pageWords(book: Book, pieces: Map<Element, Piece>): Words {
   const words = appWords(book)
   for (const [e, p] of [...pieces].reverse()) if (e.type === 'text' && p in words) words[p as keyof Words] = e.text
   return words
+}
+
+/** How much wider the letters of the lines on the page are, for those that are. */
+function pageWider(pieces: Map<Element, Piece>): Wider {
+  const out: Wider = {}
+  for (const [e, p] of [...pieces].reverse()) if (e.type === 'text' && p !== 'photos' && p !== 'barcode' && p !== 'year') out[p] = widerBy(e)
+  return out
 }
 
 /** `made`, the elements of `part`, put among `els` where a fill would stack them. */
@@ -149,7 +157,7 @@ export function backParts(book: Book, items: MediaItem[]): BackParts {
   // A year the owner re-worded is not the app's any more: without the bars, they can be ticked beside it.
   const isOwnYear = (e: Element, p: Piece) => p === 'year' && e.type === 'text' && (book.dateRange ? e.text !== book.dateRange[0].slice(0, 4) : !/^\d{4}$/.test(e.text))
   const on = new Set([...page?.pieces ?? []].filter(([e, p]) => !isOwnYear(e, p)).map(([, p]) => partOfPiece(p)))
-  const spots = backSpots(book, choice, page?.side ?? 'left', page ? pageWords(book, page.pieces) : appWords(book))
+  const spots = backSpots(book, choice, page?.side ?? 'left', page ? pageWords(book, page.pieces) : appWords(book), undefined, page ? pageWider(page.pieces) : {})
   const problem = (part: BackPart): string | null => {
     if (part === 'facts' && !backFacts(book)) return NO_CONTENT
     if (part === 'photos' && !book.backCover?.keptStrip && !stripPhotos(book, choice, items).length) {
@@ -192,7 +200,7 @@ export const setBackPart = (part: BackPart, on: boolean, items: MediaItem[]): Op
     const next = withBackChoice(b, { ...saved, off: [...without(saved.off, part), part], taken: without(saved.taken, part), ...(part === 'photos' ? { strip: undefined, keptStrip: undefined, keptOn: undefined } : {}) })
     return withElements(next, i, els.filter((e) => !isPart(e)))
   }
-  const spots = backSpots(b, choice, side, pageWords(b, pieces))
+  const spots = backSpots(b, choice, side, pageWords(b, pieces), undefined, pageWider(pieces))
   const back = part === 'photos' && saved.keptStrip ? broughtBack(b, saved.keptStrip, saved.keptOn, choice, spots.photos!, side) : null
   const made = back?.els ?? makePart(b, choice, part, spots, items).filter((e) => part !== 'barcode' || !hasYear || e.type === 'doodle')
   const next = withBackChoice(b, {
@@ -274,10 +282,10 @@ function movedBars(book: Book, strokes: Stroke[], from: Box | null, to: Box): St
   return own ? strokes : barStrokes(book, to).map((st, i) => ({ ...st, color: strokes[i].color }))
 }
 
-/** Whether a line still says and looks as the app made it for `cover`. */
+/** Whether a line still says and looks as the app made it for `cover`. The app makes none bold, italic or with even edges. */
 function isAppLine(book: Book, e: TextEl, piece: Piece, cover: CoverChoice): boolean {
   const { font, color } = roleDefault(book.theme, cover, e.role ?? null, 'back')
-  if (e.font !== font || !sameColour(e.color, color)) return false
+  if (e.bold || e.italic || e.justify || e.font !== font || !sameColour(e.color, color)) return false
   if (piece === 'year') return e.text === book.dateRange?.[0].slice(0, 4)
   return e.said ? e.text === rendered(book, e.said) : partOfWords(e.text) === piece
 }
@@ -313,7 +321,7 @@ export function relayBack(old: Book, b: Book, photos: Element[] | null, items: M
 
   const on = laidPage(old, page), here = pageOf(b)
   const words = pageWords(b, pieces)
-  const now = backSpots(b, to, side, words)
+  const now = backSpots(b, to, side, words, undefined, pageWider(pieces))
   const saved = b.backCover ?? {}
   const taken = new Set(saved.taken), laid = { ...saved.laid }
   let { strip: hasStrip, keptStrip, keptOn } = saved
@@ -359,7 +367,7 @@ export function relayBack(old: Book, b: Book, photos: Element[] | null, items: M
       if (z?.pt !== undefined && out.type === 'text') {
         if (!near(out.sizePt, z.pt * factor)) out = { ...out, sizePt: z.pt * factor }
         if (piece !== 'year' && piece !== 'barcode') {
-          if (z === now.tightMade || !appTexts(b, piece, out.said).includes(out.text)) laid[piece] = { box: z.box, pt: z.pt }
+          if (z === now.tightMade || widerBy(out) !== 1 || !appTexts(b, piece, out.said).includes(out.text)) laid[piece] = { box: z.box, pt: z.pt }
           else delete laid[piece]
         }
       }
@@ -414,14 +422,18 @@ export function refreshBackBlurb(before: Book, after: Book): Book {
   const s = own ? ownArea(on, choice, side) : safeBox(on, side)
   const k = own ? Math.max(LEAST_SCALE, Math.min(scaleOf(s), s.h / PARTS_H)) : scaleOf(s)
   const rowTop = backSpots(on, choice, side, appWords(on)).barcode.y
+  let laid = after.backCover?.laid
   const elements = page.elements.map((e): Element => {
     if (!stale(e)) return e
-    const factor = sizeFactor('back-blurb', e.font)
+    const wider = widerBy(e), factor = sizeFactor('back-blurb', e.font)
     // In a design's own area the blurb's place has a fixed height, and only its size follows its length.
-    const { pt, h } = own ? { pt: blurbPt(now, factor, e.box.w, e.box.h, k), h: e.box.h } : fitBlurb(now, factor, e.box.w, e.box.y, rowTop, k)
-    return { ...e, text: now, said, sizePt: pt * factor, box: { ...e.box, h } }
+    const { pt, h } = own ? { pt: blurbPt(now, factor, e.box.w, e.box.h, k, wider), h: e.box.h } : fitBlurb(now, factor, e.box.w, e.box.y, rowTop, k, wider)
+    const box = { ...e.box, h }
+    // Noted, so that it is still known as the app's once it is plain again.
+    if (wider !== 1) laid = { ...laid, blurb: { box, pt } }
+    return { ...e, text: now, said, sizePt: pt * factor, box }
   })
-  return withElements(after, i, elements)
+  return withElements(laid === after.backCover?.laid ? after : withBackChoice(after, { ...after.backCover, laid }), i, elements)
 }
 
 /**

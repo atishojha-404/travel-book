@@ -1,6 +1,6 @@
 // The Book style panel (toolbar "Book style", or "Open Book style" on the cover and back, which opens it at that
 // cover's section): the four styles as small previews of the cover and a content page, a section for each cover
-// (CoverSection), day headings and saved looks. Every change applies at once, as one undo step, and shows live on the
+// (CoverSection), day headings, page numbers and saved looks. Every change applies at once, as one undo step, and shows live on the
 // spread behind the panel.
 import { Palette } from 'lucide-react'
 import { useDeferredValue, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type RefObject } from 'react'
@@ -14,7 +14,7 @@ import { setLanguage } from '../../core/language'
 import { applyStyle, coverHeroId, setBackPhoto, setCoverPhoto } from '../../core/look'
 import type { MediaItem } from '../../core/media'
 import type { Book, Page, StyleId } from '../../core/model'
-import type { ApplyOptions, Op } from '../../core/ops'
+import { setPageNumbers, type ApplyOptions, type Op } from '../../core/ops'
 import { STYLES } from '../../core/styles'
 import { defaultLookName, LOOK_NAME_MAX, LOOKS_FULL, saveLook } from '../../platform/looks'
 import { Button, Modal, cx } from '../kit'
@@ -184,6 +184,7 @@ export function BookStylePanel({ onClose, returnFocusTo, items, at = null, inVie
   // An undo (or any edit) that changes what is left to change makes the old count wrong, so drop it.
   if (renamed && renamed.left !== headings) setRenamed(null)
   const headingHintId = useId()
+  const numbersHintId = useId()
   const langHintId = useId()
   const langNoteId = useId()
   const lang = langOf(book)
@@ -211,7 +212,7 @@ export function BookStylePanel({ onClose, returnFocusTo, items, at = null, inVie
                 onClick={() => restyle(applyStyle(id))}>
                 <span className="tb-bookstyle__preview" aria-hidden="true">
                   {previewPages(b).map((p) => (
-                    <PageView key={p.id} page={p} book={b} scale={scale} data-testid="style-preview" className="tb-bookstyle__page" />
+                    <PageView key={p.id} page={p} book={b} scale={scale} preview data-testid="style-preview" className="tb-bookstyle__page" />
                   ))}
                 </span>
                 <span className="tb-bookstyle__name">{STYLES[id].label}</span>
@@ -246,6 +247,13 @@ export function BookStylePanel({ onClose, returnFocusTo, items, at = null, inVie
         <p id={headingHintId} className="tb-hint" role="status">
           {renamed ? `Changed ${renamed.count} ${renamed.count === 1 ? 'heading' : 'headings'}` : headings === 0 ? 'No day headings to change' : 'Replaces dates in headings you have not edited'}
         </p>
+
+        <h3 className="tb-editor__section">Page numbers</h3>
+        <label className="tb-bookstyle__check">
+          <input type="checkbox" aria-describedby={numbersHintId} checked={book.pageNumbers === true} onChange={(e) => apply(setPageNumbers(e.target.checked))} />
+          <span>Show page numbers</span>
+        </label>
+        <p id={numbersHintId} className="tb-hint">In the bottom outside corner. Left off the covers, and where something lies there.</p>
 
         <h3 className="tb-editor__section">Looks</h3>
         <div className="tb-bookstyle__looks">

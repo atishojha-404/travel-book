@@ -8,5 +8,15 @@ export const isTyping = (t: EventTarget | null): t is HTMLElement =>
 export const letterOf = (e: { key: string; code: string }): string =>
   (/^[\p{L}\p{M}]$/u.test(e.key) && !/\p{Script=Latin}/u.test(e.key) ? /^Key([A-Z])$/.exec(e.code)?.[1] ?? e.key : e.key).toLowerCase()
 
+/** On these Ctrl + a letter moves the cursor in a field, and shortcuts are with Cmd. */
+const onApple = (): boolean => /Mac|iPhone|iPad|iPod/.test(navigator.userAgent)
+
+/** What Ctrl/Cmd+B and Ctrl/Cmd+I do to a text box; null for any other key. */
+export function lookKey(e: { key: string; code: string; ctrlKey: boolean; metaKey: boolean; shiftKey: boolean; altKey: boolean }): 'bold' | 'italic' | null {
+  if (e.shiftKey || e.altKey || !(onApple() ? e.metaKey && !e.ctrlKey : e.ctrlKey || e.metaKey)) return null
+  const k = letterOf(e)
+  return k === 'b' ? 'bold' : k === 'i' ? 'italic' : null
+}
+
 /** A modal question or picker is open: global shortcuts wait until it is answered. */
 export const dialogOpen = (): boolean => !!document.querySelector('[role="dialog"], [role="alertdialog"]')

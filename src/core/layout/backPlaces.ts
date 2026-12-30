@@ -7,6 +7,7 @@ import type { BackChoice, BackLine, BackPart, Book, Box, CoverChoice, CoverDesig
 import { BACK_BAND_FRACTION } from '../paper'
 import { PT_TO_MM } from '../style'
 import { STYLES, roleDefault, sizeFactor } from '../styles'
+import { widerBy } from '../textLook'
 import { PAGE_PRESETS, near, safeBox, sameBox } from '../units'
 import { evenBox, hasNoPhoto, photoBoxes, rows } from './coverLayout'
 import { POLAROID_ASPECT, TAPE_H, estimateTextHeightMm } from './diary'
@@ -71,6 +72,8 @@ const YEAR_H = 5
 const ROW_GAP = 2
 /** Average glyph width (em) for one-line fitting: generous, as on the special pages. */
 const EM = 0.55
+/** The same (em) for the blurb, whose lines are counted. */
+const BLURB_EM = 0.5
 const PT = { blurb: 14, facts: 12, until: 12, year: 9, made: 8 }
 const MIN_BLURB_PT = 6
 /** "Made with Travel Book" may shrink to this between longer words than it was placed for. */
@@ -80,8 +83,8 @@ const FACTS_H = PT.facts * PT_TO_MM * 1.6
 /** How much bigger than its base size everything on the back is: the safe box width over 150 mm, from 1 to 1.5. */
 export const scaleOf = (s: Box): number => Math.min(1.5, Math.max(1, s.w / 150))
 
-/** Width (mm) one line of `t` takes at diary `pt`: the inverse of fitWidth. */
-const widthAt = (t: string, pt: number): number => (Math.max(1, t.length) * EM * pt * PT_TO_MM) / 0.92
+/** Width (mm) one line of `t` takes at diary `pt`, an average glyph being `em` wide: the inverse of fitWidth. */
+const widthAt = (t: string, pt: number, em: number): number => (Math.max(1, t.length) * em * pt * PT_TO_MM) / 0.92
 
 export interface Line { box: Box; /** Diary size. */ pt: number }
 /** The strip's row: how far down and how tall, its middle, the width of one cell and the greatest width of a polaroid. */
@@ -99,6 +102,8 @@ export const partOfPiece = (p: Piece): BackPart => (p === 'year' ? 'barcode' : p
 export const ORDER: readonly BackPart[] = ['blurb', 'photos', 'facts', 'until', 'barcode', 'made']
 
 export type Words = Record<BackLine, string>
+/** How many times as wide as plain the letters of a line are, when they are (see widerBy). */
+export type Wider = Partial<Record<BackLine, number>>
 const saidOf = (book: Book): Record<keyof Words, Said> =>
   ({ blurb: blurbSaid(book), facts: factsSaid(book), until: { key: 'until' }, made: { key: 'madeWith' } })
 /** The parts' words as the app writes them in the book's language. */
@@ -108,21 +113,22 @@ export function appWords(book: Book): Words {
 }
 
 /** The closing row, its bottom on `s`'s: the barcode (and the year under it) on the right, the texts either side centred on the bars. */
-function closingRow(book: Book, s: Box, k: number, words: Words): Pick<BackSpots, 'until' | 'barcode' | 'year' | 'made' | 'tightMade'> & { rowTop: number } {
+function closingRow(book: Book, s: Box, k: number, words: Words, wider: Wider): Pick<BackSpots, 'until' | 'barcode' | 'year' | 'made' | 'tightMade'> & { rowTop: number } {
+  const untilEm = EM * (wider.until ?? 1), madeEm = EM * (wider.made ?? 1)
   const bar = { w: BAR.w * k, h: BAR.h * k }
   const yearH = book.dateRange ? YEAR_H * k : 0
   const rowTop = s.y + s.h - (bar.h + yearH)
   const barX = s.x + s.w - bar.w
   const leftAvail = Math.max(1, barX - ROW_GAP - s.x)
-  const untilPt = Math.min(PT.until * k, fitWidth(words.until, leftAvail, EM))
-  const until = { x: s.x, y: rowTop, w: Math.min(leftAvail, widthAt(words.until, untilPt)), h: bar.h }
+  const untilPt = Math.min(PT.until * k, fitWidth(words.until, leftAvail, untilEm))
+  const until = { x: s.x, y: rowTop, w: Math.min(leftAvail, widthAt(words.until, untilPt, untilEm)), h: bar.h }
   const madePt = PT.made * k
-  const madeW = widthAt(words.made, madePt)
+  const madeW = widthAt(words.made, madePt, madeEm)
   const made = { x: s.x + (s.w - madeW) / 2, y: rowTop, w: madeW, h: bar.h }
   const madeFits = made.x >= until.x + until.w + ROW_GAP && made.x + made.w <= barX - ROW_GAP
   const gapX = until.x + until.w + ROW_GAP, gapW = barX - ROW_GAP - gapX
-  const tightPt = gapW > 0 ? Math.min(madePt, fitWidth(words.made, gapW, EM)) : 0
-  const tightW = widthAt(words.made, tightPt)
+  const tightPt = gapW > 0 ? Math.min(madePt, fitWidth(words.made, gapW, madeEm)) : 0
+  const tightW = widthAt(words.made, tightPt, madeEm)
   return {
     tightMade: tightPt >= MIN_MADE_PT ? { box: { ...made, x: gapX + (gapW - tightW) / 2, w: tightW }, pt: tightPt } : null,
     rowTop, until: { box: until, pt: untilPt }, barcode: { x: barX, y: rowTop, ...bar },
@@ -131,7 +137,7 @@ function closingRow(book: Book, s: Box, k: number, words: Words): Pick<BackSpots
   }
 }
 
-const factsPt = (t: string, w: number, k: number): number => Math.min(PT.facts * k, fitWidth(t, w, EM))
+const factsPt = (t: string, w: number, k: number, wider = 1): number => Math.min(PT.facts * k, fitWidth(t, w, EM * wider))
 
 /** The strip in a row of `s` as tall as `room` (mm) allows, centred between `top` and `bottom`; null when its polaroids would be too small. */
 function stripIn(s: Box, room: number, top: number, bottom: number): Strip | null {
@@ -144,17 +150,17 @@ function stripIn(s: Box, room: number, top: number, bottom: number): Strip | nul
 /** The strip's cell for photo `i` of `n`. */
 export const stripCell = (t: Strip, n: number, i: number): Box => ({ x: t.cx + (i - n / 2) * t.cw, y: t.y, w: t.cw, h: t.h })
 
-/** The largest diary size, from 14k pt down, at which the blurb `t` is at most `maxH` high in a box w wide. */
-export function blurbPt(t: string, factor: number, w: number, maxH: number, k: number): number {
+/** The largest diary size, from 14k pt down, at which the blurb `t` is at most `maxH` high in a box w wide, its letters `wider` times as wide as usual. */
+export function blurbPt(t: string, factor: number, w: number, maxH: number, k: number, wider = 1): number {
   let pt = PT.blurb * k
-  while (pt > MIN_BLURB_PT && estimateTextHeightMm(t, pt * factor, w) > maxH) pt -= 0.5
+  while (pt > MIN_BLURB_PT && estimateTextHeightMm(t, pt * factor, w, BLURB_EM * wider) > maxH) pt -= 0.5
   return pt
 }
 /** The blurb's size and box height in a box w wide with its top at `top`: as large as the room above the row allows. */
-export function fitBlurb(t: string, factor: number, w: number, top: number, rowTop: number, k: number): { pt: number; h: number } {
+export function fitBlurb(t: string, factor: number, w: number, top: number, rowTop: number, k: number, wider = 1): { pt: number; h: number } {
   const maxH = Math.max(1, rowTop - GAP - top)
-  const pt = blurbPt(t, factor, w, maxH, k)
-  return { pt, h: Math.min(estimateTextHeightMm(t, pt * factor, w), maxH) }
+  const pt = blurbPt(t, factor, w, maxH, k, wider)
+  return { pt, h: Math.min(estimateTextHeightMm(t, pt * factor, w, BLURB_EM * wider), maxH) }
 }
 
 /** Whether a design leaves the parts only an area of the page: below its photo, on its band or above its picture. */
@@ -174,10 +180,10 @@ export function ownArea(book: Book, choice: CoverChoice, side: Side): Box {
  * so a part that comes back always finds its place free. As on a whole page the facts sit just above the row, and the
  * strip, where it has room, goes between the blurb and the facts; without room for one the blurb has the rest.
  */
-function ownSpots(book: Book, choice: CoverChoice, side: Side, words: Words, factor: number): BackSpots {
+function ownSpots(book: Book, choice: CoverChoice, side: Side, words: Words, factor: number, wider: Wider): BackSpots {
   const a = ownArea(book, choice, side)
   const k = Math.max(LEAST_SCALE, Math.min(scaleOf(a), a.h / PARTS_H))
-  const { rowTop, ...row } = closingRow(book, a, k, words)
+  const { rowTop, ...row } = closingRow(book, a, k, words, wider)
   const factsH = FACTS_H * k, room = rowTop - GAP - a.y
   const factsTop = rowTop - GAP - factsH
   const stripRoom = factsTop - (a.y + BLURB_H * k) - 2 * GAP
@@ -190,23 +196,23 @@ function ownSpots(book: Book, choice: CoverChoice, side: Side, words: Words, fac
   const blurbW = 0.8 * a.w
   return {
     ...row, photos: strip,
-    blurb: { box: { x: a.x + 0.1 * a.w, y: a.y, w: blurbW, h: blurbH }, pt: blurbPt(words.blurb, factor, blurbW, blurbH, k) },
-    facts: factsOn ? { box: { x: a.x, y: factsTop, w: a.w, h: factsH }, pt: factsPt(words.facts, a.w, k) } : null,
+    blurb: { box: { x: a.x + 0.1 * a.w, y: a.y, w: blurbW, h: blurbH }, pt: blurbPt(words.blurb, factor, blurbW, blurbH, k, wider.blurb) },
+    facts: factsOn ? { box: { x: a.x, y: factsTop, w: a.w, h: factsH }, pt: factsPt(words.facts, a.w, k, wider.facts) } : null,
   }
 }
 
 const blurbFactor = (style: StyleId): number => sizeFactor('back-blurb', STYLES[style].bodyFont)
 
-/** Where the parts saying `words` go for `choice` on a back page on `side`, top to bottom, all inside the safe box. */
-export function backSpots(book: Book, choice: CoverChoice, side: Side, words: Words, factor = blurbFactor(book.theme)): BackSpots {
-  if (hasOwnArea(choice)) return ownSpots(book, choice, side, words, factor)
+/** Where the parts saying `words`, some in `wider` letters, go for `choice` on a back page on `side`, top to bottom, all inside the safe box. */
+export function backSpots(book: Book, choice: CoverChoice, side: Side, words: Words, factor = blurbFactor(book.theme), wider: Wider = {}): BackSpots {
+  if (hasOwnArea(choice)) return ownSpots(book, choice, side, words, factor, wider)
   const s = safeBox(book, side)
   const k = scaleOf(s)
-  const { rowTop, ...row } = closingRow(book, s, k, words)
+  const { rowTop, ...row } = closingRow(book, s, k, words, wider)
   // The blurb, at 14k pt unless the page is too short for it.
   const blurbTop = s.y + 0.12 * s.h
   const blurbW = 0.8 * s.w
-  const { pt, h } = fitBlurb(words.blurb, factor, blurbW, blurbTop, rowTop, k)
+  const { pt, h } = fitBlurb(words.blurb, factor, blurbW, blurbTop, rowTop, k, wider.blurb)
   const blurbBottom = blurbTop + h
   // Between the blurb and the row: the facts line a gap above the row if it fits, then the strip centred in what is
   // left above it.
@@ -218,7 +224,7 @@ export function backSpots(book: Book, choice: CoverChoice, side: Side, words: Wo
     ...row,
     blurb: { box: { x: s.x + 0.1 * s.w, y: blurbTop, w: blurbW, h }, pt },
     photos: stripIn(s, space - (factsOn ? factsH + GAP : 0) - 2 * GAP, blurbBottom, factsOn ? factsTop : rowTop),
-    facts: factsOn ? { box: { x: s.x, y: factsTop, w: s.w, h: factsH }, pt: factsPt(words.facts, s.w, k) } : null,
+    facts: factsOn ? { box: { x: s.x, y: factsTop, w: s.w, h: factsH }, pt: factsPt(words.facts, s.w, k, wider.facts) } : null,
   }
 }
 
@@ -249,6 +255,7 @@ export function appTexts(book: Book, line: BackLine, said: Said | undefined): st
  * style, or where it `laid` the owner's words: its size over the diary size of that place, or null when the owner
  * moved, turned or resized it. `pages` are the book with each page it may have been laid out for. The first of them, the
  * design `first` and the page's side are the likeliest. With `anySize` only the place counts, not the size of the letters.
+ * A bold line may have been placed plain or bold; one made plain since it was placed bold is known by `laid`.
  */
 export function appFactor(pages: readonly Book[], e: Extract<Element, { type: 'text' }> | DoodleEl, piece: Exclude<Piece, 'photos'>, first: CoverChoice, side: Side, laid: BackChoice['laid'], anySize = false): number | null {
   if (!near(e.rotation, 0)) return null
@@ -269,17 +276,18 @@ export function appFactor(pages: readonly Book[], e: Extract<Element, { type: 't
   const says = line && e.type === 'text' ? [...new Set([e.text, ...appTexts(book, line, e.said)])] : ['']
   // Every line has its place whatever the others say, so they are left out here.
   const words = (t: string): Words => ({ blurb: '', facts: '-', until: '', made: '', ...(line ? { [line]: t } : {}) })
+  const widths: Wider[] = e.type === 'text' && line && widerBy(e) !== 1 ? [{}, { [line]: widerBy(e) }] : [{}]
   const blurbFactors = new Set([blurbFactor(book.theme), ...BODY_FACTORS, ...(e.type === 'text' ? [sizeFactor('back-blurb', e.font)] : [])])
   for (const page of pages) for (const s of [side, otherSide(side)]) for (const choice of [first, ...AREAS.map((design) => ({ design }))]) {
     if (piece !== 'blurb') {
-      for (const t of says) { const f = match(spotOf(backSpots(page, choice, s, words(t)), piece)); if (f) return f }
+      for (const t of says) for (const w of widths) { const f = match(spotOf(backSpots(page, choice, s, words(t), undefined, w), piece)); if (f) return f }
       continue
     }
     const { box } = backSpots(page, choice, s, words('')).blurb
     if (!near(box.x, e.box.x) || !near(box.y, e.box.y) || !near(box.w, e.box.w)) continue
     // A re-worded blurb may have its height from words the trip no longer gives, so on a whole page any number of lines
     // will do. In a design's own area only the size tells, which the owner may have chosen.
-    for (const t of hasOwnArea(choice) ? says : [...says, ...LINES]) for (const b of blurbFactors) { const f = match(backSpots(page, choice, s, words(t), b).blurb); if (f) return f }
+    for (const t of hasOwnArea(choice) ? says : [...says, ...LINES]) for (const b of blurbFactors) for (const w of widths) { const f = match(backSpots(page, choice, s, words(t), b, w).blurb); if (f) return f }
   }
   return null
 }

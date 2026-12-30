@@ -302,8 +302,10 @@ export function ElementBox({ el, pageId, scale, selected, group = null, picking 
           {editing && <InlineEditor el={el} scale={scale} theme={book.theme} lang={langOf(book)} onDone={(v) => {
             setEditing(false)
             if (el.type === 'text' && el.role === 'prompt-answer') {
-              if (onFinishAnswer) onFinishAnswer(v)
-              else apply(finishAnswer(pageId, el.id, v))
+              // Left as it was, it is not laid out anew: that could change its size.
+              const typed = v === el.text ? null : v
+              if (onFinishAnswer) onFinishAnswer(typed)
+              else apply(finishAnswer(pageId, el.id, typed))
               return
             }
             if (v === null) return

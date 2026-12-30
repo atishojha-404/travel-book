@@ -274,11 +274,33 @@ describe('editing later', () => {
     expect(writingPagesOf(c, 1)[1].elements).toEqual(next.elements)
   })
 
-  test('leaving an answer as it was changes nothing', () => {
-    const b = addWriting([{ day: 1, line: '', text: say(3300) }, { day: 1, line: '', text: say(1500) }])(book())
-    const page = writingPagesOf(b, 1).at(-1)!, a = answersOn(page)[0]
-    expect(finishAnswer(page.id, a.id, a.text)(b)).toBe(b)
+  test('words already stored while they were typed are laid out too', () => {
+    const b = addWriting([{ day: 1, line: 'One', text: 'Short.' }, { day: 1, line: 'Two', text: 'We slept.' }], exact)(book())
+    const page = writingPagesOf(b, 1)[0], a = answersOn(page)[0], text = say(700)
+    const live = { ...b, pages: b.pages.map((p) => ({ ...p, elements: p.elements.map((e) => (e.id === a.id ? { ...e, text } as Element : e)) })) }
+    expect(finishAnswer(page.id, a.id, text, exact)(live).pages).toEqual(finishAnswer(page.id, a.id, text, exact)(b).pages)
+    printedInside(finishAnswer(page.id, a.id, text, exact)(live))
   })
+
+  test('a sentence more at the front runs no paragraphs together, and tears none apart', () => {
+    let seed = 7
+    const rnd = (n: number) => (seed = (seed * 16807) % 2147483647) % n
+    const words = wordsIn(SAY)
+    for (let k = 0; k < 40; k++) {
+      const between = k % 4 ? '\n\n' : '\n'
+      const text = Array.from({ length: 40 }, (_, i) => `P${i}. ${Array.from({ length: 60 + rnd(90) }, () => words[rnd(words.length)]).join(' ')}.`).join(between)
+      let b = addWriting([{ day: 1, line: 'Day one', text }])(book())
+      for (let n = 0; n < 3; n++) {
+        const page = writingPagesOf(b, 1)[0], a = answersOn(page)[0]
+        b = finishAnswer(page.id, a.id, `${a.text.slice(0, 4)}We were tired today. ${a.text.slice(4)}`)(b)
+      }
+      sound(b)
+      const paras = writtenAnswers(b, 1).flatMap((t) => t.split(/\n+/)).map((t) => t.trim()).filter(Boolean)
+      for (const p of paras) expect(p.lastIndexOf('P'), p).toBeLessThanOrEqual(0)
+      // Each paragraph is in one piece, or in two where a page ends within it.
+      expect(paras.length).toBeLessThan(40 + writingPagesOf(b, 1).length)
+    }
+  }, 60_000)
 
   test('typed answers keep moving on whole, also behind pasted parts', () => {
     let b = addWriting([{ day: 1, line: 'Pasted', text: say(5000) }])(book())

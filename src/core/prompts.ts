@@ -193,24 +193,39 @@ function stacked(f: Fit, blocks: Block[], pt: number | null, at: { x: number; y:
 }
 
 /**
- * A text in two: what fills at most `lines` lines, and the rest, which starts with a word. The space or line ends between
- * them stay with the first as far as they take no more room; `rejoin` manages without them.
+ * A text in two: what fills at most `lines` lines, and the rest, which starts with a word. Nothing new is saved about a piece,
+ * so what stands at the end of the first tells `rejoin` what was between them: a space always stays there, with the word
+ * before it going on to the rest where it has no room; line ends stay all or, where they would make it taller, not at all.
  */
 function splitText(f: Fit, t: string, el: TextEl, pt: number, lines: number): [string, string] {
   const n = f.m.cut(t, el, pt, f.w, lines)
   if (n >= t.length) return [t, '']
-  const head = t.slice(0, Math.max(1, n)).trimEnd()
-  if (!head) { const words = t.trimStart(); return words ? splitText(f, words, el, pt, lines) : ['', ''] }
-  const gap = /^\s*/.exec(t.slice(head.length))![0], rest = t.slice(head.length + gap.length)
+  const whole = t.slice(0, Math.max(1, n)).trimEnd()
+  if (!whole) { const words = t.trimStart(); return words ? splitText(f, words, el, pt, lines) : ['', ''] }
   const tall = (s: string) => f.m.lines(s, el, pt, f.w)
-  if (!gap.includes('\n')) return [gap && tall(head + gap) > tall(head) ? head : head + gap, rest]
-  let kept = gap.slice(0, 8)
-  while (kept && tall(head + kept) > lines) kept = kept.slice(0, -1)
-  return [head + kept, rest]
+  const gapAfter = (head: string) => /^\s*/.exec(t.slice(head.length))![0]
+  for (let head = whole; head;) {
+    const gap = gapAfter(head), rest = t.slice(head.length + gap.length)
+    if (!gap) return [head, rest] // within a word
+    if (gap.includes('\n')) {
+      // The last line was one word that filled it, and words above it are no place to part: see below.
+      if (head !== whole) break
+      return [tall(head + gap) <= lines ? head + gap : head, rest]
+    }
+    const high = tall(head)
+    for (const g of gap.length > 1 ? [gap, ' '] : [gap]) if (tall(head + g) <= high) return [head + g, rest]
+    let at = head.length
+    while (at > 0 && !/\s/.test(head[at - 1])) at--
+    head = head.slice(0, at).trimEnd()
+  }
+  return [whole, t.slice(whole.length + gapAfter(whole).length)]
 }
 
 const NO_SPACES = /[\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u
-/** Two pieces of a text put together again, with a space where the one between them was dropped: not inside a word that was longer than a line, nor in scripts without spaces. */
+/**
+ * Two pieces of a text put together again. Without a space or line end between them they were parted within a word longer than
+ * a line or in a script without spaces, or line ends were dropped there: those come back, as the text has them elsewhere.
+ */
 function rejoin(f: Fit, a: string, b: string, el: TextEl): string {
   if (!a || !b || /\s$/.test(a.slice(-1)) || /^\s/.test(b)) return a + b
   const last = [...a.slice(-2)].at(-1)!, first = [...b.slice(0, 2)][0]
@@ -218,7 +233,11 @@ function rejoin(f: Fit, a: string, b: string, el: TextEl): string {
   let from = a.length
   while (from > 0 && !/\s/.test(a[from - 1])) from--
   const word = a.slice(from) + /^\S+/.exec(b)![0]
-  return f.m.cut(word, el, el.sizePt, f.w, 1) < word.length ? a + b : `${a} ${b}`
+  if (f.m.cut(word, el, el.sizePt, f.w, 1) < word.length) return a + b
+  // Someone may have taken the space away at the end of the page: a sentence that goes on is no new paragraph.
+  if (/^\p{Ll}/u.test(first) && !/[.!?…।]["'”’»)]*$/u.test(a.slice(-10))) return `${a} ${b}`
+  const has = (s: string) => a.includes(s) || b.includes(s)
+  return a + (has('\n') && !has('\n\n') ? '\n' : '\n\n') + b
 }
 
 /** The answer `elId` on page `pageId`, or undefined. */
@@ -302,7 +321,8 @@ function removeBlock(b: Book, pageId: string, answer: TextEl): Book {
 
 /**
  * Ends typing in an answer: blank text (or Escape, `null`, on a never-written answer) removes its block; Escape on a
- * written answer changes nothing, nor does leaving it as it was; other text is stored and the page restacked.
+ * written answer changes nothing; other text is stored and the page restacked, also when it is stored already, as a drawer
+ * does while it is typed.
  */
 export function finishAnswer(pageId: string, answerId: string, value: string | null, measure?: Measure): Op {
   return (b) => {
@@ -310,7 +330,6 @@ export function finishAnswer(pageId: string, answerId: string, value: string | n
     if (!answer) return b
     if (value === null) return answer.text.trim() === '' ? removeBlock(b, pageId, answer) : b
     if (value.trim() === '') return removeBlock(b, pageId, answer)
-    if (value === answer.text) return b
     const set = { ...b, pages: b.pages.map((p) => (p.id === pageId ? { ...p, elements: p.elements.map((e) => (e.id === answerId ? { ...answer, text: value } : e)) } : p)) }
     return restack(set, pageId, [], fitOf(b, measure))
   }

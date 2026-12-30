@@ -374,6 +374,33 @@ test('no word is lost or stands twice, whatever the person joins and cuts', () =
   }
 })
 
+test('no word of any heading or text is lost, but for dates, labels, stamps and names', () => {
+  let seed = 11
+  const rnd = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n }
+  // What may go stands between angle brackets: with the time when that ends the line, the sender's stamp, the author.
+  const HEADS = ['<5 Nov>', '<Day 4>', '<6 Nov 2024>', '<3/11>', '<7.11.>', '<Day 2 / 4 Nov>', '<Day 3: 5/11>', '<Posted by Asha on 5 Nov 2024>', '<Date: 6 Nov 2024 21:03>', '<8 Nov 24>', '- <7 Nov>', '<2. 4 Nov>', '**<4 Nov>**', '(<4 Nov>)']
+  const SIGNS = [' – ', ' - ', ': ', ' | ', ' / ', ', ', ' ', '-', '. ', ' · ']
+  const TAILS = ['@', '@ to @', '5/6 hours to @', '9 am – 5 pm: @ and @', '7:30 - @', '24-hour @ ride', '24, 25 or 26 @ came', 'by Jeep to @', 'von @ nach @', 'by @', 'par @', '@ was cold.', 'was cold, so @', 'flight @ booked', '(@)', '*@*', '10/11 hrs @', '@:', '@ 8 Nov @', '12 km', '@ – 9 Nov']
+  const LINES = ['@', '@ ended.', 'The plan @:', '- @', '', '', '', 'Then @ said @!', '5/6 hours @', '9 Nov 24-hour @', 'दिन 3 घंटे @', '@ (6 Nov 2024)', '@ by Asha', '<05/11/2024, 21:03 -> Asha: @', '<[06/11/2024, 21:03]> @', '05/11/2024, 7:30 - @ left']
+  const bare = (t: string) => t.match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
+  for (let round = 0; round < 6000; round++) {
+    let n = 0
+    const pick = (xs: string[]) => xs[rnd(xs.length)]
+    const marked = Array.from({ length: 1 + rnd(9) }, () => (rnd(2) ? pick(LINES) : pick(HEADS) + (rnd(4) ? pick(SIGNS) + pick(TAILS) : '')).replace(/@/g, () => `W${n++}w`)).join('\n')
+    const text = marked.replace(/(<)|>/g, '')
+    const s = splitDiary(text, NOV, { join: rnd(2) === 0, dayFirst: rnd(2) === 0 })
+    const got = new Map<string, number>()
+    for (const w of bare(s.parts.map((p) => `${p.title}\n${p.text}`).join('\n'))) got.set(w, (got.get(w) ?? 0) + 1)
+    // A date anywhere may be read, so days, months and their numbers are asked of the marks only where no date can be meant.
+    const must = bare(marked.replace(/<[^>]*>/g, ' ').replace(/\d+ Nov(?: 2024)?|05\/11\/2024|^दिन 3/gmu, ' '))
+    for (const w of must) {
+      const left = got.get(w) ?? 0
+      expect(left, `${w} of\n${text}\n=> ${brief(s).join('\n')}`).toBeGreaterThan(0)
+      got.set(w, left - 1)
+    }
+  }
+})
+
 describe('speed', () => {
   const chat = Array.from({ length: 3000 }, (_, i) => `${String(3 + Math.floor(i / 300)).padStart(2, '0')}/11/2024, ${10 + (i % 12)}:${10 + (i % 50)} - ${i % 2 ? 'Asha' : 'Ben'}: message number ${i} about the walk`).join('\n')
   const fill = (s: string) => s.repeat(Math.ceil(MAX_DIARY_CHARS / s.length)).slice(0, MAX_DIARY_CHARS)
@@ -533,8 +560,83 @@ describe('no word of a heading is lost', () => {
   ])('a time before other words stays: %s', (line, title) => {
     expect(parts(`3 Nov\nWe landed.\n\n${line}\nWe left.`)).toEqual(['11-03||We landed.', `11-04|${title}|We left.`])
   })
+  test('the time in brackets goes only with a year, as programs write it', () => {
+    expect(parts('[5/11 7:30] Bus to Lukla\nA.\n\n[6/11/2024 7:30] Bus back\nB.')).toEqual(['11-05||7:30 Bus to Lukla\nA.', '11-06||Bus back\nB.'])
+  })
   test('in a chat the time goes only before a name', () => {
     expect(parts('04/11/2024, 21:03 - Messages are now private.\n04/11/2024, 21:04 - Asha Rai: Hi\n04/11/2024, 21:05 - +977 98 123: Hello\n04/11/2024, 21:06 - Asha added Ben\n4/11/2024 9:30 - 11:00 museum')).toEqual(
       ['11-04||21:03 - Messages are now private.\nAsha Rai: Hi\n+977 98 123: Hello\n21:06 - Asha added Ben\n9:30 - 11:00 museum'])
+  })
+})
+
+describe('plans inside a day', () => {
+  const plans = (sign: (i: number) => string) => `${sign(1)}4 Nov: Fly to Lukla\n${sign(2)}5 Nov: Walk to Namche\n${sign(3)}6 Nov: Rest`
+  test.each<[string, (i: number) => string]>([['plain', () => ''], ['bullets', () => '- '], ['pictures', () => '📍 '], ['numbers', (i) => `${i}. `]])('dated lines right under a line that ends in a colon stay there: %s', (_, sign) => {
+    for (const intro of ['We made a plan:', 'Landed late.\nOur plan:']) {
+      const s = splitDiary(`3 Nov\n${intro}\n${plans(sign)}\n\n4 Nov\nFlew.`, NOV)
+      expect(brief(s)).toEqual([`11-03||${intro}\n${plans(sign)}`, '11-04||Flew.'])
+      expect(s.parts[0].hint).toBe(plans(sign).split('\n')[0])
+    }
+  })
+  test('under a heading line with words, and over a blank line when they are a list', () => {
+    expect(parts(`3 Nov Landed late, the plan:\n${plans(() => '- ')}\n\n4 Nov\nFlew.`)).toEqual([`11-03|Landed late, the plan:|${plans(() => '- ')}`, '11-04||Flew.'])
+    expect(parts(`3 Nov\nThe plan:\n\n${plans(() => '- ')}\n\n4 Nov\nFlew.`)).toEqual([`11-03||The plan:\n\n${plans(() => '- ')}`, '11-04||Flew.'])
+    expect(parts('3 Nov\nThe plan:\nDay 2: Lukla\nDay 3: Namche\n\nDay 2\nFlew.')).toEqual(['11-03||The plan:\nDay 2: Lukla\nDay 3: Namche', 'Day 2||Flew.'])
+  })
+  test('they do not settle whether day or month is first', () => {
+    expect(splitDiary('5 Nov\nThe plan:\n- 5/11: Rest\n- 6/11: Walk', days('2024-05-11', '2024-11-05', '2024-06-11', '2024-11-06')).order).toBeNull()
+  })
+  test('a whole diary under such a line still splits', () => {
+    const three = ['11-04||Fly to Lukla', '11-05||Walk to Namche', '11-06||Rest']
+    for (const sign of [() => '', () => '- ']) {
+      expect(parts(`Our trip:\n${plans(sign)}`)).toEqual(['||Our trip:', ...three])
+      expect(parts(`Nepal\n\nOur trip:\n\n${plans(sign)}`)).toEqual(['||Nepal\n\nOur trip:', ...three])
+      expect(parts(`Everest trek, 4 – 6 Nov 2024\n\nDay by day:\n${plans(sign)}`)).toEqual(['11-04|Everest trek, 4 – 6 Nov 2024|Day by day:', ...three])
+      expect(parts(`4 – 6 Nov 2024: Everest\nDay by day:\n${plans(sign)}`)).toEqual(['11-04|4 – 6 Nov 2024: Everest|Day by day:', ...three])
+    }
+  })
+  test('nor are days before the date of the letter', () => {
+    expect(parts('Date: 10 Nov 2024\n\nDear all, this was our trip:\n4 Nov: Lukla\n5 Nov: Namche')).toEqual(['11-10||Dear all, this was our trip:', '11-04||Lukla', '11-05||Namche'])
+  })
+  test('nor is a diary whose headings end in a colon, or one dated line, a list', () => {
+    expect(parts('3 Nov:\n4 Nov: Lukla\n5 Nov: Namche')).toEqual(['11-03||3 Nov:', '11-04||Lukla', '11-05||Namche'])
+    expect(parts('3 Nov Kathmandu:\n4 Nov Lukla:\n5 Nov Namche:\nTea.')).toHaveLength(3)
+    expect(parts('3 Nov\nAsha said:\n4 Nov: Lukla\nFlew.')).toEqual(['11-03||Asha said:', '11-04|Lukla|Flew.'])
+    expect(parts('3 Nov\nWhat we did:\nDay 2\n4 Nov\nFlew.')).toEqual(['11-03||What we did:', '11-04 Day 2||Flew.'])
+  })
+})
+
+describe('the date under the words of a blog', () => {
+  const POSTS = ['Landed in Kathmandu.\nWhat a noise!', 'Lukla\n\nThe flight was short.', 'Walked to Namche. Steep.'], by = (n: number) => `Posted by Asha on ${n} November 2024`
+  test('belongs to the words above it when every date stands so', () => {
+    const s = splitDiary(POSTS.map((p, i) => `${p}\n${by(i + 3)}`).join('\n\n'), NOV)
+    expect(brief(s)).toEqual(POSTS.map((p, i) => `11-0${i + 3}||${p}`))
+    expect(s.parts.map((p) => p.heading)).toEqual([3, 4, 5].map(by))
+    expect(new Set(s.parts.map((p) => p.id)).size).toBe(3)
+    expect(parts(POSTS.map((p, i) => `${p}\n\n${by(i + 3)}`).join('\n\n'))).toEqual(brief(s))
+    expect(parts(`Landed.\n${by(3)}`)).toEqual(['11-03||Landed.'])
+    expect(parts(`Landed.\n${by(3)}\n\nTea.\n${by(3)}`)).toEqual(['11-03||Landed.\n\nTea.'])
+  })
+  test('joined to the part above, it is words again', () => {
+    const t = POSTS.map((p, i) => `${p}\n${by(i + 3)}`).join('\n\n'), s = splitDiary(t, NOV)
+    expect(parts(t, NOV, { joinedParts: new Set([s.parts[1].id]) })).toEqual([`11-03||${POSTS[0]}\n\n${POSTS[1]}\n${by(4)}`, `11-05||${POSTS[2]}`])
+  })
+  test('waits, all in one, when every date has a title above it and the last has no words', () => {
+    const t = `Landing\n${by(3)}\nWhat a runway.\n\nOver the bridge\n${by(4)}`, s = splitDiary(t, NOV)
+    expect(brief(s)).toEqual([`||${t}`])
+    expect(s.parts[0].hint).toBe(by(3))
+  })
+  test('waits when the same line follows every date, the last too', () => {
+    const t = `Landed.\n${by(3)}\nNo comments:\n\nFlew.\n${by(4)}\nNo comments:`
+    expect(parts(t)).toEqual([`||${t}`])
+  })
+  test('never moves the words of a "Day 3"', () => {
+    const t = `Day 1: Kathmandu\nLanded.\n${by(3)}\nDay 2: Lukla\nFlew.\n${by(4)}`
+    expect(parts(t)).toEqual([`Day 1|Kathmandu|Landed.\n${by(3)}`, `Day 2|Lukla|Flew.\n${by(4)}`])
+  })
+  test('a label above its words keeps working', () => {
+    expect(parts(`Welcome.\n\n${by(3)}\nLanded.\n\n${by(4)}\nFlew.`)).toEqual(['||Welcome.', '11-03||Landed.', '11-04||Flew.'])
+    expect(parts(`Landing\n${by(3)}\nLanded.\n\nFlying\n${by(4)}\nFlew.`)).toEqual(['11-03|Landing|Landed.', '11-04|Flying|Flew.'])
+    expect(parts(`${by(3)}\nLanded.\n\n${by(4)}`)).toEqual(['11-03||Landed.', `11-04||${by(4)}`])
   })
 })

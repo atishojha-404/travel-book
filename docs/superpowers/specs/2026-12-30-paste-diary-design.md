@@ -100,7 +100,8 @@ each part, heading lines never among them. 4. Neighbours are made one.
   (`5 Nov 2024 by Asha Rai`) when one to three words with capitals end the line; under a title that name is left out, else it is the
   title. "3 Nov - by Jeep to Salleri" keeps its words. "Posted by Asha on" is a label too.
 - **A date in square brackets, and a figure date with a year followed by a time with minutes and a dash,** are chat lines: always a
-  heading, and what follows is words, never a title. The second keeps its time where no `Name:` follows, as the person may have written it.
+  heading, and what follows is words, never a title. The time goes only as a program's stamp: in brackets with a year, or before a
+  `Name:`; else the person may have written it.
 - **After a colon, a long dash, a bar or a middle dot,** or a hyphen, full stop or stroke with a space after it: always. The full stop of
   a short month counts when a capital follows.
 - **After a comma or a space:** when a capital letter or a figure follows, and either the line stands at the start, after a blank
@@ -122,6 +123,15 @@ stands under the heading, it is the words: no part ever has empty words. Further
 - A date alone on its line takes the line right above it as its title when that is at most 80 characters, ends with no full stop
   (`!` and `?` may stand there) and stands at the start or after a blank line: the usual shape of a blog. With a blank line between, only when that line is marked
   `#`, or when every lone date in the text has such a line above it.
+- **Plans.** Two or more dated lines in a row right under a line that ends in a colon ("The plan:") are words of that day, with the usual
+  hint; also under a heading line with words, and over a blank line when they are a list. They are headings all the same when no heading
+  stands before ("Our trip:"), when the only one is the range of a whole trip, when their first date is before that of the heading
+  (a letter that looks back), and when they end in a colon themselves.
+- **Dates under the words** ("Posted by Asha on 3 November 2024" at the foot of each post): when every dated heading is a line with a label
+  and nothing more, words stand before the first and none after the last, each date belongs to the words above it, up to the date
+  before. Where that is not clear the text stays in one part and waits: when every such line has a title right above it, when nothing
+  stands between two of them, or when the same line follows each ("No comments:"). In a diary with "Day 3" headings the parts are
+  those, and the lines with labels are words.
 - "Day 3: Lukla" followed directly by a line with only a date, or the other way round, is one heading.
 - A date beats "Day 3" only right after it: `Day 3 – Tue 5 Nov – Lukla`, `Day 3 (5 Nov)`, `Day 3 / 5 Nov / Lukla`. There it counts in
   front of small letters too (`Day 3 - 8 Nov, by bus`), and `3 - 8` is no range. Further along it is part of the title.

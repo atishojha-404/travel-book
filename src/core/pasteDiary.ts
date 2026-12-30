@@ -96,6 +96,8 @@ interface Head {
   /** Nothing but the date on the line, or a weekday and a time. */
   alone: boolean
   chat: boolean
+  /** A label stands before the date: "Posted on", "Date:". */
+  label: boolean
   /** A date in brackets at the end of a line. */
   bracket: boolean
   title: string
@@ -197,7 +199,7 @@ function headOf(p: Place, r: Reading, free: boolean, label: string): Head | null
   const rangeFrom = r.dayRange ? r.from : r.dateFrom
   const head: Head = {
     date: r.date?.date ?? null, dayN: r.dayN, shown: r.date ? between(r.dateFrom, r.date.end) : '',
-    unsure: false, alone: false, chat: false, bracket: false, title: range, words: '', range, rest: '',
+    unsure: false, alone: false, chat: false, label: label !== '', bracket: false, title: range, words: '', range, rest: '',
   }
 
   const timeFrom = skip(/[ ,]*/uy, s, i)
@@ -210,7 +212,8 @@ function headOf(p: Place, r: Reading, free: boolean, label: string): Head | null
     const dash = time && r.date.date.y !== null && /\d[:.h ]+\d/.test(s.slice(timeFrom, j)) && /^\d/.test(s.slice(r.dateFrom)) && /^[\d/.\-–& ]+$/.test(s.slice(r.dateFrom, r.date.end)) ? skip(/ ?[–-]/uy, s, j) : j
     if (bracketed || dash > j) {
       const said = own(bracketed ? (s[j] === ']' ? j + 1 : j) : dash).trim()
-      const rest = bracketed || SENDER.test(said) ? said : own(timeFrom).trim()
+      const stamp = bracketed ? !time || r.date.date.y !== null : SENDER.test(said)
+      const rest = stamp || !said ? said : bracketed ? `${between(timeFrom, j)} ${said}` : own(timeFrom).trim()
       if (rest || time) return { ...head, chat: true, title: '', words: rest, range: '', rest }
     }
   }
@@ -354,8 +357,9 @@ function endHead(line: string, years: ReadonlySet<number>): Head | null {
       const title = line.slice(base, base + f.at[left.length]).replace(/[-–—,|([\s]+$/, '')
       if (!title) continue
       return {
-        date: x.date, dayN: null, shown: line.slice(base + f.at[j], base + f.at[x.end]), unsure: false, alone: false, chat: false, bracket: /[([]$/.test(left),
-        title: x.range ? trimEndSigns(line.slice(base), closersOf(line.slice(0, base))) : title, words: '', range: '', rest: '',
+        date: x.date, dayN: null, shown: line.slice(base + f.at[j], base + f.at[x.end]), unsure: false, alone: false, chat: false, label: false, bracket: /[([]$/.test(left),
+        title: x.range ? trimEndSigns(line.slice(base), closersOf(line.slice(0, base))) : title, words: '',
+        range: x.range ? line.slice(base + f.at[j], base + f.at[x.end]) : '', rest: '',
       }
     }
   }
@@ -522,12 +526,24 @@ export function splitDiary(text: string, trip: TripDay[], opts: SplitOptions = {
     const h = endHead(l, years)
     if (h && (h.date!.y !== null || h.bracket || !anyStart) && holds(h, EITHER)) { read[i].heads = [h]; maybe[i] = h }
   })
+  /** Makes line `i` words again, still pointed out. */
+  const noHeading = (i: number): void => {
+    const h = maybe[i]!
+    read[i] = { heads: [], date: h.date, day: h.dayN !== null }
+    maybe[i] = null
+  }
+  for (const i of plansIn(lines, maybe, (d) => ('a' in d ? null : cal.iso(d, true)))) noHeading(i)
+  let under = datesUnder(lines, maybe)
+  if (under === 'unclear') {
+    maybe.forEach((h, i) => { if (h?.date) noHeading(i) })
+    under = false
+  }
   const order = settleOrder(maybe.filter((h, i): h is Head => h !== null && !joinedParts.has(lineId(i))), cal)
   const orders = opts.dayFirst !== undefined && order.ask ? [opts.dayFirst] : order.ask ? EITHER : [order.dayFirst]
   const heads = read.map((r) => r.heads.find((h) => holds(h, orders)) ?? null)
   // A heading line that had no room for the next word ends in the middle of a sentence.
   const goesOn = (i: number): boolean => i + 1 < lines.length && lines[i + 1] !== '' && !heads[i + 1] && !listed(i + 1) && noRoom(lines[i], lines[i + 1], width)
-  const protos = protosOf(lines, heads, goesOn)
+  const protos = under ? protosOver(lines, heads) : protosOf(lines, heads, goesOn)
 
   // 4. Neighbours of one date without titles are one. (3., joining lines, waits until the person's changes are in.)
   const dated = (h: Head | null): string | null => (h?.date ? cal.iso(h.date, orders[0]) : null)
@@ -646,11 +662,74 @@ function protosOf(lines: string[], heads: (Head | null)[], goesOn: (i: number) =
   return out
 }
 
+/**
+ * Dated lines that are no headings but plans within a day: two or more in a row right under a line that ends in a colon, with a
+ * heading before them. Without one, or under the dates of a whole trip or a later date, they are the diary itself.
+ */
+function plansIn(lines: string[], heads: (Head | null)[], isoOfDate: (d: RawDate) => string | null): number[] {
+  const out: number[] = []
+  const colon = (s: string): boolean => /[:：]["'”’»)*_]*$/.test(s.slice(-20))
+  let day: Head | null = null, count = 0
+  for (let i = 0; i < lines.length; i++) {
+    const h = heads[i]
+    if (h) { day = h; count++ }
+    if (!day || h?.alone || !colon(lines[i]) || (count === 1 && day.range !== '')) continue
+    // Over a blank line only a list goes on.
+    const blank = lines[i + 1] === ''
+    let j = i + (blank ? 2 : 1)
+    const from = j
+    for (; j < lines.length; j++) {
+      const x = heads[j], listed = LISTED.test(lines[j])
+      if (!x || x.chat || colon(lines[j]) || ((x.alone || blank) && !listed)) break
+    }
+    if (j - from < 2) continue
+    const first = heads[from]!.date, now = day.date && isoOfDate(day.date), then = first && isoOfDate(first)
+    if (now && then && then < now) continue
+    for (let k = from; k < j; k++) out.push(k)
+    i = j - 1
+  }
+  return out
+}
+
+/**
+ * Whether the dates stand under the words they belong to, "Posted by Asha on 3 November 2024": every one is such a line, words
+ * stand before the first and none after the last. 'unclear' when they may as well stand above.
+ */
+function datesUnder(lines: string[], heads: (Head | null)[]): boolean | 'unclear' {
+  const at = heads.flatMap((h, i) => (h?.date ? [i] : []))
+  if (!at.length || !at.every((i) => heads[i]!.label && heads[i]!.alone)) return false
+  const words = (from: number, to: number): boolean => { for (let k = from; k < to; k++) if (lines[k] !== '' && !heads[k]) return true; return false }
+  if (!words(0, at[0])) return false
+  const tail = lines.slice(at[at.length - 1] + 1).filter((l) => l !== '')
+  // "No comments:" under each date belongs to neither side.
+  if (tail.length) return at.length > 1 && tail.length === 1 && at.every((i) => lines[i + 1] === tail[0]) ? 'unclear' : false
+  // "Day 3" tells the parts apart by itself.
+  if (heads.some((h) => h && !h.date)) return 'unclear'
+  if (at.length === 1) return true
+  const titled = at.every((i) => isTitle(lines, heads, i - 1, stops) || (lines[i - 1] === '' && isTitle(lines, heads, i - 2, ends)))
+  return titled || at.some((i, k) => k > 0 && !words(at[k - 1] + 1, i)) ? 'unclear' : true
+}
+
+/** The parts when each date stands under its words. */
+function protosOver(lines: string[], heads: (Head | null)[]): Proto[] {
+  const out: Proto[] = []
+  let content: Line[] = []
+  lines.forEach((s, i) => {
+    const head = heads[i]
+    if (!head) { content.push({ i, s }); return }
+    out.push({ start: content.find((l) => l.s !== '')?.i ?? i, head, heading: s, title: head.range, content, raw: [...content, { i, s }] })
+    content = []
+  })
+  return out
+}
+
+/** Whether line `k` can be the title of a date under it. */
+const isTitle = (lines: string[], heads: (Head | null)[], k: number, ending: (s: string) => boolean): boolean => k >= 0 && lines[k] !== '' && !heads[k]
+  && lines[k].length <= TITLE_MAX && !ending(lines[k]) && (k === 0 || lines[k - 1] === '') && /[\p{L}\p{N}]/u.test(lines[k])
+
 /** Titles on the line above a lone date, the usual shape of a blog: the title's line to the date's. */
 function titlesAbove(lines: string[], heads: (Head | null)[]): Map<number, number> {
   const out = new Map<number, number>()
-  const isTitle = (k: number, ending: (s: string) => boolean): boolean => k >= 0 && lines[k] !== '' && !heads[k] && lines[k].length <= TITLE_MAX && !ending(lines[k])
-    && (k === 0 || lines[k - 1] === '') && /[\p{L}\p{N}]/u.test(lines[k])
   // Whether taking line `k` away leaves words, or a title, to the heading before it; without that they are its own.
   let last = -1, words = false
   const bare: boolean[] = []
@@ -663,8 +742,8 @@ function titlesAbove(lines: string[], heads: (Head | null)[]): Map<number, numbe
   let every = true
   heads.forEach((h, i) => {
     if (!h || !h.alone || h.chat || h.date === null) return
-    if (isTitle(i - 1, stops)) { if (!bare[i - 1]) direct.push(i); else every = false }
-    else if (i > 1 && lines[i - 1] === '' && isTitle(i - 2, ends)) {
+    if (isTitle(lines, heads, i - 1, stops)) { if (!bare[i - 1]) direct.push(i); else every = false }
+    else if (i > 1 && lines[i - 1] === '' && isTitle(lines, heads, i - 2, ends)) {
       if (!bare[i - 2]) over.push(i)
       else every = false
     } else every = false

@@ -100,6 +100,11 @@ describe('Entry, when the app does not come at once', () => {
 
 describe('the landing page', () => {
   const show = (website: string | null) => render(<Landing onStart={() => {}} starting={false} failed={null} onRetry={() => {}} author={{ name: 'Atish Ojha', website }} />)
+  it('links the name to the website of who made it, in a new tab', () => {
+    render(<Landing onStart={() => {}} starting={false} failed={null} onRetry={() => {}} />)
+    const link = screen.getByRole('link', { name: 'Atish Ojha' })
+    expect([link.getAttribute('href'), link.getAttribute('target')]).toEqual(['https://www.ojhaatish.com.np/', '_blank'])
+  })
   it('has its words as headings and paragraphs, in order', () => {
     show(null)
     expect(screen.getAllByRole('heading').map((h) => h.textContent)).toEqual(['Your trip, as a real book', ...STEPS.map((s) => s.title), 'Your next book starts with one trip'])

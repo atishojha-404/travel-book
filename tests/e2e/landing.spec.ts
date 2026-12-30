@@ -146,8 +146,8 @@ test('the book leans to the mouse, and the keys pass it by', async ({ page }) =>
   await page.mouse.move(1200, 100)
   await expect.poll(() => page.locator('.tb-book3d__tilt').evaluate((b) => parseFloat((b as HTMLElement).style.getPropertyValue('--lean-y')))).toBeGreaterThan(3)
   const met: string[] = []
-  for (let i = 0; i < 4; i++) { await page.keyboard.press('Tab'); met.push(await page.evaluate(() => document.activeElement === document.body ? '' : document.activeElement!.textContent!.trim())) }
-  expect(met.filter(Boolean)).toEqual(['Make your book', 'Make your book', 'Make your book', 'Credits & licences'])
+  for (let i = 0; i < 5; i++) { await page.keyboard.press('Tab'); met.push(await page.evaluate(() => document.activeElement === document.body ? '' : document.activeElement!.textContent!.trim())) }
+  expect(met.filter(Boolean)).toEqual(['Make your book', 'Make your book', 'Make your book', 'Atish Ojha', 'Credits & licences'])
 })
 
 for (const scale of [100, 200]) {

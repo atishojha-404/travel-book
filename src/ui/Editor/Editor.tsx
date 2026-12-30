@@ -27,6 +27,7 @@ import { Drawer } from '../kit'
 import { AssetContext, type AssetSource } from '../assets'
 import { STYLES, coverChoice, pickTapeColor, roleDefault, sizeFactor } from '../../core/styles'
 import { installFonts } from '../render/fonts'
+import { loadWritingFonts, writingMeasure } from '../measureWriting'
 import { ensurePieceFonts } from '../render/pieceFonts'
 import { isFinger, useTouch } from '../touch'
 import { useStickerManifest, type StickerDef } from '../stickers'
@@ -193,6 +194,8 @@ export function Editor({ clip: givenClip, onClip, assets, scale: fixedScale, sti
   const cur = inItsPlace !== null ? spreadOf(inItsPlace) : Math.min(spread, count - 1)
 
   useEffect(() => { installFonts() }, [])
+  // Writing is measured with its fonts, so they are fetched before any is on screen.
+  useEffect(() => { void loadWritingFonts(book) }, [book.pages, book.theme]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Fit the page or the two pages, plus bleed guides, into the stage.
   useLayoutEffect(() => {
@@ -413,7 +416,7 @@ export function Editor({ clip: givenClip, onClip, assets, scale: fixedScale, sti
     stopDrawing()
     const ids = { block: uid(), prompt: uid(), answer: uid() }
     // Worked out once: a page it makes gets an id of its own each time.
-    const next = addPrompt(day, prompt, ids)(book)
+    const next = addPrompt(day, prompt, ids, writingMeasure(book))(book)
     if (next === book) return
     apply(() => next)
     const found = findElement(next, ids.answer)
@@ -431,7 +434,7 @@ export function Editor({ clip: givenClip, onClip, assets, scale: fixedScale, sti
   function finishWriting(pageId: string, elId: string, value: string | null, opts?: ApplyOptions) {
     let at: string | null = null
     apply((b) => {
-      const out = finishAnswer(pageId, elId, value)(b)
+      const out = finishAnswer(pageId, elId, value, writingMeasure(b))(b)
       at = findElement(out, elId)?.pageId ?? null
       return out
     }, opts)

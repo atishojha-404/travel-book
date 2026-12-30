@@ -33,7 +33,7 @@ const isCapital = (c: string | undefined): boolean => c !== undefined && ((c >= 
 const isPlain = (c: string): boolean => (c < '\u0250' && c !== '\r') || (c >= '\u4e00' && c <= '\u9fff') || (c >= '\u3041' && c <= '\u3096') || (c >= '\u30a1' && c <= '\u30fa')
 
 /** The visible characters of `text` from `from` on, a few at a time, so that a text without any space is read only as far as it is used. */
-function* visible(text: string, from: number): Generator<string> {
+export function* visible(text: string, from: number): Generator<string> {
   for (let at = from; at < text.length;) {
     if (isPlain(text[at]) && (at + 1 === text.length || isPlain(text[at + 1]))) { yield text[at++]; continue }
     let size = CHUNK, found = graphemes(text.slice(at, at + size))

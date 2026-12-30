@@ -157,7 +157,7 @@ describe('even edges', () => {
 
 describe('lines break where the screen breaks them', () => {
   const f = { primary: fonts['patrick-hand'], fallback: fonts.kalam }, w = (62 * 72) / 25.4
-  const lines = (t: string, width = w, align: 'left' | 'right' = 'left') => layoutText(t, f, 12, width, align, undefined, 'screen').lines
+  const lines = (t: string, width = w, align: 'left' | 'right' | 'center' = 'left') => layoutText(t, f, 12, width, align, undefined, 'screen').lines
   const HYPHENS = 'It was a three-day walk over the well-known half-forgotten mountain-side path to the lake-side tea-house and back again-slowly we went on.'
   test('after a hyphen and beside a long dash', () => {
     // As Chromium shows it.
@@ -172,6 +172,12 @@ describe('lines break where the screen breaks them', () => {
     expect(Math.min(...points(indented.d).map((p) => p.x))).toBeGreaterThan(Math.min(...points(plain.d).map((p) => p.x)) + 5)
     expect(next.text).toBe('  home')
     expect(lines(`home${' '.repeat(200)}`)).toHaveLength(1)
+    // As in Chromium: they count up to the edge of the box, and the words never leave it.
+    for (const align of ['right', 'center'] as const) {
+      expect(lines(`home${' '.repeat(200)}`, w, align)[0].x, align).toBeCloseTo(0, 9)
+      const [bare, spaced] = [lines('home', w, align)[0], lines('home  ', w, align)[0]]
+      expect(spaced.x, align).toBeCloseTo(bare.x - (spaced.width - bare.width) / (align === 'right' ? 1 : 2), 9)
+    }
     expect(lines(`one${' '.repeat(200)}two`, w, 'right').map((l) => l.text)).toEqual(['one', 'two'])
   })
   test('a soft hyphen shows only where a line ends at it', () => {

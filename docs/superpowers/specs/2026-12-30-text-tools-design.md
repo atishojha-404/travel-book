@@ -97,7 +97,8 @@ Lines are broken as for left alignment. Then in each line except the last of its
 among its spaces. A line without spaces stays at the left. A text with right-to-left letters, or with scripts written
 without spaces (Chinese, Japanese, Thai and others), is drawn from the left on screen and in the PDF alike, since
 browsers stretch those differently; the choice is still saved. Korean has spaces, but is treated the same way, for one
-simple rule. So is a text with a tab.
+simple rule. So is a text with a tab, which prints as wide as a space
+and may break elsewhere in print, as it always did.
 
 Chromium also widens the room beside emoji and signs such as ★ and †. `text-justify: inter-word`, on the page and in the
 typing box, stops that. In a browser that does not know it, words in a line with such a sign may sit slightly elsewhere on

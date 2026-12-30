@@ -335,7 +335,9 @@ export function layoutText(
         const n = [...t].filter((ch) => SPACES.test(ch)).length, room = widthPt - width
         if (n && room > 0) ({ d, width, pics } = shapeToPath(t, fonts.primary, sizePt, fonts.fallback, fonts.device, fonts, room / n))
       }
-      const x = align === 'left' || align === 'justify' ? 0 : align === 'right' ? widthPt - width : (widthPt - width) / 2
+      // Spaces at the end that go past the edge hang there on screen, and don't push the words out at the other side.
+      const taken = wrap === 'screen' && width > widthPt && t.endsWith(' ') ? Math.max(widthPt, shape(t.replace(/ +$/, '')).width) : width
+      const x = align === 'left' || align === 'justify' ? 0 : align === 'right' ? widthPt - taken : (widthPt - taken) / 2
       return { text: t, d, width, x, ...(pics ? { pics } : {}) }
     }),
   }

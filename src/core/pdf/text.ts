@@ -2,8 +2,9 @@
 // the glyph outlines become SVG path strings, drawn as vector paths. No font is embedded in the PDF.
 // Path units are pt, y down, origin at the left end of the baseline.
 import * as hb from 'harfbuzzjs'
-import { graphemes, isEastAsian, isEmoji, isRightToLeft } from '../graphemes'
+import { graphemes, isEmoji, isRightToLeft } from '../graphemes'
 import { LINE_HEIGHT } from '../style'
+import { NOT_FIRST, NOT_LAST, NO_SPACES, breakParts } from '../wordParts'
 import { mayBreak } from './lineBreaks'
 
 interface HbFont {
@@ -153,26 +154,6 @@ function splitRuns(text: string, { primary, fallback = primary }: TextFonts): { 
  */
 const standsAlone = (g: string): boolean =>
   isEmoji(g) || /^[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\p{Script=Bopomofo}\p{Script=Yi}]/u.test(g)
-
-/** Languages written without spaces whose words only the browser knows. */
-const NO_SPACES = /[\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u
-const NOT_FIRST = /^[\p{Pe}\p{Pf}!?,.:;%\u2026\u2025、。，．：；？！％‰々〻ゝゞヽヾーぁぃぅぇぉっゃゅょゎァィゥェォッャュョヮヵヶ・·\p{M}]/u
-const NOT_LAST = /[\p{Ps}\p{Pi}$¥￥＄£]$/u
-
-/** The parts of a word a line may break between, as a browser breaks it: beside each East Asian letter and emoji, but not before a stop or after an opening bracket. */
-function breakParts(word: string): string[] {
-  const parts: string[] = []
-  let before = ''
-  const units = NO_SPACES.test(word) && typeof Intl !== 'undefined' && 'Segmenter' in Intl
-    ? Array.from(new Intl.Segmenter('th', { granularity: 'word' }).segment(word), (x) => x.segment) : graphemes(word)
-  const free = (u: string) => isEastAsian(u) || isEmoji(u) || NO_SPACES.test(u)
-  for (const u of units) {
-    if (before && (free(before) || free(u)) && !NOT_FIRST.test(u) && !NOT_LAST.test(before)) parts.push(u)
-    else parts.push((parts.pop() ?? '') + u)
-    before = u
-  }
-  return parts
-}
 
 /** The parts of a line's text it may be broken between on screen, each with the spaces after it. */
 function screenParts(para: string): string[] {

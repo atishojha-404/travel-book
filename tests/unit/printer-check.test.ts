@@ -127,6 +127,10 @@ describe('printerFindings', () => {
     for (const [safe, near] of [[9.9, true], [9.98, false], [10, false], [12, false]] as const) expect(ids(at(safe)), `${safe}`).toEqual(near ? ['numbers:against'] : [])
     expect(ids(at(5, false))).toEqual([])
     expect(ids(setPrinter('whitewall')(at(5)))).not.toContain('numbers:against')
+    // Not where no page shows one: they are left off photos.
+    const photos = (upTo: number): Book => { const b = at(5); return { ...b, pages: b.pages.map((p, i) => (i && i < upTo ? { ...p, kind: 'content' as const, background: 'photo' as const, bgPhotoId: 'x' } : p)) } }
+    expect(ids(photos(23))).not.toContain('numbers:against')
+    expect(ids(photos(22))).toContain('numbers:against')
   })
   test('never promises anything', () => {
     for (const b of [book(8, WW, 'prodigi'), book(400, A4, 'whitewall')]) for (const f of find(b, { quality: 'screen' })) expect(f.text).not.toMatch(/will accept|accepts|guarantee/i)

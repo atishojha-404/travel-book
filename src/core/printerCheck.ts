@@ -2,8 +2,10 @@
 // never that a printer will take the file.
 import type { Book, ExportSettings } from './model'
 import { isPanoramaHalf } from './layout/panorama'
-import { coverPlan, printerCounts } from './pdf/printerFiles'
+import { pageMark } from './layout/pageNumbers'
+import { coverPlan, printerCounts, printerPages } from './pdf/printerFiles'
 import { coverForCopy, type ExportResult } from './pdf/plan'
+import { volumePages } from './pdf/volumes'
 import { issue, pageLabel, printCheck, type PrintIssue } from './printCheck'
 import { sizeConfirmed, type ChosenPrinter } from './printerChoice'
 import type { PrinterSize } from './printers'
@@ -82,8 +84,11 @@ export function printerFindings(book: Book, s: Pick<ExportSettings, 'quality' | 
   }
   if (decor.length) out.push({ id: 'decor', severity: 'note', text: `Tape or a drawing is nearer than ${printer.safe} mm to ${edges}, and may be cut or hidden there: ${places(unique(decor.map((i) => i.label)))}.` })
 
-  // They are no elements, so the check above does not know them. They keep to the book's own safe margin.
-  if (book.pageNumbers && book.safe < printer.safe - ROUNDING_MM) out.push({ id: 'numbers', severity: 'against', text: `The page numbers are ${mm(book.safe)} mm from the edge; ${name} asks for ${printer.safe} mm.` })
+  // They are no elements, so the check above does not know them. They keep to the book's own safe margin. Only when one is
+  // printed: they are left off photos, and where something lies there.
+  const numbered = () => [null, ...(s.perPerson ? book.crew : [])]
+    .some((m) => volumePages(book, printerPages(book, m), s.volumes ?? 1).some((v) => v.some((p, i) => pageMark(book, p, i))))
+  if (book.pageNumbers && book.safe < printer.safe - ROUNDING_MM && numbered()) out.push({ id: 'numbers', severity: 'against', text: `The page numbers are ${mm(book.safe)} mm from the edge; ${name} asks for ${printer.safe} mm.` })
 
   if (kind.noSpreads) {
     const at = book.pages.flatMap((p, i) => {

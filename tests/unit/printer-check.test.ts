@@ -120,6 +120,14 @@ describe('printerFindings', () => {
     expect(one).not.toBe(two); expect(two).toBeGreaterThan(27)
     expect(spines(setMeasure(one, { spineMm: 11 })(b))).toEqual([two])
   })
+  test('page numbers nearer the edge than the printer wants', () => {
+    const at = (safe: number, on = true): Book => ({ ...book(24, A4, 'prodigi'), safe, ...(on ? { pageNumbers: true as const } : {}) })
+    expect(find(at(5)).map((f) => [f.id, f.severity, f.text])).toEqual([['numbers', 'against', 'The page numbers are 5 mm from the edge; Prodigi asks for 10 mm.']])
+    // Only rounding is let pass, as with everything else.
+    for (const [safe, near] of [[9.9, true], [9.98, false], [10, false], [12, false]] as const) expect(ids(at(safe)), `${safe}`).toEqual(near ? ['numbers:against'] : [])
+    expect(ids(at(5, false))).toEqual([])
+    expect(ids(setPrinter('whitewall')(at(5)))).not.toContain('numbers:against')
+  })
   test('never promises anything', () => {
     for (const b of [book(8, WW, 'prodigi'), book(400, A4, 'whitewall')]) for (const f of find(b, { quality: 'screen' })) expect(f.text).not.toMatch(/will accept|accepts|guarantee/i)
   })

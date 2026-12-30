@@ -11,6 +11,7 @@ import { strokePath, strokeWidthMm } from '../doodle'
 import { graphemes } from '../graphemes'
 import type { Book, Box, DoodleEl, Element, FilterId, FontId, IllustrationId, Page, PatternId, QrEl } from '../model'
 import { langOf, photoMissing } from '../lang'
+import type { PageMark } from '../layout/pageNumbers'
 import { icon, pieceParts } from '../pieces'
 import { fitSlot } from '../pieceText'
 import { DOT_DIAMETER_MM, WEAVE_PITCH_MM, WEAVE_WIDTH_MM, paperSpec, type PaperSpec } from '../paper'
@@ -407,6 +408,18 @@ export function drawOneLine(ctx: DrawContext, box: Box, rotation: number, text: 
     return drawLines(ctx, layout, 0, h - (h - layout.lineHeight) / 2, { font, sizePt, color: ink },
       () => ctx.deps.trace?.({ page: ctx.pageIndex, type: 'text', text: line }))
   }))
+}
+
+/** A page's number, on one line at the outside of its box. */
+export function drawPageMark(ctx: DrawContext, mark: PageMark) {
+  const { text, box, align, font, sizePt, color: ink } = mark
+  return inFrame(ctx, box, 0, (w, h) => {
+    ctx.deps.trace?.({ page: ctx.pageIndex, type: 'text', text })
+    return withFonts(ctx, font, text, (fonts) => {
+      const layout = layoutText(text, fonts, sizePt, w, align, LINE_HEIGHT, false)
+      return drawLines(ctx, layout, 0, h - (h - layout.lineHeight) / 2, { font, sizePt, color: ink })
+    })
+  })
 }
 
 // ---- Photos --------------------------------------------------------------------------------------

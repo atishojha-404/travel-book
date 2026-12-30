@@ -38,7 +38,7 @@ export function buildPrinterPdf(book: Book, s: ExportSettings, deps: ExportDeps,
   // Drawn with the book's own bleed where that is enough, so a page looks as it does in every other export.
   const frame = { w: book.trim.w, h: book.trim.h, bleed: Math.max(book.bleed, printer.bleed) }
   const pages: Page[] = file.pages.map((p) => fitPage(p, book, frame)), drawn = frame.bleed === book.bleed ? book : fitBook(book, frame)
-  return buildPdf(drawn, s, deps, file.member, { ...run, pages, finish: (page, i) => cutPage(page, i, drawn, printer.bleed, printer.foldBleed) })
+  return buildPdf(drawn, s, deps, file.member, { ...run, pages, marks: file.marks, finish: (page, i) => cutPage(page, i, drawn, printer.bleed, printer.foldBleed) })
 }
 
 /** Builds every file of the book for the printer it names. */

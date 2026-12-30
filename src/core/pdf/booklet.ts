@@ -1,5 +1,6 @@
 // The booklet to print at home: two book pages on each side of a sheet, in folding order. Which page goes where, on what
 // paper, which way up, and the files that makes. Free of the PDF code, so the Export screen can show the plan.
+import { pageMarks, type PageMark } from '../layout/pageNumbers'
 import { padToMultipleOf4 } from '../layout/spreads'
 import { uid, type Book, type CrewMember, type ExportSettings, type HomePrint, type Mm, type Page } from '../model'
 import { stylePaper } from '../styles'
@@ -106,17 +107,17 @@ export interface BookletSettings extends Pick<ExportSettings, 'quality' | 'perPe
   /** Into how many booklets the book is split; 1 for one. */
   booklets: number
 }
-/** One file: the sides it holds of a booklet with these `pages` on so many `sheets`. */
-export interface BookletFile { member: CrewMember | null; fileName: string; pages: Page[]; sides: SheetSide[]; sheets: number; /** Fronts, whose backs come next. */ withNext?: true }
+/** One file: the sides it holds of a booklet with these `pages`, numbered by `marks`, on so many `sheets`. */
+export interface BookletFile { member: CrewMember | null; fileName: string; pages: Page[]; marks: ReadonlyMap<string, PageMark>; sides: SheetSide[]; sheets: number; /** Fronts, whose backs come next. */ withNext?: true }
 
 const PARTS = ['1 fronts', '2 backs']
-export const bookletFiles = (pages: Page[], s: Pick<BookletSettings, 'turn' | 'stackAsItLies'>, member: CrewMember | null, name: (part: string) => string): BookletFile[] =>
-  bookletSides(pages.length, s.turn, s.stackAsItLies).map((sides, i, all) => ({ member, fileName: name(all.length > 1 ? ` ${PARTS[i]}` : ''), pages, sides, sheets: pages.length / 4, ...(i < all.length - 1 ? { withNext: true as const } : {}) }))
+export const bookletFiles = (pages: Page[], s: Pick<BookletSettings, 'turn' | 'stackAsItLies'>, member: CrewMember | null, name: (part: string) => string, marks: BookletFile['marks'] = new Map()): BookletFile[] =>
+  bookletSides(pages.length, s.turn, s.stackAsItLies).map((sides, i, all) => ({ member, fileName: name(all.length > 1 ? ` ${PARTS[i]}` : ''), pages, marks, sides, sheets: pages.length / 4, ...(i < all.length - 1 ? { withNext: true as const } : {}) }))
 
 /** Every file the booklets are made of: per copy, per volume, one, or the fronts and the backs. */
 export const plannedBooklets = (book: Book, s: BookletSettings): BookletFile[] =>
   withSuffixes(copyMembers(book, s), (m, dup) => {
     const all = bookletPages(book, m, s.booklets)
     return all.flatMap((pages, i) =>
-      bookletFiles(pages, s, m, (part) => fileNameFor(book.title, m ? m.name : null, 'pdf', `${dup}${all.length > 1 ? ` - Volume ${i + 1}` : ''} - booklet${part}`)))
+      bookletFiles(pages, s, m, (part) => fileNameFor(book.title, m ? m.name : null, 'pdf', `${dup}${all.length > 1 ? ` - Volume ${i + 1}` : ''} - booklet${part}`), pageMarks(book, pages)))
   }, (f) => f.fileName).flat()

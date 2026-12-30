@@ -4,6 +4,7 @@ import { LEAST_PT, copyNameText, cutToFit, nameLine, placed, readsAsIs } from '.
 import { coverSpots, hasLinePlaces } from '../layout/coverLayout'
 import { fitsLine, layoutDedicationPage, text } from '../layout/diary'
 import { langOf } from '../lang'
+import { pageMarks, type PageMark } from '../layout/pageNumbers'
 import { padToMultipleOf4 } from '../layout/spreads'
 import { coverHeroId, setCoverPhoto } from '../look'
 import { coverChoice, currentCover, stylePaper } from '../styles'
@@ -124,9 +125,10 @@ export function insidePages(pages: Page[]): Page[] {
 
 /**
  * One file of an export. A 'cover' file's `pages` are the volume's [front, back] cover pages, drawn side by side on
- * one sheet; it always comes right after its 'inside' file, whose page count sets the spine.
+ * one sheet; it always comes right after its 'inside' file, whose page count sets the spine. `marks`: the page numbers of
+ * the volume the file is made of, by page id.
  */
-export interface PlannedFile { member: CrewMember | null; volume: number | null; part: 'book' | 'inside' | 'cover'; fileName: string; pages: Page[] }
+export interface PlannedFile { member: CrewMember | null; volume: number | null; part: 'book' | 'inside' | 'cover'; fileName: string; pages: Page[]; marks: ReadonlyMap<string, PageMark> }
 
 /** Every file an export makes: per copy, per volume, the whole book or an inside file and its cover. */
 export function plannedFiles(book: Book, s: ExportSettings): PlannedFile[] {
@@ -134,10 +136,10 @@ export function plannedFiles(book: Book, s: ExportSettings): PlannedFile[] {
   return withSuffixes(copyMembers(book, s), (m, dup) => {
     const vols = volumesOf(m)
     return vols.flatMap((pages, i): PlannedFile[] => {
-      const volume = vols.length > 1 ? i + 1 : null
+      const volume = vols.length > 1 ? i + 1 : null, marks = pageMarks(book, pages)
       const file = (part: PlannedFile['part'], pages: Page[]): PlannedFile => {
         const suffix = `${dup}${volume === null ? '' : ` - Volume ${volume}`}${part === 'book' ? '' : ` - ${part}`}`
-        return { member: m, volume, part, pages, fileName: fileNameFor(book.title, m ? m.name : null, 'pdf', suffix) }
+        return { member: m, volume, part, pages, marks, fileName: fileNameFor(book.title, m ? m.name : null, 'pdf', suffix) }
       }
       if (s.coverMode === 'same-pdf') return [file('book', pages)]
       return [file('inside', insidePages(pages)), file('cover', [pages[0], pages[pages.length - 1]])]

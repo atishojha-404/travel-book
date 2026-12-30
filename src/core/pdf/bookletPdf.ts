@@ -6,7 +6,7 @@ import type { Book } from '../model'
 import { mmToPt } from '../units'
 import { MARGIN_MM, PAPERS, placePage, plannedBooklets, type BookletFile, type BookletSettings } from './booklet'
 import { bookletTest } from './bookletTest'
-import { EXPORT_DPI, JPEG_QUALITY, drawBackground, drawElement, newAssetCache, type AssetCache, type ExportDeps } from './draw'
+import { EXPORT_DPI, JPEG_QUALITY, drawBackground, drawElement, drawPageMark, newAssetCache, type AssetCache, type ExportDeps } from './draw'
 import { runJobs, type ExportOptions } from './export'
 import { fileNameFor, pdfTitle, type ExportProgress, type ExportResult } from './plan'
 
@@ -18,7 +18,7 @@ interface RunOptions { cache?: AssetCache; signal?: AbortSignal; onPage?(): void
 
 /** `test`: for the test sheet, a line on the fold, and on the last page a frame of this size (mm). */
 export async function buildBookletPdf(
-  book: Book, s: Pick<BookletSettings, 'quality' | 'paper' | 'turn'>, deps: ExportDeps, file: Pick<BookletFile, 'pages' | 'sides' | 'member'>,
+  book: Book, s: Pick<BookletSettings, 'quality' | 'paper' | 'turn'>, deps: ExportDeps, file: Pick<BookletFile, 'pages' | 'marks' | 'sides' | 'member'>,
   run: RunOptions = {}, test?: { frame: { w: number; h: number } },
 ): Promise<Uint8Array> {
   const doc = await PDFDocument.create()
@@ -45,6 +45,8 @@ export async function buildBookletPdf(
     const ctx = { doc, page, pageIndex: index, book, deps, dpi: EXPORT_DPI[s.quality] * at.scale, quality: JPEG_QUALITY[s.quality], cache, embedded }
     await drawBackground(ctx, file.pages[index])
     for (const el of file.pages[index].elements) await drawElement(ctx, el)
+    const mark = file.marks.get(file.pages[index].id)
+    if (mark) await drawPageMark(ctx, mark)
     const w = trim.w + (half === 'left' ? under : 0)
     const form = await doc.embedPage(page, { left: mmToPt(b), right: mmToPt(b + w), bottom: mmToPt(b), top: mmToPt(b + trim.h) })
     await form.embed()

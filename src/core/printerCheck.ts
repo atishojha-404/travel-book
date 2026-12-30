@@ -8,7 +8,7 @@ import { issue, pageLabel, printCheck, type PrintIssue } from './printCheck'
 import { sizeConfirmed, type ChosenPrinter } from './printerChoice'
 import type { PrinterSize } from './printers'
 
-export type FindingId = 'size' | 'size-own' | 'size-unsure' | 'size-rounded' | 'long' | 'short' | 'quality' | 'edge' | 'decor' | 'fold' | 'crease' | 'spine' | 'cover-size'
+export type FindingId = 'size' | 'size-own' | 'size-unsure' | 'size-rounded' | 'long' | 'short' | 'quality' | 'edge' | 'decor' | 'numbers' | 'fold' | 'crease' | 'spine' | 'cover-size'
 export interface Finding {
   id: FindingId
   /** `against`: goes against a rule; `note`: worth knowing. */
@@ -81,6 +81,9 @@ export function printerFindings(book: Book, s: Pick<ExportSettings, 'quality' | 
     })
   }
   if (decor.length) out.push({ id: 'decor', severity: 'note', text: `Tape or a drawing is nearer than ${printer.safe} mm to ${edges}, and may be cut or hidden there: ${places(unique(decor.map((i) => i.label)))}.` })
+
+  // They are no elements, so the check above does not know them. They keep to the book's own safe margin.
+  if (book.pageNumbers && book.safe < printer.safe - ROUNDING_MM) out.push({ id: 'numbers', severity: 'against', text: `The page numbers are ${mm(book.safe)} mm from the edge; ${name} asks for ${printer.safe} mm.` })
 
   if (kind.noSpreads) {
     const at = book.pages.flatMap((p, i) => {

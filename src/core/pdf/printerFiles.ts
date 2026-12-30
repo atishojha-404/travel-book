@@ -1,6 +1,7 @@
 // The files for a printer chosen by name: which pages go in, in what order, how many, and what the cover measures. Free of
 // the PDF code, so the Export screen can show and check it before anything is made.
 import { uid, type Book, type CrewMember, type ExportSettings, type Mm, type Page } from '../model'
+import { pageMarks } from '../layout/pageNumbers'
 import { padToMultipleOf4 } from '../layout/spreads'
 import { measureFor, type ChosenPrinter } from '../printerChoice'
 import { stylePaper } from '../styles'
@@ -52,10 +53,11 @@ export function plannedPrinterFiles(book: Book, s: ExportSettings, chosen: Chose
   return withSuffixes(copyMembers(book, s), (m, dup) => {
     const vols = volumePages(book, printerPages(book, m), s.volumes ?? 1)
     return vols.flatMap((pages, i): PrinterFile[] => {
-      const volume = vols.length > 1 ? i + 1 : null
+      // From the volume, before the printer's blanks go in.
+      const volume = vols.length > 1 ? i + 1 : null, marks = pageMarks(book, pages)
       const file = (part: PrinterFile['part'], ps: Page[]): PrinterFile => {
         const suffix = `${dup}${volume === null ? '' : ` - Volume ${volume}`} - ${chosen.printer.name}${part === 'book' ? '' : ` ${part}`}`
-        return { member: m, volume, part, pages: ps, fileName: fileNameFor(book.title, m ? m.name : null, 'pdf', suffix) }
+        return { member: m, volume, part, pages: ps, marks, fileName: fileNameFor(book.title, m ? m.name : null, 'pdf', suffix) }
       }
       const inside = printerInside(book, pages, chosen).pages
       return chosen.printer.covers === 'inside' ? [file('book', inside)] : [file('inside', inside), file('cover', [pages[0], pages[pages.length - 1]])]

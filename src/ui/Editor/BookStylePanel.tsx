@@ -20,7 +20,7 @@ import { defaultLookName, LOOK_NAME_MAX, LOOKS_FULL, saveLook } from '../../plat
 import { Button, Modal, cx } from '../kit'
 import { chosenLook, FROM_FILE, FROM_FILE_LABEL, LooksDialog, reasonOf, useSavedLooks } from '../LooksDialog'
 import { pageSizeLabel } from '../PageSizeSetting'
-import { loadFontsToChoose, relaid } from '../measureWriting'
+import { TOO_MANY_PAGES, loadFontsToChoose, relaid, withItsFonts } from '../measureWriting'
 import { PageView } from '../render/PageView'
 import { useBook } from '../useBook'
 import { CoverSection } from './CoverSection'
@@ -147,6 +147,8 @@ export function BookStylePanel({ onClose, returnFocusTo, items, at = null, inVie
     apply((b) => (b === book ? next : op(b)), opts)
   }
   // Another style's letters take more room or less, so writing is laid out anew with them.
+  const [tooMany, setTooMany] = useState(false)
+  const chooseStyle = (id: StyleId) => { setTooMany(false); withItsFonts(applyStyle(id)(book), () => restyle(relaid(applyStyle(id), () => setTooMany(true)))) }
   useEffect(() => loadFontsToChoose(), [])
   const [clearOf, keepClearOf] = useClearOf(inView)
   // Beside the page, wherever it is: in a book with an odd number of pages the back is a right-hand page.
@@ -212,7 +214,7 @@ export function BookStylePanel({ onClose, returnFocusTo, items, at = null, inVie
             const b = styled.get(id)!
             return (
               <button key={id} type="button" aria-pressed={book.theme === id} className="tb-bookstyle__style"
-                onClick={() => restyle(relaid(applyStyle(id)))}>
+                onClick={() => chooseStyle(id)}>
                 <span className="tb-bookstyle__preview" aria-hidden="true">
                   {previewPages(b).map((p) => (
                     <PageView key={p.id} page={p} book={b} scale={scale} preview data-testid="style-preview" className="tb-bookstyle__page" />
@@ -223,6 +225,7 @@ export function BookStylePanel({ onClose, returnFocusTo, items, at = null, inVie
             )
           })}
         </div>
+        <p className="tb-hint" role="status">{tooMany && TOO_MANY_PAGES}</p>
 
         {/* A language change rewrites only words, so it is one undo step and keeps no version. */}
         <label className="tb-pick__field">Book language
@@ -329,11 +332,15 @@ function useLooks(items: MediaItem[]) {
     if (!c) return
     if ('message' in c) { setMessage(c.message); return }
     // Not awaited: the provider has already taken the current book, and a slow store must not hold this up.
-    void keepVersion('before-look')
-    apply(relaid(applyLook(c.look, { pageSize: false, items })))
-    const t = c.look.trim
-    const sameSize = Math.abs(t.w - book.trim.w) < 0.01 && Math.abs(t.h - book.trim.h) < 0.01
-    setMessage(sameSize ? `Used "${c.name}".` : `Used "${c.name}". The page size stays at ${pageSizeLabel(book.trim)}; change it under Page size.`)
+    const look = applyLook(c.look, { pageSize: false, items })
+    withItsFonts(look(book), () => {
+      void keepVersion('before-look')
+      let tooMany = false
+      apply(relaid(look, () => { tooMany = true }))
+      const t = c.look.trim
+      const sameSize = Math.abs(t.w - book.trim.w) < 0.01 && Math.abs(t.h - book.trim.h) < 0.01
+      setMessage(tooMany ? TOO_MANY_PAGES : sameSize ? `Used "${c.name}".` : `Used "${c.name}". The page size stays at ${pageSizeLabel(book.trim)}; change it under Page size.`)
+    })
   }
 
   return { saved, reload, menu, naming, setNaming, startSaving, save, use, managing, setManaging, message }

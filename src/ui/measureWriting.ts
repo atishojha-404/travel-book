@@ -5,6 +5,7 @@ import { graphemes } from '../core/graphemes'
 import type { Book, Element, FontId } from '../core/model'
 import type { Op } from '../core/ops'
 import { relayWriting } from '../core/prompts'
+import { LIMITS } from '../core/serialize'
 import { PT_TO_MM } from '../core/style'
 import { STYLES } from '../core/styles'
 import { boldKind } from '../core/textLook'
@@ -35,28 +36,56 @@ function fontsOf(book: Book): string[] {
   return [...all]
 }
 
+const load = (css: string): Promise<unknown> => document.fonts.load(css, 'a').catch(() => {})
+
 /** Loads the fonts writing is measured with; also ends when they can't be had, or don't come. */
 export async function loadWritingFonts(book: Book): Promise<void> {
   if (typeof document === 'undefined' || !document.fonts?.load) return
   installFonts()
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<void>((done) => { timer = setTimeout(done, WAIT_MS) })
-  await Promise.race([Promise.all(fontsOf(book).map((css) => document.fonts.load(css, 'a').catch(() => {}))), late])
+  await Promise.race([Promise.all(fontsOf(book).map(load)), late])
   clearTimeout(timer)
 }
 
-/** Loads the fonts that writing may be given: by a style, or with `all` by hand. Until they are there `relaid` guesses. */
+function allThere(fonts: string[]): boolean {
+  if (typeof document === 'undefined' || !document.fonts?.check) return true
+  installFonts()
+  try { return fonts.every((css) => document.fonts.check(css, 'a')) } catch { return true }
+}
+/** The last change that waits for its fonts. */
+let waiting: Promise<void> | null = null
+/**
+ * Makes a change that leads to the book `next`: at once when the fonts of its writing are there, else as soon as they are, or
+ * have failed to load, so that no page is laid out by the guess for want of a moment. Changes keep their order.
+ */
+export function withItsFonts(next: Book, change: () => void): void {
+  const fonts = fontsOf(next)
+  if (!waiting && allThere(fonts)) { change(); return }
+  const mine: Promise<void> = Promise.resolve(waiting).then(() => Promise.all(fonts.map(load))).then(change)
+    .finally(() => { if (waiting === mine) waiting = null })
+  waiting = mine
+}
+
+/** Loads the fonts that writing may be given, usual and bold: by a style, or with `all` by hand. */
 export function loadFontsToChoose(all = false): void {
   if (typeof document === 'undefined' || !document.fonts?.load) return
   installFonts()
   const fonts = all ? (Object.keys(FONT_STACK) as FontId[]) : Object.values(STYLES).map((s) => s.bodyFont)
-  for (const font of new Set(fonts)) void document.fonts.load(cssOf(font), 'a').catch(() => {})
+  for (const css of new Set(fonts.flatMap((f) => [cssOf(f), cssOf(f, true)]))) void load(css)
 }
 
-/** `op`, and the writing laid out again where it changed the letters. */
-export const relaid = (op: Op): Op => (b) => {
+/** What is said when `relaid` changed nothing. */
+export const TOO_MANY_PAGES = `The book would get more than ${LIMITS.pages.toLocaleString('en')} pages, so nothing was changed.`
+
+/** `op`, and the writing laid out again where it changed the letters. When that takes more pages than a saved book can have, nothing is changed and `tooMany` is called. */
+export const relaid = (op: Op, tooMany?: () => void): Op => (b) => {
   const out = op(b)
-  return out === b ? b : relayWriting(b, writingMeasure(out))(out)
+  if (out === b) return b
+  const laid = relayWriting(b, writingMeasure(out))(out)
+  if (laid.pages.length <= Math.max(LIMITS.pages, out.pages.length)) return laid
+  tooMany?.()
+  return b
 }
 
 type Ctx = Pick<CanvasRenderingContext2D, 'font' | 'measureText'> & Partial<CanvasRenderingContext2D>

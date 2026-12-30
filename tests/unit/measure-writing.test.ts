@@ -202,6 +202,40 @@ describe('loading the fonts', () => {
   })
 })
 
+describe('a change to letters whose font is still on its way', () => {
+  const inBold = () => { const b = book(); return { ...b, pages: b.pages.map((p) => (p.id === 'd1' ? { ...p, elements: [answer('kalam', { bold: true })] } : p)) } }
+  const settled = () => new Promise((done) => setTimeout(done))
+  test('waits for it, however long, and those after it wait their turn', async () => {
+    let there = false, come!: () => void
+    const loaded = (css: string) => there || !css.startsWith('700')
+    browser({ loaded }).load.mockImplementation((css: string) => new Promise<void>((done) => { if (loaded(css)) done(); else come = () => { there = true; done() } }))
+    const did: string[] = []
+    ui.withItsFonts(inBold(), () => did.push(ui.writingMeasure(inBold()).lineHeight === undefined ? 'measured' : 'guessed'))
+    ui.withItsFonts(book(), () => did.push('next'))
+    await settled()
+    expect(did).toEqual([])
+    come()
+    await vi.waitFor(() => expect(did).toEqual(['measured', 'next']))
+    ui.withItsFonts(book(), () => did.push('at once'))
+    expect(did).toHaveLength(3)
+  })
+  test('is made all the same when it fails to load, and at once without fonts to ask for', async () => {
+    let done = 0
+    ui.withItsFonts(inBold(), () => done++)
+    expect(done).toBe(1)
+    browser({ loaded: () => false }).load.mockRejectedValue(new Error('no'))
+    ui.withItsFonts(inBold(), () => done++)
+    await vi.waitFor(() => expect(done).toBe(2))
+  })
+  test('is rare: both weights are fetched before they are chosen', () => {
+    const made = browser()
+    ui.loadFontsToChoose()
+    expect(made.load.mock.calls.map(([css]) => css)).toContainEqual(expect.stringMatching(/^700 .*'Kalam'/))
+    ui.loadFontsToChoose(true)
+    expect(made.load.mock.calls.map(([css]) => css)).toContainEqual(expect.stringMatching(/^700 .*'Caveat'/))
+  })
+})
+
 test('a long diary fills its pages with 12 pt writing from top to bottom, within the safe area', () => {
   browser()
   const b0 = book(), b = addWriting([{ day: 1, line: 'Up', text: ENGLISH.repeat(80).trim() }], ui.writingMeasure(b0))(b0), pages = writingPagesOf(b, 1)

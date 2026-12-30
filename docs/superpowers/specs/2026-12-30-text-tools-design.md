@@ -1,6 +1,6 @@
 # Better text tools: design
 
-Status: waiting for approval.
+Status: approved 2026-12-30.
 
 ## Why
 

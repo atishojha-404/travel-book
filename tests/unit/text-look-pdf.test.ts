@@ -220,7 +220,11 @@ describe('the browser\'s canvas', () => {
     expect([wide.w - plain.w, wide.h - plain.h, wide.left - plain.left, wide.baseline - plain.baseline]).toEqual([4, 4, -2, 2])
     did.length = 0
     d.draw('😀', 'shadows', 100, '#000000', { outline: 0.04 })
+    d.draw('❤\ufe0f', 'shadows', 100, '#000000', { outline: 0.04 })
     expect(did.filter((x) => x.startsWith('stroke'))).toEqual([])
+    // A sign that is no picture unless asked for is outlined on screen, so here too.
+    d.draw('☂', 'shadows', 100, '#000000', { outline: 0.04 })
+    expect(did.filter((x) => x.startsWith('stroke'))).toEqual(['stroke ☂ 4 round'])
     await d.ready('你', 'caveat', { weight: 700 })
     expect(load.mock.calls[0][0]).toMatch(/^700 /)
   })

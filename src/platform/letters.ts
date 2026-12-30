@@ -1,7 +1,7 @@
 // The device's own fonts, through a canvas: what the editor shows for letters the app's fonts lack, measured and drawn
 // with the same font list. Nothing is loaded from anywhere but the app's own files.
 import type { FontId } from '../core/model'
-import { graphemes, isEmoji } from '../core/graphemes'
+import { graphemes } from '../core/graphemes'
 import { lookKey, type DeviceLetters, type LetterLook, type LetterPicture } from '../core/pdf/letters'
 import { FONT_STACK, installFonts } from '../ui/render/fonts'
 
@@ -13,6 +13,8 @@ const LOOK_PX = 48
 const NO_LETTER = ['\u0378', '\u{1fffd}']
 /** Marks, joiners, spaces and controls: never a box of their own. */
 const UNSEEN = /^[\p{M}\p{Default_Ignorable_Code_Point}\s\p{Cc}]$/u
+/** Emoji shown as pictures. Others, such as an umbrella or a heart, are signs in the text's colour unless a picture is asked for, and the screen outlines those. */
+const PICTURE = /[\p{Emoji_Presentation}\p{RI}\ufe0f\u20e3]/u
 
 type Ctx = CanvasRenderingContext2D
 const fontCss = (font: FontId, px: number, look?: LetterLook) => `${look?.italic ? 'italic ' : ''}${look?.weight ?? 400} ${px}px ${FONT_STACK[font]}`
@@ -69,7 +71,7 @@ export function deviceLetters(): DeviceLetters & { usable(): boolean; dispose():
     const up = Math.ceil(m.actualBoundingBoxAscent), down = Math.ceil(m.actualBoundingBoxDescent)
     if (left + right <= 0 || up + down <= 0) return { rgba: new Uint8ClampedArray(0), w: 0, h: 0, left: 0, baseline: 0 }
     // An outline is half outside the letters. Emoji are pictures and have none.
-    const line = look?.outline && !graphemes(text).every((g) => isEmoji(g) || !g.trim()) ? look.outline * px : 0
+    const line = look?.outline && !graphemes(text).every((g) => PICTURE.test(g) || !g.trim()) ? look.outline * px : 0
     const edge = 2 + Math.ceil(line / 2), w = left + right + 2 * edge, h = up + down + 2 * edge
     // A new size clears the canvas and all that was set on it.
     x.canvas.width = w; x.canvas.height = h

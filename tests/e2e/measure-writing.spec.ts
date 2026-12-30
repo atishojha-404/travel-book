@@ -30,9 +30,9 @@ const TEXTS: Record<string, string> = {
 
 /**
  * In Kalam, whose own letters both are, the PDF shapes Devanagari that follows Latin on a line as if it were Latin, with its
- * joined letters apart and so wider; no canvas does that. The two are kept apart there.
+ * joined letters apart and so wider; no canvas does that. There the editor may count a little more, but never less.
  */
-const inFont = (font: FontId, text: string) => (font === 'kalam' && /[a-z]/i.test(text) ? text.replace(/[\u0900-\u097f]+/g, 'Kathmandu') : text)
+const roughly = (font: FontId, text: string) => font === 'kalam' && /[a-z]/i.test(text) && /[\u0900-\u097f]/.test(text)
 
 interface Ui {
   loadWritingFonts(b: unknown): Promise<void>
@@ -80,8 +80,7 @@ test('the editor counts the lines the PDF makes, in all fonts and styles', async
     ...FONTS.map((font) => ({ name: font as string, font, book: book(font), sizes: [[14, 170], [12, 118]] })),
     ...(Object.keys(STYLES) as StyleId[]).map((s) => ({ name: `style ${s}`, font: STYLES[s].bodyFont, book: book(STYLES[s].bodyFont, s), sizes: [[12, 170], [11, 170], [12, 61]] })),
   ]
-  for (const { name, font, book: b, sizes } of jobs) for (const [language, words] of Object.entries(TEXTS)) for (const [pt, w] of sizes) {
-    const text = inFont(font, words)
+  for (const { name, font, book: b, sizes } of jobs) for (const [language, text] of Object.entries(TEXTS)) for (const [pt, w] of sizes) {
     const seen = await page.evaluate(async ([b, text, font, pt, w]) => {
       await measuring.loadWritingFonts(b)
       const m = measuring.writingMeasure(b)
@@ -89,7 +88,9 @@ test('the editor counts the lines the PDF makes, in all fonts and styles', async
     }, [b, text, font, pt, w] as const)
     const lines = await printed(page, known, text, font, pt, w)
     const cut = lines.slice(0, 20).reduce((from, l) => text.indexOf(l, from) + l.length, 0)
-    if (seen.guessed || seen.lines !== lines.length || text.slice(0, seen.cut).trimEnd() !== text.slice(0, cut).trimEnd()) wrong.push(`${name} ${language} ${pt} pt ${w} mm: ${JSON.stringify(seen)}, printed ${lines.length} lines, ${cut}`)
+    if (roughly(font, text)) {
+      if (seen.guessed || seen.lines < lines.length || seen.lines > Math.ceil(lines.length * 1.15) || seen.cut > cut) wrong.push(`${name} ${language} ${pt} pt ${w} mm: ${JSON.stringify(seen)}, printed ${lines.length} lines, ${cut}`)
+    } else if (seen.guessed || seen.lines !== lines.length || text.slice(0, seen.cut).trimEnd() !== text.slice(0, cut).trimEnd()) wrong.push(`${name} ${language} ${pt} pt ${w} mm: ${JSON.stringify(seen)}, printed ${lines.length} lines, ${cut}`)
   }
   expect(wrong).toEqual([])
 })

@@ -24,7 +24,7 @@ const printed = (t: string, font: FontId, pt: number, wMm: number) => layoutText
 
 interface Made { asked: number; longest: number; set: string[]; load: ReturnType<typeof vi.fn> }
 /** A browser whose canvas measures with the app's own fonts, once they are `loaded`. */
-function browser({ loaded = () => true, canvas = true, width }: { loaded?: (css: string) => boolean; canvas?: boolean; width?: number } = {}): Made {
+function browser({ loaded = () => true, canvas = true, width, shape = (t) => [t] }: { loaded?: (css: string) => boolean; canvas?: boolean; width?: number; shape?: (t: string) => string[] } = {}): Made {
   const made: Made = { asked: 0, longest: 0, set: [], load: vi.fn(async () => []) }
   let font: FontId = 'kalam', px = 1, bold = false, css = ''
   const ctx = {
@@ -36,7 +36,7 @@ function browser({ loaded = () => true, canvas = true, width }: { loaded?: (css:
     },
     measureText(t: string) {
       made.asked++; made.longest = Math.max(made.longest, t.length)
-      return { width: width ?? shapeToPath(t, FILES[font], px, FILES.kalam, device, bold ? { weight: 700 } : {}).width }
+      return { width: width ?? shape(t).reduce((sum, run) => sum + shapeToPath(run, FILES[font], px, FILES.kalam, device, bold ? { weight: 700 } : {}).width, 0) }
     },
   }
   vi.stubGlobal('document', {
@@ -75,6 +75,18 @@ describe('lines', () => {
     const m = ui.writingMeasure(book())
     for (const font of FONTS) for (const [name, t] of Object.entries(TEXTS)) for (const [pt, w] of [[14, 150], [12, 61.3]]) {
       expect(m.lines(t, { font }, pt, w), `${font} ${name} ${pt} ${w}`).toBe(printed(t, font, pt, w).length)
+    }
+  })
+  test('are never fewer than the PDF makes of Devanagari behind Latin letters in Kalam, which it sets wider', () => {
+    // The canvas shapes them as a browser does, each script by itself.
+    const browsers = (t: string) => t.match(/[\u0900-\u097f\u200c\u200d]+|[^\u0900-\u097f\u200c\u200d]+/g) ?? []
+    browser({ shape: browsers })
+    const m = ui.writingMeasure(book())
+    const t = 'Asha र Tom ले नमस्ते भन्दै क्षेत्र प्रत्येक यात्रुलाई Namche बजारमा सत्तु, मस्त चिया र स्वादिष्ट Momo ख्वाए, त्यसपछि विद्यार्थी Dudh Kosi को पुलमा उभिए। '.repeat(12).trim()
+    for (const [pt, w] of [[14, 150], [12, 170], [12, 118], [12, 61.3]]) {
+      const lines = printed(t, 'kalam', pt, w), n = m.lines(t, { font: 'kalam' }, pt, w)
+      expect(n, `${pt} ${w}`).toBeGreaterThanOrEqual(lines.length)
+      expect(n, `${pt} ${w}`).toBeLessThanOrEqual(Math.ceil(lines.length * 1.15))
     }
   })
   test('are as many at every width', () => {

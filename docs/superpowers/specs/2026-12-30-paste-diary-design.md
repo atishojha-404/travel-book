@@ -194,6 +194,8 @@ A new op `addWriting` in `src/core/prompts.ts` adds each part as a block, as a p
   start 20 to 35 mm down, and Chinese or Japanese would run off the page. The editor therefore measures the words with the real
   fonts, breaking lines as the PDF does, for pasted and for typed writing; the core takes the measure as a parameter. Without
   one (tests, no fonts yet) the guess stays, but knows wide letters. The box is as tall as its words.
+  In Kalam the PDF sets Devanagari behind Latin letters wider, without joining its letters. Mending that changes how books made
+  before are printed, so it is left; such writing is measured on the wide side instead and stays on its page.
 - **Speed.** Restacking stops measuring once a page is full. 200,000 characters go in within a second on a computer: as one
   part, as 400 parts on one day, and without any space.
 

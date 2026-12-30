@@ -195,10 +195,22 @@ function walk(text: string, width: (t: string) => number, limit: number, max: nu
   return { lines, end: n }
 }
 
+const LATIN = /[a-z\u00c0-\u024f]/i, DEVANAGARI = /[\u0900-\u097f]/
+/**
+ * The PDF sets Devanagari behind Latin letters of the same font, as Kalam has both, without joining its letters, which takes more
+ * room (see glyphRuns). Each word is then taken to be as wide as it is with its letters apart, wherever it stands: a line too many
+ * leaves the words inside their page, one too few does not.
+ */
+const apart = (width: (t: string) => number) => (t: string): number =>
+  (t.includes('\u094d') ? Math.max(width(t), width(t.replace(/\u094d(?=[\u0904-\u0939\u0958-\u0961])/g, '\u094d\u200c'))) : width(t))
+
 /** The measure by the canvas, or the guess where that or the fonts are not there (see loadWritingFonts). */
 export function writingMeasure(book: Book): Measure {
   if (!ready(fontsOf(book))) return guess(book)
-  const go = (text: string, el: Look, pt: number, wMm: number, max: number) => walk(text, widthIn(cssOf(el.font, el.bold)), wMm / (pt * PT_TO_MM), max)
+  const go = (text: string, el: Look, pt: number, wMm: number, max: number) => {
+    const width = widthIn(cssOf(el.font, el.bold))
+    return walk(text, el.font === 'kalam' && DEVANAGARI.test(text) && LATIN.test(text) ? apart(width) : width, wMm / (pt * PT_TO_MM), max)
+  }
   return {
     lines: (text, el, pt, wMm) => go(text, el, pt, wMm, Infinity).lines,
     cut: (text, el, pt, wMm, lines) => (text ? Math.max(1, go(text, el, pt, wMm, Math.max(1, lines)).end) : 0),

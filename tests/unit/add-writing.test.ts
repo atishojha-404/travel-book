@@ -4,15 +4,17 @@ import { performance } from 'node:perf_hooks'
 import { describe, expect, test } from 'vitest'
 import { addFriendNotes } from '../../src/core/friendNotes'
 import { estimateTextHeightMm } from '../../src/core/layout/diary'
+import { graphemes, isEmoji } from '../../src/core/graphemes'
 import { startsPair } from '../../src/core/layout/panorama'
 import { pageSide } from '../../src/core/layout/spreads'
 import { newBook, type Book, type Element, type FontId, type Page, type StyleId } from '../../src/core/model'
 import { layoutText } from '../../src/core/pdf/text'
-import { addPrompt, addWriting, finishAnswer, writingPagesOf, writtenAnswers } from '../../src/core/prompts'
+import { addPrompt, addWriting, finishAnswer, relayWriting, writingPagesOf, writtenAnswers } from '../../src/core/prompts'
 import { fromJson, toJson } from '../../src/core/serialize'
 import { LINE_HEIGHT, PT_TO_MM } from '../../src/core/style'
 import { STYLES } from '../../src/core/styles'
 import { mmToPt, safeBox } from '../../src/core/units'
+import { breakParts } from '../../src/core/wordParts'
 import { guess, type Measure } from '../../src/core/writingFit'
 
 type TextEl = Extract<Element, { type: 'text' }>
@@ -319,6 +321,101 @@ describe('editing later', () => {
     expect(new Set(writingPagesOf(b, 1).flatMap(answersOn).map((e) => e.sizePt))).toEqual(new Set([12]))
     expect(writingPagesOf(b, 1).length).toBe(writingPagesOf(b1, 1).length)
     sound(b)
+  })
+})
+
+describe('other letters', () => {
+  /** The page's texts, measured from its safe area: a page that comes to lie on the other side keeps clear of the fold, as any. */
+  const asLaid = (b: Book, id: string) => { const p = b.pages.find((x) => x.id === id)!, s = area(b, p); return written(p).map((e) => ({ ...e, box: { ...e.box, x: +(e.box.x - s.x).toFixed(6) } })) }
+  /** The book with every answer on the page in bold, which takes more room, and laid out for it. */
+  const inBold = (b: Book, pageId: string) => {
+    const bold = { ...b, pages: b.pages.map((p) => (p.id === pageId ? { ...p, elements: p.elements.map((e) => (isWriting(e) ? { ...e, bold: true as const } : e)) } : p)) }
+    return relayWriting(b)(bold)
+  }
+  const byHand = (b: Book, pageId: string, change: Partial<TextEl> | ((e: TextEl) => Partial<TextEl>)) => ({ ...b,
+    pages: b.pages.map((p) => (p.id === pageId ? { ...p, elements: p.elements.map((e) => (isWriting(e) ? { ...e, ...(typeof change === 'function' ? change(e) : change) } : e)) } : p)) })
+
+  test.each<[string, (e: TextEl) => Partial<TextEl>]>([
+    ['moved', (e) => ({ box: { ...e.box, x: e.box.x + 5, y: e.box.y + 9 } })],
+    ['turned', () => ({ rotation: 4 })],
+    ['made narrower', (e) => ({ box: { ...e.box, w: e.box.w - 20 } })],
+  ])('a page %s by hand stays as it is within a part that runs on: the words go on a page before it', (_, change) => {
+    const t = say(9000), b0 = addWriting([{ day: 1, line: 'Day one', text: t }])(book())
+    const [first, second] = writingPagesOf(b0, 1), b = byHand(b0, second.id, change)
+    const c = inBold(b, first.id), pages = writingPagesOf(c, 1)
+    expect(asLaid(c, second.id)).toEqual(asLaid(b, second.id))
+    expect(pages.findIndex((p) => p.id === second.id)).toBe(2)
+    expect(pages).toHaveLength(writingPagesOf(b, 1).length + 1)
+    expect(allWords(c, 1)).toEqual(wordsIn(`Day one ${t}`))
+    expect(new Set(pages.flatMap(answersOn).map((e) => e.block)).size).toBe(1)
+    expect(c.pages.length % 4).toBe(0)
+  })
+
+  test('nor is one of whole blocks behind a page that gets too full', () => {
+    let b = addWriting([{ day: 1, line: 'Pasted', text: say(5000) }])(book())
+    b = addWriting([{ day: 1, line: 'Other', text: say(3000) }])(b)
+    const pages = writingPagesOf(b, 1), last = pages.at(-1)!
+    b = byHand(b, last.id, (e) => ({ box: { ...e.box, y: e.box.y + 15 } }))
+    const c = pages.slice(0, -1).reduce((x, p) => inBold(x, p.id), b)
+    expect(asLaid(c, last.id)).toEqual(asLaid(b, last.id))
+    expect(allWords(c, 1)).toEqual(allWords(b, 1))
+  })
+
+  test('words added to the page before still go on to it, as they did', () => {
+    const b0 = addWriting([{ day: 1, line: 'Day one', text: say(9000) }])(book())
+    const [first, second] = writingPagesOf(b0, 1), b = byHand(b0, second.id, (e) => ({ box: { ...e.box, y: e.box.y + 9 } }))
+    const a = answersOn(first)[0], c = finishAnswer(first.id, a.id, `${a.text.trimEnd()} ${say(200)}`)(b)
+    expect(writingPagesOf(c, 1).length).toBe(writingPagesOf(b, 1).length)
+    expect(answersOn(c.pages.find((p) => p.id === second.id)!)[0].box.y).toBeCloseTo(area(c, second).y)
+  })
+})
+
+describe('a row of emoji parted by the foot of a page', () => {
+  /** Breaks lines within such a row, as print and the canvas do; the guess never does. */
+  const plain = (s: string) => /^[\0-\u024f]*$/.test(s)
+  const walk = (t: string, pt: number, w: number, max: number) => {
+    const columns = Math.floor(w / (pt * PT_TO_MM * 0.5))
+    let lines = 1, used = 0, end = 0, at = 0, gap = 0
+    for (const token of t.match(/\n| +|[^\n ]+/g) ?? []) for (const part of plain(token) ? [token] : breakParts(token)) {
+      const next = at + part.length, wide = plain(part) ? part.length : graphemes(part).reduce((n, g) => n + (isEmoji(g) ? 2 : 1), 0)
+      if (part === '\n') { if (++lines > max) return { lines, end: at }; used = gap = 0; end = next }
+      else if (part[0] === ' ') gap = used ? wide : 0
+      else {
+        if (used && used + gap + wide > columns) { if (++lines > max) return { lines, end }; used = 0; gap = 0 }
+        used += gap + wide; gap = 0; end = next
+      }
+      at = next
+    }
+    return { lines, end: t.length }
+  }
+  const m: Measure = { lines: (t, _, pt, w) => walk(t, pt, w, Infinity).lines, cut: (t, _, pt, w, lines) => walk(t, pt, w, lines).end }
+  const pasted = (text: string) => addWriting([{ day: 1, line: '', text }], m)(book())
+  const firstTwo = (b: Book) => writingPagesOf(b, 1).slice(0, 2).map((p) => answersOn(p)[0].text)
+  const more = (b: Book) => { const page = writingPagesOf(b, 1)[0], a = answersOn(page)[0]; return finishAnswer(page.id, a.id, `We were tired today. ${say(300)} ${a.text}`, m)(b) }
+  /** How much is written before the foot of the first page, about. */
+  const page = firstTwo(pasted(say(9000)))[0].length
+  test.each([['one of a sign', '😀'], ['families', '👨‍👩‍👧'], ['flags', '🇳🇵'], ['hearts', '❤️'], ['hands in a colour', '👍🏽']])('%s comes back whole', (_, sign) => {
+    let parted = 0
+    for (let n = page - 60; n < page; n++) {
+      const row = sign.repeat(9), b = pasted(`${say(n)} ${row} ${say(3000)}`), [a, z] = firstTwo(b)
+      if (!a.endsWith(sign) || !z.startsWith(sign)) continue
+      parted++
+      expect(writtenAnswers(more(b), 1).join('')).toContain(row)
+    }
+    expect(parted).toBeGreaterThan(0)
+  })
+  test('paragraphs that end or begin with one stay apart', () => {
+    for (const [end, start] of [['🎉', 'Next'], ['Bye.', '🌧 Rain'], ['🎉', '🌧 Rain']]) {
+      let at = 0
+      for (let n = page - 260; n < page; n += 2) {
+        const b = pasted(`${say(n)}\n\nA good day ${end}\n\n${start} all day. ${say(3000)}`)
+        // Only where the blank line had no room at the foot of the page.
+        if (!firstTwo(b)[0].endsWith(end)) continue
+        at++
+        expect(writtenAnswers(more(b), 1).join('')).toContain(`${end}\n\n${start}`)
+      }
+      expect(at, `${end} ${start}`).toBeGreaterThan(0)
+    }
   })
 })
 

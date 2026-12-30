@@ -4,7 +4,7 @@ import { mostCommonPlace } from './dayPlace'
 import { highestAlt } from './dayLine'
 import { inTheAir } from './flight'
 import { groupByDay, type MediaItem } from './media'
-import { isEastAsian } from './graphemes'
+import { graphemes, isEastAsian, isEmoji } from './graphemes'
 import { text } from './layout/diary'
 import { pageSide } from './layout/spreads'
 import type { Book, Element, Page } from './model'
@@ -225,11 +225,17 @@ const NO_SPACES = /[\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanm
 /**
  * Two pieces of a text put together again. Without a space or line end between them they were parted within a word longer than
  * a line or in a script without spaces, or line ends were dropped there: those come back, as the text has them elsewhere.
+ * Between two emoji either may be so. A row of them was parted because its line was full, so where the next still goes on the
+ * line it was a line end; where the line's start is not known they are taken for a row, as signs side by side mostly are.
  */
 function rejoin(f: Fit, a: string, b: string, el: TextEl): string {
   if (!a || !b || /\s$/.test(a.slice(-1)) || /^\s/.test(b)) return a + b
-  const last = [...a.slice(-2)].at(-1)!, first = [...b.slice(0, 2)][0]
+  const last = graphemes(a.slice(-32)).at(-1)!, first = graphemes(b.slice(0, 32))[0]
   if ([last, first].some((c) => isEastAsian(c) || NO_SPACES.test(c))) return a + b
+  if (isEmoji(last) && isEmoji(first)) {
+    const start = a.lastIndexOf('\n') + 1, line = a.slice(start), lines = (t: string) => f.m.lines(t, el, el.sizePt, f.w)
+    if (!start || lines(line + first) > lines(line)) return a + b
+  }
   let from = a.length
   while (from > 0 && !/\s/.test(a[from - 1])) from--
   const word = a.slice(from) + /^\S+/.exec(b)![0]
@@ -376,7 +382,8 @@ function splitBlock(f: Fit, k: Block, pt: number | null, room: number, least: nu
  *
  * A page with a piece of a part that runs on over pages keeps its sizes, so that a long diary has one, and when it is too
  * full that part hands its last words to the front of its next piece. `sizes`: every page keeps them, 'kept', or those do where
- * all still fits, 'fitting'.
+ * all still fits, 'fitting'. Then only the letters are other ones, and a page that was arranged by hand is not touched: what
+ * would go on to it gets a page of its own before it.
  */
 function restack(b: Book, pageId: string, lead: Block[], f: Fit, sizes?: 'kept' | 'fitting'): Book {
   let out = restackPage(b, pageId, lead, f, sizes)
@@ -421,7 +428,7 @@ function restackPage(b: Book, pageId: string, lead: Block[], f: Fit, sizes?: 'ke
   const later = writingPagesOf({ ...out, pages: out.pages.slice(at + 1) }, day)
   // Words of one part go to its next piece, also when a page was put in between.
   let next = (moved.length === 1 ? later.find((p) => keysOn([p]).has(moved[0].key)) : undefined) ?? later[0]
-  if (!next) {
+  if (!next || (sizes && !isStacked(out, next))) {
     next = newWritingPage(out, day)
     out = insertPagesAfter(at, [next], true)(out)
   }
@@ -444,7 +451,8 @@ function isStacked(b: Book, p: Page): boolean {
 /**
  * After a change of the letters: lays out again the writing pages whose texts have another font, size or weight than in
  * `before`, so that they stay on the page. The sizes stay as they are; after a change of the whole book's style, a page that is
- * then too full may get smaller ones, as when it is edited. A page where something was moved by hand is left alone.
+ * then too full may get smaller ones, as when it is edited. A page where something was moved by hand is left alone, also
+ * when one before it gets too full.
  */
 export function relayWriting(before: Book, measure?: Measure): Op {
   return (b) => {

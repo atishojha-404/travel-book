@@ -89,7 +89,7 @@ export function glyphRuns(text: string, primary: ArrayBuffer, fallback?: ArrayBu
 // ---- Letters neither font has --------------------------------------------------------------------
 
 /** How the letters are drawn: `weight` 700 for the bold of a variable font, `slant` for how far italics lean to the right per unit up. */
-export interface LetterShape { weight?: 700; slant?: number }
+export interface LetterShape { weight?: 700; slant?: number; /** Give the letters one by one, to be stored once each, and only those that join as a path. */ apart?: true }
 /** The fonts of a text: the chosen one, Kalam behind it, and the device's own for the letters both lack (their widths, in em). */
 export interface TextFonts extends LetterShape { primary: ArrayBuffer; fallback?: ArrayBuffer; device?: { width(text: string): number } }
 
@@ -180,7 +180,9 @@ const num = (v: number) => {
 
 /** Letters of a line that the device draws: from `x` (pt) on, `width` wide. */
 export interface DevicePart { text: string; x: number; width: number }
-export interface ShapedText { d: string; width: number; /** Only when the device draws some. */ pics?: DevicePart[] }
+/** A letter on its own: glyph `id` of `font`, its origin at (x, y) from the start of the baseline (pt, y up). */
+export interface LetterAt { font: ArrayBuffer; id: number; x: number; y: number }
+export interface ShapedText { d: string; width: number; /** Only when the device draws some. */ pics?: DevicePart[]; /** Only when asked for `apart`: what is not in `d`. */ letters?: LetterAt[] }
 
 /**
  * Shaped glyph outlines of one line of text as an SVG path (pt, y down, baseline at y = 0). With `device`, the letters
@@ -192,7 +194,7 @@ export function shapeToPath(
 ): ShapedText {
   const fonts = { primary: font, fallback }
   if (!device || !needsDevice(text, fonts)) return outline(text, font, sizePt, fallback, 0, shape, space, drawn)
-  const pics: DevicePart[] = []
+  const pics: DevicePart[] = [], letters: LetterAt[] = []
   let d = '', pen = 0
   for (const run of splitRuns(text, fonts)) {
     if (run.device) {
@@ -203,25 +205,41 @@ export function shapeToPath(
       const o = outline(run.text, font, sizePt, fallback, pen, shape, space, drawn)
       d += o.d
       pen = o.width
+      for (const l of o.letters ?? []) letters.push(l)
     }
   }
-  return { d, width: pen, pics }
+  return { d, width: pen, pics, ...(shape.apart ? { letters } : {}) }
 }
+
+/** The outline of a glyph, in font units (y up). */
+function glyphOutline(f: HbFont, id: number): hb.SvgPathCommand[] {
+  let cmds = f.glyphs.get(id)
+  if (!cmds) { cmds = f.font.glyphToJson(id); f.glyphs.set(id, cmds) }
+  return cmds
+}
+/** A letter to store: its outline in font units (y up), and how many of them make an em. */
+export function letterOutline({ font, id }: Pick<LetterAt, 'font' | 'id'>, weight?: 700): { upem: number; cmds: hb.SvgPathCommand[] } {
+  const f = hbFont(font, weight)
+  return { upem: f.upem, cmds: glyphOutline(f, id) }
+}
+
+/** Letters that never touch the next one. Those of other scripts may, and long dashes do: apart, a hairline would show between them. */
+const APART = /[\p{Script=Latin}\p{Script=Greek}\p{Script=Cyrillic}\p{Script=Hebrew}\p{Script=Common}]/u, MEETING = /[\u2013-\u2015]/
 
 /** The spaces that even edges make wider, as browsers do: no line ends at a no-break one, but it takes its share. */
 const SPACES = /[ \u00a0]/
 
 /** The outlines with the pen starting at `pen`; `width` is where it ends. */
-function outline(text: string, font: ArrayBuffer, sizePt: number, fallback: ArrayBuffer | undefined, pen: number, { weight, slant = 0 }: LetterShape, space: number, drawn: boolean): ShapedText {
-  const parts: string[] = []
+function outline(text: string, font: ArrayBuffer, sizePt: number, fallback: ArrayBuffer | undefined, pen: number, { weight, slant = 0, apart }: LetterShape, space: number, drawn: boolean): ShapedText {
+  const parts: string[] = [], letters: LetterAt[] = []
   for (const run of glyphRuns(text, font, fallback, weight)) {
     const f = hbFont(run.font, weight)
     const s = sizePt / f.upem
     for (const [k, g] of run.glyphs.entries()) {
-      let cmds = drawn ? f.glyphs.get(g.id) : []
-      if (!cmds) { cmds = f.font.glyphToJson(g.id); f.glyphs.set(g.id, cmds) }
       const ox = pen + g.xOffset * s, oy = g.yOffset * s
-      for (const c of cmds) {
+      const ch = apart && drawn ? String.fromCodePoint(run.text.codePointAt(g.cluster)!) : '', alone = APART.test(ch) && !MEETING.test(ch)
+      if (alone) letters.push({ font: run.font, id: g.id, x: ox + oy * slant, y: oy })
+      else if (drawn) for (const c of glyphOutline(f, g.id)) {
         const v = c.values
         const pts: string[] = []
         for (let i = 0; i + 1 < v.length; i += 2) {
@@ -235,10 +253,10 @@ function outline(text: string, font: ArrayBuffer, sizePt: number, fallback: Arra
       if (space && SPACES.test(run.text[g.cluster]) && run.glyphs[k + 1]?.cluster !== g.cluster) pen += space
     }
   }
-  return { d: parts.join(''), width: pen }
+  return { d: parts.join(''), width: pen, ...(apart ? { letters } : {}) }
 }
 
-export interface TextLine { text: string; d: string; width: number; x: number; pics?: DevicePart[] }
+export interface TextLine extends ShapedText { text: string; x: number }
 export interface TextLayout {
   lines: TextLine[]
   /** Line box height (pt). */
@@ -313,15 +331,16 @@ export function layoutText(
     lineHeight: lh,
     baseline,
     lines: out.map((t, i) => {
-      let { d, width, pics } = shape(t)
+      let line = shape(t)
       if (align === 'justify' && !ends.has(i)) {
-        const n = [...t].filter((ch) => SPACES.test(ch)).length, room = widthPt - width
-        if (n && room > 0) ({ d, width, pics } = shape(t, room / n))
+        const n = [...t].filter((ch) => SPACES.test(ch)).length, room = widthPt - line.width
+        if (n && room > 0) line = shape(t, room / n)
       }
+      const { width } = line
       // Spaces at the end that go past the edge hang there on screen, and don't push the words out at the other side.
       const taken = wrap === 'screen' && width > widthPt && t.endsWith(' ') ? Math.max(widthPt, widthOf(t.replace(/ +$/, ''))) : width
       const x = align === 'left' || align === 'justify' ? 0 : align === 'right' ? widthPt - taken : (widthPt - taken) / 2
-      return { text: t, d, width, x, ...(pics ? { pics } : {}) }
+      return { text: t, x, ...line }
     }),
   }
 }

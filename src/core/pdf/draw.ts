@@ -28,6 +28,7 @@ import { OUTLINE_EM, SLANT, boldKind, hasLook, justifies } from '../textLook'
 import { bleedBox, mmToPt, pxForMm } from '../units'
 import { multiply, normalizeColor, parseSvg, type Matrix, type SvgDrawing } from './svg'
 import { DeviceFailed, askDevice, deviceWidth, makeLetters, withLook, type DeviceLetters, type LetterCache, type LetterLook } from './letters'
+import { LONG_TEXT, putLetters } from './stored'
 import { isRightToLeft, layoutText, lettersMissing, needsDevice, shapeToPath, type DevicePart, type TextFonts, type TextLayout } from './text'
 
 export type StickerSource = { kind: 'svg'; text: string } | { kind: 'png'; bytes: Uint8Array }
@@ -325,6 +326,7 @@ function drawLines(ctx: DrawContext, layout: TextLayout, left: number, top: numb
     if (line) ctx.page.pushOperators(setLineJoin(LineJoinStyle.Round))
     layout.lines.forEach((l, i) => {
       if (l.d) ctx.page.drawSvgPath(l.d, { x: left + l.x, y: y(i), color: color(ink.color), opacity: ink.opacity ?? 1, ...line })
+      if (l.letters) putLetters(ctx.doc, ctx.page, l.letters, left + l.x, y(i), ink.sizePt, color(ink.color), ink.look)
     })
   }
   return withLetters(ctx, layout.lines.map((l, i) => ({ pics: l.pics, x: left + l.x, y: y(i) })), ink, words)
@@ -355,7 +357,7 @@ function drawTextEl(ctx: DrawContext, el: Extract<Element, { type: 'text' }>, w:
   if (el.label || el.role === 'copy-name') return withFonts(ctx, el.font, el.text, (fonts) => drawAddedLine(ctx, el, fonts, w, h))
   const look = lookOf(ctx, el)
   return withFonts(ctx, el.font, el.text, (fonts) => {
-    const layout = layoutText(el.text, fonts, el.sizePt, w, justifies(el) ? 'justify' : el.align, LINE_HEIGHT, hasLook(el) ? 'screen' : true)
+    const layout = layoutText(el.text, el.text.length > LONG_TEXT ? { ...fonts, apart: true } : fonts, el.sizePt, w, justifies(el) ? 'justify' : el.align, LINE_HEIGHT, hasLook(el) ? 'screen' : true)
     // Vertically centred in the box, overflowing equally both ways, like the editor's flex column.
     const blockH = layout.lines.length * layout.lineHeight
     return drawLines(ctx, layout, 0, h - (h - blockH) / 2, { font: el.font, sizePt: el.sizePt, color: el.color, look })

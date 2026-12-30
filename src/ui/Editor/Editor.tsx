@@ -4,7 +4,7 @@
 // Keyboard (ignored while typing in a field; undo/redo live in the Workspace nav): Escape ends draw mode or else deselects, Delete/Backspace removes the selection, arrows nudge it 1 mm
 // (Shift 5 mm; a burst of nudges is one undo step), Ctrl/Cmd+B and I make the selected text bold and italic (also while its words are typed). Handled here against the selection, not
 // element focus, so they work right after adding from the tray or toolbar.
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { PIECE_KINDS, uid, type Book, type Element, type Page } from '../../core/model'
 import type { MediaItem } from '../../core/media'
 import { moveElements } from '../../core/arrange'
@@ -51,7 +51,7 @@ import { ALWAYS_BOLD, Inspector, PagePanel } from './Inspector'
 import { lineUpOn, setLineUpOn } from './lineUp'
 import { stepPage, type Show } from './paging'
 import { photoPatch } from './PagePaper'
-import { NEW_DIARY, PasteDiary, addedLine } from './PasteDiary'
+import { NEW_DIARY, PasteDiary, addedLine, type DiaryDraft } from './PasteDiary'
 import { PhotoPicker } from './PhotoPicker'
 import { PromptDialog } from './PromptDialog'
 import { QrForm } from './QrForm'
@@ -72,6 +72,8 @@ interface Props {
   /** What was copied or cut in this trip, for a host that keeps it while other screens are shown. */
   clip?: Clip | null
   onClip?(c: Clip): void
+  /** What was pasted in as a diary and chosen about it, likewise. */
+  diary?: RefObject<DiaryDraft>
   assets: AssetSource
   /** Fixed px/mm (tests); otherwise the spread is fitted to the available space. */
   scale?: number
@@ -94,7 +96,7 @@ const DRAWER_TITLE: Record<DrawerId, (page: number) => string> = {
 const SPECIAL_KINDS: SpecialKind[] = ['stats', 'packing', 'moments', 'awards', 'map']
 const NO_ITEMS: MediaItem[] = []
 
-export function Editor({ clip: givenClip, onClip, assets, scale: fixedScale, stickers: given, items = NO_ITEMS, initialSpread = 0, onSpreadChange, initialPage, onPageChange, initialSelection = null }: Props) {
+export function Editor({ clip: givenClip, onClip, diary: givenDiary, assets, scale: fixedScale, stickers: given, items = NO_ITEMS, initialSpread = 0, onSpreadChange, initialPage, onPageChange, initialSelection = null }: Props) {
   const { book, apply, saveState } = useBook()
   const { size, sideways } = useArrangement()
   const stickers = useStickerManifest(given)
@@ -137,9 +139,9 @@ export function Editor({ clip: givenClip, onClip, assets, scale: fixedScale, sti
   // The view of all pages, and the page it was opened from.
   const [allPages, setAllPages] = useState<{ from: string | null } | null>(null)
   const [promptsOpen, setPromptsOpen] = useState(false)
-  // Pasting in a diary: the window, and what was pasted and chosen in it, kept while the editor is open.
+  // Pasting in a diary: the window, and what was pasted and chosen in it.
   const [pasting, setPasting] = useState(false)
-  const diary = useRef(NEW_DIARY)
+  const ownDiary = useRef(NEW_DIARY), diary = givenDiary ?? ownDiary
   // The answer whose inline editor should open (set when a prompt is chosen; cleared by its ElementBox).
   const [autoEdit, setAutoEdit] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; number: number } | null>(null)

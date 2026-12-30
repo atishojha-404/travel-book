@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import type { ReactNode } from 'react'
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { decidePhotos, hasUnsure, rePick, setGoal } from '../../src/core/choose'
 import type { MediaItem } from '../../src/core/media'
@@ -47,6 +47,25 @@ function setup(opts: { book?: Book; phase?: 'thumbnails' | 'done'; autoPick?: bo
 const tab = (name: string) => screen.getByRole('button', { name }) as HTMLButtonElement
 
 describe('Workspace', () => {
+  it('a pasted diary and its choices are kept while other steps are looked at', () => {
+    const page = (id: string, kind: 'cover' | 'content' | 'notes' | 'back', day?: number) => ({ id, kind, background: 'plain' as const, elements: [], ...(day ? { day } : {}) })
+    setup({ book: { ...newBook('Goa', 'Anita'), pages: [page('c', 'cover'), page('d', 'content', 1), page('n', 'notes'), page('b', 'back')] } })
+    const open = () => { fireEvent.click(screen.getByRole('button', { name: 'Write' })); fireEvent.click(screen.getByRole('menuitem', { name: 'Paste in a diary…' })) }
+    const goes = () => screen.getByRole('combobox', { name: 'Goes to' }) as HTMLSelectElement
+    fireEvent.click(tab('Edit'))
+    open()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Your diary' }), { target: { value: 'We walked all day.' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    fireEvent.change(goes(), { target: { value: '1' } })
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+    for (const step of ['Pick', 'Crew', 'Export']) {
+      fireEvent.click(tab(step)); fireEvent.click(tab('Edit'))
+      open()
+      expect(goes().value).toBe('1')
+      fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }))
+    }
+  })
+
   it('starts on Pick with Edit disabled until a book is built', () => {
     setup()
     expect(screen.getByTestId('pick-screen')).toBeTruthy()

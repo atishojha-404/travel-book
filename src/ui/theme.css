@@ -5913,6 +5913,7 @@ html:not([data-size='wide']) .tb-editor__main {
 .tb-paste__say {
   flex: 1 1 260px;
   min-width: 0;
+  overflow-wrap: anywhere;
   font-size: var(--tb-fs-sm);
 }
 

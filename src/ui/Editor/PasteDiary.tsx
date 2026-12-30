@@ -1,5 +1,5 @@
 // Pasting in a diary (docs/superpowers/specs/2026-12-30-paste-diary-design.md): the words go into a box, then their parts
-// are shown with the day each goes to, and only then added. What was pasted and chosen is kept by the editor (`draft`),
+// are shown with the day each goes to, and only then added. What was pasted and chosen is kept outside it (`draft`),
 // so that closing the window, by a stray click too, loses nothing.
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent, type CSSProperties, type MouseEvent, type RefObject } from 'react'
 import { FileText } from 'lucide-react'
@@ -32,12 +32,14 @@ export interface DiaryDraft {
   countsAll?: boolean
   joinedParts: ReadonlySet<string>
   cutAt: ReadonlySet<string>
-  /** Days chosen by hand, by part; `used` once they were added with. */
-  days: ReadonlyMap<string, { to: Goes; used?: boolean }>
+  /** Days chosen by hand, by part; `used`: the answers they were added as. */
+  days: ReadonlyMap<string, { to: Goes; used?: string[] }>
+  /** The answers (their ids) that each part was ever added as: while one is in the book, so is the part, whatever it says by now. */
+  added: ReadonlyMap<string, string[]>
   /** The parts that show all their words. */
   open: ReadonlySet<string>
 }
-const NO_CHOICES = { join: true, dayFirst: undefined, countsAll: undefined, joinedParts: new Set<string>(), cutAt: new Set<string>(), days: new Map(), open: new Set<string>() }
+const NO_CHOICES = { join: true, dayFirst: undefined, countsAll: undefined, joinedParts: new Set<string>(), cutAt: new Set<string>(), days: new Map(), added: new Map(), open: new Set<string>() }
 export const NEW_DIARY: DiaryDraft = { text: '', step: 'paste', read: '', ...NO_CHOICES }
 
 const partsWord = (n: number) => `${n} ${n === 1 ? 'part' : 'parts'}`
@@ -84,13 +86,29 @@ function lastJoined(parts: DiaryPart[], joined: ReadonlySet<string>): Map<string
 const without = <T,>(set: ReadonlySet<T>, x: T): Set<T> => { const s = new Set(set); s.delete(x); return s }
 const withOne = <T,>(set: ReadonlySet<T>, x: T): Set<T> => new Set(set).add(x)
 
+/** The answers in the book, in reading order. */
+const answersOf = (book: Book) => book.pages.flatMap((p) => p.elements
+  .flatMap((e) => (e.type === 'text' && e.role === 'prompt-answer' ? [{ id: e.id, block: e.block ?? e.id, y: e.box.y, page: p.id, day: p.day }] : []))
+  .sort((a, b) => a.y - b.y))
+const answerIds = (book: Book) => new Set(answersOf(book).map((a) => a.id))
+
 /** The book with the parts in it, its pages that got words and the first of them. */
-interface Worked { parts: WritingPart[]; next: Book; pages: number; first: string | null }
-function workOut(book: Book, parts: WritingPart[]): Worked {
+interface Worked { parts: IdPart[]; next: Book; pages: number; first: string | null; answers: ReadonlyMap<string, string[]> }
+/** A part to be added, with its id in the diary. */
+type IdPart = WritingPart & { id: string }
+function workOut(book: Book, parts: IdPart[]): Worked {
   const next = parts.length ? addWriting(parts, writingMeasure(book))(book) : book
-  const old = new Set(book.pages.flatMap((p) => p.elements.map((e) => e.id)))
-  const got = next.pages.filter((p) => p.elements.some((e) => e.type === 'text' && e.role === 'prompt-answer' && !old.has(e.id)))
-  return { parts, next, pages: got.length, first: got[0]?.id ?? null }
+  const old = answerIds(book), fresh = answersOf(next).filter((a) => !old.has(a.id))
+  // The parts of a day stand on its pages in their order, each a block, over as many pages as it takes.
+  const answers = new Map<string, string[]>()
+  for (const day of new Set(parts.map((p) => p.day))) {
+    const blocks = new Map<string, string[]>()
+    for (const a of fresh) if (a.day === day) blocks.set(a.block, [...(blocks.get(a.block) ?? []), a.id])
+    const ids = [...blocks.values()], mine = parts.filter((p) => p.day === day)
+    if (ids.length === mine.length) mine.forEach((p, i) => answers.set(p.id, ids[i]))
+  }
+  const got = [...new Set(fresh.map((a) => a.page))]
+  return { parts, next, pages: got.length, first: got[0] ?? null, answers }
 }
 
 interface Row { part: DiaryPart; to: Goes | null; why: Why; /** The date that goes with the day before. */ date: string | null }
@@ -136,20 +154,23 @@ export function PasteDiary({ book, items, draft: kept, onClose, onAdd, returnFoc
 
   // Worked out once: it reads every photo, and the book stays as it is while the window is open.
   const [trip] = useState(() => tripDays(book, items))
-  const { step, read, join, dayFirst, countsAll, joinedParts, cutAt, days } = draft
+  const { step, read, join, dayFirst, countsAll, joinedParts, cutAt, days, added } = draft
+  const here = useMemo(() => answerIds(book), [book])
   const split = useMemo(() => (step === 'check' ? splitDiary(read, trip, { join, dayFirst, joinedParts, cutAt }) : null), [step, read, trip, join, dayFirst, joinedParts, cutAt])
   const placed = useMemo(() => split && placeParts(book, split, trip, countsAll), [book, split, trip, countsAll])
-  const rows = useMemo(() => (placed && split ? placed.places.map((p) => rowOf(p, split)) : []), [placed, split, days]) // eslint-disable-line react-hooks/exhaustive-deps
+  const rows = useMemo(() => (placed && split ? placed.places.map((p) => rowOf(p, split)) : []), [placed, split, days, added, here]) // eslint-disable-line react-hooks/exhaustive-deps
   function rowOf({ part, day, why }: Placed, from: Split): Row {
     const chosen = days.get(part.id)
+    // Added with this window, it is in the book however its words were changed there since.
+    if (why !== 'already' && added.get(part.id)?.some((id) => here.has(id))) { day = 'out'; why = 'already' }
     // A day chosen before the parts were added does not put them in the book again.
-    const holds = chosen && (chosen.to === 'out' || trip.some((d) => d.day === chosen.to)) && !(chosen.used && why === 'already')
+    const holds = chosen && (chosen.to === 'out' || trip.some((d) => d.day === chosen.to)) && !chosen.used?.some((id) => here.has(id))
     const to = holds ? chosen.to : day
     return { part, to, why: why === 'before' && to !== day ? null : why, date: why === 'before' ? partDate(part, from, trip) : null }
   }
   const undo = useMemo(() => lastJoined(split?.parts ?? [], joinedParts), [split, joinedParts])
   const waiting = rows.filter((r) => r.to === null)
-  const wanted = useMemo(() => rows.flatMap(({ part, to }): WritingPart[] => (typeof to === 'number' ? [{ day: to, line: faintLine(book, part, to, trip), text: part.text }] : [])), [rows, book, trip])
+  const wanted = useMemo(() => rows.flatMap(({ part, to }): IdPart[] => (typeof to === 'number' ? [{ id: part.id, day: to, line: faintLine(book, part, to, trip), text: part.text }] : [])), [rows, book, trip])
 
   // The pages are counted with the real fonts, once the choices have rested.
   const [fonts, setFonts] = useState(false)
@@ -174,7 +195,15 @@ export function PasteDiary({ book, items, draft: kept, onClose, onAdd, returnFoc
     setWorked(w)
     if (w.next.pages.length > LIMITS.pages) { setNagged((n) => n + 1); return }
     if (!w.first) return
-    update((d) => ({ days: new Map([...d.days].map(([id, c]) => [id, { ...c, used: true }])) }))
+    update((d) => {
+      const added = new Map(d.added), days = new Map(d.days)
+      for (const [id, ids] of w.answers) {
+        added.set(id, [...(added.get(id) ?? []), ...ids])
+        const chosen = days.get(id)
+        if (chosen) days.set(id, { ...chosen, used: ids })
+      }
+      return { added, days }
+    })
     onAdd(w.next, w.first, w.parts.length)
   }
   /** How often Add was pressed while something was in its way: what that is, is then said aloud. */

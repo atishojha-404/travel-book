@@ -68,7 +68,8 @@ many are left. If the book would get more pages than a saved book may have, noth
 
 ### Closing, going back, undoing
 
-The text, the step and every choice stay while the editor is open, and are there again when the window is opened. Back and Next
+The text, the step and every choice stay while the trip is open, also when Pick, Crew or Export is looked at, and are there
+again when the window is opened. Back and Next
 keep the choices as long as the text has not changed. After adding, the text stays until another is pasted, so that undoing and
 adding again needs no second paste.
 
@@ -159,7 +160,8 @@ the third day by the calendar from its first are the same, it goes there. Where 
 the 5 Nov (counting every day) or 7 Nov (the book's Day 3)?`, and they wait. In a book without dates it is the book's day.
 
 **Already in the book:** a part whose words, all spaces taken out, stand in the answers of one day of the book, read one after
-the other, from the start of an answer to the end of one. It starts on **Leave out**.
+the other, from the start of an answer to the end of one. So is one that was added while the trip is open, as long as its answer
+is there, whatever its words are by now. It starts on **Leave out**.
 
 ## What goes onto the pages
 

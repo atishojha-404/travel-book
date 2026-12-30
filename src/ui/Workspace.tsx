@@ -31,6 +31,7 @@ import { BackupLine } from './BackupLine'
 import { ConfirmDialog } from './ConfirmDialog'
 import { CrewScreen } from './CrewScreen'
 import { Editor } from './Editor/Editor'
+import { NEW_DIARY } from './Editor/PasteDiary'
 import { ExportScreen } from './ExportScreen'
 import { MoreMenu, StepMenu } from './HeaderMenus'
 import { MAX_PER_DAY, MIN_PER_DAY, PICKS_PER_DAY, PickScreen } from './PickScreen'
@@ -157,6 +158,7 @@ export function Workspace({ assets, items: raw, videos, features, phase, autoPic
   const [moved, setMoved] = useState<Record<number, number>>({})
   const [spread, setSpread] = useState(0)
   const [clip, setClip] = useState<Clip | null>(null) // what was copied in the editor, kept while other screens are shown
+  const diary = useRef(NEW_DIARY) // likewise what was pasted in, and what was chosen about it
   const [page, setPage] = useState<number | undefined>(undefined) // the page last used, where one is shown at a time
   // Where "Show me" sends Edit (the page, and the element to select if any); cleared once handed over, so a later
   // visit to Edit starts unselected.
@@ -436,7 +438,7 @@ export function Workspace({ assets, items: raw, videos, features, phase, autoPic
               onAddSomeone={folder && (folder.device ? onKeep : onCopied) ? (from, atNames) => { someoneFrom.current = from; setSomeone(null); setSomeoneOpen(atNames ? 'names' : 'add') } : undefined} someoneButton={someoneButton} />
           )}
           {tab === 'crew' && <CrewScreen items={items} />}
-          {tab === 'edit' && hasPages && <Editor clip={clip} onClip={setClip} assets={assets} items={items} initialSpread={spread} onSpreadChange={setSpread}
+          {tab === 'edit' && hasPages && <Editor clip={clip} onClip={setClip} diary={diary} assets={assets} items={items} initialSpread={spread} onSpreadChange={setSpread}
             initialPage={size === 'small' ? page : undefined} onPageChange={setPage} initialSelection={showSelection} />}
           {/* Kept mounted once opened, so a running export, and how it ended, survives a look at another tab and undoing the build. */}
           {exportOpened && (

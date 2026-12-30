@@ -402,6 +402,36 @@ describe('adding', () => {
   })
 })
 
+describe('what was added and changed since', () => {
+  it('a part corrected on its page still counts as in the book, until it is undone', async () => {
+    const s = setup()
+    s.check(THREE)
+    await count(/^3 parts/)
+    press('Add to the book')
+    act(() => s.api().apply((b) => ({ ...b, pages: b.pages.map((p) => ({ ...p, elements: p.elements.map((e) => (e.type === 'text' && e.text === 'A very short runway.' ? { ...e, text: 'A very short, steep runway.' } : e)) })) })))
+    s.open()
+    expect([0, 1, 2].map(shownDay)).toEqual(['Leave out', 'Leave out', 'Leave out'])
+    expect(parts()[1].textContent).toContain('Already in the book.')
+    press('Cancel')
+    act(() => { s.api().undo(); s.api().undo() })
+    s.open()
+    expect(shownDay(1)).toBe('Day 2 · 5 Nov')
+  })
+  it('a part put in a second time by hand keeps its day after undo', async () => {
+    const s = setup()
+    s.check(THREE)
+    await count(/^3 parts/)
+    press('Add to the book')
+    s.open()
+    send(1, 'Day 3 · 7 Nov')
+    press('Add to the book')
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull())
+    act(() => s.api().undo())
+    s.open()
+    expect([0, 1, 2].map(shownDay)).toEqual(['Leave out', 'Day 3 · 7 Nov', 'Leave out'])
+  })
+})
+
 describe('closing, going back', () => {
   it('Escape, Cancel and a click beside the window keep everything', () => {
     const s = setup()

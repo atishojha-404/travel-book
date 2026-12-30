@@ -167,4 +167,15 @@ describe('loadFont', () => {
     expect(urls.filter((u) => u.endsWith('Kalam-Regular.ttf'))).toHaveLength(2)
     expect(urls).toHaveLength(Object.keys(FONT_FILES).length + 1)
   })
+
+  test('the deps of an export have the bold Kalam too, fetched once', async () => {
+    const urls: string[] = []
+    vi.stubGlobal('fetch', async (url: string) => { urls.push(url); return new Response(new Uint8Array([1, 2, 3])) })
+    const { createExportDeps } = await import('../../src/platform/exportDeps')
+    const make = () => createExportDeps({ book: newBook('T', ''), items: [], folder: null, folderKey: 'k' })
+    const one = await make(), two = await make()
+    expect(one.kalamBold?.byteLength).toBe(3)
+    expect(two.kalamBold).toBe(one.kalamBold)
+    expect(urls.filter((u) => u.endsWith('Kalam-Bold.ttf'))).toHaveLength(1)
+  })
 })

@@ -45,6 +45,16 @@ export function loadFont(id: FontId): Promise<ArrayBuffer> {
   return p
 }
 
+let kalamBold: Promise<ArrayBuffer> | null = null
+/** The bold Kalam, for bold texts in it and for the letters it lends other bold fonts. */
+function loadKalamBold(): Promise<ArrayBuffer> {
+  if (!kalamBold) {
+    kalamBold = fetchBytes(publicUrl('fonts/Kalam-Bold.ttf'))
+    kalamBold.catch(() => { kalamBold = null })
+  }
+  return kalamBold
+}
+
 export async function loadFonts(): Promise<Record<FontId, ArrayBuffer>> {
   const ids = Object.keys(FONT_FILES) as FontId[]
   const entries = await Promise.all(ids.map(async (id) => [id, await loadFont(id)] as const))
@@ -67,7 +77,7 @@ export interface ExportDepsOptions {
 const blobBytes = async (b: Blob) => new Uint8Array(await b.arrayBuffer())
 
 export async function createExportDeps(o: ExportDepsOptions): Promise<ExportDeps> {
-  const fonts = o.fonts ?? await inTime(loadFonts(), 'the fonts', o.signal, Infinity)
+  const [fonts, kalamBold] = o.fonts ? [o.fonts] : await inTime(Promise.all([loadFonts(), loadKalamBold()]), 'the fonts', o.signal, Infinity)
   const byId = new Map(o.items.map((i) => [i.id, i]))
   const fileAt = async (relPath: string): Promise<File | null> => (o.folder ? o.folder.getFile(relPath) : null)
   const letters = deviceLetters()
@@ -77,8 +87,8 @@ export async function createExportDeps(o: ExportDepsOptions): Promise<ExportDeps
   const worker = typeof Worker === 'undefined' ? null : exportWorker(o.signal)
 
   return {
-    fonts,
-    letters: { ...letters, ready: (text, font) => inTime(letters.ready(text, font), 'the fonts', o.signal) },
+    fonts, kalamBold,
+    letters: { ...letters, ready: (...a) => inTime(letters.ready(...a), 'the fonts', o.signal) },
     // One photo at a time, decoded in a worker: the full-resolution bitmap is closed before the next one.
     async loadImage(photoId: string, crop: Box, target: { w: number; h: number }, quality: number, filter?: FilterId, brighten?: boolean) {
       const item = byId.get(photoId)

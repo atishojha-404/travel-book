@@ -23,9 +23,10 @@ import {
 import { captionLook, STYLES } from '../styles'
 import { qrMatrix, qrRuns } from '../qr'
 import { QR_INK, cleanQrCaption, qrLayout } from '../qrCode'
+import { OUTLINE_EM, SLANT, boldKind, justifies } from '../textLook'
 import { bleedBox, mmToPt, pxForMm } from '../units'
 import { multiply, normalizeColor, parseSvg, type Matrix, type SvgDrawing } from './svg'
-import { DeviceFailed, askDevice, deviceWidth, makeLetters, type DeviceLetters, type LetterCache } from './letters'
+import { DeviceFailed, askDevice, deviceWidth, makeLetters, withLook, type DeviceLetters, type LetterCache, type LetterLook } from './letters'
 import { isRightToLeft, layoutText, lettersMissing, needsDevice, shapeToPath, type DevicePart, type TextFonts, type TextLayout } from './text'
 
 export type StickerSource = { kind: 'svg'; text: string } | { kind: 'png'; bytes: Uint8Array }
@@ -47,6 +48,8 @@ export interface ExportDeps {
   /** SVG text of a bundled cover illustration; optional. Absent, rejected, null or unreadable: the layer is left out. */
   loadIllustration?(id: IllustrationId): Promise<string | null>
   fonts: Record<FontId, ArrayBuffer>
+  /** Kalam's bold file, for bold texts; optional. Absent: bold Kalam is outlined, and what it lends other fonts stays plain. */
+  kalamBold?: ArrayBuffer
   /** The device's own fonts, for letters the app's lack; optional. Absent or not ready: those letters are boxes. */
   letters?: DeviceLetters
   /** A text with letters that can't be printed (the whole text of an element or a label). */
@@ -278,23 +281,24 @@ function drawDoodle(ctx: DrawContext, el: DoodleEl, h: number) {
 // ---- Text ----------------------------------------------------------------------------------------
 
 type Drawn = void | Promise<void>
-interface Ink { font: FontId; sizePt: number; color: string; opacity?: number }
+interface Ink { font: FontId; sizePt: number; color: string; opacity?: number; look?: LetterLook }
 
 /**
  * Runs `use` with the fonts for `text`: at once where the app's own draw it all, else when the device's are ready. `use`
  * draws nothing before all the device's letters are made, so when the device fails it is run again without them. Texts
- * with letters that can't be printed are reported.
+ * with letters that can't be printed are reported. `look`: a bold or italic text's.
  */
-function withFonts(ctx: DrawContext, font: FontId, text: string, use: (fonts: TextFonts) => Drawn): Drawn {
-  const { fonts: files, letters, onMissingLetters } = ctx.deps
-  const fonts: TextFonts = { primary: files[font], fallback: files.kalam }
+function withFonts(ctx: DrawContext, font: FontId, text: string, use: (fonts: TextFonts) => Drawn, look?: LetterLook): Drawn {
+  const { fonts: files, kalamBold, letters, onMissingLetters } = ctx.deps
+  const kalam = look?.weight && kalamBold ? kalamBold : files.kalam
+  const fonts: TextFonts = { primary: font === 'kalam' ? kalam : files[font], fallback: kalam, ...(look?.weight ? { weight: 700 } : {}), ...(look?.italic ? { slant: SLANT } : {}) }
   if (!needsDevice(text, fonts)) return use(fonts)
   const missing = lettersMissing(text, fonts).join('')
   return (async () => {
     if (letters) try {
-      if (await askDevice(() => letters.ready(text, font)).catch(() => false)) {
-        const lost = missing !== '' && askDevice(() => letters.lacks(missing, font))
-        await use({ ...fonts, device: { width: (t) => deviceWidth(letters, t, font) } })
+      if (await askDevice(() => letters.ready(text, font, ...withLook(look))).catch(() => false)) {
+        const lost = missing !== '' && askDevice(() => letters.lacks(missing, font, ...withLook(look)))
+        await use({ ...fonts, device: { width: (t) => deviceWidth(letters, t, font, look) } })
         if (lost) onMissingLetters?.(text)
         return
       }
@@ -315,34 +319,46 @@ function drawLines(ctx: DrawContext, layout: TextLayout, left: number, top: numb
   const y = (i: number) => top - i * layout.lineHeight - layout.baseline
   const words = () => {
     first?.()
+    // An outline in the letters' own colour, half of it outside them. drawSvgPath has no join option; the frame's Q ends this.
+    const line = ink.look?.outline && { borderColor: color(ink.color), borderWidth: ink.look.outline * ink.sizePt }
+    if (line) ctx.page.pushOperators(setLineJoin(LineJoinStyle.Round))
     layout.lines.forEach((l, i) => {
-      if (l.d) ctx.page.drawSvgPath(l.d, { x: left + l.x, y: y(i), color: color(ink.color), opacity: ink.opacity ?? 1 })
+      if (l.d) ctx.page.drawSvgPath(l.d, { x: left + l.x, y: y(i), color: color(ink.color), opacity: ink.opacity ?? 1, ...line })
     })
   }
   return withLetters(ctx, layout.lines.map((l, i) => ({ pics: l.pics, x: left + l.x, y: y(i) })), ink, words)
 }
 
 /** Runs `words`, then puts the device's letters of the lines at their pens; those are all made first. */
-function withLetters(ctx: DrawContext, lines: { pics?: DevicePart[]; x: number; y: number }[], { font, sizePt, color: ink, opacity = 1 }: Ink, words: () => void): Drawn {
+function withLetters(ctx: DrawContext, lines: { pics?: DevicePart[]; x: number; y: number }[], { font, sizePt, color: ink, opacity = 1, look }: Ink, words: () => void): Drawn {
   const pics = lines.flatMap(({ pics, x, y }) => (pics ?? []).map((p) => ({ text: p.text, x: x + p.x, y })))
   if (!pics.length) return words()
   return (async () => {
     const put: (() => void)[] = []
-    for (const p of pics) put.push(await makeLetters(ctx.doc, ctx.page, ctx.cache.letters, ctx.deps.letters!, { ...p, font, sizePt, color: normalizeColor(ink) ?? '#000000', opacity }))
+    for (const p of pics) put.push(await makeLetters(ctx.doc, ctx.page, ctx.cache.letters, ctx.deps.letters!, { ...p, font, sizePt, color: normalizeColor(ink) ?? '#000000', opacity, look }))
     words()
     for (const p of put) p()
   })()
 }
 
+/** How a text's letters are made bold and italic; nothing for a plain one. */
+function lookOf(ctx: DrawContext, el: Extract<Element, { type: 'text' }>): LetterLook | undefined {
+  let bold = boldKind(el.font, el.bold)
+  if (el.font === 'kalam' && bold === 'weight' && !ctx.deps.kalamBold) bold = 'outline'
+  if (bold === 'none' && !el.italic) return undefined
+  return { ...(bold === 'weight' ? { weight: 700 } : bold === 'outline' ? { outline: OUTLINE_EM } : {}), ...(el.italic ? { italic: true } : {}) }
+}
+
 function drawTextEl(ctx: DrawContext, el: Extract<Element, { type: 'text' }>, w: number, h: number): Drawn {
   ctx.deps.trace?.({ page: ctx.pageIndex, type: 'text', text: el.text })
+  if (el.label || el.role === 'copy-name') return withFonts(ctx, el.font, el.text, (fonts) => drawAddedLine(ctx, el, fonts, w, h))
+  const look = lookOf(ctx, el)
   return withFonts(ctx, el.font, el.text, (fonts) => {
-    if (el.label || el.role === 'copy-name') return drawAddedLine(ctx, el, fonts, w, h)
-    const layout = layoutText(el.text, fonts, el.sizePt, w, el.align)
+    const layout = layoutText(el.text, fonts, el.sizePt, w, justifies(el) ? 'justify' : el.align)
     // Vertically centred in the box, overflowing equally both ways, like the editor's flex column.
     const blockH = layout.lines.length * layout.lineHeight
-    return drawLines(ctx, layout, 0, h - (h - blockH) / 2, { font: el.font, sizePt: el.sizePt, color: el.color })
-  })
+    return drawLines(ctx, layout, 0, h - (h - blockH) / 2, { font: el.font, sizePt: el.sizePt, color: el.color, look })
+  }, look)
 }
 
 /** A line the export adds to a cover: always one line, smaller when its real width needs it, and on its paper label when it has one. */

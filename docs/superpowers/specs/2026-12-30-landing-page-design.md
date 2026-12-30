@@ -14,7 +14,7 @@ and lets people visit the owner's own website.
 - A new visitor sees what comes out, a printed travel book, before being asked for photos.
 - The book is in 3D: it follows the mouse, opens on scrolling, and its pages turn to show what the app does.
 - **Make your book** is in reach all the time, and one press brings the start screen.
-- "Designed and developed by Atish Ojha" is on the page, linked to the owner's website.
+- "Created by Atish Ojha" is on the page, linked to the owner's website.
 - People who have used the app before are not held up by it.
 
 ## Non-goals
@@ -76,7 +76,7 @@ and lets people visit the owner's own website.
 - **End:** the book closes with its back cover up. **Make your book** once more, then three short facts: "Free",
   "No account", "Works without internet once it is on your device" *(Call; a visit to this page alone keeps nothing, so "after the
   first visit" was not true)*.
-- **Foot:** "Designed and developed by Atish Ojha", linked to the website, and Credits & licences.
+- **Foot:** "Created by Atish Ojha", linked to the website, and Credits & licences.
 
 ### Pictures
 

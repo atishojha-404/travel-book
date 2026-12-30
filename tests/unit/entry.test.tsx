@@ -113,7 +113,7 @@ describe('the landing page', () => {
   })
   it('names who made it, with a link only where there is an address', () => {
     show(null)
-    expect(screen.getByText('Designed and developed by Atish Ojha')).toBeTruthy()
+    expect(screen.getByText('Created by Atish Ojha')).toBeTruthy()
     expect(screen.queryByRole('link')).toBeNull()
     cleanup(); show('https://example.com')
     const a = screen.getByRole('link', { name: 'Atish Ojha' })

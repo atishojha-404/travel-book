@@ -82,7 +82,7 @@ export function Landing({ onStart, starting, failed, onRetry, retrying = false, 
         </div>
       </main>
       <footer className="tb-land__foot">
-        <p>Designed and developed by {author.website ? <a href={author.website} target="_blank" rel="noopener noreferrer">{author.name}</a> : author.name}</p>
+        <p>Created by {author.website ? <a href={author.website} target="_blank" rel="noopener noreferrer">{author.name}</a> : author.name}</p>
         <CreditsLink />
       </footer>
     </div>

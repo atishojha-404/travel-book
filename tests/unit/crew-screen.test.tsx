@@ -475,3 +475,14 @@ describe('CrewScreen with a cover that has no photo', () => {
     expect(within(rows()[0]).getByText('This cover has no photo.')).toBeTruthy()
   })
 })
+
+describe('the words that go into the book', () => {
+  it("are marked with the book's language, for the browser's spelling help", () => {
+    const { api } = setup({ crew: [m('1', 'Sita')] })
+    act(() => api().apply((b) => ({ ...b, lang: 'fr' })))
+    const lang = (name: string) => screen.getByRole('textbox', { name }).getAttribute('lang')
+    expect(lang('Dedication note')).toBe('fr')
+    expect(lang('New person name')).toBeNull()
+    expect(screen.getByDisplayValue('Goa').getAttribute('lang')).toBe('fr')
+  })
+})

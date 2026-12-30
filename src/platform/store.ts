@@ -63,6 +63,9 @@ function overtake(folderKey: string) {
   newestDraft.set(folderKey, { done })
 }
 
+/** Whether the browser keeps any book, of a folder or of a trip. */
+export const hasAutosaves = async (): Promise<boolean> => (await keys(saveStore())).length > 0
+
 export function autosave(folderKey: string, book: Book, backup?: Backup): Promise<void> {
   const draft: Autosave = { savedAt: new Date().toISOString(), book, ...(backup ? { backup } : {}) }
   const me = { done: Promise.resolve() }

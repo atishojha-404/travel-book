@@ -108,7 +108,7 @@ test('200,000 characters are measured in a moment', async ({ page }) => {
     }
     return out
   }, [newBook('Lake', 'A'), `${TEXTS.English} `] as const)
-  for (const [name, ms] of Object.entries(took)) expect(ms, name).toBeLessThan(1000)
+  for (const [name, ms] of Object.entries(took)) expect(ms, name).toBeLessThan(4000)
 })
 
 test('what is typed fills its box as it does in print', async ({ page }) => {

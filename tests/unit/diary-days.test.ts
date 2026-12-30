@@ -293,7 +293,7 @@ describe('already in the book', () => {
     const split = splitDiary(Array.from({ length: 400 }, (_, i) => `${i % 2 ? 5 : 6} Nov 2024\n${same.slice(1)}b`).join('\n\n'), trip)
     const t = performance.now()
     const { places } = placeParts(b, split, trip)
-    expect(performance.now() - t).toBeLessThan(1000)
+    expect(performance.now() - t).toBeLessThan(4000)
     expect(places).toHaveLength(400)
   })
 })

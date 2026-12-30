@@ -95,10 +95,12 @@ each part, heading lines never among them. 4. Neighbours are made one.
   `den`, `on`, after a weekday also `the`, and with a colon a word such as
   Date, Posted on, Published, Sent, Datum, Gesendet, Envoyé, Fecha, Enviado, दिनांक, तारीख, मिति. Signs that close those in front go too, after
   the date and at the end of the title, and so do signs round the whole title (`*Lukla*`) and a weekday in brackets after the date.
-- **With nothing else on the line** but a weekday or a time it is a heading. So it is with an author behind it (`Posted on 5 Nov 2024
-  by Asha`), who is left out after such a label or under a title, and is the title otherwise. "Posted by Asha on" is a label too.
-- **A date in square brackets, and a figure date followed by a time and a dash,** are chat lines: always a heading, and what
-  follows is words, never a title.
+- **With nothing else on the line** but a weekday or a time it is a heading. So it is with an author right behind it, no dash
+  between: after a label of a blog (`Posted on 5 Nov by Asha`), where the name is left out, and after a date with a year
+  (`5 Nov 2024 by Asha Rai`) when one to three words with capitals end the line; under a title that name is left out, else it is the
+  title. "3 Nov - by Jeep to Salleri" keeps its words. "Posted by Asha on" is a label too.
+- **A date in square brackets, and a figure date with a year followed by a time with minutes and a dash,** are chat lines: always a
+  heading, and what follows is words, never a title. The second keeps its time where no `Name:` follows, as the person may have written it.
 - **After a colon, a long dash, a bar or a middle dot,** or a hyphen, full stop or stroke with a space after it: always. The full stop of
   a short month counts when a capital follows.
 - **After a comma or a space:** when a capital letter or a figure follows, and either the line stands at the start, after a blank
@@ -128,7 +130,7 @@ stands under the heading, it is the words: no part ever has empty words. Further
   go on with after a mere space ("Day 2 - 8 Nov flight booked") may be one the words speak of: it does not say when the diary began.
 - A range (`5–6 Nov`, `Nov 5-6`, `3 Nov – 10 Nov 2024`, `Day 3-4`, also with &, / or the words to, and, et, y, bis, und) counts as its first day, and stays whole in
   the title.
-- A time goes when it ends the line or in a chat line, else it stays in front of the title or words. Known: `21:03(:15)`, `9.30 pm`, `9 pm`,
+- A time goes when it ends the line or before the words of a chat (brackets, or a name with a colon), else it stays in front of the title or words. Known: `21:03(:15)`, `9.30 pm`, `9 pm`,
   `21h03`, `21:03 Uhr`, with at, à, um, a las before parts of a second and a zone after (`GMT+5:45`, `+0545`, 2 to 5 capitals).
 
 **Dates:** `5 November (2024)`, `5th of November`, `Nov(ember) 5(th)(, 2024)`, `1er novembre`, `5. November 2024`, `5 de noviembre (de|del) 2024`,

@@ -110,8 +110,15 @@ interface Head {
 const LABEL_COLON = 'date|posted(?: on)?|published(?: on)?|sent|written|created|datum|gesendet|veroffentlicht(?: am)?|envoye(?: le)?|publie(?: le)?'
   + '|fecha|enviado(?: el)?|publicado(?: el)?|दिनांक|तारीख|मिति'
 const LABEL = new RegExp(`(?:(?:${LABEL_COLON}) ?:|(?:posted|published|written) (?:by \\D{1,40}? )?on )[*_ ]*`, 'uy')
-/** The author after the date of a blog: "by Asha". */
-const AUTHOR = /^ ?[,|·–-]? ?(?:by|von|par|por) (?=\p{Lu})[\p{L}\p{M}.' -]{1,40}$/u
+/** Of those, the labels a blog puts before the date, after which its author may stand. */
+const POSTED = /^(?:posted|published|written|publi|veroff)/
+const NAME = String.raw`\p{Lu}[\p{L}\p{M}.'’-]*(?: \p{Lu}[\p{L}\p{M}.'’-]*){0,2}`
+/** The author after the date of a blog, "by Asha", with nothing behind the name. After a dash it may be a way to travel. */
+const AUTHOR = new RegExp(`^ ?[,|·]? ?(?:by|von|par|por) ${NAME}$`, 'u')
+/** After a label also two names, or a user name in small letters. */
+const POSTED_BY = new RegExp(`^ ?[,|·]? ?(?:by|von|par|por) (?:${NAME}(?: (?:and|&|und|et|y) ${NAME})?|[\\p{L}\\p{M}.'’-]+)$`, 'u')
+/** Who wrote a chat message: a name or a telephone number, but no hour as in "9 am – 5 pm: museum". */
+const SENDER = /^[^\d:][^:]{0,60}:(?: |$)/
 const ARTICLE = /(?:le|el|den|on) +/uy
 /** What may stand between a weekday and its date too: "Monday the 4th". */
 const THE = /(?:the|le|el|den) +/uy
@@ -150,15 +157,20 @@ function trimEndSigns(s: string, closers: string): string {
 /** A title without the signs round it, `*Lukla*`, and without those that close what stood in front, unless they were opened within it. */
 function tidy(title: string, closers: string): string {
   let t = title.trim()
+  // Counted once: a long line may close more brackets than anyone can count again for each.
+  const more = (close: string, open: string): number => (closers.includes(close) ? t.split(close).length - t.split(open).length : 0)
+  let square = more(']', '['), round = more(')', '('), stars = 0
   for (;;) {
     const last = t.at(-1), was = t
     if (last === undefined) return t
     if (last === '*' || last === '_') {
+      // Nobody opens more; what is left are signs of the text.
+      if (++stars > 8) return t
       const run = /[*_]+$/.exec(t.slice(-4))![0], inner = t.slice(run.length, -run.length)
       if (inner && t.startsWith(run) && !inner.includes(run)) t = inner.trim()
       else if (closers.includes(last) && (t.split(run).length - 1) % 2) t = t.slice(0, -run.length).trimEnd()
-    } else if ((last === ']' || last === ')') && closers.includes(last)) {
-      if (t.split(last).length > t.split(last === ']' ? '[' : '(').length) t = t.slice(0, -1).trimEnd()
+    } else if (last === ']' || last === ')') {
+      if ((last === ']' ? square-- : round--) > 0) t = t.slice(0, -1).trimEnd()
     } else if (closers.includes(last)) t = t.slice(0, -1).trimEnd()
     if (t === was) return t
   }
@@ -168,7 +180,7 @@ function tidy(title: string, closers: string): string {
 interface Reading { date: Span | null; dayN: number | null; dayRange: boolean; from: number; end: number; dateFrom: number; closers: string }
 
 /** The heading that `r` makes of the line, when what follows it allows one. `free`: at the start, or after a blank line or a sentence. */
-function headOf(p: Place, r: Reading, free: boolean, labelled: boolean): Head | null {
+function headOf(p: Place, r: Reading, free: boolean, label: string): Head | null {
   const { line, f, base } = p, s = f.s
   const own = (i: number): string => line.slice(base + f.at[i])
   const between = (a: number, b: number): string => line.slice(base + f.at[a], base + f.at[b])
@@ -188,14 +200,17 @@ function headOf(p: Place, r: Reading, free: boolean, labelled: boolean): Head | 
     unsure: false, alone: false, chat: false, bracket: false, title: range, words: '', range, rest: '',
   }
 
-  const time = readTime(f, skip(/[ ,]*/uy, s, i), line.slice(base))
+  const timeFrom = skip(/[ ,]*/uy, s, i)
+  const time = readTime(f, timeFrom, line.slice(base))
   if (r.date) {
     const j = time?.end ?? i
-    // A chat line: "[05/11/2024, 21:03:15] Asha: …" or "05/11/2024, 21:03 - Asha: …".
+    // A chat line: "[05/11/2024, 21:03:15] Asha: …" or "05/11/2024, 21:03 - Asha: …". The program wrote its time; where no name
+    // shows that, the time may be the person's own and stays.
     const bracketed = r.closers.includes(']') && (s[j] === ']' || s.slice(r.end, i).includes(']'))
-    const dash = time && /^\d/.test(s.slice(r.dateFrom)) && /^[\d/.\-–& ]+$/.test(s.slice(r.dateFrom, r.date.end)) ? skip(/ ?[–-]/uy, s, j) : j
+    const dash = time && r.date.date.y !== null && /\d[:.h ]+\d/.test(s.slice(timeFrom, j)) && /^\d/.test(s.slice(r.dateFrom)) && /^[\d/.\-–& ]+$/.test(s.slice(r.dateFrom, r.date.end)) ? skip(/ ?[–-]/uy, s, j) : j
     if (bracketed || dash > j) {
-      const rest = own(bracketed ? (s[j] === ']' ? j + 1 : j) : dash).trim()
+      const said = own(bracketed ? (s[j] === ']' ? j + 1 : j) : dash).trim()
+      const rest = bracketed || SENDER.test(said) ? said : own(timeFrom).trim()
       if (rest || time) return { ...head, chat: true, title: '', words: rest, range: '', rest }
     }
   }
@@ -205,9 +220,12 @@ function headOf(p: Place, r: Reading, free: boolean, labelled: boolean): Head | 
   const late = readTime(f, skip(/[ ,:|·•–-]*/uy, s, i), line.slice(base))
   if (nothing(i) || (late && nothing(late.end))) return { ...head, alone: true }
 
-  if (r.date && line.length <= TITLE_MAX && AUTHOR.test(trimEndSigns(own(i), r.closers))) {
-    const name = tidy(own(skip(/ ?[,|·–-]? ?/uy, s, i)), r.closers)
-    return { ...head, alone: true, title: labelled ? range : name, rest: name }
+  if (r.date && line.length <= TITLE_MAX) {
+    const posted = POSTED.test(label), by = trimEndSigns(own(i), r.closers)
+    if (posted ? POSTED_BY.test(by) : r.date.date.y !== null && AUTHOR.test(by)) {
+      const name = tidy(own(skip(/ ?[,|·]? ?/uy, s, i)), r.closers)
+      return { ...head, alone: true, title: posted ? range : name, rest: name }
+    }
   }
 
   // What stands between the date and the rest.
@@ -277,7 +295,7 @@ function startHeads(line: string, free: boolean, years: ReadonlySet<number>): Re
   let first: RawDate | null = null
 
   let i = skip(LABEL, s, 0)
-  const labelled = i > 0
+  const label = s.slice(0, i)
   i = skip(ARTICLE, s, i)
   // A weekday is read first when a whole date follows: "mar. 5 nov." is a Tuesday, "Mar 5" is in March.
   const wd = readWeekday(f, i)
@@ -292,18 +310,18 @@ function startHeads(line: string, free: boolean, years: ReadonlySet<number>): Re
     for (const x of open > d.end ? readSpan(f, at) : []) {
       if (counts(x, true)) continue
       const c = `${closers}${s.slice(d.end, open).includes('(') ? ')' : ''}${s.slice(d.end, open).includes('[') ? ']' : ''}`
-      const h = headOf(p, { date: x, dayN: d.n, dayRange: d.range, from: start, end: x.end, dateFrom: at, closers: c }, free, labelled)
+      const h = headOf(p, { date: x, dayN: d.n, dayRange: d.range, from: start, end: x.end, dateFrom: at, closers: c }, free, label)
       if (h) out.push(h.chat ? { ...h, chat: false } : h)
     }
   }
   for (const d of readDay(f, start)) {
-    const h = headOf(p, { date: null, dayN: d.n, dayRange: d.range, from: start, end: d.end, dateFrom: start, closers }, free, labelled)
+    const h = headOf(p, { date: null, dayN: d.n, dayRange: d.range, from: start, end: d.end, dateFrom: start, closers }, free, label)
     if (h) out.push(h)
   }
   for (const x of out.length ? [] : readSpan(f, start)) {
     first = x.date
     if (counts(x, false)) continue
-    const h = headOf(p, { date: x, dayN: null, dayRange: false, from: start, end: x.end, dateFrom: start, closers }, free, labelled)
+    const h = headOf(p, { date: x, dayN: null, dayRange: false, from: start, end: x.end, dateFrom: start, closers }, free, label)
     if (h) out.push(h)
   }
   if (out.length || first || !free || line.length > TITLE_MAX || ends(line)) return { heads: out, date: first }

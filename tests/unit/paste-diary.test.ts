@@ -380,7 +380,8 @@ describe('speed', () => {
   const shapes: Record<string, string> = {
     'one line': fill('word '), 'no space': fill('a'), spaces: fill(' '), 'spaces and an end': `${fill(' ').slice(1)}x`, digits: fill('7'), 'dates on lines': fill('5 Nov\n'), 'dates on a line': fill('5 Nov '),
     'dates behind': fill('Over – 5 Nov 2024\n\n'), 'dates that differ': Array.from({ length: 20000 }, (_, i) => `${1 + (i % 28)}/${1 + (i % 12)}: x`).join('\n'), 'signs in front': fill('#*_>[ '),
-    'one sign in front': fill('#'), 'full stops': fill('.'), quotes: fill('."'), 'one letter a line': fill('a\n'), 'one letter a paragraph': fill('5\n\n'), 'cut lines': fill(`${wrap(LONG, 72)}\n\n`), 'titles above': fill('Lukla\n\n5 Nov\n\nTea\n\n'), 'commas after days': fill('Day 3, '), 'Hindi': fill('५ नवंबर को ठंड थी\n'),
+    'one sign in front': fill('#'), 'full stops': fill('.'), quotes: fill('."'), 'one letter a line': fill('a\n'), 'one letter a paragraph': fill('5\n\n'), 'cut lines': fill(`${wrap(LONG, 72)}\n\n`), 'titles above': fill('Lukla\n\n5 Nov\n\nTea\n\n'), 'commas after days': fill('Day 3, '),
+    'brackets that close': `(5 Nov: x${fill(')')}`.slice(0, MAX_DIARY_CHARS), 'square ones': `[5 Nov: x${fill(']')}`.slice(0, MAX_DIARY_CHARS), 'stars that close': `*5 Nov: x${fill('*')}`.slice(0, MAX_DIARY_CHARS), 'stars apart': `*5 Nov: x${fill('_ * ')}`.slice(0, MAX_DIARY_CHARS), 'Hindi': fill('५ नवंबर को ठंड थी\n'),
   }
   test('3,000 chat lines over ten days are ten parts', () => {
     const t = performance.now(), s = splitDiary(chat, NOV)
@@ -388,10 +389,10 @@ describe('speed', () => {
     expect(s.parts).toHaveLength(10)
     expect(s.parts[0].text.split('\n')).toHaveLength(300)
   })
-  test.each(Object.entries(shapes))('200,000 characters: %s', (_, text) => {
+  test.each(Object.entries(shapes))('200,000 characters: %s', (name, text) => {
     const t = performance.now()
     splitDiary(text, NOV)
-    expect(performance.now() - t).toBeLessThan(1000)
+    expect(performance.now() - t).toBeLessThan(/close|square|apart/.test(name) ? 200 : 1000)
   })
 })
 
@@ -508,5 +509,32 @@ describe('figures behind "Day 3"', () => {
   ])('between strokes: %s', (line, want) => expect(parts(`${line}\nMore.`)).toEqual([`${want}|More.`]))
   test.each(['दिन 3 घंटे तक बारिश', 'दिन 2 बजे', 'दिन 3 को हम चले', 'दिन 3 से बारिश', 'दिन ३ घण्टा हिँड्यौं', 'दिन 3 किमी', 'Tag 3 Stunden Regen', '5 नवंबर 2024 को हम पहुँचे'])('hours and "on the 3rd" are no heading: %s', (line) => {
     expect(heads(line)).toBe(false)
+  })
+})
+
+describe('no word of a heading is lost', () => {
+  test.each([
+    ['4. November – von Kathmandu nach Lukla', 'von Kathmandu nach Lukla'], ['4 Nov - by Jeep to Salleri', 'by Jeep to Salleri'], ['4 nov. - par Lukla', 'par Lukla'], ['4 nov - por Lukla', 'por Lukla'],
+    ['4 Nov 2024 – by Jeep', 'by Jeep'], ['Date: 4 Nov 2024 - by Jeep', 'by Jeep'],
+  ])('a way to travel is no author: %s', (line, title) => {
+    expect(parts(`3 Nov\nWe landed.\n\nTea and cake\n${line}\nWe left.`)).toEqual(['11-03||We landed.\n\nTea and cake', `11-04|${title}|We left.`])
+  })
+  test('names go after a label, or after a year when they are only a name', () => {
+    const under = (line: string) => parts(`Tea and cake\n${line}\nWe left.`)
+    for (const line of ['4 Nov 2024 by Asha', '4 Nov 2024, by Asha Rai', '4 Nov 2024 | by Asha Maria Rai', 'Posted on 4 Nov by Asha', 'Posted on 4 Nov 2024 by asha', 'Published on 4 Nov 2024 by Asha and Ben', 'Posted by Asha Rai on 4 Nov 2024']) {
+      expect(under(line), line).toEqual(['11-04|Tea and cake|We left.'])
+    }
+    // Words that go on, or no year: nothing is dropped.
+    for (const line of ['4 Nov 2024 by Jeep to Salleri', '4 Nov 2024 von Kathmandu nach Lukla', '4 Nov by Jeep', 'Posted on 4 Nov 2024 by Jeep to Salleri', 'Date: 4 Nov by Jeep to Salleri']) expect(under(line).join(), line).toContain(line)
+  })
+  test.each([
+    ['4/11 9 am – 5 pm: museum and old town', '9 am – 5 pm: museum and old town'], ['4/11 6 pm - Dinner with Asha', '6 pm - Dinner with Asha'], ['4/11 7:30 - Bus', '7:30 - Bus'],
+    ['4/11 6 pm - Dinner: noodles', '6 pm - Dinner: noodles'], ['4.11. 7:30 – Bus', '7:30 – Bus'],
+  ])('a time before other words stays: %s', (line, title) => {
+    expect(parts(`3 Nov\nWe landed.\n\n${line}\nWe left.`)).toEqual(['11-03||We landed.', `11-04|${title}|We left.`])
+  })
+  test('in a chat the time goes only before a name', () => {
+    expect(parts('04/11/2024, 21:03 - Messages are now private.\n04/11/2024, 21:04 - Asha Rai: Hi\n04/11/2024, 21:05 - +977 98 123: Hello\n04/11/2024, 21:06 - Asha added Ben\n4/11/2024 9:30 - 11:00 museum')).toEqual(
+      ['11-04||21:03 - Messages are now private.\nAsha Rai: Hi\n+977 98 123: Hello\n21:06 - Asha added Ben\n9:30 - 11:00 museum'])
   })
 })

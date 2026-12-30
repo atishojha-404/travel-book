@@ -1,20 +1,21 @@
 // Writing prompts: the questions offered for a day, which pages and prompts a book already has, and the ops that
-// add a prompt block to a day's writing page and restack it when an answer is finished.
+// add a prompt block to a day's writing page, restack it when an answer is finished, and lay a pasted diary onto the pages.
 import { mostCommonPlace } from './dayPlace'
 import { highestAlt } from './dayLine'
 import { inTheAir } from './flight'
 import { groupByDay, type MediaItem } from './media'
-import { estimateTextHeightMm, text } from './layout/diary'
+import { isEastAsian } from './graphemes'
+import { text } from './layout/diary'
 import { pageSide } from './layout/spreads'
-import { glyphEmFor, splitNote } from './friendNotes'
 import type { Book, Element, Page } from './model'
 import { markUsed } from './model'
 import { deletePage, insertIndex, insertPagesAfter, type Op } from './ops'
 import { paperBase } from './paper'
+import { LINE_HEIGHT, PT_TO_MM } from './style'
 import { STYLES, fadeInk, stylePaper } from './styles'
-import { widerBy } from './textLook'
 import { safeBox } from './units'
 import { sunLabel } from './sun'
+import { guess, type Measure } from './writingFit'
 
 export const GENERAL_PROMPTS: readonly string[] = [
   'Best thing we ate', 'What went wrong', 'The moment we laughed most', "Something we didn't expect", 'Overheard today',
@@ -89,11 +90,18 @@ export function dayPrompts(book: Book, day: number, items: MediaItem[]): { shown
 // ---- Writing pages: adding a prompt block, finishing its answer, restacking ----
 
 type TextEl = Extract<Element, { type: 'text' }>
-/** One prompt block: its text elements in stacking order (the prompt line, then the answer). */
+/**
+ * One prompt block on a page: its text elements in stacking order (the prompt line, then the answer). A pasted part that
+ * runs on over pages has a block on each, all with the same key.
+ */
 interface Block { key: string; els: TextEl[] }
 
 const START_PT = 14
 const MIN_PT = 10
+/** The smallest size a pasted part is made to fit a page at, and the size of all that takes more than one. */
+const PASTED_PT = 12
+/** A part that does not fit starts at the foot of a page only with room for so many lines. */
+const RUN_ON_LINES = 4
 const PROMPT_SMALLER = 3
 const INNER_GAP_MM = 1
 const GAP_MM = 4
@@ -105,7 +113,6 @@ const isBlockText = (e: Element): e is TextEl => e.type === 'text' && (e.role ==
 const isFriendsPage = (p: Page) => p.elements.some((e) => e.type === 'text' && (e.role === 'friends-heading' || e.role === 'friend-note'))
 const indexOfPage = (b: Book, id: string) => b.pages.findIndex((p) => p.id === id)
 const sideOf = (b: Book, id: string) => pageSide(indexOfPage(b, id))
-const lineMm = (pt: number, w: number, gem: number) => estimateTextHeightMm('x', pt, w, gem)
 const blockTop = (k: Block) => Math.min(...k.els.map((e) => e.box.y))
 
 /** The page's blocks, top to bottom; a text with no block id is a block of its own. */
@@ -124,6 +131,96 @@ function blocksOf(p: Page): Block[] {
 /** The size of the page's answers (they share one after a restack), else 14 pt. */
 const answerPt = (p: Page): number => p.elements.find((e): e is TextEl => isBlockText(e) && e.role === 'prompt-answer')?.sizePt ?? START_PT
 
+/** The room there is for writing, the same on every page, and what texts take of it. */
+interface Fit { w: number; h: number; m: Measure }
+const fitOf = (b: Book, measure: Measure = guess(b)): Fit => { const { w, h } = safeBox(b, 'right'); return { w, h, m: measure } }
+const linesMm = (f: Fit, lines: number, pt: number) => lines * (pt * PT_TO_MM) * (f.m.lineHeight ?? LINE_HEIGHT)
+/** How many lines at `pt` go in `room` mm. */
+const linesIn = (f: Fit, pt: number, room: number) => Math.floor((room + 1e-6) / linesMm(f, 1, pt))
+
+/** The height of a text (at least a line), or Infinity when it is more than `room`: a long one is then not read to its end. */
+function textH(f: Fit, t: string, el: TextEl, pt: number, room = Infinity): number {
+  if (room !== Infinity) {
+    const most = linesIn(f, pt, room)
+    if (most < 1 || f.m.cut(t, el, pt, f.w, most) < t.length) return Infinity
+  }
+  return linesMm(f, Math.max(1, f.m.lines(t, el, pt, f.w)), pt)
+}
+
+/** An element's size when its page's answers have `pt`; its own when `pt` is null. */
+const sizeAt = (e: TextEl, pt: number | null) => (pt === null ? e.sizePt : e.role === 'prompt' ? pt - PROMPT_SMALLER : pt)
+
+/** The height of a block, or Infinity when it is more than `room`. */
+function blockH(f: Fit, k: Block, pt: number | null, room = Infinity): number {
+  let sum = 0
+  for (let i = 0; i < k.els.length && sum <= room; i++) {
+    if (i) sum += INNER_GAP_MM
+    sum += textH(f, k.els[i].text, k.els[i], sizeAt(k.els[i], pt), room - sum)
+  }
+  return sum
+}
+
+/** How many of the blocks, from the first, fit a page, and how tall they stand. */
+function fitting(f: Fit, blocks: Block[], pt: number | null): { count: number; used: number } {
+  let count = 0, used = 0
+  for (; count < blocks.length; count++) {
+    const gap = count ? GAP_MM : 0, h = blockH(f, blocks[count], pt, f.h - used - gap)
+    if (used + gap + h > f.h + 1e-6) break
+    used += gap + h
+  }
+  return { count, used }
+}
+
+/** The largest size from 14 pt to `min` at which all the blocks fit a page, or null. */
+function sizeFor(f: Fit, blocks: Block[], min: number): number | null {
+  for (let pt = START_PT; pt >= min; pt--) if (fitting(f, blocks, pt).count === blocks.length) return pt
+  return null
+}
+
+/** The elements of the blocks, stacked from `at` down. */
+function stacked(f: Fit, blocks: Block[], pt: number | null, at: { x: number; y: number }): TextEl[] {
+  let y = at.y
+  return blocks.flatMap((k, i) => {
+    if (i) y += GAP_MM
+    return k.els.map((e, j) => {
+      if (j) y += INNER_GAP_MM
+      const sizePt = sizeAt(e, pt), h = textH(f, e.text, e, sizePt)
+      const out = { ...e, box: { ...e.box, x: at.x, y, w: f.w, h }, sizePt }
+      y += h
+      return out
+    })
+  })
+}
+
+/**
+ * A text in two: what fills at most `lines` lines, and the rest, which starts with a word. The space or line ends between
+ * them stay with the first as far as they take no more room; `rejoin` manages without them.
+ */
+function splitText(f: Fit, t: string, el: TextEl, pt: number, lines: number): [string, string] {
+  const n = f.m.cut(t, el, pt, f.w, lines)
+  if (n >= t.length) return [t, '']
+  const head = t.slice(0, Math.max(1, n)).trimEnd()
+  if (!head) { const words = t.trimStart(); return words ? splitText(f, words, el, pt, lines) : ['', ''] }
+  const gap = /^\s*/.exec(t.slice(head.length))![0], rest = t.slice(head.length + gap.length)
+  const tall = (s: string) => f.m.lines(s, el, pt, f.w)
+  if (!gap.includes('\n')) return [gap && tall(head + gap) > tall(head) ? head : head + gap, rest]
+  let kept = gap.slice(0, 8)
+  while (kept && tall(head + kept) > lines) kept = kept.slice(0, -1)
+  return [head + kept, rest]
+}
+
+const NO_SPACES = /[\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}]/u
+/** Two pieces of a text put together again, with a space where the one between them was dropped: not inside a word that was longer than a line, nor in scripts without spaces. */
+function rejoin(f: Fit, a: string, b: string, el: TextEl): string {
+  if (!a || !b || /\s$/.test(a.slice(-1)) || /^\s/.test(b)) return a + b
+  const last = [...a.slice(-2)].at(-1)!, first = [...b.slice(0, 2)][0]
+  if ([last, first].some((c) => isEastAsian(c) || NO_SPACES.test(c))) return a + b
+  let from = a.length
+  while (from > 0 && !/\s/.test(a[from - 1])) from--
+  const word = a.slice(from) + /^\S+/.exec(b)![0]
+  return f.m.cut(word, el, el.sizePt, f.w, 1) < word.length ? a + b : `${a} ${b}`
+}
+
 /** The answer `elId` on page `pageId`, or undefined. */
 const findAnswer = (b: Book, pageId: string, elId: string) =>
   b.pages.find((p) => p.id === pageId)?.elements.find((e): e is TextEl => e.id === elId && e.type === 'text' && e.role === 'prompt-answer')
@@ -137,47 +234,54 @@ export function findElement(book: Book, elId: string): { pageId: string } | null
 const newWritingPage = (b: Book, day: number, elements: Element[] = []): Page =>
   ({ id: crypto.randomUUID(), kind: 'content', ...stylePaper(b.theme, 'notes'), elements, day })
 
+type Paper = Pick<Page, 'background' | 'paperColor'>
+/** The small faint line over an answer, on `paper`; its place and size are given later. */
+const newLine = (b: Book, paper: Paper, line: string, id: string, block: string): TextEl =>
+  text(b, { x: 0, y: 0, w: 0, h: 0 }, line, 'prompt', START_PT, { id, block, align: 'left', color: fadeInk(STYLES[b.theme].ink, paperBase(paper.background, paper.paperColor), PROMPT_FADE) })
+const newAnswer = (b: Book, words: string, id: string, block: string): TextEl =>
+  text(b, { x: 0, y: 0, w: 0, h: 0 }, words, 'prompt-answer', START_PT, { id, block, align: 'left', color: STYLES[b.theme].ink })
+
 /** A new prompt line and empty answer at `y` on a page with `paper`, answering at `pt`. */
-function newBlock(b: Book, paper: Pick<Page, 'background' | 'paperColor'>, side: 'left' | 'right', y: number, pt: number, prompt: string,
+function newBlock(b: Book, f: Fit, paper: Paper, side: 'left' | 'right', y: number, pt: number, prompt: string,
   ids: { block: string; prompt: string; answer: string }): { els: TextEl[]; bottom: number } {
-  const { x, w } = safeBox(b, side)
-  const gem = glyphEmFor(b)
-  const ink = STYLES[b.theme].ink
-  const ph = estimateTextHeightMm(prompt, pt - PROMPT_SMALLER, w, gem)
-  const ah = NEW_ANSWER_LINES * lineMm(pt, w, gem)
-  const p = text(b, { x, y, w, h: ph }, prompt, 'prompt', pt - PROMPT_SMALLER,
-    { id: ids.prompt, block: ids.block, sizePt: pt - PROMPT_SMALLER, align: 'left', color: fadeInk(ink, paperBase(paper.background, paper.paperColor), PROMPT_FADE) })
-  const ay = y + ph + INNER_GAP_MM
-  const a = text(b, { x, y: ay, w, h: ah }, '', 'prompt-answer', pt, { id: ids.answer, block: ids.block, sizePt: pt, align: 'left', color: ink })
-  return { els: [p, a], bottom: ay + ah }
+  const els = [newLine(b, paper, prompt, ids.prompt, ids.block), newAnswer(b, '', ids.answer, ids.block)]
+  const [p, a] = stacked(f, [{ key: ids.block, els }], pt, { x: safeBox(b, side).x, y })
+  const h = linesMm(f, NEW_ANSWER_LINES, pt)
+  return { els: [p, { ...a, box: { ...a.box, h } }], bottom: a.box.y + h }
 }
+
+/** The index of the page a day's first writing page goes after: its last that is not a friends' notes page; with only those, the one before them. */
+function writingGoesAfter(b: Book, day: number): number {
+  const own = b.pages.reduce((at, p, i) => (p.day === day && !isFriendsPage(p) ? i : at), -1)
+  return own >= 0 ? own : b.pages.findIndex((p) => p.day === day) - 1
+}
+/** The bottom of a page's last block, or undefined without any. */
+const bottomOf = (blocks: Block[]): number | undefined =>
+  blocks.length ? Math.max(...blocks.flatMap((k) => k.els.map((e) => e.box.y + e.box.h))) : undefined
 
 /**
  * Adds a prompt line and an empty answer for `day` under the last block of the day's last writing page, or on a new
  * writing page straight after it when there is no room; the day's first writing page goes after its last page that is
  * not a friends' notes page. A day with no pages is left as it is.
  */
-export function addPrompt(day: number, prompt: string, ids: { block: string; prompt: string; answer: string }): Op {
+export function addPrompt(day: number, prompt: string, ids: { block: string; prompt: string; answer: string }, measure?: Measure): Op {
   return (b) => {
     if (!b.pages.some((p) => p.day === day)) return b
+    const f = fitOf(b, measure)
     const target = writingPagesOf(b, day).at(-1)
     let after: number
     if (target) {
       const side = sideOf(b, target.id)
       const s = safeBox(b, side)
-      const blocks = blocksOf(target)
-      const y = blocks.length ? Math.max(...blocks.flatMap((k) => k.els.map((e) => e.box.y + e.box.h))) + GAP_MM : s.y
-      const { els, bottom } = newBlock(b, target, side, y, answerPt(target), prompt, ids)
+      const under = bottomOf(blocksOf(target))
+      const y = under === undefined ? s.y : under + GAP_MM
+      const { els, bottom } = newBlock(b, f, target, side, y, answerPt(target), prompt, ids)
       if (bottom <= s.y + s.h) return { ...b, pages: b.pages.map((p) => (p.id === target.id ? markUsed({ ...p, elements: [...p.elements, ...els] }) : p)) }
       after = indexOfPage(b, target.id)
-    } else {
-      // After the day's last page that is not a friends' notes page; a day of only friends' notes pages: before them.
-      const own = b.pages.reduce((at, p, i) => (p.day === day && !isFriendsPage(p) ? i : at), -1)
-      after = own >= 0 ? own : b.pages.findIndex((p) => p.day === day) - 1
-    }
+    } else after = writingGoesAfter(b, day)
     const page = newWritingPage(b, day)
     const side = pageSide(insertIndex(b, after))
-    const { els } = newBlock(b, page, side, safeBox(b, side).y, START_PT, prompt, ids)
+    const { els } = newBlock(b, f, page, side, safeBox(b, side).y, START_PT, prompt, ids)
     return insertPagesAfter(after, [{ ...page, elements: els }], true)(b)
   }
 }
@@ -198,84 +302,183 @@ function removeBlock(b: Book, pageId: string, answer: TextEl): Book {
 
 /**
  * Ends typing in an answer: blank text (or Escape, `null`, on a never-written answer) removes its block; Escape on a
- * written answer changes nothing; other text is stored and the page restacked.
+ * written answer changes nothing, nor does leaving it as it was; other text is stored and the page restacked.
  */
-export function finishAnswer(pageId: string, answerId: string, value: string | null): Op {
+export function finishAnswer(pageId: string, answerId: string, value: string | null, measure?: Measure): Op {
   return (b) => {
     const answer = findAnswer(b, pageId, answerId)
     if (!answer) return b
     if (value === null) return answer.text.trim() === '' ? removeBlock(b, pageId, answer) : b
     if (value.trim() === '') return removeBlock(b, pageId, answer)
+    if (value === answer.text) return b
     const set = { ...b, pages: b.pages.map((p) => (p.id === pageId ? { ...p, elements: p.elements.map((e) => (e.id === answerId ? { ...answer, text: value } : e)) } : p)) }
-    return restack(set, pageId, null)
+    return restack(set, pageId, [], fitOf(b, measure))
   }
 }
 
+/** The ids of the blocks on the pages. */
+const keysOn = (pages: Page[]): Set<string> => new Set(pages.flatMap((p) => p.elements.flatMap((e) => (isBlockText(e) && e.block !== undefined ? [e.block] : []))))
+
+/** `lead`, blocks moved here from a page before, in front of the page's own; words of a part that goes on here go to the front of its piece. */
+function withLead(f: Fit, lead: Block[], own: Block[]): Block[] {
+  const mine = own.slice()
+  const front = lead.filter((k) => {
+    const at = mine.findIndex((o) => o.key === k.key)
+    if (at < 0) return true
+    const isAnswer = (e: TextEl) => e.role === 'prompt-answer'
+    const words = k.els.find(isAnswer), here = mine[at].els.find(isAnswer)
+    // The answer that moves here keeps its id, by which the editor finds what is being written.
+    const els = words && here ? [{ ...here, id: words.id, text: rejoin(f, words.text, here.text, here) }] : [words ?? here].filter((e) => e !== undefined)
+    mine[at] = { ...mine[at], els: [...k.els.filter((e) => !isAnswer(e)), ...mine[at].els.filter((e) => !isAnswer(e)), ...els] }
+    return false
+  })
+  return [...front, ...mine]
+}
+
+/** A block in two: its lines over the answer and as many of its words as go in `room`, and the rest; null when that is less than `least` lines. */
+function splitBlock(f: Fit, k: Block, pt: number | null, room: number, least: number, restKey: string): [Block, Block | null] | null {
+  const answer = k.els.find((e) => e.role === 'prompt-answer')
+  if (!answer) return null
+  const heads = k.els.filter((e) => e !== answer), size = sizeAt(answer, pt)
+  const lines = linesIn(f, size, room - heads.reduce((sum, e) => sum + textH(f, e.text, e, sizeAt(e, pt)) + INNER_GAP_MM, 0))
+  if (lines < least && least > 1) return null
+  const [first, rest] = splitText(f, answer.text, answer, size, Math.max(1, lines))
+  return [
+    { ...k, els: [...heads, { ...answer, text: first }] },
+    rest ? { key: restKey, els: [{ ...answer, id: crypto.randomUUID(), block: restKey, text: rest }] } : null,
+  ]
+}
+
 /**
- * Stacks the page's blocks (`lead` first, when given: blocks moved here from the page before) from the top of the safe
- * area at the largest size from 14 pt to 10 pt at which they all fit. What does not fit at 10 pt moves, whole blocks
- * in order, to the front of the day's next writing page (made straight after if there is none), which is restacked
- * the same way. Other elements stay where they are.
+ * Stacks the page's blocks (`lead` first: blocks moved here from the page before) from the top of the safe area at the
+ * largest size from 14 pt to 10 pt at which they all fit. What does not fit at 10 pt moves, whole blocks in order, to the
+ * front of the day's next writing page (made straight after if there is none), which is restacked the same way; only an
+ * answer taller than a page is split, its rest a block of its own. Other elements stay where they are.
+ *
+ * A page with a piece of a part that runs on over pages keeps its sizes, so that a long diary has one, and when it is too
+ * full that part hands its last words to the front of its next piece.
  */
-function restack(b: Book, pageId: string, lead: Block[] | null): Book {
+function restack(b: Book, pageId: string, lead: Block[], f: Fit): Book {
+  let out = restackPage(b, pageId, lead, f)
+  while (out.next) out = restackPage(out.book, out.next.pageId, out.next.lead, f)
+  return out.book
+}
+
+/** One page of `restack`; `next` is the page to go on with, and the blocks that move there. */
+function restackPage(b: Book, pageId: string, lead: Block[], f: Fit): { book: Book; next?: { pageId: string; lead: Block[] } } {
   const page = b.pages.find((p) => p.id === pageId)!
   const s = safeBox(b, sideOf(b, pageId))
-  const gem = glyphEmFor(b)
-  const elH = (e: TextEl, pt: number) => (e.role === 'prompt'
-    ? estimateTextHeightMm(e.text, pt - PROMPT_SMALLER, s.w, gem * widerBy(e))
-    : Math.max(estimateTextHeightMm(e.text, pt, s.w, gem * widerBy(e)), lineMm(pt, s.w, gem)))
-  const blockH = (k: Block, pt: number) => k.els.reduce((sum, e, i) => sum + (i ? INNER_GAP_MM : 0) + elH(e, pt), 0)
-  const stackH = (ks: Block[], pt: number) => ks.reduce((sum, k, i) => sum + (i ? GAP_MM : 0) + blockH(k, pt), 0)
+  const day = page.day!
+  const elsewhere = keysOn(writingPagesOf(b, day).filter((p) => p.id !== pageId))
+  const runs = (k: Block) => elsewhere.has(k.key)
 
-  let blocks = [...(lead ?? []), ...blocksOf(page)]
-  let pt = START_PT
-  while (pt > MIN_PT && stackH(blocks, pt) > s.h) pt--
-  let keep = blocks.length
-  while (keep > 0 && stackH(blocks.slice(0, keep), pt) > s.h) keep--
-  if (keep === 0) {
-    // The first block alone is taller than a page: split its answer, the rest carried on as prompt-less blocks.
-    const [first, ...others] = blocks
-    const answer = first.els.find((e) => e.role === 'prompt-answer')
-    const heads = first.els.filter((e) => e !== answer)
-    const cap = s.h - heads.reduce((sum, e) => sum + elH(e, MIN_PT) + INNER_GAP_MM, 0)
-    const parts = answer ? splitNote(answer.text, '', cap, s.w, gem * widerBy(answer)) : []
-    if (answer && parts.length > 1) {
-      const more = parts.slice(1).map((t): Block => {
-        const key = crypto.randomUUID()
-        return { key, els: [{ ...answer, id: crypto.randomUUID(), block: key, text: t }] }
-      })
-      blocks = [{ ...first, els: [...heads, { ...answer, text: parts[0] }] }, ...more, ...others]
-    }
-    keep = 1
+  const own = blocksOf(page)
+  const blocks = withLead(f, lead, own)
+  const pt = blocks.some(runs) ? null : sizeFor(f, blocks, MIN_PT) ?? MIN_PT
+  const { count, used } = fitting(f, blocks, pt)
+  const kept = blocks.slice(0, count)
+  let moved = blocks.slice(count)
+  if (moved.length && (!count || runs(moved[0]))) {
+    const [first, ...others] = moved
+    const room = f.h - used - (count ? GAP_MM : 0)
+    const parts = splitBlock(f, first, pt, room, count ? RUN_ON_LINES : 1, runs(first) ? first.key : crypto.randomUUID())
+    if (parts) { kept.push(parts[0]); moved = parts[1] ? [parts[1], ...others] : others }
+    else if (!count) { kept.push(first); moved = others }
   }
-  const kept = blocks.slice(0, keep), moved = blocks.slice(keep)
 
-  const placed = new Map<string, TextEl>()
-  let y = s.y
-  kept.forEach((k, i) => {
-    if (i) y += GAP_MM
-    k.els.forEach((e, j) => {
-      if (j) y += INNER_GAP_MM
-      const h = elH(e, pt)
-      placed.set(e.id, { ...e, box: { ...e.box, x: s.x, y, w: s.w, h }, sizePt: e.role === 'prompt' ? pt - PROMPT_SMALLER : pt })
-      y += h
-    })
-  })
+  const placed = new Map(stacked(f, kept, pt, s).map((e) => [e.id, e]))
   const oldIds = new Set(page.elements.map((e) => e.id))
-  const movedIds = new Set(moved.flatMap((k) => k.els.map((e) => e.id)))
+  const gone = new Set(own.flatMap((k) => k.els.map((e) => e.id)).filter((id) => !placed.has(id)))
   const elements: Element[] = [
-    ...page.elements.filter((e) => !movedIds.has(e.id)).map((e) => placed.get(e.id) ?? e),
+    ...page.elements.filter((e) => !gone.has(e.id)).map((e) => placed.get(e.id) ?? e),
     ...[...placed.values()].filter((e) => !oldIds.has(e.id)), // blocks moved here from the page before
   ]
   let out: Book = { ...b, pages: b.pages.map((p) => (p.id === pageId ? markUsed({ ...p, elements }) : p)) }
-  if (!moved.length) return out
+  if (!moved.length) return { book: out }
 
-  const day = page.day!
   const at = indexOfPage(out, pageId)
-  let next = writingPagesOf(out, day).find((p) => indexOfPage(out, p.id) > at)
+  const later = writingPagesOf({ ...out, pages: out.pages.slice(at + 1) }, day)
+  // Words of one part go to its next piece, also when a page was put in between.
+  let next = (moved.length === 1 ? later.find((p) => keysOn([p]).has(moved[0].key)) : undefined) ?? later[0]
   if (!next) {
     next = newWritingPage(out, day)
     out = insertPagesAfter(at, [next], true)(out)
   }
-  return restack(out, next.id, moved)
+  return { book: out, next: { pageId: next.id, lead: moved } }
+}
+
+// ---- Pasting a diary: whole parts onto the writing pages ----
+
+/** The day's answers that hold words, in reading order; a part that runs on over pages is one answer on each. */
+export const writtenAnswers = (book: Book, day: number): string[] =>
+  writingPagesOf(book, day).flatMap((p) => blocksOf(p).flatMap((k) => k.els.flatMap((e) => (e.role === 'prompt-answer' && e.text.trim() ? [e.text] : []))))
+
+/** A part of a pasted diary: the day it goes to, its small faint line ('' for none) and its words. */
+export interface WritingPart { day: number; line: string; text: string }
+
+/**
+ * Adds each part to its day's writing pages, after what they hold, in the order given. When all of a day's parts fit on its
+ * last writing page (or a new one) at 14 to 12 pt, they are set as large as fits, together with what is there. Otherwise what
+ * is there stays as it is and the parts follow from under it at 12 pt, running on over new pages. Days without pages, and
+ * parts without words, are left out; a part with only a line has that as its words.
+ */
+export function addWriting(parts: WritingPart[], measure?: Measure): Op {
+  return (b) => {
+    const byDay = new Map<number, { line: string; text: string }[]>()
+    for (const { day, line, text } of parts) {
+      const title = line.trim(), words = text.trim()
+      if (title || words) byDay.set(day, [...(byDay.get(day) ?? []), words ? { line: title, text: words } : { line: '', text: title }])
+    }
+    const f = fitOf(b, measure)
+    return [...byDay].reduce((out, [day, mine]) => addToDay(out, day, mine, f), b)
+  }
+}
+
+function addToDay(b: Book, day: number, parts: { line: string; text: string }[], f: Fit): Book {
+  if (!b.pages.some((p) => p.day === day)) return b
+  const pages = writingPagesOf(b, day), target = pages.at(-1)
+  const after = target ? indexOfPage(b, target.id) : writingGoesAfter(b, day)
+  const side = (i: number) => safeBox(b, pageSide(insertIndex(b, after) + i))
+  const blockOf = (paper: Paper, { line, text }: { line: string; text: string }, key = crypto.randomUUID()): Block =>
+    ({ key, els: [...(line ? [newLine(b, paper, line, crypto.randomUUID(), key)] : []), newAnswer(b, text, crypto.randomUUID(), key)] })
+  const paper = target ?? newWritingPage(b, day)
+  const there = target ? blocksOf(target) : []
+
+  // A page with a piece of a longer part keeps its size, as when it is edited.
+  const before = keysOn(pages.slice(0, -1))
+  if (!there.some((k) => before.has(k.key))) {
+    const all = [...there, ...parts.map((p) => blockOf(paper, p))], pt = sizeFor(f, all, PASTED_PT)
+    if (pt !== null) {
+      const els = stacked(f, all, pt, target ? safeBox(b, sideOf(b, target.id)) : side(0)), byId = new Map(els.map((e) => [e.id, e]))
+      if (!target) return insertPagesAfter(after, [newWritingPage(b, day, els)], true)(b)
+      const old = target.elements.map((e) => { const e2 = byId.get(e.id); byId.delete(e.id); return e2 ?? e })
+      return { ...b, pages: b.pages.map((p) => (p === target ? markUsed({ ...p, elements: [...old, ...byId.values()] }) : p)) }
+    }
+  }
+
+  const s = safeBox(b, 'right') // as high on either side
+  const added: TextEl[] = [], fresh: TextEl[][] = []
+  let y = (bottomOf(there) ?? s.y - GAP_MM) + GAP_MM, empty = !there.length
+  if (!target) fresh.push([])
+  const turn = () => { fresh.push([]); y = s.y; empty = true }
+  for (const part of parts) {
+    const key = crypto.randomUUID()
+    for (let { line, text } = part; text;) {
+      const onto = fresh.at(-1)
+      const block = blockOf(onto ? newWritingPage(b, day) : paper, { line, text }, key)
+      const room = s.y + s.h - y
+      const whole = blockH(f, block, PASTED_PT, room) <= room + 1e-6
+      const split = whole ? ([block, null] as const) : splitBlock(f, block, PASTED_PT, room, empty ? 1 : RUN_ON_LINES, key)
+      if (!split) { turn(); continue }
+      const els = stacked(f, [split[0]], PASTED_PT, { x: onto ? side(fresh.length - 1).x : safeBox(b, sideOf(b, target!.id)).x, y })
+      ;(onto ?? added).push(...els)
+      y = els.at(-1)!.box.y + els.at(-1)!.box.h + GAP_MM
+      empty = false
+      line = ''
+      text = split[1]?.els[0].text ?? ''
+      if (text) turn()
+    }
+  }
+  const out = added.length ? { ...b, pages: b.pages.map((p) => (p === target ? markUsed({ ...p, elements: [...p.elements, ...added] }) : p)) } : b
+  return insertPagesAfter(after, fresh.map((els) => newWritingPage(b, day, els)), true)(out)
 }

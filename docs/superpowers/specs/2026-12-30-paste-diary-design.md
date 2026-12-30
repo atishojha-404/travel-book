@@ -33,121 +33,172 @@ tidying up spelling, chat names or email headers.
 ### Where it starts
 
 The last item of the editor's **Write** menu, on every size of screen: **Paste in a diary…**. The menu can now be opened on
-pages that belong to no day too: there it holds only this item, and the reason for the missing prompts is still shown. In a
-book without any day the item is off: "This book has no days yet".
+pages that belong to no day too: there it holds only this item, under the reason why there are no prompts. In a book without
+any day the item is off: "This book has no days yet".
 
 ### Step 1: paste
 
-A window "Paste in a diary" with one line of explanation, a large text box ("Your diary"), **Open a text file…**, **Cancel**
-and **Next**. The box has the book's language as its `lang`.
+A window "Paste in a diary" with a line of explanation, a large text box ("Your diary"), **Open a text file…**, **Cancel** and
+**Next**. The box has the book's language as its `lang`.
 
-- A file replaces nothing silently: with words in the box already, its text is added after them, a blank line between.
-- `.txt` and `.md`, or any file that reads as text: UTF-8, UTF-16 with its mark, else Windows-1252. A file with NUL
-  characters (Word, PDF, pictures) is refused: "This file isn't plain text. Open it, copy the words and paste them here."
+- With words in the box already, a file's text is added after them, a blank line between.
+- A file is read as UTF-8, UTF-16 with its mark, else Windows-1252. One with NUL characters (Word, PDF, pictures) is refused:
+  "This file isn't plain text. Open it, copy the words and paste them here."
 - At most 200,000 characters: "That's too long to paste at once. Paste it in parts." The words stay in the box.
-- What was pasted is kept while the editor stays open, so closing the window by mistake loses nothing. It goes once added.
 
 ### Step 2: check
 
-The parts in the order they were pasted. Each shows its heading as it was written, the start of its words (all of them on
-request), and:
+The parts in the order they were pasted. Each shows its heading as it was written, the start of its words (all on request), and:
 
-- **Goes to**: a list with every day of the book (`Day 3 · 5 Nov · Lukla`) and **Leave out**. A part the app can't place
-  starts on **Choose a day…**.
-- **Join to the part above** (not on the first), for a line taken for a heading by mistake. **Split again** undoes it.
-- A note where there is something to say: "No photos on 6 Nov, so it goes with the day before.", "Already in the book.",
-  "This date is not in the trip."
+- **Goes to**: every day of the book (`Day 3 · 5 Nov · Lukla`) and **Leave out**. A part the app can't place starts on **Choose
+  a day…**.
+- **Join to the part above** (not on the first), for a line taken for a heading by mistake; **Split again** undoes it.
+- **Start a new part here**, at each paragraph once all the words are shown, for a heading the app missed. The new part waits
+  for a day.
+- A note where there is something to say: "6 Nov is not in the book, so it goes with the day before.", "Already in the
+  book.", "This date is not in the trip.", and "There may be another date in here: '5 nov kathmandu…'" for a line that starts
+  with a date but was not taken for a heading.
 
-Above the list, only when needed: the question which way round dates like 05/11 are, and a tick box **Join lines that were
-cut short** (see below).
+Above the list, only when needed: the two questions below, and the tick box **Join lines that were cut short**.
 
-Below: what will happen, in words (`9 parts, 14 new pages`), **Back**, **Cancel** and **Add to the book**. The number of
-pages is what the change itself gives, blanks for the page count included. While a part still needs a day, **Add to the
-book** goes to the first of them and says how many are left, instead of adding.
+Under the list, what will happen: `9 parts on 12 pages. The book grows from 44 to 56 pages.` (or `stays at 44 pages`), then
+**Back**, **Cancel** and **Add to the book**. The count is worked out once the choices have rested a moment, and the book worked
+out for it is the one that is added. While a part still needs a day, **Add to the book** goes to the first of them and says how
+many are left. If the book would get more pages than a saved book may have, nothing is added and the window says so.
 
-### Afterwards
+### Closing, going back, undoing
 
-The first page that got words is shown, and the status line says `Added 9 parts of your diary.` It is one undo step. The
-words are ordinary writing: they can be edited, moved and restyled, and long ones run on to further pages.
+The text, the step and every choice stay while the editor is open, and are there again when the window is opened. Back and Next
+keep the choices as long as the text has not changed. After adding, the text stays until another is pasted, so that undoing and
+adding again needs no second paste.
+
+After adding, the first page that got words is shown and the status line says `Added 9 parts of your diary.` It is one undo step.
+The words are ordinary writing.
 
 ## How the text is split
 
-Pure functions in `src/core/pasteDiary.ts`; they read the text and the book's days, and know nothing of the screen.
+Pure functions in `src/core/pasteDiary.ts`; they know the text, the book's days with their dates, and the language names.
 
-**Cleaning.** Line ends made one kind; marks of no width taken out, except the two joiners that letters and emoji need; tabs
-to spaces; spaces at the ends of lines gone; more than one blank line becomes one.
+**Cleaning.** Line ends made one kind; marks of no width taken out, except the two joiners that letters and emoji need; tabs to
+spaces; spaces at the ends of lines gone; more than one blank line becomes one; a line of only `=`, `-`, `*` or `_` goes.
 
-**A heading** is a line that has a date or "Day 3", and looks like a heading:
+**Order of work.** 1. The width at which lines were cut short, if any. 2. The headings; a line that starts with a date is none
+when the line before was cut short (it had no room for this line's first word, and ends no sentence). 3. Lines are joined within
+each part, heading lines never among them. 4. Neighbours are made one.
 
-- In front may stand signs of lists and headings (`#`, `*`, `-`, `>`, `•`, `_`, `[`), a weekday, or "Date:", "Posted on",
-  "Published".
-- After the date may stand a weekday, a time (`21:03`, `9.30 pm`, `at 21:03:00 GMT+5:45`), which is dropped, and a title or
-  the first words.
-- With nothing else on the line, it is a heading.
-- With more on the line: after a colon, dash, dot, bar or middle dot, always. After a comma or a space, only when what
-  follows starts with a capital letter or a figure, the line is at most 80 characters long and does not end a sentence. In
-  scripts without capitals only the signs count. So "5 November was cold." is no heading, "5 Nov Kathmandu to Lukla" is.
-- The date may also end the line ("Over the pass – 5 Nov 2024"), when the line stands after a blank line or at the start,
-  is at most 80 characters long, and a dash, comma, bar, bracket or weekday comes before the date.
+**A heading** is a line that starts with a date or "Day 3" and looks like one:
 
-What follows the date is the part's **title** when it is at most 80 characters and ends no sentence, else the first words of
-its text.
+- In front may stand signs of lists and headings (`#`, `*`, `-`, `>`, `•`, `_`, `[`), a weekday (read first when a whole date
+  follows, so `mar. 5 nov.` is a Tuesday and `Mar 5` is in March), `le`, `el`, `den`, `on`, and with a colon a word such as
+  Date, Posted on, Published, Sent, Datum, Gesendet, Envoyé, Fecha, Enviado, दिनांक, तारीख, मिति. Signs that close those in front go too, after
+  the date and at the end of the title.
+- **With nothing else on the line** but a weekday or a time it is a heading.
+- **A date in square brackets, and a figure date followed by a time and a dash,** are chat lines: always a heading, and what
+  follows is words, never a title.
+- **After a colon, a long dash, a bar or a middle dot,** or a hyphen or full stop with a space after it: always. The full stop of
+  a short month counts when a capital follows.
+- **After a comma or a space:** when a capital letter or a figure follows, and either the line stands at the start, after a blank
+  line or after a line that ends a sentence, or it is at most 80 characters long and ends no sentence. In scripts without
+  capitals a comma counts as a sign, and a space only after a date with a year on such a line.
+- So "5 November was cold.", "Day 3 was hard." and "May 5 people came" are no headings; "5 Nov Kathmandu to Lukla" and
+  "4 Nov We woke at five and walked all day." are.
+- **A date without a year more than a month outside the trip** is a heading only when it stands alone, and has no say in day or
+  month first. That keeps out "1/2 Cup Rice" and "3 Mars Bars".
+- **A date at the end of a line** ("Over the pass – 5 Nov 2024") counts when the line stands after a blank line or at the start,
+  is at most 80 characters long, has a dash, comma, bar, bracket or weekday before the date, and the date has a year or a
+  bracket, or no heading in the text starts with a date or "Day 3".
 
-**Dates:** `5 November (2024)`, `5th of November`, `Nov(ember) 5(th)(, 2024)`, `2024-11-05`, `5/11(/2024)`, `5.11.(2024)`,
-`5-11-2024`, two-figure years; month and weekday names, long and short, in the book's six languages whatever the book's own,
-with or without a full stop, accents and capitals not needed; Devanagari figures. Only real days. "Day 3" and its word in the
-six languages, with the number after it. A date beats "Day 3" on the same line.
+What follows the date is the **title** when it is at most 80 characters and ends no sentence, else the first words. When nothing
+stands under the heading, it is the words: no part ever has empty words. Further:
+
+- A date alone on its line takes the line right above it as its title when that is at most 80 characters, ends no sentence and
+  stands at the start or after a blank line: the usual shape of a blog. With a blank line between, only when that line is marked
+  `#`, or when every lone date in the text has such a line above it.
+- "Day 3: Lukla" followed directly by a line with only a date, or the other way round, is one heading.
+- A date beats "Day 3" only right after it: `Day 3 – Tue 5 Nov – Lukla`, `Day 3 (5 Nov)`. Further along it is part of the title.
+- A range (`5–6 Nov`, `Nov 5-6`, `3 Nov – 10 Nov 2024`, `Day 3-4`, also with & or /) counts as its first day, and stays whole in
+  the title.
+- A time goes when it ends the line or in a chat line, else it stays in front of the title or words. Known: `21:03(:15)`, `9.30 pm`,
+  `21h03`, `21:03 Uhr`, with at, à, um, a las before and a zone after (`GMT+5:45`, `+0545`, 2 to 5 capitals).
+
+**Dates:** `5 November (2024)`, `5th of November`, `Nov(ember) 5(th)(, 2024)`, `1er novembre`, `5. November 2024`, `5 de noviembre (de|del) 2024`,
+`1º de noviembre`, `2024-11-05`, `5/11(/2024)`, `5.11.(2024)`, `5-11-2024`. Two-figure years only in dates of figures. Month and weekday
+names, long and short, in the book's six languages whatever its own, capitals and full stops not needed, Latin accents and the
+nukta ignored, vowel signs kept; besides those in `lang/words.ts` the other usual Hindi and Nepali spellings (नवम्बर, सितम्बर,
+दिसम्बर, अक्तूबर, फरवरी; नोभेम्वर, सेप्टेम्वर, डिसेम्वर, अक्टुबर, अगष्ट; weekdays with वार or बार). Devanagari figures. Only real days. "Day 3", "Day
+Three" up to twelve, `3. Tag`, `3e jour`, and the word for day in the six languages. Every date that `lang/format.ts` prints is read
+back, in all six languages (a test holds that).
 
 **Without a year** the year is the one that brings the date into the trip, else nearest to it.
 
-**Day or month first** in dates of figures only: settled for the whole text at once. An order that makes an impossible date
-is out. Of two possible ones, that which puts more parts in the trip wins. When that does not settle it and it matters, the
-person is asked: `Is 05/11 the 5th of November or the 11th of May?`, and those parts wait for a day until it is answered.
+**Day or month first** in dates of figures: settled for the whole text at once. Dates with dots are day first. The order that puts
+more parts in the trip wins, an impossible date counting as outside; then the one with fewer impossible dates. If they are still
+equal and the dates differ, the person is asked, `Is 05/11 the 5th of November or the 11th of May?`, and those parts wait.
 
-**Parts.** From one heading to the next. Words before the first heading are a part of their own that waits for a day.
-Neighbours with the same date and no title of their own become one (chat exports date every line). A heading with nothing
-under it and no title is no part. Text without any heading is one part, and waits for a day. More than 400 parts: "This
-splits into more than 400 parts. Paste it in smaller pieces."
+**Neighbours.** Parts next to each other with the same date and no title become one, chat messages each on its own line. Words
+before the first heading are a part that waits for a day, and so is a text without any heading. More than 400 parts after that:
+"This splits into more than 400 parts. Paste it in smaller pieces."
 
-**Lines cut short.** Email programs break lines at a fixed width. In a paragraph of three lines or more, whose longest is 50
-to 100 characters, where every line but the last had no room left for the next one's first word, the lines are joined with
-spaces. When that happened anywhere, the tick box is shown, ticked.
+**Lines cut short.** Email programs break lines at a fixed width. A paragraph of three lines or more, whose longest is 50 to 100
+characters and where every line but the last had no room for the next one's first word, shows that width; paragraphs of two lines
+are then judged by it too. Such lines are joined with spaces, but never one that starts with a list sign, a number and a dot,
+or a chat stamp. When that happens anywhere, the tick box is shown, ticked.
 
 ## Which day a part goes to
 
-A book day's real date is `realDayDate` (`src/core/pieces.ts`), the same as for friends' notes.
+The days and their dates (`realDayDate`, as for friends' notes) are worked out once when the window opens. Photos can be moved by
+hand, so two days may have one date: the first takes it. "The day before" goes by dates, not by day numbers.
 
-1. The day with that date; for "Day 3" without a date, the book's day 3.
-2. A date between two days, or up to 7 days after the last: the day before it, with the note above.
+1. The day with that date.
+2. A date between two days, or up to 7 days after the last: the day before it, with the note.
 3. Anything else, such as before the trip: waits.
 
-A part whose words are already among the book's written answers (spaces apart) starts on **Leave out**, "Already in the book."
+**"Day 3" without a date.** The book numbers only days with chosen photos, a diary counts every day. When the book's day 3 and
+the third day by the calendar from its first are the same, it goes there. Where other parts of the diary have both a date and
+"Day 3", those settle what day 1 is. Otherwise the person is asked once for all of them: `Your diary counts days. Is its Day 3
+the 5 Nov (counting every day) or 7 Nov (the book's Day 3)?`, and they wait. In a book without dates it is the book's day.
+
+**Already in the book:** a part whose words, all spaces taken out, stand in the answers of one day of the book, read one after
+the other, from the start of an answer to the end of one. It starts on **Leave out**.
 
 ## What goes onto the pages
 
 A new op `addWriting` in `src/core/prompts.ts` adds each part as a block, as a prompt and its answer are: the small faint line
-(`prompt`) and the words (`prompt-answer`), in the pasted order, under what the day's writing pages hold already.
+(`prompt`) and the words (`prompt-answer`), in the pasted order, after what the day's writing pages hold.
 
 - The faint line is the title. On a day with another date than the part's own, or none, it starts with that date in the book's
-  language (`6 Nov · Rest day`), so the book never says a wrong day. "Day 4" put on another day keeps its "Day 4".
-  Without either there is no faint line.
-- Then the page is restacked as after typing an answer: 14 to 10 pt, whole blocks on to the next writing page, one too long
-  for a page split at words. The same function does it, so nothing about existing writing changes but its size and place.
-- A block needs only room for its own words, not the three empty lines a new answer gets.
+  language (`6 Nov · Rest day`), so the book never says a wrong day. "Day 4" put on another day keeps its "Day 4". With neither
+  there is no faint line. An empty answer is never added.
+- **Size.** When it all fits on the day's last writing page (or, without one, on a new page) at 14 to 12 pt, it is set as large as
+  fits, together with what is there. Otherwise what is there stays as it is, and the new parts follow from under it and on to new
+  pages, all at 12 pt, so that a long diary has one size.
+- **Running on.** A part that does not fit in what is left of a page starts there if there is room for its faint line and four
+  lines, and runs on to the next page; else it starts on the next. Its pieces share one `block` id, by which they are known as one.
+- **Editing later.** When a page gets too full, a part that runs on hands its last words to the front of its next piece, not to a
+  page of their own. Typed answers keep to their rule: whole blocks move on. Taking words away pulls nothing back.
+- **Measuring.** Today the height is a guess on the tall side, and the words stand in the middle of their box: a full page would
+  start 20 to 35 mm down, and Chinese or Japanese would run off the page. The editor therefore measures the words with the real
+  fonts, breaking lines as the PDF does, for pasted and for typed writing; the core takes the measure as a parameter. Without
+  one (tests, no fonts yet) the guess stays, but knows wide letters. The box is as tall as its words.
+- **Speed.** Restacking stops measuring once a page is full. 200,000 characters go in within a second on a computer: as one
+  part, as 400 parts on one day, and without any space.
 
 Nothing new is saved in the book file: no new role, no new field. Older copies of the app open it as it is.
 
 ## Edge cases
 
 - Days without a real date (undated photos): in the list as `Day 4`, matched only by "Day 4".
-- Two days with the same date cannot be: book days are grouped by date.
-- A panorama pair, the back cover and the page count are held by the page machinery the writing pages already use.
-- Letters no font has: shown and printed as in any text, with the notes the print check gives.
-- Very long diaries: 200,000 characters must be split in well under a second and added in a few; the page count under the list
-  must not be worked out again on every key press.
+- Panorama pairs, the back cover and the page count are held by the page machinery the writing pages already use.
+- A date on the faint line stays in the language it was added in.
+- Letters no font has: as in any text, with the notes the print check gives.
 
 ## Screens and reading aloud
 
-Works at 320x568, 390x844, 844x390, 820x1180 and 1440x900, light and dark, by touch, mouse, keyboard and screen reader. Each
-part is a group named by its heading or its first words. Messages about the count and what is missing are said aloud. On a
-phone the list scrolls and the buttons stay in reach, also with the keyboard up.
+Works at 320x568, 390x844, 844x390, 820x1180 and 1440x900, light and dark, by touch, mouse, keyboard and screen reader. Each part
+is a group named by its heading or its first words. The count and what is missing are said aloud. On a phone the list scrolls
+and the buttons stay in reach, above the keyboard too (`useKeyboardInset`).
+
+## Tests
+
+The Write menu's present tests change where the behaviour does: the button is on for the cover, the exact list has one item more,
+and the browser test goes on until the menu holds "More prompts…". Typed answers keep their tests.

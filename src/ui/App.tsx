@@ -337,7 +337,7 @@ export function App({ onAbout }: { onAbout?(): void } = {}) {
   }
   return (
     <>
-      <StartScreen onAbout={onAbout} focusPhotos={calledOff.current} error={error} mild={error === mild} onOpen={(readOnly) => void open(readOnly)} onChoosePhotos={() => void choosePhotos()} onChooseZip={() => void chooseZip()} onDrop={dropped} dropInDialog={!!naming} chooser={chooser} status={folder && status}
+      <StartScreen onAbout={chosen ? undefined : onAbout /* it would forget the file */} focusPhotos={calledOff.current} error={error} mild={error === mild} onOpen={(readOnly) => void open(readOnly)} onChoosePhotos={() => void choosePhotos()} onChooseZip={() => void chooseZip()} onDrop={dropped} dropInDialog={!!naming} chooser={chooser} status={folder && status}
         onContinue={(t) => { void askToKeepStorage(); void trip.openTrip(deviceFolder(t)) }} />
       {isLooking && <ZipLooking onCancel={stopLooking} />}
       {naming && (

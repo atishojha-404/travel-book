@@ -135,7 +135,7 @@ app; the browser asks whether to delete its data as well.
 
 ## How to use
 
-1. **Open trip folder** and choose the folder with your photos (JPG, PNG, HEIC and DNG previews).
+1. On your first visit press **Make your book**. Then **Open trip folder** and choose the folder with your photos (JPG, PNG, HEIC and DNG previews).
 2. **Pick**: the app suggests the best photos (sharp, well exposed, no near-duplicates). Toggle
    photos, move the target slider, and fix camera clock offsets if a camera was off. When its date was wrong, press
    **Wrong date?** and say when one photo was taken.
@@ -256,7 +256,7 @@ Pages serves it.
 `src/ui/landing/` is the page, `src/ui/firstScreen.ts` decides who gets it, and `src/ui/Entry.tsx` loads the app behind
 it as a part of its own: keep what these import small. The author's name and website are in
 `src/ui/landing/author.ts`. After a change to the look of its first view, run `npm run build` and `npm run make-preview`
-to renew `public/preview.png`. A copy published elsewhere sets `SITE_URL` to its full address, with a slash at the end.
+to renew `public/preview.png`. A copy published without the workflow sets `SITE_URL` to its full address, with a slash at the end.
 
 ### Opening without internet
 
@@ -281,7 +281,8 @@ The workflow `.github/workflows/pages.yml` builds and publishes the site. To use
 3. Push to `main` (or run the workflow by hand); the site appears at
    `https://<you>.github.io/<repository>/`.
 
-The build sets `VITE_BASE` from the repository name; a local `npm run build` works at `/`.
+The build sets `VITE_BASE` from the repository name, and `SITE_URL`, which shared links show, from the owner's and the
+repository's. With a domain of your own, set the repository variable `SITE_URL` to its address, with a slash at the end; a local `npm run build` works at `/`.
 
 ## Credits and licences
 

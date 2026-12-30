@@ -48,11 +48,11 @@ describe('Entry', () => {
   })
   it.each<First>(['landing', 'start'])('says so when the app does not come, and tries again (%s)', async (first) => {
     const reload = vi.fn()
-    render(<Entry first={() => first} load={async () => { throw new Error('Failed to fetch') }} reload={reload} />); await settle(10)
+    render(<Entry first={() => first} load={async () => { throw new Error('Failed to fetch') }} reload={reload} reach={async () => true} />); await settle(10)
     if (first === 'landing') { expect(screen.queryByRole('alert')).toBeNull(); fireEvent.click(make()) }
     await settle()
     expect(screen.getByRole('alert').textContent).toContain('The app could not be loaded. Check your internet connection, then try again.')
-    fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Try again' })); await settle()
     expect(reload).toHaveBeenCalledTimes(1)
   })
 })
@@ -72,12 +72,15 @@ describe('Entry, when the app does not come at once', () => {
     on = true; fireEvent.click(make()); await settle()
     expect(app()).toBeTruthy()
   })
-  it('without internet tries again in place: a reload would lose the page', async () => {
-    const reload = vi.fn(), online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false); let on = false
-    render(<Entry first={() => 'landing'} load={async () => { if (!on) throw new Error('Failed to fetch'); return App }} reload={reload} />); await settle(10)
-    fireEvent.click(make()); await settle()
-    on = true; fireEvent.click(screen.getByRole('button', { name: 'Try again' })); await settle()
-    expect([reload.mock.calls.length, !!app()]).toEqual([0, true]); online.mockRestore()
+  it.each<First>(['landing', 'start'])('tries again in place while the site is out of reach, and the button keeps its place (%s)', async (first) => {
+    const reload = vi.fn(); let on = false
+    render(<Entry first={() => first} load={async () => { if (!on) throw new Error('Failed to fetch'); return App }} reload={reload} reach={async () => { await new Promise((r) => setTimeout(r, 20)); return false }} />); await settle(10)
+    if (first === 'landing') { fireEvent.click(make()); await settle() }
+    const again = screen.getByRole('button', { name: 'Try again' }); again.focus(); fireEvent.click(again)
+    expect([again.isConnected, again.getAttribute('aria-busy')]).toEqual([true, 'true'])
+    await settle(40); expect([document.activeElement === again, again.getAttribute('aria-busy')]).toEqual([true, 'false'])
+    on = true; fireEvent.click(again); await settle(40)
+    expect([reload.mock.calls.length, !!app()]).toEqual([0, true])
   })
   it('says that it is opening when that takes a while, but not at once', async () => {
     vi.useFakeTimers()

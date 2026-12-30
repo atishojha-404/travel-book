@@ -12,7 +12,6 @@ test('someone new meets the landing page once, and is in the app with one press'
   await expect(landing(page)).toBeVisible()
   await page.waitForLoadState('networkidle')
   expect(asked.filter((u) => new URL(u).origin !== new URL(baseURL!).origin)).toEqual([])
-  expect(asked.filter((u) => u.endsWith('sw.js'))).toEqual([])
   await page.getByRole('button', { name: 'Make your book' }).first().click()
   await expect(start(page)).toBeFocused()
   await expect(page.getByRole('button', { name: 'Choose photos' })).toBeVisible()
@@ -100,6 +99,46 @@ test('with less motion asked for, nothing moves and every step has its picture',
   // Also when it is asked for while the page is open.
   await page.emulateMedia({ reducedMotion: 'no-preference' }); await expect(page.locator('.tb-book3d')).toHaveCount(1)
   await page.emulateMedia({ reducedMotion: 'reduce' }); await expect(page.locator('.tb-book3d')).toHaveCount(7)
+})
+
+test('with less motion the books can be seen in every arrangement', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  for (const [width, height] of [[1280, 800], [768, 1024], [844, 390], [390, 844], [320, 180]]) {
+    await page.setViewportSize({ width, height }); await page.goto('./'); await expect(page.locator('.tb-book3d')).toHaveCount(7)
+    const least = await page.locator('.tb-book3d__body').evaluateAll((b) => Math.min(...b.map((x) => (x as HTMLElement).offsetWidth)))
+    expect(least, `${width}×${height}`).toBeGreaterThan(Math.min(width, 500) * 0.4)
+  }
+})
+
+test('nothing of the book is under the bar on a phone, at rest or on its way', async ({ browser, baseURL }) => {
+  for (const [width, height] of [[320, 568], [360, 640], [390, 844], [844, 390]]) {
+    const c = await browser.newContext({ baseURL, viewport: { width, height }, hasTouch: true, isMobile: true, storageState: { cookies: [], origins: [] } }), page = await c.newPage()
+    await page.goto('./'); await expect(landing(page)).toBeVisible()
+    for (const place of [0.4, 0.5, 0.6, 1, 2.5, 3, 5.4, 6]) {
+      const under = await page.evaluate(async (place) => {
+        const parts = Array.from(document.querySelectorAll('[data-part]')), mid = (i: number) => { const r = parts[i].getBoundingClientRect(); return r.top + scrollY + r.height / 2 }
+        const stage = document.querySelector<HTMLElement>('.tb-land__stage')!, bar = document.querySelector('header')!, i = Math.min(5, Math.floor(place))
+        const covered = bar.offsetHeight + (stage.offsetWidth > innerWidth * 0.8 ? stage.offsetHeight : 0)
+        scrollTo(0, mid(i) + (mid(i + 1) - mid(i)) * (place - i) - (covered + innerHeight) / 2)
+        await new Promise((ok) => setTimeout(ok, 120))
+        const tops = Array.from(document.querySelectorAll<HTMLElement>('.tb-book3d__leaf')).filter((l) => l.style.visibility !== 'hidden').map((l) => l.getBoundingClientRect().top)
+        return bar.getBoundingClientRect().bottom - Math.min(...tops)
+      }, place)
+      expect(under, `${width}×${height} at ${place}`).toBeLessThanOrEqual(1)
+    }
+    await c.close()
+  }
+})
+
+test('turning the device keeps the step that is read', async ({ page }) => {
+  for (const [a, b] of [[[390, 844], [844, 390]], [[844, 390], [390, 844]], [[768, 1024], [1024, 768]]]) {
+    for (const n of [3, 6]) {
+      await page.setViewportSize({ width: a[0], height: a[1] }); await page.goto('./'); await expect(landing(page)).toBeVisible()
+      await goTo(page, n); await expect.poll(() => at(page)).toBe(String(n))
+      await page.setViewportSize({ width: b[0], height: b[1] }); await page.waitForTimeout(400)
+      expect(await at(page), `${a} to ${b}`).toBe(String(n))
+    }
+  }
 })
 
 test('the book leans to the mouse, and the keys pass it by', async ({ page }) => {

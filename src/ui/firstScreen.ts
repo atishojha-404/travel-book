@@ -2,8 +2,7 @@
 // if their book were gone. So whenever that can't be known, the start screen comes.
 import { inOwnWindow } from '../offline/install'
 import { appScope } from '../offline/room'
-import { hasAutosaves } from '../platform/store'
-import { hasTrips } from '../platform/trips'
+import { hasAutosaves, hasTrips } from '../platform/kept'
 import { readBack } from './comeBack'
 
 const KEY = 'travel-book-started'

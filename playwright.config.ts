@@ -12,7 +12,9 @@ export default defineConfig({
   timeout: 60_000,
   reporter: 'list',
   // Without the worker, which would load the whole app beside each test; offline.spec.ts is about it, with its own server.
-  use: { baseURL: `http://localhost:${PORT}`, trace: 'retain-on-failure', serviceWorkers: 'block' },
+  use: { baseURL: `http://localhost:${PORT}`, trace: 'retain-on-failure', serviceWorkers: 'block',
+    // As someone who has used the app: they get the start screen. landing.spec.ts is about those who have not.
+    storageState: { cookies: [], origins: [PORT, SUBPATH_PORT].map((p) => ({ origin: `http://localhost:${p}`, localStorage: [{ name: 'travel-book-started', value: '1' }] })) } },
   projects: [
     { name: 'chromium', testIgnore: /offline\.spec/, use: { ...devices['Desktop Chrome'] } },
     // The same build as GitHub Pages serves it: under /travel-book/ rather than at the root.

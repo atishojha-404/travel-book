@@ -1349,6 +1349,7 @@ input[type='radio'] {
 
 .tb-start__footer {
   display: flex;
+  flex-wrap: wrap;
   justify-content: center;
 }
 

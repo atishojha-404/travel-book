@@ -1,11 +1,11 @@
 // Trips kept in the browser that are there no more: deleted in this window, or in another one while they are open here.
 // The other tells by a BroadcastChannel; where browsers have none, this one looks when it comes to the front and after
 // each write. Whatever a write brought back of such a trip is taken away again by whoever wrote it.
-import { createStore, get, type UseStore } from 'idb-keyval'
+import { get } from 'idb-keyval'
 import { isDeviceKey } from './folder'
+import { tripStore } from './kept'
 
-let trips: UseStore | null = null
-export const tripStore = () => (trips ??= createStore('travel-book-trips', 'trips'))
+export { tripStore }
 const idOf = (key: string) => key.slice(key.lastIndexOf('|') + 1)
 
 /** The trip was deleted, in another tab, while it was open or being copied into. */

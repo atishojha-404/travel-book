@@ -6,16 +6,15 @@ import type { Backup } from '../core/backup'
 import type { Book } from '../core/model'
 import { withRoom } from '../offline/room'
 import { isDeviceKey } from './folder'
+import { saveStore } from './kept'
 import { isFull, putIfNone, putSafely } from './idbWrite'
 import type { Thumb } from './thumbnail'
 import { TripGone, deleted, onlyIfThere } from './tripGone'
 
 // One database per store: idb-keyval creates a single object store per database.
 let thumbs: UseStore | null = null
-let saves: UseStore | null = null
 let stickers: UseStore | null = null
 const thumbStore = () => (thumbs ??= createStore('travel-book-thumbs', 'thumbs'))
-const saveStore = () => (saves ??= createStore('travel-book-autosave', 'books'))
 const stickerStore = () => (stickers ??= createStore('travel-book-stickers', 'stickers'))
 
 export interface Autosave { savedAt: string; book: Book; /** What is known of the book's copies outside the browser. */ backup?: Backup }
@@ -62,9 +61,6 @@ function overtake(folderKey: string) {
   done.catch(() => {})
   newestDraft.set(folderKey, { done })
 }
-
-/** Whether the browser keeps any book, of a folder or of a trip. */
-export const hasAutosaves = async (): Promise<boolean> => (await keys(saveStore())).length > 0
 
 export function autosave(folderKey: string, book: Book, backup?: Backup): Promise<void> {
   const draft: Autosave = { savedAt: new Date().toISOString(), book, ...(backup ? { backup } : {}) }

@@ -60,9 +60,6 @@ export async function listTrips(): Promise<DeviceTrip[]> {
   return (await values<DeviceTrip>(tripStore())).sort((a, b) => b.createdAt.localeCompare(a.createdAt))
 }
 
-/** Whether any trip is kept here. */
-export const hasTrips = async (): Promise<boolean> => (await keys(tripStore())).length > 0
-
 export async function getTrip(id: string): Promise<DeviceTrip | null> {
   return (await get<DeviceTrip>(id, tripStore())) ?? null
 }

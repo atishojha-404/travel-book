@@ -40,7 +40,8 @@ const folderWords = (folders: readonly string[]): string => (folders.length
   ? `${folders.length === 1 ? `The folder "${folders[0]}" was` : `The folders ${folders.map((f) => `"${f}"`).join(', ')} were`} left out: ${canPickFolder() ? `open ${folders.length === 1 ? 'it' : 'one'} with Open trip folder, or drop the photos in it.` : 'drop the photos in it instead.'}`
   : '')
 
-export function App() {
+/** `onAbout`: back to the landing page. */
+export function App({ onAbout }: { onAbout?(): void } = {}) {
   useEffect(() => offline.start(), []) // the app is on screen: this version works
   const trip = useOpening()
   const { folder, items, videos, failures, phase, error, setError, resume, resumeError, initial, relinkInfo, key, assets, opening, progress, now, thumbCount, ask, setAsk } = trip
@@ -336,7 +337,7 @@ export function App() {
   }
   return (
     <>
-      <StartScreen focusPhotos={calledOff.current} error={error} mild={error === mild} onOpen={(readOnly) => void open(readOnly)} onChoosePhotos={() => void choosePhotos()} onChooseZip={() => void chooseZip()} onDrop={dropped} dropInDialog={!!naming} chooser={chooser} status={folder && status}
+      <StartScreen onAbout={onAbout} focusPhotos={calledOff.current} error={error} mild={error === mild} onOpen={(readOnly) => void open(readOnly)} onChoosePhotos={() => void choosePhotos()} onChooseZip={() => void chooseZip()} onDrop={dropped} dropInDialog={!!naming} chooser={chooser} status={folder && status}
         onContinue={(t) => { void askToKeepStorage(); void trip.openTrip(deviceFolder(t)) }} />
       {isLooking && <ZipLooking onCancel={stopLooking} />}
       {naming && (

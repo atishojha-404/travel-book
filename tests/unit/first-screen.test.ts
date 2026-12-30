@@ -3,8 +3,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 vi.mock('idb-keyval', () => import('./idb-maps'))
 import { newBook } from '../../src/core/model'
-import { autosave, hasAutosaves } from '../../src/platform/store'
-import { createTrip, hasTrips } from '../../src/platform/trips'
+import { hasAutosaves, hasTrips } from '../../src/platform/kept'
+import { autosave } from '../../src/platform/store'
+import { createTrip } from '../../src/platform/trips'
 import { noteBack, forgetBack } from '../../src/ui/comeBack'
 import { firstScreen, noteStarted } from '../../src/ui/firstScreen'
 import { reset, trouble } from './idb-maps'

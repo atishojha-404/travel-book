@@ -28,7 +28,7 @@ test.afterEach(async () => { for (const c of contexts) await c.close(); contexts
 async function serve(release: Name): Promise<Site> { site = await new Site(release.startsWith('root') ? '/' : SUB).start(); site.dir = builds[release]; return site }
 async function person(browser: Browser, o: Parameters<Browser['newContext']>[0] = {}): Promise<BrowserContext> {
   const c = await browser.newContext({ acceptDownloads: true, ...o }); contexts.push(c)
-  await c.addInitScript(() => { delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker })
+  await c.addInitScript(() => { delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker; try { localStorage.setItem('travel-book-started', '1') } catch { /* a page that is not the app's */ } })
   return c
 }
 /** Release B as from before there was a worker: its page has no version, and at sw.js there is nothing, or the site's page for what is not there. */

@@ -1,0 +1,111 @@
+// The page new visitors meet first.
+import { expect, test, type Page } from '@playwright/test'
+import { small, sticksOut } from './controls'
+
+test.use({ storageState: { cookies: [], origins: [] } })
+const landing = (p: Page) => p.getByTestId('landing'), start = (p: Page) => p.getByRole('heading', { name: 'Travel Book', exact: true })
+
+test('someone new meets the landing page once, and is in the app with one press', async ({ page, baseURL }) => {
+  const asked: string[] = []
+  page.on('request', (r) => { if (/^https?:/.test(r.url())) asked.push(r.url()) })
+  await page.goto('./')
+  await expect(landing(page)).toBeVisible()
+  await page.waitForLoadState('networkidle')
+  expect(asked.filter((u) => new URL(u).origin !== new URL(baseURL!).origin)).toEqual([])
+  expect(asked.filter((u) => u.endsWith('sw.js'))).toEqual([])
+  await page.getByRole('button', { name: 'Make your book' }).first().click()
+  await expect(start(page)).toBeFocused()
+  await expect(page.getByRole('button', { name: 'Choose photos' })).toBeVisible()
+  await page.reload()
+  await expect(start(page)).toBeVisible(); await expect(landing(page)).toHaveCount(0)
+  await page.getByRole('button', { name: 'About Travel Book' }).click()
+  await expect(landing(page)).toBeVisible()
+  await page.reload(); await expect(start(page)).toBeVisible()
+})
+
+test('someone with only the book of a folder here never sees it', async ({ page }) => {
+  await page.goto('./#start'); await expect(start(page)).toBeVisible()
+  expect(new URL(page.url()).hash).toBe('')
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((ok, no) => { const r = indexedDB.open('travel-book-autosave'); r.onupgradeneeded = () => r.result.createObjectStore('books'); r.onsuccess = () => ok(r.result); r.onerror = () => no(r.error) })
+    await new Promise<void>((ok) => { const t = db.transaction('books', 'readwrite'); t.objectStore('books').put({ savedAt: '2026-01-01T00:00:00.000Z', book: {} }, 'Goa|1|1'); t.oncomplete = () => ok() })
+    db.close(); localStorage.clear()
+  })
+  await page.addInitScript(() => {
+    new MutationObserver(() => { if (document.querySelector('[data-testid=landing]')) (window as { sawIt?: boolean }).sawIt = true }).observe(document, { childList: true, subtree: true })
+  })
+  await page.reload(); await expect(start(page)).toBeVisible()
+  expect(await page.evaluate(() => [(window as { sawIt?: boolean }).sawIt, localStorage.getItem('travel-book-started')])).toEqual([undefined, '1'])
+})
+
+const at = (p: Page) => p.locator('.tb-book3d').first().getAttribute('data-at')
+/** Scrolls part `n` to the middle of what the book and the bar leave of the window. */
+const goTo = (p: Page, n: number) => p.evaluate((n) => {
+  const r = document.querySelector(`[data-part="${n}"]`)!.getBoundingClientRect(), stage = document.querySelector<HTMLElement>('.tb-land__stage')!
+  const covered = document.querySelector('header')!.offsetHeight + (stage.offsetWidth > innerWidth * 0.8 ? stage.offsetHeight : 0)
+  scrollTo(0, scrollY + r.top + r.height / 2 - (covered + innerHeight) / 2)
+}, n)
+/** How far each leaf has turned. */
+const turns = (p: Page) => p.locator('.tb-book3d').first().evaluate((b) => Array.from(b.querySelectorAll<HTMLElement>('.tb-book3d__leaf')).map((l) => l.style.getPropertyValue('--turn')))
+const open = (n: number) => Array.from({ length: 6 }, (_, i) => (i < n ? '-180deg' : '0deg'))
+
+for (const [w, h] of [[1280, 800], [390, 844], [1440, 1300]]) {
+  test(`the book turns with the page, to the step that is read (${w}×${h})`, async ({ page }) => {
+    await page.setViewportSize({ width: w, height: h }); await page.goto('./')
+    expect(await at(page)).toBe('0')
+    for (const n of [1, 2, 3, 4, 5]) {
+      await goTo(page, n); await expect.poll(() => turns(page)).toEqual(open(n)); expect(await at(page)).toBe(String(n))
+      await expect(page.locator(`[data-part="${n}"] h2`)).toBeInViewport({ ratio: 1 })
+    }
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight)); await expect.poll(() => turns(page)).toEqual(open(6))
+    await page.evaluate(() => scrollTo(0, 0)); await expect.poll(() => turns(page)).toEqual(open(0))
+    await goTo(page, 3); await expect.poll(() => at(page)).toBe('3')
+    // Wherever the browser puts a page that is loaded anew, the book is at that place.
+    await page.reload(); await expect(landing(page)).toBeVisible()
+    const top = await page.evaluate(() => scrollY < 10); await expect.poll(() => turns(page)).toEqual(open(top ? 0 : 3))
+  })
+}
+
+test('with less motion asked for, nothing moves and every step has its picture', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' }); await page.goto('./')
+  const all = () => page.evaluate(() => Array.from(document.querySelectorAll('.tb-book3d, .tb-book3d *')).map((e) => getComputedStyle(e).transform).join())
+  await expect(page.locator('.tb-book3d')).toHaveCount(7)
+  expect(await page.locator('.tb-book3d').evaluateAll((b) => b.map((x) => (x as HTMLElement).dataset.at))).toEqual(['0', '1', '2', '3', '4', '5', '6'])
+  const before = await all()
+  await page.mouse.move(100, 100); await page.mouse.move(900, 500); await page.mouse.wheel(0, 1500); await page.waitForTimeout(300)
+  expect(await all()).toBe(before)
+  // Also when it is asked for while the page is open.
+  await page.emulateMedia({ reducedMotion: 'no-preference' }); await expect(page.locator('.tb-book3d')).toHaveCount(1)
+  await page.emulateMedia({ reducedMotion: 'reduce' }); await expect(page.locator('.tb-book3d')).toHaveCount(7)
+})
+
+test('the book leans to the mouse, and the keys pass it by', async ({ page }) => {
+  await page.goto('./'); await expect(landing(page)).toBeVisible()
+  await page.mouse.move(1200, 100)
+  await expect.poll(() => page.locator('.tb-book3d__tilt').evaluate((b) => parseFloat((b as HTMLElement).style.getPropertyValue('--lean-y')))).toBeGreaterThan(3)
+  const met: string[] = []
+  for (let i = 0; i < 4; i++) { await page.keyboard.press('Tab'); met.push(await page.evaluate(() => document.activeElement === document.body ? '' : document.activeElement!.textContent!.trim())) }
+  expect(met.filter(Boolean)).toEqual(['Make your book', 'Make your book', 'Make your book', 'Credits & licences'])
+})
+
+for (const scale of [100, 200]) {
+  test(`everything fits on every screen (text at ${scale} %)`, async ({ browser, baseURL }) => {
+    for (const [width, height] of [[320, 568], [390, 844], [844, 390], [768, 1024], [1024, 768], [1280, 800], [1440, 900]]) {
+      const c = await browser.newContext({ baseURL, viewport: { width, height }, hasTouch: width < 1000, storageState: { cookies: [], origins: [] } }), page = await c.newPage()
+      await page.addInitScript((s) => document.addEventListener('DOMContentLoaded', () => { document.documentElement.style.fontSize = `${s}%` }), scale)
+      await page.goto('./'); await expect(landing(page)).toBeVisible()
+      expect(await sticksOut(page), `${width}`).toBeLessThanOrEqual(0)
+      if (width < 1000) expect(await small(page), `${width}`).toEqual([])
+      // No part's words are under the book when they are scrolled to.
+      for (const n of [1, 3, 5]) {
+        await page.evaluate((n) => document.querySelector(`[data-part="${n}"] h2`)!.scrollIntoView({ block: 'center' }), n)
+        const under = await page.evaluate((n) => {
+          const h = document.querySelector(`[data-part="${n}"] h2`)!.getBoundingClientRect(), stage = document.querySelector('.tb-land:not(.tb-land--still) .tb-land__stage')?.getBoundingClientRect()
+          return !!stage && h.left < stage.right && h.right > stage.left && h.top < stage.bottom && h.bottom > stage.top
+        }, n)
+        expect(under, `${width}, step ${n}`).toBe(false)
+      }
+      await c.close()
+    }
+  })
+}

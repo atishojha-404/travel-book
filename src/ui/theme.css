@@ -2613,6 +2613,7 @@ input[type='radio'] {
   overflow: hidden;
 }
 
+.tb-bookstyle__check,
 .tb-crew__check {
   display: flex;
   align-items: center;
@@ -5697,6 +5698,7 @@ html:not([data-size='wide']) .tb-editor__main {
   .tb-editor__sticker,
   .tb-crew__facebtn,
   .tb-export__choice,
+  .tb-bookstyle__check,
   .tb-crew__check,
   .tb-pick__home .tb-pick__field,
   .tb-pick__perday,

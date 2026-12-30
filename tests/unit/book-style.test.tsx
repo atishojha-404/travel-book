@@ -342,7 +342,7 @@ const items = trip
 describe('the covers in Book style', () => {
   it('has a section for each cover, with the designs in the order of the spec', () => {
     const t = covers()
-    expect(within(t.panel).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Style', 'Front cover', 'Back cover', 'Day headings', 'Looks'])
+    expect(within(t.panel).getAllByRole('heading', { level: 3 }).map((h) => h.textContent)).toEqual(['Style', 'Front cover', 'Back cover', 'Day headings', 'Page numbers', 'Looks'])
     expect(within(t.group('front', 'Design')!).getAllByRole('radio').map(nameOf)).toEqual(DESIGN_NAMES)
     expect(within(t.group('back', 'Design')!).getAllByRole('radio').map(nameOf)).toEqual(['Same as front', ...DESIGN_NAMES])
     expect(t.checked('front', 'Design')).toEqual(['Kraft'])

@@ -1,6 +1,7 @@
 import { Fragment, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react'
 import type { Book, Box, Element, Page, PatternId } from '../../core/model'
 import { langOf } from '../../core/lang'
+import { pageMark } from '../../core/layout/pageNumbers'
 import { pageSide } from '../../core/layout/spreads'
 import { bleedBox, safeBox } from '../../core/units'
 import { ILLUSTRATION_MAX_FRACTION } from '../../core/illustrations'
@@ -9,6 +10,7 @@ import { patternSvg } from '../../core/pattern'
 import { LINE_ALPHA, LINE_PITCH_MM, LINE_RGB, LINE_WIDTH_MM } from '../../core/style'
 import { usePhotoUrl } from '../assets'
 import { boxStyle, trimClipPath } from './common'
+import { PageNumber } from './PageNumber'
 import { PhotoEl } from './PhotoEl'
 import { DoodleView } from './DoodleEl'
 import { QrEl } from './QrEl'
@@ -161,11 +163,14 @@ interface Props extends Omit<HTMLAttributes<HTMLDivElement>, 'children'> {
   overlay?: ReactNode
   /** A CSS filter for the paper (the editor's "How it will print" view); the caller dims each element's content itself. */
   dim?: string
+  /** A preview of what the book might be: without its page number. A page that is not in the book never has one. */
+  preview?: boolean
 }
 
-export function PageView({ page, book, scale, showGuides = false, renderElement, overlay, dim, style, ...rest }: Props) {
+export function PageView({ page, book, scale, showGuides = false, renderElement, overlay, dim, preview = false, style, ...rest }: Props) {
   const index = book.pages.findIndex((p) => p.id === page.id)
   const side = pageSide(Math.max(0, index))
+  const mark = preview || index < 0 ? null : pageMark(book, page, index)
   const { w, h } = book.trim
   const guide = (b: { x: number; y: number; w: number; h: number }, border: string, name: string) => (
     <div data-guide={name} style={{ position: 'absolute', left: b.x * scale, top: b.y * scale, width: b.w * scale, height: b.h * scale, border, boxSizing: 'border-box', pointerEvents: 'none' }} />
@@ -194,6 +199,8 @@ export function PageView({ page, book, scale, showGuides = false, renderElement,
             style={{ ...layer, left: -book.bleed * scale, bottom: -book.bleed * scale, width: (w + 2 * book.bleed) * scale, height: ILLUSTRATION_MAX_FRACTION * h * scale, objectFit: 'contain', objectPosition: 'center bottom', userSelect: 'none' }} />
         </div>
       )}
+      {/* Nothing lies over it but what is being dragged there, which then covers it until it is let go. */}
+      {mark && <PageNumber mark={mark} pageW={w} scale={scale} />}
       </div>
       {page.elements.map((el) => {
         // The drawing is cut off at the trim (the PDF's page shows the bleed, but print trims there); the element's own

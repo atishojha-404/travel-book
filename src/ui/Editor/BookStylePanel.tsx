@@ -20,6 +20,7 @@ import { defaultLookName, LOOK_NAME_MAX, LOOKS_FULL, saveLook } from '../../plat
 import { Button, Modal, cx } from '../kit'
 import { chosenLook, FROM_FILE, FROM_FILE_LABEL, LooksDialog, reasonOf, useSavedLooks } from '../LooksDialog'
 import { pageSizeLabel } from '../PageSizeSetting'
+import { loadFontsToChoose, relaid } from '../measureWriting'
 import { PageView } from '../render/PageView'
 import { useBook } from '../useBook'
 import { CoverSection } from './CoverSection'
@@ -145,6 +146,8 @@ export function BookStylePanel({ onClose, returnFocusTo, items, at = null, inVie
     void keepVersion('before-style', undefined, { throttleMs: STYLE_VERSION_MS })
     apply((b) => (b === book ? next : op(b)), opts)
   }
+  // Another style's letters take more room or less, so writing is laid out anew with them.
+  useEffect(() => loadFontsToChoose(), [])
   const [clearOf, keepClearOf] = useClearOf(inView)
   // Beside the page, wherever it is: in a book with an odd number of pages the back is a right-hand page.
   const atEnd = pageSide(Math.max(0, book.pages.findIndex((p) => p.kind === (clearOf === 'back' ? 'back' : 'cover')))) === 'left'
@@ -209,7 +212,7 @@ export function BookStylePanel({ onClose, returnFocusTo, items, at = null, inVie
             const b = styled.get(id)!
             return (
               <button key={id} type="button" aria-pressed={book.theme === id} className="tb-bookstyle__style"
-                onClick={() => restyle(applyStyle(id))}>
+                onClick={() => restyle(relaid(applyStyle(id)))}>
                 <span className="tb-bookstyle__preview" aria-hidden="true">
                   {previewPages(b).map((p) => (
                     <PageView key={p.id} page={p} book={b} scale={scale} preview data-testid="style-preview" className="tb-bookstyle__page" />
@@ -327,7 +330,7 @@ function useLooks(items: MediaItem[]) {
     if ('message' in c) { setMessage(c.message); return }
     // Not awaited: the provider has already taken the current book, and a slow store must not hold this up.
     void keepVersion('before-look')
-    apply(applyLook(c.look, { pageSize: false, items }))
+    apply(relaid(applyLook(c.look, { pageSize: false, items })))
     const t = c.look.trim
     const sameSize = Math.abs(t.w - book.trim.w) < 0.01 && Math.abs(t.h - book.trim.h) < 0.01
     setMessage(sameSize ? `Used "${c.name}".` : `Used "${c.name}". The page size stays at ${pageSizeLabel(book.trim)}; change it under Page size.`)

@@ -176,6 +176,10 @@ A new op `addWriting` in `src/core/prompts.ts` adds each part as a block, as a p
   lines, and runs on to the next page; else it starts on the next. Its pieces share one `block` id, by which they are known as one.
 - **Editing later.** When a page gets too full, a part that runs on hands its last words to the front of its next piece, not to a
   page of their own. Typed answers keep to their rule: whole blocks move on. Taking words away pulls nothing back.
+  Where two paragraphs were parted by a page's foot, the blank line comes back when their pieces meet again on one page.
+- **Other letters.** Another book style, a saved look, or a font, size or bold chosen for one answer lays the pages it touches out
+  again in the same undo step, as full pages would else run off the paper. Sizes stay; after a change of style a page of whole
+  blocks that no longer fits gets a smaller one. *(Call)* A page whose writing was moved or turned by hand is left as it is.
 - **Measuring.** Today the height is a guess on the tall side, and the words stand in the middle of their box: a full page would
   start 20 to 35 mm down, and Chinese or Japanese would run off the page. The editor therefore measures the words with the real
   fonts, breaking lines as the PDF does, for pasted and for typed writing; the core takes the measure as a parameter. Without

@@ -375,16 +375,17 @@ function splitBlock(f: Fit, k: Block, pt: number | null, room: number, least: nu
  * answer taller than a page is split, its rest a block of its own. Other elements stay where they are.
  *
  * A page with a piece of a part that runs on over pages keeps its sizes, so that a long diary has one, and when it is too
- * full that part hands its last words to the front of its next piece.
+ * full that part hands its last words to the front of its next piece. `sizes`: every page keeps them, 'kept', or those do where
+ * all still fits, 'fitting'.
  */
-function restack(b: Book, pageId: string, lead: Block[], f: Fit): Book {
-  let out = restackPage(b, pageId, lead, f)
-  while (out.next) out = restackPage(out.book, out.next.pageId, out.next.lead, f)
+function restack(b: Book, pageId: string, lead: Block[], f: Fit, sizes?: 'kept' | 'fitting'): Book {
+  let out = restackPage(b, pageId, lead, f, sizes)
+  while (out.next) out = restackPage(out.book, out.next.pageId, out.next.lead, f, sizes)
   return out.book
 }
 
 /** One page of `restack`; `next` is the page to go on with, and the blocks that move there. */
-function restackPage(b: Book, pageId: string, lead: Block[], f: Fit): { book: Book; next?: { pageId: string; lead: Block[] } } {
+function restackPage(b: Book, pageId: string, lead: Block[], f: Fit, sizes?: 'kept' | 'fitting'): { book: Book; next?: { pageId: string; lead: Block[] } } {
   const page = b.pages.find((p) => p.id === pageId)!
   const s = safeBox(b, sideOf(b, pageId))
   const day = page.day!
@@ -393,7 +394,8 @@ function restackPage(b: Book, pageId: string, lead: Block[], f: Fit): { book: Bo
 
   const own = blocksOf(page)
   const blocks = withLead(f, lead, own)
-  const pt = blocks.some(runs) ? null : sizeFor(f, blocks, MIN_PT) ?? MIN_PT
+  const asTheyAre = sizes === 'kept' || blocks.some(runs) || (sizes === 'fitting' && fitting(f, blocks, null).count === blocks.length)
+  const pt = asTheyAre ? null : sizeFor(f, blocks, MIN_PT) ?? MIN_PT
   const { count, used } = fitting(f, blocks, pt)
   const kept = blocks.slice(0, count)
   let moved = blocks.slice(count)
@@ -424,6 +426,38 @@ function restackPage(b: Book, pageId: string, lead: Block[], f: Fit): { book: Bo
     out = insertPagesAfter(at, [next], true)(out)
   }
   return { book: out, next: { pageId: next.id, lead: moved } }
+}
+
+/** Whether a page's writing stands as `restack` leaves it, whatever its boxes' heights: nothing was moved, turned or made narrower by hand. */
+function isStacked(b: Book, p: Page): boolean {
+  const near = (a: number, z: number) => Math.abs(a - z) < 0.1
+  const s = safeBox(b, sideOf(b, p.id)), other = safeBox(b, sideOf(b, p.id) === 'left' ? 'right' : 'left')
+  let y = s.y
+  return blocksOf(p).every((k, i) => k.els.every((e, j) => {
+    y += j ? INNER_GAP_MM : i ? GAP_MM : 0
+    const here = !e.rotation && near(e.box.y, y) && near(e.box.w, s.w) && (near(e.box.x, s.x) || near(e.box.x, other.x))
+    y = e.box.y + e.box.h
+    return here
+  }))
+}
+
+/**
+ * After a change of the letters: lays out again the writing pages whose texts have another font, size or weight than in
+ * `before`, so that they stay on the page. The sizes stay as they are; after a change of the whole book's style, a page that is
+ * then too full may get smaller ones, as when it is edited. A page where something was moved by hand is left alone.
+ */
+export function relayWriting(before: Book, measure?: Measure): Op {
+  return (b) => {
+    const old = new Map<string, TextEl>()
+    for (const p of before.pages) if (isWritingPage(p)) for (const e of p.elements) if (isBlockText(e)) old.set(e.id, e)
+    const other = (e: Element) => {
+      const was = isBlockText(e) && old.get(e.id)
+      return !!was && (was.font !== e.font || was.sizePt !== e.sizePt || !!was.bold !== !!e.bold)
+    }
+    const f = fitOf(b, measure)
+    return b.pages.filter((p) => isWritingPage(p) && p.elements.some(other) && isStacked(b, p))
+      .reduce((out, p) => restack(out, p.id, [], f, before.theme === b.theme ? 'kept' : 'fitting'), b)
+  }
 }
 
 // ---- Pasting a diary: whole parts onto the writing pages ----

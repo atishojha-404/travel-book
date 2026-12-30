@@ -3,6 +3,8 @@
 // tests hold the two together. HarfBuzz itself is not asked, as the editor starts without it.
 import { graphemes } from '../core/graphemes'
 import type { Book, Element, FontId } from '../core/model'
+import type { Op } from '../core/ops'
+import { relayWriting } from '../core/prompts'
 import { PT_TO_MM } from '../core/style'
 import { STYLES } from '../core/styles'
 import { boldKind } from '../core/textLook'
@@ -41,6 +43,20 @@ export async function loadWritingFonts(book: Book): Promise<void> {
   const late = new Promise<void>((done) => { timer = setTimeout(done, WAIT_MS) })
   await Promise.race([Promise.all(fontsOf(book).map((css) => document.fonts.load(css, 'a').catch(() => {}))), late])
   clearTimeout(timer)
+}
+
+/** Loads the fonts that writing may be given: by a style, or with `all` by hand. Until they are there `relaid` guesses. */
+export function loadFontsToChoose(all = false): void {
+  if (typeof document === 'undefined' || !document.fonts?.load) return
+  installFonts()
+  const fonts = all ? (Object.keys(FONT_STACK) as FontId[]) : Object.values(STYLES).map((s) => s.bodyFont)
+  for (const font of new Set(fonts)) void document.fonts.load(cssOf(font), 'a').catch(() => {})
+}
+
+/** `op`, and the writing laid out again where it changed the letters. */
+export const relaid = (op: Op): Op => (b) => {
+  const out = op(b)
+  return out === b ? b : relayWriting(b, writingMeasure(out))(out)
 }
 
 type Ctx = Pick<CanvasRenderingContext2D, 'font' | 'measureText'> & Partial<CanvasRenderingContext2D>

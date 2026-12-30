@@ -79,3 +79,48 @@ describe('leaving an answer as it was', () => {
     expect(s.book()).toBe(b)
   })
 })
+
+describe('another book style', () => {
+  const long = () => addWriting([{ day: 1, line: 'The whole day', text: Array.from({ length: 14 }, (_, i) => `P${i}. ${say(500 + 40 * i)}`).join('\n\n') }])(empty())
+  const words = (b: Book) => writingPagesOf(b, 1).flatMap(texts).map((e) => e.text).join(' ').split(/\s+/)
+  it('lays the full pages out in its letters, in the same undo step', () => {
+    for (const [name, theme] of [['Minimal', 'minimal'], ['Vintage', 'vintage'], ['Scrapbook', 'scrapbook']]) {
+      const b = long(), s = setup(b, LAPTOP)
+      fireEvent.click(screen.getByRole('button', { name: 'Book style' }))
+      fireEvent.click(within(screen.getByRole('dialog', { name: 'Book style' })).getByRole('button', { name }))
+      expect(s.book().theme).toBe(theme)
+      wellLaid(s.book())
+      expect(words(s.book())).toEqual(words(b))
+      expect(s.book().pages.length % 4).toBe(0)
+      s.undo()
+      expect(s.canUndo()).toBe(false)
+      expect(s.book().pages).toEqual(b.pages)
+      cleanup()
+    }
+  })
+  it('leaves a page alone where the writing was moved by hand', () => {
+    const b = addWriting([{ day: 1, line: 'One', text: 'Eggs.' }])(empty())
+    const moved = { ...b, pages: b.pages.map((p) => ({ ...p, elements: p.elements.map((e) => ({ ...e, box: { ...e.box, y: e.box.y + 40 } })) })) }
+    const s = setup(moved, LAPTOP)
+    fireEvent.click(screen.getByRole('button', { name: 'Book style' }))
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Book style' })).getByRole('button', { name: 'Vintage' }))
+    expect(texts(writingPagesOf(s.book(), 1)[0]).map((e) => e.box)).toEqual(texts(writingPagesOf(moved, 1)[0]).map((e) => e.box))
+  })
+})
+
+describe('other letters for one answer', () => {
+  const inspector = () => within(screen.getByRole('complementary', { name: 'Inspector' }))
+  const full = () => addWriting([{ day: 1, line: 'Day one', text: say(9000) }])(empty())
+  it.each<[string, () => void, Partial<TextEl>]>([
+    ['bold', () => fireEvent.click(inspector().getByRole('button', { name: 'Bold' })), { bold: true }],
+    ['another font', () => fireEvent.change(inspector().getByRole('combobox', { name: 'Font' }), { target: { value: 'special-elite' } }), { font: 'special-elite' }],
+    ['a size, which is kept', () => { const f = inspector().getByRole('spinbutton', { name: 'Size (pt)' }); fireEvent.change(f, { target: { value: '16' } }); fireEvent.blur(f) }, { sizePt: 16 }],
+  ])('%s: the page is laid out again', (_, choose, got) => {
+    const s = setup(full(), LAPTOP, (e) => e.role === 'prompt-answer')
+    choose()
+    expect(texts(writingPagesOf(s.book(), 1)[0])[1]).toMatchObject(got)
+    wellLaid(s.book())
+    s.undo()
+    expect(s.canUndo()).toBe(false)
+  })
+})

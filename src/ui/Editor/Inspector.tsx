@@ -1,7 +1,7 @@
 // Properties of the selected element. Typed fields commit on blur / Enter (not per keystroke),
 // so each edit is one undo step.
 import { Bold, Check, ClipboardPaste, Crop, Italic, ListChecks, MousePointerClick, Replace, Trash2 } from 'lucide-react'
-import { useId, useState, type CSSProperties, type ReactNode } from 'react'
+import { useEffect, useId, useState, type CSSProperties, type ReactNode } from 'react'
 import type { Box, DoodleEl, QrEl, Element, FontId, Page, StyleId } from '../../core/model'
 import type { MediaItem } from '../../core/media'
 import { isPanoramaHalf, makePanorama, unmakePanorama } from '../../core/layout/panorama'
@@ -16,6 +16,7 @@ import { QR_CAPTION_MAX, QR_LINK_MESSAGE, cleanQrLink, qrPatch } from '../../cor
 import { pictureWindow } from '../../core/style'
 import { LIMITS } from '../../core/serialize'
 import { FONT_LABEL, FONT_STACK } from '../render/fonts'
+import { loadFontsToChoose, relaid } from '../measureWriting'
 import { Button, IconButton } from '../kit'
 import { useBook } from '../useBook'
 import { doodleSwatches } from './DrawBar'
@@ -129,14 +130,17 @@ export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumbe
 
 function SelectedFields({ el, selection, onDelete, onReplacePhoto, onFinishAnswer, arrange, part, takeFocus }: Omit<InspectorProps, 'selection'> & { el: Element; selection: Selection }) {
   const { book, apply } = useBook()
+  // Writing in other letters is laid out anew, measured with them.
+  const isWriting = el.type === 'text' && (el.role === 'prompt' || el.role === 'prompt-answer')
+  useEffect(() => { if (isWriting) loadFontsToChoose(true) }, [isWriting])
   return (
-    <Fields el={el} patch={(p, opts) => apply(updateElement(selection.pageId, el.id, p), opts)} onDelete={onDelete} arrange={arrange} part={part} takeFocus={takeFocus}
+    <Fields el={el} patch={(p, opts) => { const op = updateElement(selection.pageId, el.id, p); apply('font' in p || 'sizePt' in p ? relaid(op) : op, opts) }} onDelete={onDelete} arrange={arrange} part={part} takeFocus={takeFocus}
       onText={el.type === 'text' && el.role === 'prompt-answer'
         // An answer's text restacks its page (and a blank one removes its block), as typing it in place does.
         ? (text, opts) => (onFinishAnswer ? onFinishAnswer(selection.pageId, el.id, text, opts) : apply(finishAnswer(selection.pageId, el.id, text), opts))
         : undefined}
       onRecolour={(name) => apply(recolourDoodle(selection.pageId, el.id, doodleColours(book.theme).find((c) => c.name === name)!.hex))}
-      theme={book.theme} lang={langOf(book)} onTextLook={(l) => apply(setTextLook(selection.pageId, el.id, l))}
+      theme={book.theme} lang={langOf(book)} onTextLook={(l) => apply(relaid(setTextLook(selection.pageId, el.id, l)))}
       onPieceField={(key, value, opts) => apply(setPieceField(selection.pageId, el.id, key, value), opts)}
       onBackToOnePage={() => apply(unmakePanorama(selection.pageId, el.id))}
       onReplacePhoto={onReplacePhoto} onCrop={(crop) => apply(setCrop(selection.pageId, el.id, crop))}

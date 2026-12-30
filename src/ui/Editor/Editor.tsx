@@ -27,7 +27,7 @@ import { Drawer } from '../kit'
 import { AssetContext, type AssetSource } from '../assets'
 import { STYLES, coverChoice, pickTapeColor, roleDefault, sizeFactor } from '../../core/styles'
 import { installFonts } from '../render/fonts'
-import { loadWritingFonts, writingMeasure } from '../measureWriting'
+import { loadWritingFonts, relaid, writingMeasure } from '../measureWriting'
 import { ensurePieceFonts } from '../render/pieceFonts'
 import { isFinger, useTouch } from '../touch'
 import { useStickerManifest, type StickerDef } from '../stickers'
@@ -309,7 +309,7 @@ export function Editor({ clip: givenClip, onClip, assets, scale: fixedScale, sti
           e.preventDefault()
           if (e.repeat || isDragging()) return
           if (look === 'bold' && el.font === 'amatic') say(ALWAYS_BOLD)
-          else apply(setTextLook(selected.pageId, el.id, { [look]: !el[look] }))
+          else apply(relaid(setTextLook(selected.pageId, el.id, { [look]: !el[look] })))
           return
         }
       }

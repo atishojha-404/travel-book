@@ -62,7 +62,7 @@ async function turnTo(page: Page, id: string) {
     let was = '', still = 0
     const see = () => {
       const b = document.querySelector(`[data-page-id="${id}"]`)!.getBoundingClientRect(), now = `${b.x} ${b.y} ${b.width} ${document.fonts.status}`
-      still = now === was ? still + 1 : 0; was = now
+      still = now === was && document.fonts.status === 'loaded' ? still + 1 : 0; was = now
       if (still < 15) requestAnimationFrame(see); else done()
     }
     see()

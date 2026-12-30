@@ -278,4 +278,17 @@ describe('the app\'s words made bold', () => {
     expect(bold.bold).toBe(true)
     expect(done({ bold: true, font: 'patrick-hand' }).box.h).toBe(plain.box.h)
   })
+
+  it('a long bold answer is split so that no part runs off its page', () => {
+    const answer = 'word '.repeat(1500).trim(), base = newBook('Goa 2024', 'Anita')
+    const b: Book = { ...base, pages: [{ id: 'p', kind: 'content', background: 'plain', day: 1, elements: [el({ id: 'a', role: 'prompt-answer', block: 'b', font: 'kalam', text: '', bold: true })] }] }
+    const pages = finishAnswer('p', 'a', answer)(b).pages, parts = pages.flatMap((p) => p.elements) as TextEl[]
+    expect(pages.length).toBeGreaterThan(1)
+    expect(parts.map((e) => e.text).join(' ').split(/\s+/)).toHaveLength(1500)
+    for (const e of parts) {
+      expect(e.bold).toBe(true)
+      expect(e.box.h).toBeLessThanOrEqual(safeBox(b, 'right').h + 1e-6)
+      expect(e.box.h).toBeGreaterThanOrEqual(estimateTextHeightMm(e.text, e.sizePt, e.box.w, 0.5 * BOLD_WIDER) - 1e-6)
+    }
+  })
 })

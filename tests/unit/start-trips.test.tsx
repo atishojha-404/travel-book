@@ -202,7 +202,7 @@ describe('the focus while photos are copied', () => {
     const { f, go } = held('a.jpg')
     await choose([f]); fireEvent.click(await screen.findByRole('button', { name: 'Make this trip' }))
     const title = await screen.findByRole('heading', { name: 'My trip' })
-    expect(document.activeElement).toBe(title) // not Cancel: a key still held down would press it
+    await waitFor(() => expect(document.activeElement).toBe(title)) // not Cancel: a key still held down would press it
     fireEvent.click(button('Cancel')); await act(async () => go())
     await waitFor(() => expect(document.activeElement).toBe(button('Choose photos')))
   })

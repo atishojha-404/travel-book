@@ -8,7 +8,7 @@ import { isPanoramaHalf, makePanorama, unmakePanorama } from '../../core/layout/
 import { applyLayout } from '../../core/layout/pageLayouts'
 import { filtersForAll, framesForAll } from '../../core/bookLook'
 import { recolourDoodle, doodleColours } from '../../core/doodle'
-import { setCrop, setPhotoBrighten, setPhotoFilter, setPhotoFrame, setPieceField, setTextLook, updateElement, type ApplyOptions, type TextLookPatch } from '../../core/ops'
+import { setCrop, setPhotoBrighten, setPhotoFilter, setPhotoFrame, setPieceField, setTextLook, updateElement, type ApplyOptions, type Op, type TextLookPatch } from '../../core/ops'
 import { PIECE_LABEL } from '../../core/pieces'
 import { langOf } from '../../core/lang'
 import { finishAnswer } from '../../core/prompts'
@@ -66,7 +66,11 @@ interface InspectorProps {
   /** The trip's photos, so a layout can fit a whole photo at its own shape. */
   items?: MediaItem[]
   /** Stores a writing prompt's edited answer (see finishAnswer); without it the answer is finished here. */
-  onFinishAnswer?(pageId: string, elId: string, value: string, opts?: ApplyOptions): void
+  onFinishAnswer?(elId: string, value: string, opts?: ApplyOptions): void
+  /** Typing in the prompt line or answer `elId` starts or has ended (see Field). */
+  onTyping?(elId: string, key: string, on: boolean): void
+  /** Makes a change that may give the text other letters, on the page it is on by then; without it it is made here. */
+  onLetters?(elId: string, change: (pageId: string) => Op): void
   /** The buttons for the selected element as a whole, in the panel. */
   arrange?: ReactNode
   /** Several are selected, or being chosen by one press after another (`picking`). */
@@ -94,11 +98,11 @@ export function PagePanel({ page, pageNumber, items, onChoosePaperPhoto, onOpenB
   )
 }
 
-export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumber, onChoosePaperPhoto, onOpenBookStyle, items, onFinishAnswer, arrange, several, onPickSeveral, onPaste, part, takeFocus }: InspectorProps) {
+export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumber, onChoosePaperPhoto, onOpenBookStyle, items, onFinishAnswer, onTyping, onLetters, arrange, several, onPickSeveral, onPaste, part, takeFocus }: InspectorProps) {
   const { book } = useBook()
   const el = selection ? book.pages.find((p) => p.id === selection.pageId)?.elements.find((e) => e.id === selection.elId) : undefined
 
-  if (part) return el && selection ? <SelectedFields key={el.id} {...{ el, selection, items, onDelete, onReplacePhoto, onFinishAnswer, part, takeFocus }} /> : null
+  if (part) return el && selection ? <SelectedFields key={el.id} {...{ el, selection, items, onDelete, onReplacePhoto, onFinishAnswer, onTyping, onLetters, part, takeFocus }} /> : null
   if (several) return (
     <aside aria-label="Inspector" className="tb-editor__panel tb-editor__panel--inspector">
       <h2 className="tb-editor__title">{several.count} selected</h2>
@@ -123,24 +127,26 @@ export function Inspector({ selection, onDelete, onReplacePhoto, page, pageNumbe
             </div>
             {page && <PagePanel page={page} pageNumber={pageNumber} items={items} onChoosePaperPhoto={onChoosePaperPhoto} onOpenBookStyle={onOpenBookStyle} />}
           </>
-        : <SelectedFields key={el.id} {...{ el, selection, items, onDelete, onReplacePhoto, onFinishAnswer, arrange }} />}
+        : <SelectedFields key={el.id} {...{ el, selection, items, onDelete, onReplacePhoto, onFinishAnswer, onTyping, onLetters, arrange }} />}
     </aside>
   )
 }
 
-function SelectedFields({ el, selection, onDelete, onReplacePhoto, onFinishAnswer, arrange, part, takeFocus }: Omit<InspectorProps, 'selection'> & { el: Element; selection: Selection }) {
+function SelectedFields({ el, selection, onDelete, onReplacePhoto, onFinishAnswer, onTyping, onLetters, arrange, part, takeFocus }: Omit<InspectorProps, 'selection'> & { el: Element; selection: Selection }) {
   const { book, apply } = useBook()
   // Writing in other letters is laid out anew, measured with them.
   const isWriting = el.type === 'text' && (el.role === 'prompt' || el.role === 'prompt-answer')
   useEffect(() => { if (isWriting) loadFontsToChoose(true) }, [isWriting])
+  const letters = (change: (pageId: string) => Op) => (onLetters ? onLetters(el.id, change) : apply(relaid(change(selection.pageId))))
   return (
-    <Fields el={el} patch={(p, opts) => { const op = updateElement(selection.pageId, el.id, p); apply('font' in p || 'sizePt' in p ? relaid(op) : op, opts) }} onDelete={onDelete} arrange={arrange} part={part} takeFocus={takeFocus}
+    <Fields el={el} patch={(p, opts) => { if ('font' in p || 'sizePt' in p) letters((pageId) => updateElement(pageId, el.id, p)); else apply(updateElement(selection.pageId, el.id, p), opts) }} onDelete={onDelete} arrange={arrange} part={part} takeFocus={takeFocus}
       onText={el.type === 'text' && el.role === 'prompt-answer'
         // An answer's text restacks its page (and a blank one removes its block), as typing it in place does.
-        ? (text, opts) => (onFinishAnswer ? onFinishAnswer(selection.pageId, el.id, text, opts) : apply(finishAnswer(selection.pageId, el.id, text), opts))
+        ? (text, opts) => (onFinishAnswer ? onFinishAnswer(el.id, text, opts) : apply(finishAnswer(selection.pageId, el.id, text), opts))
         : undefined}
       onRecolour={(name) => apply(recolourDoodle(selection.pageId, el.id, doodleColours(book.theme).find((c) => c.name === name)!.hex))}
-      theme={book.theme} lang={langOf(book)} onTextLook={(l) => apply(relaid(setTextLook(selection.pageId, el.id, l)))}
+      theme={book.theme} lang={langOf(book)} onTyping={isWriting && onTyping ? (key, on) => onTyping(el.id, key, on) : undefined}
+      onTextLook={(l) => letters((pageId) => setTextLook(pageId, el.id, l))}
       onPieceField={(key, value, opts) => apply(setPieceField(selection.pageId, el.id, key, value), opts)}
       onBackToOnePage={() => apply(unmakePanorama(selection.pageId, el.id))}
       onReplacePhoto={onReplacePhoto} onCrop={(crop) => apply(setCrop(selection.pageId, el.id, crop))}
@@ -163,12 +169,13 @@ interface FieldsProps {
   look: Omit<PhotoLookProps, 'el'>
   /** Stores edited text in place of patch({ text }). */
   onText?(text: string, opts?: ApplyOptions): void
+  onTyping?(key: string, on: boolean): void
   arrange?: ReactNode
   part?: FieldsPart
   takeFocus?: boolean
 }
 
-function Fields({ el, theme, lang, onTextLook, onRecolour, patch, onPieceField, onDelete, onBackToOnePage, onReplacePhoto, onCrop, look, onText, arrange, part, takeFocus }: FieldsProps) {
+function Fields({ el, theme, lang, onTextLook, onRecolour, patch, onPieceField, onDelete, onBackToOnePage, onReplacePhoto, onCrop, look, onText, onTyping, arrange, part, takeFocus }: FieldsProps) {
   const half = isPanoramaHalf(el)
   const [cropping, setCropping] = useState(part === 'crop')
   const text = !part || part === 'text', lookPart = !part || part === 'look'
@@ -178,7 +185,7 @@ function Fields({ el, theme, lang, onTextLook, onRecolour, patch, onPieceField, 
     <div>
       {el.type === 'text' && (
         <>
-          {text && <Field label="Text" lang={lang} multiline takeFocus={takeFocus} maxLength={LIMITS.stringChars} value={el.text} live={live ? (text, opts) => patch({ text }, opts) : undefined}
+          {text && <Field label="Text" lang={lang} multiline takeFocus={takeFocus} maxLength={LIMITS.stringChars} value={el.text} onTyping={onTyping} live={live ? (text, opts) => patch({ text }, opts) : undefined}
             onCommit={(text, opts) => (onText ? onText(text, opts) : patch({ text }, opts))} />}
           {lookPart && (
             <>

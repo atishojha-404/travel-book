@@ -4,10 +4,10 @@
 // Drags preview locally and commit a single op on release, so each gesture is one undo step;
 // pointer travel under DRAG_THRESHOLD_PX is a click, not a gesture.
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from 'react'
-import type { Box, Element, Mm, StyleId } from '../../core/model'
+import { uid, type Box, type Element, type Mm, type StyleId } from '../../core/model'
 import { CORNER_SIGN, pinCorner, type Corner } from '../../core/corner'
 import { around, moveElements, seenBox, type Placed } from '../../core/arrange'
-import { updateElement } from '../../core/ops'
+import { updateElement, type ApplyOptions } from '../../core/ops'
 import { langOf } from '../../core/lang'
 import { finishAnswer } from '../../core/prompts'
 import { isPanoramaHalf } from '../../core/layout/panorama'
@@ -97,7 +97,9 @@ interface Props {
   /** Adds it to what is selected, or takes it out. */
   onToggle?(): void
   /** Ends typing in a writing prompt's answer (see finishAnswer); without it the answer is finished here. */
-  onFinishAnswer?(value: string | null): void
+  onFinishAnswer?(value: string | null, opts?: ApplyOptions): void
+  /** Told when typing in a prompt line or an answer starts and has ended, with the key that makes one undo step of what is done meanwhile. */
+  onTyping?(key: string, on: boolean): void
   children: ReactNode
 }
 
@@ -107,7 +109,7 @@ function seenAt(e: { clientX: number; clientY: number }): HTMLElement | null {
   return on?.closest<HTMLElement>('[data-testid="el"]') ?? null
 }
 
-export function ElementBox({ el, pageId, scale, selected, group = null, picking = false, covered, keepShape = false, lineUp = false, drawing = false, dim, autoEdit = false, onAutoEdit, onEditText, onSelect, onToggle = onSelect, onFinishAnswer, children }: Props) {
+export function ElementBox({ el, pageId, scale, selected, group = null, picking = false, covered, keepShape = false, lineUp = false, drawing = false, dim, autoEdit = false, onAutoEdit, onEditText, onSelect, onToggle = onSelect, onFinishAnswer, onTyping, children }: Props) {
   const { apply, book } = useBook()
   const touch = useTouch()
   const root = useRef<HTMLDivElement>(null)
@@ -299,18 +301,16 @@ export function ElementBox({ el, pageId, scale, selected, group = null, picking 
       {(selected || editing) && (
         // What is held is over everything on the page, also where the thing itself is behind another.
         <div data-front="" style={{ position: 'absolute', inset: 0, ...(under ? { zIndex: 1, transform: turn, boxShadow: RING, pointerEvents: drawing || group ? 'none' : 'auto' } : {}) }}>
-          {editing && <InlineEditor el={el} scale={scale} theme={book.theme} lang={langOf(book)} onDone={(v) => {
+          {editing && <InlineEditor el={el} scale={scale} theme={book.theme} lang={langOf(book)} onTyping={el.type === 'text' && (el.role === 'prompt' || el.role === 'prompt-answer') ? onTyping : undefined} onDone={(v, opts) => {
             setEditing(false)
             if (el.type === 'text' && el.role === 'prompt-answer') {
-              // Left as it was, it is not laid out anew: that could change its size.
-              const typed = v === el.text ? null : v
-              if (onFinishAnswer) onFinishAnswer(typed)
-              else apply(finishAnswer(pageId, el.id, typed))
+              if (onFinishAnswer) onFinishAnswer(v, opts)
+              else apply(finishAnswer(pageId, el.id, v))
               return
             }
             if (v === null) return
-            if (el.type === 'text' && v !== el.text) apply(updateElement(pageId, el.id, { text: v }))
-            if (el.type === 'photo' && v !== (el.caption ?? '')) apply(updateElement(pageId, el.id, { caption: v }))
+            if (el.type === 'text') apply(updateElement(pageId, el.id, { text: v }), opts)
+            if (el.type === 'photo') apply(updateElement(pageId, el.id, { caption: v }), opts)
           }} />}
           {!editing && !locked && !group && (
             <>
@@ -343,13 +343,16 @@ function captionEditCss(theme: StyleId, scale: number) {
 
 /**
  * Textarea over the text (or the polaroid's caption strip). Blur commits, Escape cancels; in a writing prompt's answer
- * Escape keeps what was typed (and, with nothing typed, lets a never-written answer go), and the box scrolls.
+ * Escape keeps what was typed (and, with nothing typed, lets a never-written answer go), and the box scrolls. `onDone` gets
+ * null when the words are as they were when it opened: an answer is then not laid out anew, which could change its size.
  */
-function InlineEditor({ el, scale, theme, lang, onDone }: { el: Element; scale: number; theme: StyleId; lang: string; onDone(v: string | null): void }) {
+function InlineEditor({ el, scale, theme, lang, onTyping, onDone }: { el: Element; scale: number; theme: StyleId; lang: string; onTyping?(key: string, on: boolean): void; onDone(v: string | null, opts: ApplyOptions): void }) {
   const initial = el.type === 'text' ? el.text : el.type === 'photo' ? el.caption ?? '' : ''
+  const [first] = useState(initial), [key] = useState(() => `typing:${uid()}`)
   const [v, setV] = useState(initial)
   const done = useRef(false)
-  const finish = (r: string | null) => { if (!done.current) { done.current = true; onDone(r) } }
+  const finish = (r: string | null) => { if (!done.current) { done.current = true; onDone(r === first ? null : r, { mergeKey: key, gesture: true }) } }
+  useEffect(() => { onTyping?.(key, true); return () => onTyping?.(key, false) }, []) // eslint-disable-line react-hooks/exhaustive-deps
   const isCaption = el.type === 'photo'
   const isAnswer = el.type === 'text' && el.role === 'prompt-answer'
   const style = el.type === 'text'

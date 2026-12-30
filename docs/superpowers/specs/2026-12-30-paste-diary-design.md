@@ -207,10 +207,21 @@ A new op `addWriting` in `src/core/prompts.ts` adds each part as a block, as a p
   lines, and runs on to the next page; else it starts on the next. Its pieces share one `block` id, by which they are known as one.
 - **Editing later.** When a page gets too full, a part that runs on hands its last words to the front of its next piece, not to a
   page of their own. Typed answers keep to their rule: whole blocks move on. Taking words away pulls nothing back.
-  Where two paragraphs were parted by a page's foot, the blank line comes back when their pieces meet again on one page.
+  Where two paragraphs were parted by a page's foot, the blank line comes back when their pieces meet again on one page. A row of
+  emoji parted there is one row again. *(Call)* Between two emoji nothing in the book tells the two apart; it counts as a row,
+  unless the next one would still have gone on that line.
 - **Other letters.** Another book style, a saved look, or a font, size or bold chosen for one answer lays the pages it touches out
   again in the same undo step, as full pages would else run off the paper. Sizes stay; after a change of style a page of whole
-  blocks that no longer fits gets a smaller one. *(Call)* A page whose writing was moved or turned by hand is left as it is.
+  blocks that no longer fits gets a smaller one. *(Call)* A page whose writing was moved, turned or made narrower by hand is left as it
+  is, also when a page before it gets too full: what has no room there gets a page of its own in between, within a part that runs on
+  too. Adding words still goes on to the next page, however it was arranged. The answer stays selected when it moves to another page.
+- **Other letters while typing.** Nobody's words move while they are being written: bold then changes only the letters, and the page
+  is laid out when the field is left, also when no word was typed. "Nothing typed" means as when the typing began. The words and
+  the bold are one undo step, and none when all is as it was.
+- **Fonts.** The usual and the bold letters are fetched before they can be chosen. Where one is still on its way the change is made
+  when it has come, or has failed; changes keep their order.
+- **Too many pages.** Letters or a style that would take the book past the pages a saved book may have change nothing, and the status
+  line says so.
 - **Measuring.** Today the height is a guess on the tall side, and the words stand in the middle of their box: a full page would
   start 20 to 35 mm down, and Chinese or Japanese would run off the page. The editor therefore measures the words with the real
   fonts, breaking lines as the PDF does, for pasted and for typed writing; the core takes the measure as a parameter. Without

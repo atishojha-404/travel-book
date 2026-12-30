@@ -2,14 +2,13 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import './index.css'
 import './ui/theme.css'
-import { App } from './ui/App'
+import './offline/install' // here, not with the app: the browser says only once, and early, that it can be installed
 import { ArrangementProvider } from './ui/arrangement'
-import { FilterDefs } from './ui/render/FilterDefs'
+import { Entry } from './ui/Entry'
 import { TouchProvider } from './ui/touch'
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ArrangementProvider><TouchProvider><App /></TouchProvider></ArrangementProvider>
-    <FilterDefs />
+    <ArrangementProvider><TouchProvider><Entry /></TouchProvider></ArrangementProvider>
   </StrictMode>,
 )

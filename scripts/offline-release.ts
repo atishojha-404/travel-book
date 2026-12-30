@@ -36,7 +36,7 @@ export function publicFolders(dir: string): Record<string, string> {
 
 /** Every file of a build but the worker and the folders of `but`. The page comes under the address it is opened at. */
 export function listFiles(dir: string, but: string[] = []): ReleaseFile[] {
-  return walk(dir).filter((p) => p !== 'sw.js' && !but.some((f) => p.startsWith(`${f}/`))).map((path): ReleaseFile => {
+  return walk(dir).filter((p) => p !== 'sw.js' && p !== 'preview.png' && !but.some((f) => p.startsWith(`${f}/`))).map((path): ReleaseFile => {
     if (!/^[\w./~-]+$/.test(path)) throw new Error(`${path}: a name that is written differently in an address`)
     const data = readFileSync(`${dir}/${path}`)
     return [path === 'index.html' ? '' : path, PACKED.test(path) ? Math.min(data.length, gzipSync(data).length) : data.length, sha256(data),

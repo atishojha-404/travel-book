@@ -1,0 +1,173 @@
+/* The landing page. Colours, fonts and distances are the app's tokens (src/ui/theme.css). */
+.tb-land { --bar: 57px; flex: 1 1 auto; text-align: start; overflow-x: clip; }
+
+.tb-land__top {
+  position: sticky; top: 0; z-index: 2;
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--tb-space-2);
+  padding: var(--tb-space-2) max(var(--tb-space-4), env(safe-area-inset-right)) var(--tb-space-2) max(var(--tb-space-4), env(safe-area-inset-left));
+  background: var(--tb-bg); border-bottom: 1px solid var(--tb-border);
+}
+/* Under the bar, not in it: the book's place counts on the bar's height. */
+.tb-land__top > [role='alert'] { position: absolute; top: 100%; left: var(--tb-space-4); right: var(--tb-space-4); margin: var(--tb-space-2) auto 0; max-width: 40rem; box-shadow: var(--tb-shadow-sm); }
+
+.tb-land__main { max-width: 1280px; margin: 0 auto; padding: 0 max(var(--tb-space-5), env(safe-area-inset-right)) 0 max(var(--tb-space-5), env(safe-area-inset-left)); box-sizing: border-box; }
+/* The book beside the words, which pass by it; or above them where there is no room for both (below). */
+.tb-land:not(.tb-land--still) .tb-land__main, .tb-land--still .tb-land__part { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); column-gap: var(--tb-space-5); }
+.tb-land__parts { grid-column: 1; grid-row: 1; min-width: 0; }
+.tb-land--still .tb-land__parts { display: contents; }
+.tb-land__stage { grid-column: 2; grid-row: 1; position: sticky; top: var(--bar); height: calc(100svh - var(--bar)); container-type: size; }
+/* A height of its own, not a least one: the book's size is measured by it. */
+.tb-land--still .tb-land__stage { position: relative; top: 0; height: 60svh; }
+.tb-land__part { display: grid; align-items: center; min-height: 85svh; padding: var(--tb-space-6) 0; box-sizing: border-box; }
+/* So tall that the first and the last can come to the middle of the window, where the book is closed. */
+.tb-land__part--end { min-height: calc(100svh - var(--bar)); }
+.tb-land__words { display: flex; flex-direction: column; align-items: flex-start; gap: var(--tb-space-4); max-width: 30rem; min-width: 0; }
+.tb-land--still .tb-land__words { grid-column: 1; grid-row: 1; }
+/* What is jumped to stops below the bar. */
+.tb-land__words > * { scroll-margin-top: calc(var(--bar) + 12px); }
+/* Much enlarged, a bar that stays would leave little to read. */
+@media (max-height: 300px) { .tb-land__top { position: relative; } }
+
+/* No room side by side: a phone held upright, or a page much enlarged. */
+.tb-land--above { background: var(--tb-bg); }
+.tb-land.tb-land--above .tb-land__main { display: block; padding: 0 var(--tb-space-4); }
+/* On its own ground, so that the words go under it. */
+.tb-land.tb-land--above .tb-land__stage { z-index: 1; height: min(46svh, 72vw); margin: 0 calc(-1 * var(--tb-space-4)); background: var(--tb-bg); }
+.tb-land.tb-land--above .tb-land__part { padding: var(--tb-space-5) 0; }
+.tb-land--above:not(.tb-land--still) .tb-land__part { min-height: 58svh; }
+.tb-land--above:not(.tb-land--still) .tb-land__part--end { min-height: calc(100svh - var(--bar) - min(46svh, 72vw)); }
+/* A heading that is jumped to comes to a stop below the book. */
+.tb-land--above:not(.tb-land--still) .tb-land__words > * { scroll-margin-top: calc(var(--bar) + min(46svh, 72vw)); }
+.tb-land--above.tb-land--still .tb-land__stage { height: min(72vw, 320px); }
+.tb-land--above.tb-land--still .tb-land__part { display: block; min-height: 0; }
+
+.tb-land__part h1, .tb-land__part h2 { font-family: var(--tb-font-hand); font-weight: 700; line-height: 1.05; margin: 0; text-wrap: balance; overflow-wrap: anywhere; }
+.tb-land__part h1 { font-size: clamp(2.75rem, 1.8rem + 4vw, 4.5rem); color: var(--tb-accent-ink); }
+.tb-land__part h2 { font-size: clamp(2.1rem, 1.5rem + 2.4vw, 3.1rem); }
+.tb-land__words > p { font-size: 1.15rem; line-height: 1.5; }
+.tb-land__safe { display: flex; align-items: center; gap: var(--tb-space-2); color: var(--tb-success-ink); }
+.tb-land__words > .tb-land__safe { font-size: 1rem; }
+.tb-land__facts { display: flex; flex-wrap: wrap; gap: var(--tb-space-2) var(--tb-space-5); margin: 0; padding: 0; list-style: none; color: var(--tb-muted); }
+
+.tb-land__foot {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: var(--tb-space-2) var(--tb-space-5);
+  padding: var(--tb-space-5) var(--tb-space-4) max(var(--tb-space-5), env(safe-area-inset-bottom));
+  border-top: 1px solid var(--tb-border);
+}
+@media (pointer: coarse) { .tb-land__foot a { display: inline-flex; align-items: center; min-height: 44px; } }
+
+.tb-land-wait { margin: auto; padding: var(--tb-space-4); max-width: 30rem; }
+
+/* ---------- The book ---------- */
+
+/* What moves is said to the moving elements alone. Handed down, each step would have the browser look at all the pages. */
+@property --turn { syntax: '*'; inherits: false; }
+@property --lift { syntax: '*'; inherits: false; }
+@property --shift { syntax: '*'; inherits: false; }
+@property --closed { syntax: '*'; inherits: false; }
+@property --right { syntax: '*'; inherits: false; }
+@property --left { syntax: '*'; inherits: false; }
+@property --lean-x { syntax: '*'; inherits: false; }
+@property --lean-y { syntax: '*'; inherits: false; }
+
+.tb-book3d {
+  --pw: min(22vw, 24vh, 330px); /* the width of a page; its height is 1.3 times that */
+  --u: calc(var(--pw) / 100);
+  position: absolute; inset: 0; display: grid; place-items: center; perspective: calc(var(--pw) * 5.5); perspective-origin: 50% 30%;
+}
+/* As large as its own place allows, in browsers that can tell. */
+@supports (width: 1cqw) {
+  .tb-book3d { --pw: min(41cqw, 54cqh, 330px); }
+  /* On a phone a leaf that stands upright would go under the bar: a little lower and smaller, it does not. */
+  :root[data-size='small'] .tb-land:not(.tb-land--still) .tb-book3d { --pw: min(41cqw, 46cqh); padding-top: 17cqh; }
+}
+.tb-book3d__tilt { transform-style: preserve-3d; transform: rotateX(calc(30deg + var(--lean-x, 0deg))) rotateY(var(--lean-y, 0deg)); transition: transform 0.25s ease-out; }
+.tb-book3d__body {
+  position: relative; width: calc(var(--pw) * 2); height: calc(var(--pw) * 1.3); transform-style: preserve-3d;
+  transform: scale(calc(1 + 0.18 * var(--closed))) rotateZ(calc(var(--closed) * -5deg)) translateX(calc(var(--shift) * var(--pw)));
+}
+.tb-book3d__shadow {
+  /* Under the whole open book; half as wide, on the book's side, under the closed one. */
+  position: absolute; inset: 2% 0; transform: translateX(calc(var(--shift) * -50%)) scaleX(calc(1 - var(--closed) / 2));
+  background: rgb(40 25 10 / 0.38); filter: blur(calc(var(--u) * 7));
+}
+/* The pages seen from below: a wall as high as the leaves that lie on its side, and none before a whole one does. */
+.tb-book3d__edge {
+  position: absolute; bottom: calc(var(--u) * 1.5); left: 50%; width: calc(50% - var(--u) * 1.5); height: calc(var(--u) * 1.1);
+  background: linear-gradient(#efe6d4 50%, #cfc0a6 0) 0 0 / 100% 22%;
+  transform-origin: 0 100%; transform: rotateX(-90deg) scaleY(calc((var(--right) - 0.4) * clamp(0, (var(--right) - 0.99) * 100, 1)));
+}
+.tb-book3d__edge--left { left: calc(var(--u) * 1.5); transform: rotateX(-90deg) scaleY(calc((var(--left) - 0.4) * clamp(0, (var(--left) - 0.99) * 100, 1))); }
+.tb-book3d__leaf {
+  position: absolute; top: 0; left: 50%; width: 50%; height: 100%; transform-origin: 0 50%; transform-style: preserve-3d;
+  transform: translateZ(calc(var(--lift) * var(--u) * 1.1)) rotateY(var(--turn));
+}
+.tb-book3d__face {
+  position: absolute; inset: 0 calc(var(--u) * 1.5) 0 0; margin: calc(var(--u) * 1.5) 0; overflow: hidden; backface-visibility: hidden; -webkit-backface-visibility: hidden;
+  background: #faf6ee; color: #3b3a36; border-radius: 0 calc(var(--u) * 1) calc(var(--u) * 1) 0;
+  /* The pages under it, seen at the edge. */
+  box-shadow: calc(var(--u) * 0.5) calc(var(--u) * 0.5) 0 #e6dcc9, calc(var(--u) * 0.8) calc(var(--u) * 0.8) 0 #b9ab93;
+}
+.tb-book3d__face--back { transform: rotateY(180deg); border-radius: calc(var(--u) * 1) 0 0 calc(var(--u) * 1); }
+.tb-book3d__face--back { box-shadow: calc(var(--u) * -0.5) calc(var(--u) * 0.5) 0 #e6dcc9, calc(var(--u) * -0.8) calc(var(--u) * 0.8) 0 #b9ab93; }
+/* The fold: a page is darker where it goes into the spine. */
+.tb-book3d__face::after { content: ''; position: absolute; inset: 0; background: linear-gradient(90deg, rgb(60 40 20 / 0.28), rgb(60 40 20 / 0.06) 7%, transparent 16%); }
+.tb-book3d__face--back::after { transform: scaleX(-1); }
+/* The covers are stiff boards, a little larger than the pages. */
+.tb-book3d__leaf--board .tb-book3d__face { box-shadow: none; }
+.tb-book3d__leaf--board .tb-book3d__face { inset: 0; margin: 0; box-sizing: border-box; }
+/* The rim of the board around what is inside; not at the spine, which is on the right of the first one's back. */
+.tb-book3d__leaf--board:not(:last-child) .tb-book3d__face--back, .tb-book3d__leaf--board:last-child .tb-book3d__face:not(.tb-book3d__face--back) { border: calc(var(--u) * 1.5) solid #7c4a33; }
+.tb-book3d__leaf--board:not(:last-child) .tb-book3d__face--back { border-right: 0; }
+.tb-book3d__leaf--board:last-child .tb-book3d__face:not(.tb-book3d__face--back) { border-left: 0; }
+.tb-book3d__leaf--board .tb-book3d__face:not(.tb-book3d__face--back) { transform: translateZ(calc(var(--u) * 0.35)); }
+.tb-book3d__leaf--board .tb-book3d__face--back { transform: translateZ(calc(var(--u) * -0.35)) rotateY(180deg); }
+
+/* ---------- Its pages ---------- */
+
+.tb-sample { position: absolute; inset: 0; }
+.tb-sample img { display: block; width: 100%; }
+.tb-sample > *, .tb-sample > div > .tb-sample__hand, .tb-sample > div > .tb-sample__face { position: absolute; box-sizing: border-box; }
+.tb-sample p { margin: 0; line-height: 1.12; }
+.tb-sample__hand { font-family: var(--tb-font-hand); font-weight: 600; color: #2b3a67; }
+.tb-sample__centre { display: block; text-align: center; }
+.tb-sample__type { font-family: 'Special Elite', monospace; }
+.tb-sample--cover { background: #f8eed3; }
+.tb-sample--cover .tb-sample__hand { color: #a23b2a; line-height: 0.95; }
+.tb-sample--back { background: #6c869c; }
+.tb-sample--back .tb-sample__hand { color: #fbf7ee; }
+.tb-sample--table { background: #e9dfcd; }
+.tb-sample--plain { background: #faf6ee; }
+.tb-sample--lined { background: repeating-linear-gradient(#faf6ee 0 calc(var(--u) * 6.8), #d5dde6 calc(var(--u) * 6.8) calc(var(--u) * 7.1)); }
+.tb-sample--kraft { background: #d9bd94; }
+.tb-sample--wide-left, .tb-sample--wide-right { overflow: hidden; }
+.tb-sample--wide-left img, .tb-sample--wide-right img { width: auto; max-width: none; height: 100%; position: absolute; top: 0; }
+.tb-sample--wide-left img { right: 0; transform: translateX(50%); }
+.tb-sample--wide-right img { left: 0; transform: translateX(-50%); }
+.tb-sample__photo { background: #fff; padding: calc(var(--u) * 2.2); box-shadow: 0 calc(var(--u) * 0.6) calc(var(--u) * 1.8) rgb(60 40 20 / 0.3); }
+.tb-sample__photo img { aspect-ratio: 4 / 3; object-fit: cover; object-position: var(--from) 50%; }
+.tb-sample__photo > span { display: block; padding-top: calc(var(--u) * 1); text-align: center; font-family: var(--tb-font-hand); font-weight: 600; line-height: 1.1; color: #2b3a67; }
+.tb-sample__photo--out { opacity: 0.45; }
+.tb-sample__tick { position: absolute; right: calc(var(--u) * -3); top: calc(var(--u) * -3); width: calc(var(--u) * 11); }
+.tb-sample__tick circle { fill: #2f7d5b; stroke: #fff; }
+.tb-sample__tick path { fill: none; stroke: #fff; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.tb-sample__tape { height: calc(var(--u) * 6); opacity: 0.72; }
+.tb-sample__map { background: #eef0e2; border: calc(var(--u) * 0.5) solid #b9ab93; }
+.tb-sample__map path { fill: none; stroke-linecap: round; }
+.tb-sample__map .hill { stroke: #c9d0b4; stroke-width: 0.7; }
+.tb-sample__map .way { stroke: #b5452f; stroke-width: 1.2; stroke-dasharray: 2.4 2; }
+.tb-sample__map circle { fill: #fff; stroke: #2b3a67; stroke-width: 1; }
+.tb-sample__map .end { fill: #b5452f; stroke: #fff; }
+.tb-sample__stamp { display: grid; justify-items: center; gap: calc(var(--u) * 1); padding: calc(var(--u) * 3); border: calc(var(--u) * 0.8) dashed #a23b2a; border-radius: calc(var(--u) * 2); font-family: 'Special Elite', monospace; color: #a23b2a; opacity: 0.85; }
+.tb-sample__ticket { display: grid; gap: calc(var(--u) * 1.6); padding: calc(var(--u) * 4) calc(var(--u) * 5); background: #f8eed3; border-inline: calc(var(--u) * 1.2) dotted #d9bd94; font-family: 'Special Elite', monospace; box-shadow: 0 calc(var(--u) * 0.5) calc(var(--u) * 1.5) rgb(60 40 20 / 0.25); }
+.tb-sample__doodle path { fill: none; stroke: #2b3a67; stroke-width: 1.1; stroke-linecap: round; stroke-linejoin: round; }
+.tb-sample__face { aspect-ratio: 1; border-radius: 50%; overflow: hidden; border: calc(var(--u) * 0.8) solid #b5452f; }
+.tb-sample__face img { height: 100%; object-fit: cover; }
+
+/* A picture made of colours: without its own it would be loose drawings on nothing. */
+@media (forced-colors: active) { .tb-book3d { forced-color-adjust: none; } }
+@media print {
+  .tb-land__stage, .tb-land button { display: none; }
+  .tb-land .tb-land__part.tb-land__part { min-height: 0; }
+  .tb-land__top { position: static; }
+}

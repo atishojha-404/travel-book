@@ -26,8 +26,10 @@ test.beforeAll(async ({}, info) => {
 let site: Site, contexts: BrowserContext[] = []
 test.afterEach(async () => { for (const c of contexts) await c.close(); contexts = []; await site?.stop() })
 async function serve(release: Name): Promise<Site> { site = await new Site(release.startsWith('root') ? '/' : SUB).start(); site.dir = builds[release]; return site }
-async function person(browser: Browser, o: Parameters<Browser['newContext']>[0] = {}): Promise<BrowserContext> {
+/** `fresh`: the browser knows nothing of them; else they get the start screen at once. */
+async function person(browser: Browser, o: Parameters<Browser['newContext']>[0] = {}, fresh = false): Promise<BrowserContext> {
   const c = await browser.newContext({ acceptDownloads: true, ...o }); contexts.push(c)
+  if (!fresh) await c.addInitScript(() => { try { localStorage.setItem('travel-book-started', '1') } catch { /* a page that is not the app's */ } })
   await c.addInitScript(() => { delete (window as { showDirectoryPicker?: unknown }).showDirectoryPicker })
   return c
 }
@@ -173,6 +175,25 @@ test('without a trip open, a new version is there at the next start, with no rel
   site.dir = builds.A // and back, as when a release is undone
   const again = await visit(c); await expect(line(again)).toContainText('A new version is ready', { timeout: 30_000 })
   await again.getByRole('button', { name: 'Use it now' }).click(); await shows(again, 'A')
+})
+
+test('someone new has it kept once they are in the app, and opens the app without internet', async ({ browser }) => {
+  const c = await person(browser, {}, true); await serve('A')
+  const page = await visit(c); await expect(page.getByTestId('landing')).toBeVisible(); await page.waitForLoadState('networkidle')
+  expect(site.asked).not.toContain('sw.js')
+  await page.getByRole('button', { name: 'Make your book' }).first().click(); await ready(page); await page.close()
+  await cut(c); const next = await visit(c); await shows(next, 'A')
+  await next.getByRole('button', { name: 'About Travel Book' }).click(); await expect(next.getByTestId('landing')).toBeVisible()
+})
+
+test('someone from before the landing page gets the start screen, without internet too', async ({ browser }) => {
+  const c = await person(browser, {}, true); await serve('A'); const page = await c.newPage()
+  await page.goto(`${site.url}#start`); await ready(page)
+  expect(await page.evaluate(() => localStorage.getItem('travel-book-started'))).toBeNull(); await page.close()
+  site.dir = builds.B; const one = await visit(c); await shows(one, 'A')
+  await expect(line(one)).toContainText('A new version is ready', { timeout: 30_000 })
+  await one.evaluate(() => localStorage.clear()); await one.close()
+  await cut(c); const next = await visit(c); await shows(next, 'B'); await expect(next.getByTestId('landing')).toHaveCount(0)
 })
 
 test('two windows stay on their two versions', async ({ browser }) => {

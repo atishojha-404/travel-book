@@ -26,6 +26,7 @@ interface Props {
   /** An open dialog takes dropped files too. */
   dropInDialog?: boolean
   onContinue(t: DeviceTrip): void
+  onAbout?(): void
   /** Comes back from copying that was called off: the focus goes to what began it. */
   focusPhotos?: boolean
   /** The row for choosing a travelbook.json to go with a folder. */
@@ -33,7 +34,7 @@ interface Props {
   status: ReactNode
 }
 
-export function StartScreen({ error, mild, onOpen, onChoosePhotos, onChooseZip, onDrop, dropInDialog, onContinue, focusPhotos, chooser, status }: Props) {
+export function StartScreen({ error, mild, onOpen, onChoosePhotos, onChooseZip, onDrop, dropInDialog, onContinue, onAbout, focusPhotos, chooser, status }: Props) {
   const folders = canPickFolder(), touch = mainlyTouch() || !folders
   const [trips, setTrips] = useState(0)
   const [guide, setGuide] = useState(false)
@@ -73,7 +74,7 @@ export function StartScreen({ error, mild, onOpen, onChoosePhotos, onChooseZip, 
         )}
         {status}
       </Card>
-      <footer className="tb-start__footer"><CreditsLink /></footer>
+      <footer className="tb-start__footer">{onAbout && <Button variant="ghost" size="sm" onClick={onAbout}>About Travel Book</Button>}<CreditsLink /></footer>
       <InstallOffer trips={trips} />
       {guide && <GoogleGuide returnFocusTo={guideButton} onClose={() => setGuide(false)} onChooseZip={() => { setGuide(false); onChooseZip() }} onOpenFolder={() => { setGuide(false); onOpen(false) }} />}
       {over && <div className="tb-start__drop" aria-hidden="true">Drop the zip or the photos here</div>}

@@ -10,6 +10,9 @@ account to make, and your photos are never uploaded.
 
 ## What it does
 
+New visitors first meet a page with a book in 3D that opens and turns its pages as they scroll. Whoever has used the app
+in that browser, or has it installed, gets the start screen at once; so does everyone at an address that ends in `#start`.
+
 - **Picks your best photos.** Open the trip folder and the app suggests the strongest shots:
   sharp, well exposed, with near-duplicates left out. You can change any choice,
   and fix a camera whose clock was wrong.
@@ -56,7 +59,7 @@ account to make, and your photos are never uploaded.
   Tap to select, drag to move, swipe to turn the page, and zoom in with two fingers. Choose photos from
   the phone's gallery and give the trip a name: copies are kept in the browser, where you find the book again.
 
-- **Opens without internet.** After one visit the whole app is kept in your browser, so it opens on a plane or in the
+- **Opens without internet.** Once you have opened the app, all of it is kept in your browser, so it opens on a plane or in the
   hills, with everything working; see [Without internet](#without-internet).
 
 Works in Chrome and Edge (best), Firefox and Safari; see [Browser support](#browser-support).
@@ -132,7 +135,7 @@ app; the browser asks whether to delete its data as well.
 
 ## How to use
 
-1. **Open trip folder** and choose the folder with your photos (JPG, PNG, HEIC and DNG previews).
+1. On your first visit press **Make your book**. Then **Open trip folder** and choose the folder with your photos (JPG, PNG, HEIC and DNG previews).
 2. **Pick**: the app suggests the best photos (sharp, well exposed, no near-duplicates). Toggle
    photos, move the target slider, and fix camera clock offsets if a camera was off. When its date was wrong, press
    **Wrong date?** and say when one photo was taken.
@@ -239,13 +242,21 @@ Built with React, TypeScript and Vite. How the code is laid out:
   photos, copying friends' photos, saving, and the background workers that make thumbnails and PDFs.
 - `src/ui`: the React screens. Each page is drawn once on screen (`src/ui/render`) and once in
   the PDF (`src/core/pdf`) from the same description, so the two match.
-- `scripts/`: the generators for the watercolour and old-map paper textures and the app's icons, and the part of the
+- `scripts/`: the generators for the watercolour and old-map paper textures, the app's icons and the picture shown with a
+  shared link, and the part of the
   build that makes the app open without internet.
 - Design notes for each feature are in `docs/superpowers/specs/`.
 
 `tests/fixtures/make-trip.ts` regenerates the synthetic fixture trip. The e2e suite also builds
 the site with `VITE_BASE=/travel-book/` and runs the whole journey from that sub-path, as GitHub
 Pages serves it.
+
+### The landing page
+
+`src/ui/landing/` is the page, `src/ui/firstScreen.ts` decides who gets it, and `src/ui/Entry.tsx` loads the app behind
+it as a part of its own: keep what these import small. The author's name and website are in
+`src/ui/landing/author.ts`. After a change to the look of its first view, run `npm run build` and `npm run make-preview`
+to renew `public/preview.png`. A copy published without the workflow sets `SITE_URL` to its full address, with a slash at the end.
 
 ### Opening without internet
 
@@ -270,7 +281,8 @@ The workflow `.github/workflows/pages.yml` builds and publishes the site. To use
 3. Push to `main` (or run the workflow by hand); the site appears at
    `https://<you>.github.io/<repository>/`.
 
-The build sets `VITE_BASE` from the repository name; a local `npm run build` works at `/`.
+The build sets `VITE_BASE` from the repository name, and `SITE_URL`, which shared links show, from the owner's and the
+repository's. With a domain of your own, set the repository variable `SITE_URL` to its address, with a slash at the end; a local `npm run build` works at `/`.
 
 ## Credits and licences
 

@@ -12,6 +12,9 @@ import { PDFDocument } from 'pdf-lib'
 const TRIP = fileURLToPath(new URL('../fixtures/trip', import.meta.url))
 const LOCAL = fileURLToPath(new URL('../../.local/', import.meta.url))
 
+// As someone new.
+test.use({ storageState: { cookies: [], origins: [] } })
+
 interface Trace { page: number; type: string; text?: string }
 
 async function openTrip(page: Page) {
@@ -33,6 +36,7 @@ async function fullJourney(page: Page, tag: string) {
   })
   await page.setViewportSize({ width: 1600, height: 900 })
   await page.goto('./') // relative to baseURL, so it also works under the /travel-book/ sub-path project
+  await page.getByTestId('landing').getByRole('button', { name: 'Make your book' }).last().click()
   await page.evaluate(() => document.addEventListener('securitypolicyviolation', (e) => console.error(`Content Security Policy violation: ${e.violatedDirective} ${e.blockedURI}`)))
   const csp = await page.evaluate(() => document.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content') ?? null)
   expect(csp).toContain("connect-src 'self' data: blob:")

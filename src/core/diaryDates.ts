@@ -8,6 +8,8 @@ export interface Folded {
   s: string
   /** Where each character of `s` came from in the line, and the line's length at the end. */
   at: number[]
+  /** The trip's years: "5 Nov 24" names one of them, or none. */
+  years?: ReadonlySet<number>
 }
 
 const DASHES = /[\u2012-\u2015]/, HYPHENS = /[\u2010\u2011\u2212]/
@@ -21,7 +23,7 @@ function foldChar(c: string): string {
   return c.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f\u093c]/g, '')
 }
 
-export function fold(line: string): Folded {
+export function fold(line: string, years?: ReadonlySet<number>): Folded {
   const at: number[] = []
   let s = '', i = 0
   for (const c of line) {
@@ -31,7 +33,7 @@ export function fold(line: string): Folded {
     i += c.length
   }
   at.push(line.length)
-  return { s, at }
+  return { s, at, years }
 }
 
 const word = (w: string): string => fold(w).s.replace(/[.॰]+$/, '')
@@ -90,9 +92,11 @@ const yearOf = (s: string | undefined): number | null => (s === undefined ? null
 const W = String.raw`([\p{L}\p{M}]+)`
 const ORD = String.raw`(?:st|nd|rd|th|er|re|º|°|ª|\.)?`
 const OF = String.raw`(?: (?:of|de)(?= ))?`
-const SEP = String.raw` ?[-–&/] ?`
+const SEP = String.raw`(?: ?[-–&/] ?| (?:to|and|et|y|bis|und|au|al|से|देखि|र) )`
 // A height is no year: "6 Nov 2000 m up".
 const YEAR = String.raw`(?:(?:, ?| )(?:del? )?((?:19|20)\d\d)(?!\d)(?! ?(?:k?m|ft|feet|met(?:re|er)s?)(?![\p{L}\p{M}])))?`
+// "5 Nov 24" at the end or before a sign, "5 Nov '24" anywhere; "5 Nov 24 people came" names none.
+const SHORT_YEAR = String.raw`,? (?:['’‘](\d\d)(?![\d\p{L}\p{M}])|(\d\d)(?= ?(?:$|[|·•)\]–*_]|[:.,-](?!\d))))`
 const re = (s: string): RegExp => new RegExp(s, 'uy')
 function match(r: RegExp, s: string, i: number): RegExpExecArray | null {
   r.lastIndex = i
@@ -102,7 +106,10 @@ function match(r: RegExp, s: string, i: number): RegExpExecArray | null {
 const DAY_WORD = re(String.raw`(\d{1,2})${ORD}${OF} ?${W}([.॰]?)`)
 const WORD_DAY = re(String.raw`${W}([.॰]?) ?(\d{1,2})(?!\d)(?:st|nd|rd|th)?(?![\p{L}\p{M}])(?![:.]\d)`)
 const YEAR_AFTER = re(YEAR)
-const ISO = re(String.raw`(\d{4})-(\d{1,2})-(\d{1,2})(?!\d)`)
+const SHORT_YEAR_AFTER = re(SHORT_YEAR)
+/** "5-Nov-2024", as spreadsheets write it. */
+const DAY_HYPHEN_WORD = re(String.raw`(\d{1,2})-${W}(?:-(\d{4}|\d\d)(?!\d))?(?![\d\p{L}\p{M}-])`)
+const ISO = re(String.raw`(\d{4})([-/.])(\d{1,2})\2(\d{1,2})(?!\d)`)
 const SLASH = re(String.raw`(\d{1,2})/(\d{1,2})(?:/(\d{4}|\d\d))?(?![\d/])`)
 const HYPHEN = re(String.raw`(\d{1,2})-(\d{1,2})-(\d{4}|\d\d)(?![\d-])`)
 const DOTS = re(String.raw`(\d{1,2})\.(\d{1,2})\.(?:(\d{4}|\d\d)(?!\d))?(?!\d)(?!\.\d)`)
@@ -123,9 +130,14 @@ export interface Span {
 }
 
 /** The year after a day and month, if one stands there. */
-function withYear(s: string, d: number, m: number, end: number, stop: boolean): Span | null {
-  const t = match(YEAR_AFTER, s, end)!
-  const y = t[1] !== undefined && goodYear(+t[1]) ? +t[1] : null
+function withYear(f: Folded, d: number, m: number, end: number, stop: boolean): Span | null {
+  let t = match(YEAR_AFTER, f.s, end)!
+  let y = t[1] !== undefined && goodYear(+t[1]) ? +t[1] : null
+  if (y === null) {
+    const short = match(SHORT_YEAR_AFTER, f.s, end)
+    const of = short && 2000 + +(short[1] ?? short[2])
+    if (short && of && f.years?.has(of)) { t = short; y = of }
+  }
   if (!real(y, m, d)) return null
   return { date: { d, m, y }, end: y === null ? end : end + t[0].length, stop: stop && y === null, range: false }
 }
@@ -133,7 +145,7 @@ function withYear(s: string, d: number, m: number, end: number, stop: boolean): 
 function figures(s: string, i: number): Span | null {
   const iso = match(ISO, s, i)
   if (iso) {
-    const [y, m, d] = [+iso[1], +iso[2], +iso[3]]
+    const [y, m, d] = [+iso[1], +iso[3], +iso[4]]
     return goodYear(y) && real(y, m, d) ? { date: { d, m, y }, end: i + iso[0].length, stop: false, range: false } : null
   }
   const dots = match(DOTS, s, i)
@@ -149,15 +161,22 @@ function figures(s: string, i: number): Span | null {
 }
 
 /** One date at `i`. */
-function readOne(s: string, i: number): Span | null {
+function readOne(f: Folded, i: number): Span | null {
+  const s = f.s
   if (s[i] >= '0' && s[i] <= '9') {
     const dw = match(DAY_WORD, s, i)
     const m = dw ? monthOf(dw[2], dw[3]) : undefined
-    return dw && m ? withYear(s, +dw[1], m, i + dw[0].length, dw[3] !== '') : figures(s, i)
+    if (dw && m) return withYear(f, +dw[1], m, i + dw[0].length, dw[3] !== '')
+    const hw = match(DAY_HYPHEN_WORD, s, i), hm = hw ? MONTH.get(hw[2]) : undefined
+    if (hw && hm) {
+      const y = yearOf(hw[3])
+      return (y === null || goodYear(y)) && real(y, hm, +hw[1]) ? { date: { d: +hw[1], m: hm, y }, end: i + hw[0].length, stop: false, range: false } : null
+    }
+    return figures(s, i)
   }
   const wd = match(WORD_DAY, s, i)
   const m = wd ? monthOf(wd[1], wd[2]) : undefined
-  return wd && m ? withYear(s, +wd[3], m, i + wd[0].length, false) : null
+  return wd && m ? withYear(f, +wd[3], m, i + wd[0].length, false) : null
 }
 
 /** `first` with the year of `last` when it has none: "30 Dec – 2 Jan 2025" starts in 2024. */
@@ -168,19 +187,20 @@ function yearFrom(first: RawDate, last: RawDate): RawDate {
   return real(y, first.m, first.d) ? { ...first, y } : first
 }
 
-function readRange(s: string, i: number, one: Span | null): Span | null {
+function readRange(f: Folded, i: number, one: Span | null): Span | null {
+  const s = f.s
   if (one) {
     const to = match(TO, s, one.end)
     if (to) {
       const j = one.end + to[0].length
-      const last = readOne(s, readWeekday({ s, at: [] }, j) ?? j)
+      const last = readOne(f, readWeekday(f, j) ?? j)
       if (last && !last.range) return { date: yearFrom(one.date, last.date), end: last.end, stop: last.stop, range: true }
     }
   }
   const dw = match(DAYS_WORD, s, i)
   if (dw && +dw[1] < +dw[2]) {
     const m = monthOf(dw[3], dw[4])
-    const last = m ? withYear(s, +dw[2], m, i + dw[0].length, dw[4] !== '') : null
+    const last = m ? withYear(f, +dw[2], m, i + dw[0].length, dw[4] !== '') : null
     if (last && +dw[1] >= 1) return { ...last, date: { ...last.date, d: +dw[1] } as RawDate, range: true }
   }
   const dd = match(DAYS_DOTS, s, i)
@@ -194,26 +214,33 @@ function readRange(s: string, i: number, one: Span | null): Span | null {
   if (wd && m) {
     const end = i + wd[0].length, to = match(TO_DAY, s, end)
     if (to && +to[1] > +wd[3]) {
-      const last = withYear(s, +to[1], m, end + to[0].length, false)
+      const last = withYear(f, +to[1], m, end + to[0].length, false)
       if (last && +wd[3] >= 1) return { ...last, date: { ...last.date, d: +wd[3] } as RawDate, range: true }
     }
   }
   return null
 }
 
+/** Figures too loose for a heading, "4.11": they may be a time or a distance. */
+const LOOSE = re(String.raw`(\d{1,2})\.(\d{1,2})(?![\d.])(?! ?(?:k?m|ft|miles?|l|kg|h|am|pm)(?![\p{L}\p{M}]))`)
+export function readLoose(f: Folded, i: number): RawDate | null {
+  const m = match(LOOSE, f.s, i)
+  return m && real(null, +m[2], +m[1]) ? { d: +m[1], m: +m[2], y: null } : null
+}
+
 /** What can be read as a date at `i`, the longest first: a range, then its first date alone. */
 export function readSpan(f: Folded, i: number): Span[] {
-  const one = readOne(f.s, i)
-  return [readRange(f.s, i, one), one].filter((x) => x !== null)
+  const one = readOne(f, i)
+  return [readRange(f, i, one), one].filter((x) => x !== null)
 }
 
 // ——— "Day 3" ———
 
 const DAY_NAMES = 'day|jour|dia|tag|दिन'
-const DAY_N = re(String.raw`(?:${DAY_NAMES}) (\d{1,3}|[\p{L}\p{M}]+)(?![\d\p{L}\p{M}])(?![:.]\d)`)
+const DAY_N = re(String.raw`(?:${DAY_NAMES})(?: ?(\d{1,3})| ([\p{L}\p{M}]+))(?![\d\p{L}\p{M}])(?![:.]\d)`)
 const N_DAY = re(String.raw`(\d{1,3})(?:\. ?|(?:er|eme|e|re|nd|nde) )(?:tag|jour)(?![\p{L}\p{M}])`)
-const DAYS_N = re(String.raw`(?:${DAY_NAMES}|days|jours|dias|tage) (\d{1,3})${SEP}(\d{1,3})(?![\d\p{L}\p{M}])(?![:./]\d)`)
-const CLOSE = re(String.raw`[-–&/]\d`)
+const DAYS_N = re(String.raw`(?:${DAY_NAMES}|days|jours|dias|tage) ?(\d{1,3})${SEP}(\d{1,3})(?![\d\p{L}\p{M}])(?![:./]\d)`)
+const CLOSE = re(String.raw`(?:[-–&/]| (?:to|and|et|y|bis|und|au|al|से|देखि|र) )\d`)
 
 export interface DaySpan { n: number; end: number; range: boolean }
 
@@ -222,10 +249,12 @@ export function readDay(f: Folded, i: number): DaySpan[] {
   const out: DaySpan[] = []
   const r = match(DAYS_N, f.s, i)
   // "Day 1 – 5–6 Nov" is day 1 and a date of its own: the figures that stand close belong together.
-  const apart = r !== null && /^\D+\d+ /.test(r[0]) && match(CLOSE, f.s, i + r[0].length) !== null
+  // So is "Day 3 - 8 Nov".
+  const second = r ? i + r[0].length - r[2].length : 0
+  const apart = r !== null && (readOne(f, second) !== null || (/^\D+\d+ /.test(r[0]) && match(CLOSE, f.s, i + r[0].length) !== null))
   if (r && !apart && +r[1] >= 1 && +r[1] < +r[2]) out.push({ n: +r[1], end: i + r[0].length, range: true })
-  const m = match(DAY_N, f.s, i) ?? match(N_DAY, f.s, i)
-  const n = m ? NUMBER.get(m[1]) ?? +m[1] : 0
+  const m = match(DAY_N, f.s, i) ?? match(N_DAY, f.s, i), said = m?.[1] ?? m?.[2]
+  const n = said ? NUMBER.get(said) ?? +said : 0
   if (m && n >= 1) out.push({ n, end: i + m[0].length, range: false })
   return out
 }
@@ -251,8 +280,8 @@ export const isWeekday = (w: string): boolean => WEEKDAY.has(word(w))
 
 const HOUR = String.raw`(?:[01]?\d|2[0-3])`
 const PM = String.raw` ?[ap]\.? ?m(?:\.|(?![\p{L}\p{M}]))`
-const TIME = re(String.raw`(?:(?:at|a|um|a las?) )?(?:${HOUR}:[0-5]\d(?::[0-5]\d)?(?!\d)(?:${PM})?|${HOUR}\.[0-5]\d${PM}|${HOUR} ?h ?[0-5]\d(?!\d))`)
-const ZONE = re(String.raw` ?(?:(?:gmt|utc)(?:[+-]\d{1,2}(?::?\d\d)?)?|[+-]\d\d:?\d\d|uhr)(?![\d\p{L}\p{M}])`)
+const TIME = re(String.raw`(?:(?:at|a|um|a las?) |t(?=\d\d:))?(?:${HOUR}:[0-5]\d(?::[0-5]\d)?(?!\d)(?:${PM})?|${HOUR}\.[0-5]\d${PM}|${HOUR} ?h ?[0-5]\d(?!\d)|(?:1[0-2]|[1-9])${PM})`)
+const ZONE = re(String.raw` ?(?:(?:gmt|utc)(?:[+-]\d{1,2}(?::?\d\d)?)?|[+-]\d\d:?\d\d|uhr|z)(?![\d\p{L}\p{M}])`)
 const LETTERS_ZONE = re(' ?([a-z]{2,5})(?![\\d\\p{L}\\p{M}])')
 const BRACKET_ZONE = re(' ?\\([a-z]{2,5}\\)')
 

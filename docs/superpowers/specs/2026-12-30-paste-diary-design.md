@@ -57,7 +57,8 @@ The parts in the order they were pasted. Each shows its heading as it was writte
   for a day.
 - A note where there is something to say: "6 Nov is not in the book, so it goes with the day before.", "Already in the
   book.", "This date is not in the trip.", and "There may be another date in here: '5 nov kathmandu…'" for a line that starts
-  with a date but was not taken for a heading.
+  with a date but was not taken for a heading. *(Call)* So it is said of a short line that stands free and starts with "Day 3"
+  or `5.11`, or has a date after a word or two.
 
 Above the list, only when needed: the two questions below, and the tick box **Join lines that were cut short**.
 
@@ -89,18 +90,20 @@ each part, heading lines never among them. 4. Neighbours are made one.
 
 **A heading** is a line that starts with a date or "Day 3" and looks like one:
 
-- In front may stand signs of lists and headings (`#`, `*`, `-`, `>`, `•`, `_`, `[`), a weekday (read first when a whole date
-  follows, so `mar. 5 nov.` is a Tuesday and `Mar 5` is in March), `le`, `el`, `den`, `on`, and with a colon a word such as
+- In front may stand signs of lists and headings (`#`, `*`, `-`, `>`, `•`, `_`, `[`, `(`, a long dash, a picture, a number as in
+  `2. 5 Nov`), a weekday (read first when a whole date follows, so `mar. 5 nov.` is a Tuesday and `Mar 5` is in March), `le`, `el`,
+  `den`, `on`, after a weekday also `the`, and with a colon a word such as
   Date, Posted on, Published, Sent, Datum, Gesendet, Envoyé, Fecha, Enviado, दिनांक, तारीख, मिति. Signs that close those in front go too, after
-  the date and at the end of the title.
-- **With nothing else on the line** but a weekday or a time it is a heading.
+  the date and at the end of the title, and so do signs round the whole title (`*Lukla*`) and a weekday in brackets after the date.
+- **With nothing else on the line** but a weekday or a time it is a heading. So it is with an author behind it (`Posted on 5 Nov 2024
+  by Asha`), who is left out after such a label or under a title, and is the title otherwise. "Posted by Asha on" is a label too.
 - **A date in square brackets, and a figure date followed by a time and a dash,** are chat lines: always a heading, and what
   follows is words, never a title.
 - **After a colon, a long dash, a bar or a middle dot,** or a hyphen or full stop with a space after it: always. The full stop of
   a short month counts when a capital follows.
 - **After a comma or a space:** when a capital letter or a figure follows, and either the line stands at the start, after a blank
   line or after a line that ends a sentence, or it is at most 80 characters long and ends no sentence. In scripts without
-  capitals a comma counts as a sign, and a space only after a date with a year on such a line.
+  capitals a comma counts as a sign, and a space only on such a line, after a date with a year or, where the line stands free, a "Day 3".
 - So "5 November was cold.", "Day 3 was hard." and "May 5 people came" are no headings; "5 Nov Kathmandu to Lukla" and
   "4 Nov We woke at five and walked all day." are.
 - **A date without a year more than a month outside the trip** is a heading only when it stands alone, and has no say in day or
@@ -112,25 +115,28 @@ each part, heading lines never among them. 4. Neighbours are made one.
 What follows the date is the **title** when it is at most 80 characters and ends no sentence, else the first words. When nothing
 stands under the heading, it is the words: no part ever has empty words. Further:
 
-- A date alone on its line takes the line right above it as its title when that is at most 80 characters, ends no sentence and
-  stands at the start or after a blank line: the usual shape of a blog. With a blank line between, only when that line is marked
+- A date alone on its line takes the line right above it as its title when that is at most 80 characters, ends with no full stop
+  (`!` and `?` may stand there) and stands at the start or after a blank line: the usual shape of a blog. With a blank line between, only when that line is marked
   `#`, or when every lone date in the text has such a line above it.
 - "Day 3: Lukla" followed directly by a line with only a date, or the other way round, is one heading.
-- A date beats "Day 3" only right after it: `Day 3 – Tue 5 Nov – Lukla`, `Day 3 (5 Nov)`. Further along it is part of the title.
-- A range (`5–6 Nov`, `Nov 5-6`, `3 Nov – 10 Nov 2024`, `Day 3-4`, also with & or /) counts as its first day, and stays whole in
+- A date beats "Day 3" only right after it: `Day 3 – Tue 5 Nov – Lukla`, `Day 3 (5 Nov)`. There it counts whatever follows it, in small
+  letters too (`Day 3 - 8 Nov, by bus`), and `3 - 8` is no range. Further along it is part of the title.
+- A range (`5–6 Nov`, `Nov 5-6`, `3 Nov – 10 Nov 2024`, `Day 3-4`, also with &, / or the words to, and, et, y, bis, und) counts as its first day, and stays whole in
   the title.
-- A time goes when it ends the line or in a chat line, else it stays in front of the title or words. Known: `21:03(:15)`, `9.30 pm`,
+- A time goes when it ends the line or in a chat line, else it stays in front of the title or words. Known: `21:03(:15)`, `9.30 pm`, `9 pm`,
   `21h03`, `21:03 Uhr`, with at, à, um, a las before and a zone after (`GMT+5:45`, `+0545`, 2 to 5 capitals).
 
 **Dates:** `5 November (2024)`, `5th of November`, `Nov(ember) 5(th)(, 2024)`, `1er novembre`, `5. November 2024`, `5 de noviembre (de|del) 2024`,
-`1º de noviembre`, `2024-11-05`, `5/11(/2024)`, `5.11.(2024)`, `5-11-2024`. Two-figure years only in dates of figures. Month and weekday
+`1º de noviembre`, `2024-11-05`, `5/11(/2024)`, `5.11.(2024)`, `5-11-2024`, `5-Nov-2024`, `2024/11/05`. Two-figure years in dates of figures;
+after the name of a month only one of the trip's, at the end, before a sign or with an apostrophe (`5 Nov 24`, `5 Nov '24`). Month and weekday
 names, long and short, in the book's six languages whatever its own, capitals and full stops not needed, Latin accents and the
 nukta ignored, vowel signs kept; besides those in `lang/words.ts` the other usual Hindi and Nepali spellings (नवम्बर, सितम्बर,
 दिसम्बर, अक्तूबर, फरवरी; नोभेम्वर, सेप्टेम्वर, डिसेम्वर, अक्टुबर, अगष्ट; weekdays with वार or बार). Devanagari figures. Only real days. "Day 3", "Day
 Three" up to twelve, `3. Tag`, `3e jour`, and the word for day in the six languages. Every date that `lang/format.ts` prints is read
 back, in all six languages (a test holds that).
 
-**Without a year** the year is the one that brings the date into the trip, else nearest to it.
+**Without a year** the year is the one that brings the date into the trip, else nearest to it. In a trip of more than a year it is
+rather the one in which the date is a day of the book.
 
 **Day or month first** in dates of figures: settled for the whole text at once. Dates with dots are day first. The order that puts
 more parts in the trip wins, an impossible date counting as outside; then the one with fewer impossible dates. If they are still
@@ -143,7 +149,8 @@ before the first heading are a part that waits for a day, and so is a text witho
 **Lines cut short.** Email programs break lines at a fixed width. A paragraph of three lines or more, whose longest is 50 to 100
 characters and where every line but the last had no room for the next one's first word, shows that width; paragraphs of two lines
 are then judged by it too. Such lines are joined with spaces, but never one that starts with a list sign, a number and a dot,
-or a chat stamp. When that happens anywhere, the tick box is shown, ticked.
+or a chat stamp. A heading line that had no room for the next word has no title: what follows its date is the start of the
+words, joined with the next line. When that happens anywhere, the tick box is shown, ticked.
 
 ## Which day a part goes to
 
@@ -155,8 +162,9 @@ hand, so two days may have one date: the first takes it. "The day before" goes b
 3. Anything else, such as before the trip: waits.
 
 **"Day 3" without a date.** The book numbers only days with chosen photos, a diary counts every day. When the book's day 3 and
-the third day by the calendar from its first are the same, it goes there. Where other parts of the diary have both a date and
-"Day 3", those settle what day 1 is. Otherwise the person is asked once for all of them: `Your diary counts days. Is its Day 3
+the third day by the calendar from its first are the same, it goes there. Undated days before the first dated one are counted.
+Where other parts of the diary have both a date and "Day 3", and agree, those settle what day 1 is. When they do not count every
+day, their numbers are the book's where every one of them says so; else the parts without a date wait. Otherwise the person is asked once for all of them: `Your diary counts days. Is its Day 3
 the 5 Nov (counting every day) or 7 Nov (the book's Day 3)?`, and they wait. In a book without dates it is the book's day.
 
 **Already in the book:** a part whose words, all spaces taken out, stand in the answers of one day of the book, read one after

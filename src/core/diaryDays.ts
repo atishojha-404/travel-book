@@ -48,10 +48,16 @@ function byDate(days: { day: number; date: string }[], date: string): { day: num
   return { day: before.day, why: before.date === date ? null : 'before' }
 }
 
+/** The date of day 1 when every day is counted: that of the first dated day, less the undated ones that stand before it. */
+function countedFrom(trip: TripDay[]): string | null {
+  const first = trip.filter((d) => d.date !== null).sort((a, b) => (a.date! < b.date! ? -1 : 1))[0]
+  return first ? plusDays(first.date!, trip.some((d) => d.date === null && d.day < first.day) ? 1 - first.day : 0) : null
+}
+
 /** The date a part is about: its own, or that of its "Day 3" when every day is counted; null when neither is known. */
 export function partDate(part: DiaryPart, split: Split, trip: TripDay[]): string | null {
   if (part.date || part.dayN === null || part.asks) return part.date
-  const start = split.dayOne ?? trip.flatMap((d) => d.date ?? []).sort()[0]
+  const start = split.dayOne ?? countedFrom(trip)
   return start ? plusDays(start, part.dayN - 1) : null
 }
 
@@ -86,14 +92,19 @@ export function placeParts(book: Book, split: Split, trip: TripDay[], countsAll?
 
   const first = dated[0]?.date
   /** Day `n` when every day from the first is counted. */
-  const everyDay = (n: number): string => plusDays(first!, n - 1)
+  const everyDay = (n: number): string => plusDays(countedFrom(trip)!, n - 1)
   /** Both ways of counting are the same on every day whose date is known. */
   const agree = trip.every((d) => d.date === null || d.date === everyDay(d.day))
   const has = inTheBook(book, trip)
   const already = new Set(split.parts.filter((p) => has(p.text)))
 
+  // Parts with both a date and "Day 3" that do not count every day: then their numbers are the book's, or say nothing about others.
+  const both = split.parts.filter((p) => p.date && p.dayN !== null)
+  const ownCount = both.length > 0 && !split.dayOne
+  const asBook = ownCount && both.every((p) => byNumber.get(p.dayN!) === p.date)
+
   let askCount: AskCount | null = null
-  if (first && !split.dayOne && !agree) for (const p of split.parts) {
+  if (first && !split.dayOne && !ownCount && !agree) for (const p of split.parts) {
     if (p.dayN === null || p.date || p.asks || already.has(p)) continue
     const date = byNumber.get(p.dayN)
     if (date && date !== everyDay(p.dayN)) { askCount = { dayN: p.dayN, everyDay: everyDay(p.dayN), book: date }; break }
@@ -106,6 +117,7 @@ export function placeParts(book: Book, split: Split, trip: TripDay[], countsAll?
     if (p.date) return byDate(dated, p.date)
     if (n === null || p.asks) return { day: null, why: null }
     if (split.dayOne) return byDate(dated, plusDays(split.dayOne, n - 1))
+    if (ownCount) return { day: asBook ? numbered : null, why: null }
     const date = numbered === null ? null : byNumber.get(numbered)
     if (date && date === everyDay(n)) return { day: n, why: null }
     // No day left out: past the last day, or where pages were taken out, the calendar says which day it is.

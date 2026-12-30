@@ -291,7 +291,7 @@ test("the diary's own first day", () => {
   expect(one('Day 3 (5 Nov)\nA.\n\nDay 4\nB.')).toBe('2024-11-03')
   expect(one('Day 3\nA.')).toBeNull()
   expect(one('Day 3 (5 Nov)\nA.\n\nDay 4 (9 Nov)\nB.')).toBeNull()
-  expect(one('Day 3 (5 Nov)\nA.\n\nDay 4 (6 Nov)\nB.\n\nDay 5 (17 Nov)\nC.')).toBe('2024-11-03')
+  expect(one('Day 3 (5 Nov)\nA.\n\nDay 4 (6 Nov)\nB.\n\nDay 5 (17 Nov)\nC.')).toBeNull()
 })
 
 // Whole diaries of many shapes, as people keep them.
@@ -392,5 +392,80 @@ describe('speed', () => {
     const t = performance.now()
     splitDiary(text, NOV)
     expect(performance.now() - t).toBeLessThan(1000)
+  })
+})
+
+describe('headings people really write', () => {
+  const NINE = days(null, ...Array.from({ length: 10 }, (_, i) => `2024-11-${String(i + 3).padStart(2, '0')}`))
+  test.each([
+    ['Day 3 - 8 Nov, we walked to Lukla', '11-08 Day 3|we walked to Lukla|More.'], ['Day 3 – 8 Nov lukla', '11-08 Day 3|lukla|More.'],
+    ['Day 3 - 8 November (rest day)', '11-08 Day 3|(rest day)|More.'], ['Day 3: 8 Nov, by bus', '11-08 Day 3|by bus|More.'], ['Day 3, 8 Nov, by bus', '11-08 Day 3|by bus|More.'],
+    ['Jour 3 - 8 Nov, marche', '11-08 Day 3|marche|More.'], ['Tag 3 – 8. November, wandern', '11-08 Day 3|wandern|More.'], ['Day 3 - 8 Nov-Lukla', '11-08 Day 3|Lukla|More.'],
+    ['Day 3 - 8 Nov was cold.', '11-08 Day 3||8 Nov was cold.\nMore.'], ['Day 3-4: Rest', 'Day 3|Day 3-4: Rest|More.'], ['Day 1-2 – 5 Nov – Rest days', '11-05 Day 1|Day 1-2 – 5 Nov – Rest days|More.'],
+  ])('a date right after "Day 3" is never dropped: %s', (line, got) => expect(parts(`${line}\nMore.`, NINE)).toEqual([got]))
+
+  test.each([
+    ['📍 4 Nov – Lukla', '11-04|Lukla'], ['✈️ Day 2: Lukla', 'Day 2|Lukla'], ['🇳🇵 4 Nov: Lukla', '11-04|Lukla'], ['(4 Nov) Lukla', '11-04|Lukla'], ['— 4 Nov —', '11-04|'], ['— 4 Nov — Lukla —', '11-04|Lukla'],
+    ['Monday the 4th of November', '11-04|'], ['4-Nov-2024', '11-04|'], ['4-Nov-24: Lukla', '11-04|Lukla'], ['4-Nov', '11-04|'], ['2024/11/04', '11-04|'], ['2024.11.04 Lukla', '11-04|Lukla'], ['2024-11-04T21:03:00Z', '11-04|'],
+    ['2. 4 Nov', '11-04|'], ['2) 4 Nov: Lukla', '11-04|Lukla'], ['Day2: Lukla', 'Day 2|Lukla'], ['दिन २ नाम्चे', 'Day 2|नाम्चे'], ['दिन 2 लुक्ला', 'Day 2|लुक्ला'],
+    ['4 to 5 Nov', '11-04|4 to 5 Nov'], ['4 and 5 Nov: Rest', '11-04|4 and 5 Nov: Rest'], ['4 et 5 novembre', '11-04|4 et 5 novembre'], ['4 y 5 de noviembre', '11-04|4 y 5 de noviembre'],
+    ['4. bis 5. November', '11-04|4. bis 5. November'], ['Nov 4 to 5', '11-04|Nov 4 to 5'], ['4 Nov to 6 Nov', '11-04|4 Nov to 6 Nov'], ['Day 2 and 3: Rest', 'Day 2|Day 2 and 3: Rest'], ['Day 1 – 4 to 5 Nov', '11-04 Day 1|4 to 5 Nov'],
+    // The year in two figures.
+    ['4 Nov 24', '11-04|'], ['Nov 4, 24', '11-04|'], ['lun. 4 nov. 24', '11-04|'], ['lun. 4 nov. 24 : Lukla', '11-04|Lukla'], ["4 Nov '24", '11-04|'], ['4 Nov ’24 Lukla', '11-04|Lukla'], ['4 Nov 24 – Lukla', '11-04|Lukla'],
+    ['4 Nov 24 people on the bus', '11-04|24 people on the bus'], ['4 Nov 23', '11-04|23'], ['4 Nov 24:00 hours', '11-04|24:00 hours'],
+    // Signs, weekdays and times that are no part of a title.
+    ['*4 Nov* – *Lukla*', '11-04|Lukla'], ['**4 Nov** – **Lukla**', '11-04|Lukla'], ['### **4 Nov** — *Kathmandu*', '11-04|Kathmandu'], ['4 Nov – **Lukla**', '11-04|Lukla'], ['**4 Nov – Lukla**', '11-04|Lukla'], ['**4 Nov – The *best* day**', '11-04|The *best* day'],
+    ['**4 Nov** **Lukla** by air', '11-04|**Lukla** by air'], ['[4 Nov – Lukla [sic]]', '11-04|Lukla [sic]'], ['4 Nov (Mon) Lukla', '11-04|Lukla'], ['4. Nov. (Mo) Lukla', '11-04|Lukla'], ['Day 2 (Monday) Lukla', 'Day 2|Lukla'], ['4 Nov 7am', '11-04|'], ['4 Nov, 9 pm', '11-04|'], ['4 Nov 9 pm Flight', '11-04|9 pm Flight'],
+  ])('%s', (line, got) => {
+    const p = splitDiary(`3 Nov\nWe landed.\n\n${line}\nWe flew.`, NOV).parts
+    expect(p).toHaveLength(2)
+    expect(brief({ parts: p } as Split)[1]).toBe(`${got}|We flew.`)
+  })
+  test('a chat with years first', () => {
+    expect(parts('2024/11/03, 21:03 - Asha: Landed\n2024/11/04, 08:00 - Asha: Flying')).toEqual(['11-03||Asha: Landed', '11-04||Asha: Flying'])
+  })
+  test('what is still not taken is pointed out', () => {
+    for (const line of ['Day 2 lukla', '4.11: Lukla', '5 नवंबर लुक्ला', 'Then on 4 Nov']) {
+      expect(splitDiary(`3 Nov\nWe landed.\n\n${line}\nWe flew.`, NOV).parts.map((p) => p.hint), line).toEqual([line])
+    }
+    for (const line of ['Day 3 was hard.', 'It was on that long and cold 4 Nov', '4.11 km', 'The 2.5 litre bottle', 'We walked for 3 days']) expect(splitDiary(`3 Nov\nWe landed.\n\n${line}`, NOV).parts[0].hint, line).toBeUndefined()
+  })
+
+  test('a blog that names the author after the date', () => {
+    expect(parts('Landing in the city\nNovember 3, 2024 by Asha\nHot.\n\nTo Lukla\nPosted on November 4, 2024 by Asha\nBumpy.\n\nUphill\nPosted by Asha Rai on 5 November 2024\nSteep.')).toEqual(
+      ['11-03|Landing in the city|Hot.', '11-04|To Lukla|Bumpy.', '11-05|Uphill|Steep.'])
+    expect(parts('Posted on 4 Nov 2024 by Asha\nBumpy.')).toEqual(['11-04||Bumpy.'])
+    // Without a label or a title above it may be a way to travel.
+    expect(parts('4 Nov 2024 by Jeep\nBumpy.')).toEqual(['11-04|by Jeep|Bumpy.'])
+  })
+  test('a title that calls out or asks', () => {
+    expect(parts('We made it!\n3 November 2024\nLanded.\n\nWhat a flight!\n4 November 2024\nFlew.\n\nWhere is the lodge?\n5 November 2024\nWalked.')).toEqual(
+      ['11-03|We made it!|Landed.', '11-04|What a flight!|Flew.', '11-05|Where is the lodge?|Walked.'])
+    expect(parts('3 Nov\n\nLanded.\n\nWhat a flight!\n\n4 Nov\n\nFlew.')).toEqual(['11-03||Landed.\n\nWhat a flight!', '11-04||Flew.'])
+  })
+  test('a trip of more than a year: the year in which the date is a day of the book', () => {
+    expect(splitDiary('10 Jan\nA.\n\n1 June\nB.\n\n12 Jan\nC.\n\n20 Jan\nD.', days('2024-01-10', '2024-06-01', '2025-01-12', '2025-01-20')).parts.map((p) => p.date)).toEqual(['2024-01-10', '2024-06-01', '2025-01-12', '2025-01-20'])
+  })
+  test('days that do not count alike settle no first day', () => {
+    expect(splitDiary('Day 1 - 3 Nov\nA.\n\nDay 2 - 4 Nov\nB.\n\nDay 3 - 8 Nov\nC.', NOV).dayOne).toBeNull()
+    expect(splitDiary('Day 1 - 3 Nov\nA.\n\nDay 2 - 4 Nov\nB.', NOV).dayOne).toBe('2024-11-03')
+  })
+})
+
+describe('a heading whose own sentence was cut short', () => {
+  const first = `3 Nov: ${LONG}`, second = `4 Nov: ${LONG.slice(0, 120)}`
+  test.each([60, 65, 72, 76])('goes on in the next line, at %d', (n) => {
+    const s = splitDiary(`${wrap(first, n)}\n\n${wrap(second, n)}`, NOV)
+    expect(brief(s)).toEqual([`11-03||${LONG}`, `11-04||${LONG.slice(0, 120)}`])
+    expect(s.joined).toBe(true)
+    const off = splitDiary(`${wrap(first, n)}\n\n${wrap(second, n)}`, NOV, { join: false })
+    expect(off.parts.map((p) => `${p.date!.slice(8).replace('0', '')} Nov: ${p.text}`)).toEqual([wrap(first, n), wrap(second, n)])
+  })
+  test('a title with room beside it stays one', () => {
+    expect(parts(`3 Nov: Over the pass\n${wrap(LONG, 72)}`)).toEqual([`11-03|Over the pass|${LONG}`])
+  })
+  test('the width shows in a paragraph right under its heading', () => {
+    const text = '3 Nov\nDear all, we are well and Kathmandu is loud and the plan is now quite\nclear to us. The permits are ready on 4 Nov, Lukla flight on 5 Nov, then\nNov 6 Namche, Tengboche on 8 Nov 2024, and by then we will have seen how\nwe feel.'
+    expect(splitDiary(text, NOV).parts.map((p) => p.text)).toEqual([text.slice(6).replaceAll('\n', ' ')])
   })
 })

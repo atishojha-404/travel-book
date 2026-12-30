@@ -53,6 +53,22 @@ describe('tripDays', () => {
   })
 })
 
+describe('days counted in more than one way', () => {
+  test('a "Day 4" waits when the dated ones do not count every day', () => {
+    const r = place(novBook(3, 4, 5, 6, 7, 8, 9, 10, 11, 12), diary('Day 1 - 3 Nov', 'Day 2 - 4 Nov', 'Day 3 - 8 Nov', 'Day 4', 'Day 5 - Down'))
+    expect([r.days, r.askCount]).toEqual([[1, 2, 6, null, null], null])
+  })
+  test('but is the book\'s when those count as the book does', () => {
+    expect(place(novBook(3, 4, 8, 9, 10), diary('Day 1 - 3 Nov', 'Day 2 - 4 Nov', 'Day 3 - 8 Nov', 'Day 4', 'Day 5 - Down', 'Day 9')).days).toEqual([1, 2, 3, 4, 5, null])
+  })
+  test('an undated day before the first dated one is counted', () => {
+    const b = bookOf([[1, null], [2, nov(5)], [3, nov(6)]])
+    expect(place(b, diary('Day 1', 'Day 2', 'Day 3'))).toMatchObject({ days: [1, 2, 3], askCount: null })
+    expect(place(b, diary('Day 1'))).toMatchObject({ days: [1], askCount: null })
+    expect(place(bookOf([[1, null], [2, nov(5)], [3, nov(7)]]), diary('Day 3')).askCount).toEqual({ dayN: 3, everyDay: nov(6), book: nov(7) })
+  })
+})
+
 describe('a part with a date', () => {
   test('goes to the day with that date', () => {
     const r = place(novBook(4, 5, 7), diary('7 Nov', '4 Nov', '5 Nov'))

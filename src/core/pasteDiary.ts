@@ -1,7 +1,7 @@
 // Splitting a pasted diary into parts, one for each date or "Day 3" that stands as a heading
 // (docs/superpowers/specs/2026-12-30-paste-diary-design.md, "How the text is split"). Pure: it knows the text and the
 // trip's dates, not the book. Where a part goes is worked out in diaryDays.ts.
-import { fold, isoOf, isWeekday, readDay, readSpan, readTime, readWeekday, weekdayEnd, type Folded, type RawDate, type Span } from './diaryDates'
+import { fold, isoOf, isWeekday, readDay, readLoose, readSpan, readTime, readWeekday, weekdayEnd, type Folded, type RawDate, type Span } from './diaryDates'
 
 export const MAX_DIARY_CHARS = 200_000
 export const MAX_PARTS = 400
@@ -21,7 +21,7 @@ export interface DiaryPart {
   dayN: number | null
   /** The heading's date as it was written, while `Split.order` must be answered to know it. */
   asks?: string
-  /** The first line that starts with a date but was not taken for a heading, cut to 80 characters. */
+  /** The first line that seems to start with a date or "Day 3" but was not taken for a heading, cut to 80 characters. */
   hint?: string
   /** The ids of the lines of `text` that hold words, for `paragraphsOf`. */
   lineIds?: string[]
@@ -35,7 +35,7 @@ export interface Split {
   joined: boolean
   /** The text does not say whether day or month is first; stays when `dayFirst` answers it. */
   order: { example: string; dayFirst: string; monthFirst: string } | null
-  /** The date of the diary's own Day 1, when parts with both a date and "Day 3" settle it. */
+  /** The date of the diary's own Day 1, when all parts with both a date and "Day 3" agree on it. */
   dayOne: string | null
 }
 
@@ -56,6 +56,8 @@ const HEAD_MAX = 200
 /** Days a date without a year may lie outside the trip and still count with words beside it. */
 const NEAR_DAYS = 31
 
+/** Whether a line ends a sentence with a full stop; a title may call out or ask. */
+const stops = (s: string): boolean => /[.…।॥。]["'”’»)*_\]]*$/u.test(s.slice(-20))
 /** Whether a line ends a sentence. */
 const ends = (s: string): boolean => /[.!?…।॥。！？]["'”’»)*_\]]*$/u.test(s.slice(-20))
 
@@ -97,14 +99,23 @@ interface Head {
   words: string
   /** "5–6 Nov", which stays in the title. */
   range: string
+  /** All that follows the date, whether it is title or words. */
+  rest: string
 }
 
 const LABEL_COLON = 'date|posted(?: on)?|published(?: on)?|sent|written|created|datum|gesendet|veroffentlicht(?: am)?|envoye(?: le)?|publie(?: le)?'
   + '|fecha|enviado(?: el)?|publicado(?: el)?|दिनांक|तारीख|मिति'
-const LABEL = new RegExp(`(?:(?:${LABEL_COLON}) ?:|(?:posted|published) on )[*_ ]*`, 'uy')
+const LABEL = new RegExp(`(?:(?:${LABEL_COLON}) ?:|(?:posted|published|written) (?:by \\D{1,40}? )?on )[*_ ]*`, 'uy')
+/** The author after the date of a blog: "by Asha". */
+const AUTHOR = /^ ?[,|·–-]? ?(?:by|von|par|por) (?=\p{Lu})[\p{L}\p{M}.' -]{1,40}$/u
 const ARTICLE = /(?:le|el|den|on) +/uy
+/** What may stand between a weekday and its date too: "Monday the 4th". */
+const THE = /(?:the|le|el|den) +/uy
 const STARTS = /[\d\p{L}]/uy
 const FRONT = /^[#*\->•_[\s]*/u
+/** In front of a date, also pictures, a long dash and a round bracket, and the number of a list. */
+const FRONT_OF_DATE = /^(?:[#*\->•_[(–—\s]|\p{Extended_Pictographic}|[\ufe0f\u200d\u{1f3fb}-\u{1f3ff}\u{1f1e6}-\u{1f1ff}])*/u
+const NUMBERED = /\d{1,3}[.)] +(?=\S)/uy
 
 function skip(r: RegExp, s: string, i: number): number {
   r.lastIndex = i
@@ -115,7 +126,7 @@ function skip(r: RegExp, s: string, i: number): number {
 interface Place { line: string; f: Folded; /** Where the line's own characters start in `line`. */ base: number; closers: string }
 
 /** The signs that close those in front: `**5 Nov**`, `[5 Nov]`, `## 5 Nov ##`. */
-const closersOf = (front: string): string => ['#', '*', '_'].filter((c) => front.includes(c)).join('') + (front.includes('[') ? ']' : '')
+const closersOf = (front: string): string => ['#', '*', '_'].filter((c) => front.includes(c)).join('') + (front.includes('[') ? ']' : '') + (front.includes('(') ? ')' : '') + (/[–—]/.test(front) ? '–—' : '')
 
 const skipClosers = (s: string, i: number, closers: string): number => {
   while (i < s.length && closers.includes(s[i])) i++
@@ -128,11 +139,28 @@ function trimEndSigns(s: string, closers: string): string {
   return s.slice(0, n)
 }
 
+/** A title without the signs round it, `*Lukla*`, and without those that close what stood in front, unless they were opened within it. */
+function tidy(title: string, closers: string): string {
+  let t = title.trim()
+  for (;;) {
+    const last = t.at(-1), was = t
+    if (last === undefined) return t
+    if (last === '*' || last === '_') {
+      const run = /[*_]+$/.exec(t.slice(-4))![0], inner = t.slice(run.length, -run.length)
+      if (inner && t.startsWith(run) && !inner.includes(run)) t = inner.trim()
+      else if (closers.includes(last) && (t.split(run).length - 1) % 2) t = t.slice(0, -run.length).trimEnd()
+    } else if ((last === ']' || last === ')') && closers.includes(last)) {
+      if (t.split(last).length > t.split(last === ']' ? '[' : '(').length) t = t.slice(0, -1).trimEnd()
+    } else if (closers.includes(last)) t = t.slice(0, -1).trimEnd()
+    if (t === was) return t
+  }
+}
+
 /** Where a heading's own reading ends: a date with what belongs to it, or "Day 3". */
 interface Reading { date: Span | null; dayN: number | null; dayRange: boolean; from: number; end: number; dateFrom: number; closers: string }
 
 /** The heading that `r` makes of the line, when what follows it allows one. `free`: at the start, or after a blank line or a sentence. */
-function headOf(p: Place, r: Reading, free: boolean): Head | null {
+function headOf(p: Place, r: Reading, free: boolean, labelled: boolean): Head | null {
   const { line, f, base } = p, s = f.s
   const own = (i: number): string => line.slice(base + f.at[i])
   const between = (a: number, b: number): string => line.slice(base + f.at[a], base + f.at[b])
@@ -142,13 +170,14 @@ function headOf(p: Place, r: Reading, free: boolean): Head | null {
   const we = weekdayEnd(f, i + w)
   if (we !== null) {
     const j = skip(/\)?/uy, s, we), k = skipClosers(s, j, r.closers)
-    if (k >= s.length || /^ ?[,:|·•–\-]/.test(s.slice(k, k + 2)) || readTime(f, skip(/[, ]*/uy, s, k), line.slice(base))) i = k
+    const inBrackets = s.slice(i, i + w).includes('(') && s[we] === ')'
+    if (inBrackets || k >= s.length || /^ ?[,:|·•–\-]/.test(s.slice(k, k + 2)) || readTime(f, skip(/[, ]*/uy, s, k), line.slice(base))) i = k
   }
   const range = r.dayRange ? between(r.from, r.end) : r.date?.range ? between(r.dateFrom, r.date.end) : ''
   const rangeFrom = r.dayRange ? r.from : r.dateFrom
   const head: Head = {
     date: r.date?.date ?? null, dayN: r.dayN, shown: r.date ? between(r.dateFrom, r.date.end) : '',
-    alone: false, chat: false, bracket: false, title: range, words: '', range,
+    alone: false, chat: false, bracket: false, title: range, words: '', range, rest: '',
   }
 
   const time = readTime(f, skip(/[ ,]*/uy, s, i), line.slice(base))
@@ -159,7 +188,7 @@ function headOf(p: Place, r: Reading, free: boolean): Head | null {
     const dash = time && /^\d/.test(s.slice(r.dateFrom)) && /^[\d/.\-–& ]+$/.test(s.slice(r.dateFrom, r.date.end)) ? skip(/ ?[–-]/uy, s, j) : j
     if (bracketed || dash > j) {
       const rest = own(bracketed ? (s[j] === ']' ? j + 1 : j) : dash).trim()
-      if (rest || time) return { ...head, chat: true, title: '', words: rest, range: '' }
+      if (rest || time) return { ...head, chat: true, title: '', words: rest, range: '', rest }
     }
   }
 
@@ -168,35 +197,58 @@ function headOf(p: Place, r: Reading, free: boolean): Head | null {
   const late = readTime(f, skip(/[ ,:|·•–-]*/uy, s, i), line.slice(base))
   if (nothing(i) || (late && nothing(late.end))) return { ...head, alone: true }
 
+  if (r.date && line.length <= TITLE_MAX && AUTHOR.test(trimEndSigns(own(i), r.closers))) {
+    const name = tidy(own(skip(/ ?[,|·–-]? ?/uy, s, i)), r.closers)
+    return { ...head, alone: true, title: labelled ? range : name, rest: name }
+  }
+
   // What stands between the date and the rest.
   const short = line.length <= TITLE_MAX && !ends(line)
+  // Right after "Day 3" a date is one whatever follows: the line is a heading by its "Day 3" already.
+  const sure = r.dayN !== null && r.date !== null
   let from: number
   const sign = skip(/ ?(?::(?!\d)|[–|·•]|[-.](?= ))/uy, s, i)
   if (sign > i) from = sign
   else {
     const j = skip(/ ?,? */uy, s, i)
-    if (j === i) return null
+    if (j === i && !sure) return null
     // Past quotes, brackets and pictures to the first letter or figure.
     const first = own(j).slice(0, 20).replace(/^(?:["'“‘«‹(¿¡*_[\s]|\p{Extended_Pictographic}|[\ufe0f\u200d\u{1f3fb}-\u{1f3ff}])+/u, '')
     const capital = /^[\p{Lu}\p{Lt}]/u.test(first)
     if (r.date?.stop && capital) from = j
+    else if (sure) {
+      from = skip(/[-–]?/uy, s, j)
+      // "Day 3 - 5 Nov was cold." is a sentence, which keeps its date.
+      if (/^ ?$/.test(s.slice(i, j)) && /^\p{Ll}/u.test(first) && ends(line)) return { ...head, title: '', words: own(r.dateFrom).trim(), rest: own(r.dateFrom).trim() }
+    }
     else if (/^\p{Lo}/u.test(first) && !time) {
-      if (!s.slice(i, j).includes(',') && !(r.date?.date.y != null && short)) return null
+      if (!s.slice(i, j).includes(',') && !(short && (r.date ? r.date.date.y !== null : free))) return null
       from = j
     } else if ((capital || time || /^\p{Nd}/u.test(first)) && (free || short)) from = j
     else return null
   }
-  from = skipClosers(s, from, r.closers)
-  const rest = trimEndSigns(own(from).trim(), r.closers)
-  if (rest.length <= TITLE_MAX && !ends(rest)) head.title = range ? trimEndSigns(line.slice(base + f.at[rangeFrom]), r.closers) : rest
+  // "**5 Nov:** Lukla", but not the signs that open the title.
+  const closed = skipClosers(s, from, r.closers)
+  if (closed >= s.length || s[closed] === ' ') from = closed
+  const rest = tidy(own(from), r.closers)
+  head.rest = rest
+  if (rest.length <= TITLE_MAX && !ends(rest)) head.title = range ? tidy(line.slice(base + f.at[rangeFrom]), r.closers) : rest
   else head.words = rest
   return head
 }
 
-/** Everything the start of a line can be read as, the best first, and the date it starts with, heading or not. */
-function startHeads(line: string, free: boolean): { heads: Head[]; date: RawDate | null } {
-  const base = FRONT.exec(line)![0].length
-  const f = fold(line.slice(base, base + HEAD_MAX))
+/** What a line's start can be read as, the best first; the date it starts with, heading or not; and whether that is a "Day 3". */
+interface Read { heads: Head[]; date: RawDate | null; day?: boolean }
+
+function startHeads(line: string, free: boolean, years: ReadonlySet<number>): Read {
+  let base = FRONT_OF_DATE.exec(line)![0].length
+  const num = skip(NUMBERED, line, base)
+  if (num > base) {
+    // "2. 4 Nov", but "4. 5 Nov" may be no date of its own: "3. Tag" is one.
+    const whole = fold(line.slice(base, base + HEAD_MAX), years), behind = fold(line.slice(num, num + HEAD_MAX), years)
+    if (!readSpan(whole, 0).length && !readDay(whole, 0).length && (readSpan(behind, 0).length || readDay(behind, 0).length)) base = num
+  }
+  const f = fold(line.slice(base, base + HEAD_MAX), years)
   // Only what was cut off at HEAD_MAX lies behind the last place; `own` reads on from there.
   f.at[f.at.length - 1] = Math.min(HEAD_MAX, line.length - base)
   if (skip(STARTS, f.s, 0) === 0) return { heads: [], date: null }
@@ -207,10 +259,11 @@ function startHeads(line: string, free: boolean): { heads: Head[]; date: RawDate
   let first: RawDate | null = null
 
   let i = skip(LABEL, s, 0)
+  const labelled = i > 0
   i = skip(ARTICLE, s, i)
   // A weekday is read first when a whole date follows: "mar. 5 nov." is a Tuesday, "Mar 5" is in March.
   const wd = readWeekday(f, i)
-  const after = wd === null ? i : skip(ARTICLE, s, wd)
+  const after = wd === null ? i : skip(THE, s, wd)
   const start = wd !== null && (readSpan(f, after).length || readDay(f, after).length) ? after : i
 
   for (const d of readDay(f, start)) {
@@ -220,27 +273,32 @@ function startHeads(line: string, free: boolean): { heads: Head[]; date: RawDate
     const at = skip(ARTICLE, s, w ?? open)
     for (const x of open > d.end ? readSpan(f, at) : []) {
       const c = `${closers}${s.slice(d.end, open).includes('(') ? ')' : ''}${s.slice(d.end, open).includes('[') ? ']' : ''}`
-      const h = headOf(p, { date: x, dayN: d.n, dayRange: d.range, from: start, end: x.end, dateFrom: at, closers: c }, free)
+      const h = headOf(p, { date: x, dayN: d.n, dayRange: d.range, from: start, end: x.end, dateFrom: at, closers: c }, free, labelled)
       if (h) out.push(h.chat ? { ...h, chat: false } : h)
     }
   }
   for (const d of readDay(f, start)) {
-    const h = headOf(p, { date: null, dayN: d.n, dayRange: d.range, from: start, end: d.end, dateFrom: start, closers }, free)
+    const h = headOf(p, { date: null, dayN: d.n, dayRange: d.range, from: start, end: d.end, dateFrom: start, closers }, free, labelled)
     if (h) out.push(h)
   }
   for (const x of out.length ? [] : readSpan(f, start)) {
     first = x.date
-    const h = headOf(p, { date: x, dayN: null, dayRange: false, from: start, end: x.end, dateFrom: start, closers }, free)
+    const h = headOf(p, { date: x, dayN: null, dayRange: false, from: start, end: x.end, dateFrom: start, closers }, free, labelled)
     if (h) out.push(h)
   }
+  if (out.length || first || !free || line.length > TITLE_MAX || ends(line)) return { heads: out, date: first }
+  // Something to point out: "Day 2 lukla", "4.11: Lukla", or a date after a word or two.
+  if (readDay(f, start).length) return { heads: out, date: null, day: true }
+  first = readLoose(f, start)
+  for (let k = 0, at = s.indexOf(' ') + 1; !first && k < 2 && at > 0; k++, at = s.indexOf(' ', at) + 1) first = readSpan(f, at)[0]?.date ?? null
   return { heads: out, date: first }
 }
 
 /** A date that ends a line: "Over the pass – 5 Nov 2024". */
-function endHead(line: string): Head | null {
+function endHead(line: string, years: ReadonlySet<number>): Head | null {
   if (line.length > TITLE_MAX || !/[\d\u0966-\u096f]/.test(line.slice(-24))) return null
   const base = FRONT.exec(line)![0].length
-  const f = fold(line.slice(base)), s = f.s
+  const f = fold(line.slice(base), years), s = f.s
   const closers = `])${closersOf(line.slice(0, base))}`
   for (let j = 1; j < s.length; j++) {
     if (!/[\p{L}\d]/u.test(s[j]) || /[\p{L}\p{M}\d./:]/u.test(s[j - 1])) continue
@@ -259,7 +317,7 @@ function endHead(line: string): Head | null {
       if (!title) continue
       return {
         date: x.date, dayN: null, shown: line.slice(base + f.at[j], base + f.at[x.end]), alone: false, chat: false, bracket: /[([]$/.test(left),
-        title: x.range ? trimEndSigns(line.slice(base), closersOf(line.slice(0, base))) : title, words: '', range: '',
+        title: x.range ? trimEndSigns(line.slice(base), closersOf(line.slice(0, base))) : title, words: '', range: '', rest: '',
       }
     }
   }
@@ -278,6 +336,7 @@ function calendar(trip: TripDay[], dates: RawDate[]): Calendar {
   const lone = dates.find((d) => d.y !== null)?.y ?? 2024
   const first = known[0] ?? null, last = known[known.length - 1] ?? null
   const off = (iso: string): number => (first === null || last === null ? 0 : iso < first ? dayNumber(first) - dayNumber(iso) : iso > last ? dayNumber(iso) - dayNumber(last) : 0)
+  const inBook = new Set(known)
   const seen = new Map<string, string | null>()
   const nearest = (d: RawDate, dayFirst: boolean): string | null => {
     if (d.y !== null) return isoOf(d, d.y, dayFirst)
@@ -289,7 +348,8 @@ function calendar(trip: TripDay[], dates: RawDate[]): Calendar {
     // Five years to each side hold a 29 February.
     for (let y = +first.slice(0, 4) - 5; y <= +last.slice(0, 4) + 5; y++) {
       const iso = isoOf(d, y, dayFirst)
-      if (iso && (best === null || off(iso) < off(best))) best = iso
+      // Of two years in a long trip, the one in which it is a day of the book.
+      if (iso && (best === null || off(iso) < off(best) || (off(iso) === off(best) && inBook.has(iso) && !inBook.has(best)))) best = iso
     }
     return best
   }
@@ -363,7 +423,14 @@ function runs(lines: string[], a: number, b: number, apart: (i: number) => boole
 // ——— Parts ———
 
 /** A line of words: where it stood in the text, and what it says. */
-interface Line { i: number; s: string; /** The rest of a heading line, or a chat message: never joined to another. */ own?: boolean }
+interface Line {
+  i: number
+  s: string
+  /** The rest of a heading line, or a chat message: never joined to another. */
+  own?: boolean
+  /** The rest of a heading line that was cut short: the next line goes on with it. */
+  cut?: boolean
+}
 
 interface Proto {
   start: number
@@ -386,7 +453,9 @@ export function splitDiary(text: string, trip: TripDay[], opts: SplitOptions = {
   const { join = true, joinedParts = new Set<string>(), cutAt = new Set<string>() } = opts
 
   // What each line can be read as.
-  const read = lines.map((l, i) => (l === '' ? { heads: [], date: null } : startHeads(l, i === 0 || lines[i - 1] === '' || ends(lines[i - 1]))))
+  const years = new Set(trip.flatMap((d) => (d.date ? [+d.date.slice(0, 4)] : [])))
+  if (!years.size) for (let y = 2005; y <= 2035; y++) years.add(y)
+  const read = lines.map((l, i): Read => (l === '' ? { heads: [], date: null } : startHeads(l, i === 0 || lines[i - 1] === '' || ends(lines[i - 1]), years)))
   const cal = calendar(trip, read.flatMap((r) => [...r.heads.map((h) => h.date), r.date]).filter((d) => d !== null))
   const near = (d: RawDate, dayFirst: boolean): boolean => {
     const iso = cal.iso(d, dayFirst)
@@ -402,7 +471,7 @@ export function splitDiary(text: string, trip: TripDay[], opts: SplitOptions = {
   let width = 0
   runs(lines, 0, lines.length, listed, (a, b) => {
     // A list of days is no paragraph, however even its lines.
-    for (let i = a + 1; i < b; i++) if (!maybe[i]) { width = Math.max(width, widthOf(lines, a, b)); break }
+    for (let i = a + 1; i < b; i++) if (!maybe[i]) { width = Math.max(width, widthOf(lines, a, b), maybe[a] ? widthOf(lines, a + 1, b) : 0); break }
   })
   runs(lines, 0, lines.length, (i) => listed(i) || maybe[i] !== null, (a, b) => { width = Math.max(width, widthOf(lines, maybe[a] ? a + 1 : a, b)) })
 
@@ -412,13 +481,15 @@ export function splitDiary(text: string, trip: TripDay[], opts: SplitOptions = {
   const anyStart = maybe.some((h) => h !== null)
   lines.forEach((l, i) => {
     if (l === '' || maybe[i] || (i > 0 && lines[i - 1] !== '')) return
-    const h = endHead(l)
+    const h = endHead(l, years)
     if (h && (h.date!.y !== null || h.bracket || !anyStart) && holds(h, EITHER)) { read[i].heads = [h]; maybe[i] = h }
   })
   const order = settleOrder(maybe.filter((h, i): h is Head => h !== null && !joinedParts.has(lineId(i))), cal)
   const orders = opts.dayFirst !== undefined && order.ask ? [opts.dayFirst] : order.ask ? EITHER : [order.dayFirst]
   const heads = read.map((r) => r.heads.find((h) => holds(h, orders)) ?? null)
-  const protos = protosOf(lines, heads)
+  // A heading line that had no room for the next word ends in the middle of a sentence.
+  const goesOn = (i: number): boolean => i + 1 < lines.length && lines[i + 1] !== '' && !heads[i + 1] && !listed(i + 1) && noRoom(lines[i], lines[i + 1], width)
+  const protos = protosOf(lines, heads, goesOn)
 
   // 4. Neighbours of one date without titles are one. (3., joining lines, waits until the person's changes are in.)
   const dated = (h: Head | null): string | null => (h?.date ? cal.iso(h.date, orders[0]) : null)
@@ -467,8 +538,8 @@ export function splitDiary(text: string, trip: TripDay[], opts: SplitOptions = {
     if (body.length === 0) { body.push({ i: g.i, s: title || g.heading.replaceAll('\n', ' ') }); title = '' }
     const waits = orders.length > 1 && g.head?.date && 'a' in g.head.date && g.head.date.a !== g.head.date.b
     const hint = body.find(({ i }) => {
-      const d = read[i].date
-      return d !== null && heads[i] === null && !dismissed.has(i) && orders.some((o) => near(d, o))
+      const { date: d, day } = read[i]
+      return heads[i] === null && !dismissed.has(i) && (day || (d !== null && orders.some((o) => near(d, o))))
     })
     return {
       id: lineId(g.i), heading: g.heading, title, text: body.map((l) => l.s).join('\n'),
@@ -487,7 +558,7 @@ function pushAll<T>(to: T[], more: readonly T[]): T[] {
 }
 
 /** The parts as the headings divide them, titles above lone dates and headings of two lines put together. */
-function protosOf(lines: string[], heads: (Head | null)[]): Proto[] {
+function protosOf(lines: string[], heads: (Head | null)[], goesOn: (i: number) => boolean): Proto[] {
   const above = titlesAbove(lines, heads)
   const out: Proto[] = []
   let cur: Proto = { start: 0, head: null, heading: '', title: '', content: [], raw: [] }
@@ -523,10 +594,13 @@ function protosOf(lines: string[], heads: (Head | null)[]): Proto[] {
         i++
       }
     }
+    // What was cut short is no title but the start of the words; a range keeps its days in the title.
+    const cut = !head.alone && !head.chat && head.rest !== '' && goesOn(i)
+    if (cut) title = head.range
     const raw = lines.slice(start, i + 1).map((s, k) => ({ i: start + k, s }))
     cur = {
       start, head, heading: raw.map((l) => l.s).filter(Boolean).join('\n'), title,
-      content: head.words ? [{ i: start, s: head.words, own: true }] : [], raw,
+      content: cut ? [{ i: start, s: head.rest, own: true, cut: true }] : head.words ? [{ i: start, s: head.words, own: true }] : [], raw,
     }
   }
   close()
@@ -536,7 +610,7 @@ function protosOf(lines: string[], heads: (Head | null)[]): Proto[] {
 /** Titles on the line above a lone date, the usual shape of a blog: the title's line to the date's. */
 function titlesAbove(lines: string[], heads: (Head | null)[]): Map<number, number> {
   const out = new Map<number, number>()
-  const isTitle = (k: number): boolean => k >= 0 && lines[k] !== '' && !heads[k] && lines[k].length <= TITLE_MAX && !ends(lines[k])
+  const isTitle = (k: number, ending: (s: string) => boolean): boolean => k >= 0 && lines[k] !== '' && !heads[k] && lines[k].length <= TITLE_MAX && !ending(lines[k])
     && (k === 0 || lines[k - 1] === '') && /[\p{L}\p{N}]/u.test(lines[k])
   // Whether taking line `k` away leaves words, or a title, to the heading before it; without that they are its own.
   let last = -1, words = false
@@ -550,8 +624,8 @@ function titlesAbove(lines: string[], heads: (Head | null)[]): Map<number, numbe
   let every = true
   heads.forEach((h, i) => {
     if (!h || !h.alone || h.chat || h.date === null) return
-    if (isTitle(i - 1)) { if (!bare[i - 1]) direct.push(i); else every = false }
-    else if (i > 1 && lines[i - 1] === '' && isTitle(i - 2)) {
+    if (isTitle(i - 1, stops)) { if (!bare[i - 1]) direct.push(i); else every = false }
+    else if (i > 1 && lines[i - 1] === '' && isTitle(i - 2, ends)) {
       if (!bare[i - 2]) over.push(i)
       else every = false
     } else every = false
@@ -576,21 +650,23 @@ function joinLines(content: Line[], width: number, join: boolean, listed: (i: nu
     done = b
   })
   while (done < content.length) out.push(content[done++])
+  if (content[0]?.cut && out.length > 1) {
+    cut = true
+    if (join) out.splice(0, 2, { i: out[0].i, s: `${out[0].s} ${out[1].s}` })
+  }
   return { lines: out, cut }
 }
 
-/** What day 1 of the diary is by the parts with both a date and "Day 3": what most of them say. */
+/** What day 1 of the diary is by the parts with both a date and "Day 3", when they all say the same. */
 function dayOneOf(parts: DiaryPart[]): string | null {
-  const votes = new Map<string, number>()
-  let all = 0
+  let one: string | null = null
   for (const p of parts) {
     if (!p.date || p.dayN === null) continue
     const iso = new Date((dayNumber(p.date) - p.dayN + 1) * 86_400_000).toISOString().slice(0, 10)
-    votes.set(iso, (votes.get(iso) ?? 0) + 1)
-    all++
+    if (one !== null && iso !== one) return null
+    one = iso
   }
-  for (const [iso, n] of votes) if (n * 2 > all) return iso
-  return null
+  return one
 }
 
 /** The paragraphs of a part, one for each line that holds words, with the ids that `cutAt` takes. */

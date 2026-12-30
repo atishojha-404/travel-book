@@ -23,6 +23,18 @@ test('someone new meets the landing page once, and is in the app with one press'
   await page.reload(); await expect(start(page)).toBeVisible()
 })
 
+test('a shared link has words and a picture', async ({ page, request }) => {
+  await page.goto('./')
+  const said = (name: string) => page.locator(`meta[property="${name}"], meta[name="${name}"]`).getAttribute('content')
+  expect(await page.title()).toBe('Travel Book')
+  expect(await said('description')).toContain('your photos never leave your device')
+  expect(await said('og:title')).toContain('Travel Book')
+  expect(await said('og:image')).toMatch(/^https:\/\/.+\/preview\.png$/)
+  const picture = await (await request.get('./preview.png')).body()
+  expect(picture.length).toBeLessThan(100_000)
+  expect([picture.readUInt32BE(16), picture.readUInt32BE(20)]).toEqual([1200, 630])
+})
+
 test('someone with only the book of a folder here never sees it', async ({ page }) => {
   await page.goto('./#start'); await expect(start(page)).toBeVisible()
   expect(new URL(page.url()).hash).toBe('')

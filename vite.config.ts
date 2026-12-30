@@ -24,11 +24,15 @@ const contentSecurityPolicy = (): Plugin => ({
   transformIndexHtml: () => [{ tag: 'meta', attrs: { 'http-equiv': 'Content-Security-Policy', content: CSP }, injectTo: 'head-prepend' }],
 })
 
+/** Sites that show a shared link want full addresses. SITE_URL is where the site is published, with a slash at the end. */
+const SITE_URL = process.env.SITE_URL || 'https://atishojha-404.github.io/travel-book/'
+const siteUrl = (): Plugin => ({ name: 'travel-book-site-url', transformIndexHtml: (html) => html.replaceAll('%SITE_URL%', SITE_URL) })
+
 // base './' (relative) works at the site root and under a GitHub Pages sub-path alike; VITE_BASE can
 // override it (the Pages workflow sets /<repo>/) and the sub-path e2e uses it.
 export default defineConfig({
   base: process.env.VITE_BASE || './',
-  plugins: [react(), contentSecurityPolicy(), offlineRelease()],
+  plugins: [react(), contentSecurityPolicy(), siteUrl(), offlineRelease()],
   // ES-module workers so the thumbnail worker can lazy-load the HEIC decoder (code splitting).
   worker: { format: 'es' },
   // harfbuzzjs initialises its WASM with a top-level await (ES2022) and finds harfbuzz.wasm next to

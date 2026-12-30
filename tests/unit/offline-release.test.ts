@@ -25,8 +25,8 @@ it('names each folder after what is in it, so that a change gives it another add
   expect(publicFolders(dir).fonts).not.toBe(two.fonts)
 })
 
-it('lists every file but the worker, the page without its name, with what it takes to download', () => {
-  put('index.html', 'page'); put('sw.js', 'worker'); put('assets/a.js', 'a'.repeat(5000)); put('p/x.jpg', Buffer.from([1, 2, 3]))
+it('lists every file but the worker and the picture for shared links, the page without its name, with what it takes to download', () => {
+  put('index.html', 'page'); put('preview.png', 'for other sites'); put('sw.js', 'worker'); put('assets/a.js', 'a'.repeat(5000)); put('p/x.jpg', Buffer.from([1, 2, 3]))
   const files = listFiles(dir)
   expect(files.map((f) => f[0])).toEqual(['', 'assets/a.js', 'p/x.jpg'])
   expect(files[0]).toEqual(['', 4, sha('page')])

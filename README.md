@@ -10,6 +10,9 @@ account to make, and your photos are never uploaded.
 
 ## What it does
 
+New visitors first meet a page with a book in 3D that opens and turns its pages as they scroll. Whoever has used the app
+in that browser, or has it installed, gets the start screen at once; so does everyone at an address that ends in `#start`.
+
 - **Picks your best photos.** Open the trip folder and the app suggests the strongest shots:
   sharp, well exposed, with near-duplicates left out. You can change any choice,
   and fix a camera whose clock was wrong.
@@ -239,13 +242,21 @@ Built with React, TypeScript and Vite. How the code is laid out:
   photos, copying friends' photos, saving, and the background workers that make thumbnails and PDFs.
 - `src/ui`: the React screens. Each page is drawn once on screen (`src/ui/render`) and once in
   the PDF (`src/core/pdf`) from the same description, so the two match.
-- `scripts/`: the generators for the watercolour and old-map paper textures and the app's icons, and the part of the
+- `scripts/`: the generators for the watercolour and old-map paper textures, the app's icons and the picture shown with a
+  shared link, and the part of the
   build that makes the app open without internet.
 - Design notes for each feature are in `docs/superpowers/specs/`.
 
 `tests/fixtures/make-trip.ts` regenerates the synthetic fixture trip. The e2e suite also builds
 the site with `VITE_BASE=/travel-book/` and runs the whole journey from that sub-path, as GitHub
 Pages serves it.
+
+### The landing page
+
+`src/ui/landing/` is the page, `src/ui/firstScreen.ts` decides who gets it, and `src/ui/Entry.tsx` loads the app behind
+it as a part of its own: keep what these import small. The author's name and website are in
+`src/ui/landing/author.ts`. After a change to the look of its first view, run `npm run build` and `npm run make-preview`
+to renew `public/preview.png`. A copy published elsewhere sets `SITE_URL` to its full address, with a slash at the end.
 
 ### Opening without internet
 

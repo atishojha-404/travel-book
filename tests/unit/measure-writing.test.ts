@@ -203,29 +203,43 @@ describe('loading the fonts', () => {
 })
 
 describe('a change to letters whose font is still on its way', () => {
-  const inBold = () => { const b = book(); return { ...b, pages: b.pages.map((p) => (p.id === 'd1' ? { ...p, elements: [answer('kalam', { bold: true })] } : p)) } }
+  const set = (over: object) => (b: Book) => ({ ...b, pages: b.pages.map((p) => (p.id === 'd1' ? { ...p, elements: [answer('kalam', over)] } : p)) })
+  const plain = set({}), bold = set({ bold: true }), b = plain(book())
   const settled = () => new Promise((done) => setTimeout(done))
-  test('waits for it, however long, and those after it wait their turn', async () => {
+  test('waits for it, and those after it wait their turn', async () => {
     let there = false, come!: () => void
     const loaded = (css: string) => there || !css.startsWith('700')
     browser({ loaded }).load.mockImplementation((css: string) => new Promise<void>((done) => { if (loaded(css)) done(); else come = () => { there = true; done() } }))
     const did: string[] = []
-    ui.withItsFonts(inBold(), () => did.push(ui.writingMeasure(inBold()).lineHeight === undefined ? 'measured' : 'guessed'))
-    ui.withItsFonts(book(), () => did.push('next'))
+    ui.withItsFonts(b, bold, () => did.push(ui.writingMeasure(bold(b)).lineHeight === undefined ? 'measured' : 'guessed'))
+    ui.withItsFonts(b, plain, () => did.push('next'))
     await settled()
     expect(did).toEqual([])
     come()
     await vi.waitFor(() => expect(did).toEqual(['measured', 'next']))
-    ui.withItsFonts(book(), () => did.push('at once'))
+    ui.withItsFonts(b, bold, () => did.push('at once'))
     expect(did).toHaveLength(3)
   })
   test('is made all the same when it fails to load, and at once without fonts to ask for', async () => {
     let done = 0
-    ui.withItsFonts(inBold(), () => done++)
+    ui.withItsFonts(b, bold, () => done++)
     expect(done).toBe(1)
     browser({ loaded: () => false }).load.mockRejectedValue(new Error('no'))
-    ui.withItsFonts(inBold(), () => done++)
+    ui.withItsFonts(b, bold, () => done++)
+    expect(done).toBe(1)
     await vi.waitFor(() => expect(done).toBe(2))
+  })
+  test('is made after a while when nothing comes, however many wait', async () => {
+    vi.useFakeTimers()
+    try {
+      browser({ loaded: () => false }).load.mockReturnValue(new Promise(() => {}))
+      const did: number[] = []
+      for (const i of [1, 2, 3]) ui.withItsFonts(b, set({ bold: true, sizePt: 12 + i }), () => did.push(i))
+      await vi.advanceTimersByTimeAsync(1000)
+      expect(did).toEqual([])
+      await vi.advanceTimersByTimeAsync(5000)
+      expect(did).toEqual([1, 2, 3])
+    } finally { vi.useRealTimers() }
   })
   test('is rare: both weights are fetched before they are chosen', () => {
     const made = browser()

@@ -10,7 +10,7 @@ import type { MediaItem } from '../../core/media'
 import { moveElements } from '../../core/arrange'
 import type { Clip } from '../../core/clipboard'
 import { isPanoramaHalf } from '../../core/layout/panorama'
-import { addElement, addUserSticker, canDeletePage, deletePage, insertPageAfter, setPagePaper, setPhoto, setTextLook, type ApplyOptions, type Op } from '../../core/ops'
+import { addElement, addUserSticker, canDeletePage, deletePage, insertPageAfter, setPagePaper, setPhoto, toggleTextLook, type ApplyOptions, type Op } from '../../core/ops'
 import type { CoverSide } from '../../core/layout/coverLayout'
 import { photoForPage } from '../../core/layout/diary'
 import { SPECIAL_LABEL, insertSpecial, specialDisabled, specialHint, type SpecialKind } from '../../core/layout/specialPages'
@@ -28,7 +28,7 @@ import { Drawer } from '../kit'
 import { AssetContext, type AssetSource } from '../assets'
 import { STYLES, coverChoice, pickTapeColor, roleDefault, sizeFactor } from '../../core/styles'
 import { installFonts } from '../render/fonts'
-import { TOO_MANY_PAGES, loadWritingFonts, relaid, withItsFonts, writingMeasure } from '../measureWriting'
+import { TOO_MANY_PAGES, changesLetters, loadWritingFonts, relaid, withItsFonts, writingMeasure } from '../measureWriting'
 import { ensurePieceFonts } from '../render/pieceFonts'
 import { isFinger, useTouch } from '../touch'
 import { useStickerManifest, type StickerDef } from '../stickers'
@@ -312,7 +312,7 @@ export function Editor({ clip: givenClip, onClip, diary: givenDiary, assets, sca
           e.preventDefault()
           if (e.repeat || isDragging()) return
           if (look === 'bold' && el.font === 'amatic') say(ALWAYS_BOLD)
-          else changeLetters(el.id, (pageId) => setTextLook(pageId, el.id, { [look]: !el[look] }))
+          else changeLetters(el.id, (pageId) => toggleTextLook(pageId, el.id, look))
           return
         }
       }
@@ -462,8 +462,8 @@ export function Editor({ clip: givenClip, onClip, diary: givenDiary, assets, sca
 
   // The prompt line or answer whose words are being typed, on its page, in the Inspector or in the drawer: the key that
   // makes one undo step of it all, and the book as it was. Its page is laid out when that ends, not under the person's
-  // hands, so new letters meanwhile leave it `loose`.
-  const typed = useRef<{ elId: string; key: string; start: Book; loose?: boolean } | null>(null)
+  // hands, so new letters meanwhile leave it `loose`. `laid`: the book as Ctrl/Cmd+Enter laid it out meanwhile.
+  const typed = useRef<{ elId: string; key: string; start: Book; laid?: Book; loose?: boolean } | null>(null)
   function onTyping(elId: string, key: string, on: boolean) {
     if (on) { typed.current = { elId, key, start: book }; return }
     if (typed.current?.key !== key) return // the next has begun
@@ -474,15 +474,19 @@ export function Editor({ clip: givenClip, onClip, diary: givenDiary, assets, sca
   /** Changes how a text looks. With other letters writing takes other room, and is laid out again. */
   function changeLetters(elId: string, change: (pageId: string) => Op) {
     const op: Op = (b) => { const at = findElement(b, elId); return at ? change(at.pageId)(b) : b }
-    withItsFonts(op(book), () => {
-      const w = typed.current?.elId === elId ? typed.current : null
+    const typing = () => (typed.current?.elId === elId ? typed.current : null), then = typing()
+    const make = () => {
+      const w = typing(), step = w ?? then // the typing may have ended while the font was on its way; it is one step with it all the same
       applyTo(elId, (b) => {
         const laid = relaid(op, () => say(TOO_MANY_PAGES))(b)
         if (!w || laid === b) return laid
         w.loose = true
         return op(b)
-      }, w ? { mergeKey: w.key, gesture: true } : undefined)
-    })
+      }, step ? { mergeKey: step.key, gesture: true } : undefined)
+    }
+    // Other texts, and a slant or an alignment, have nothing to wait for.
+    if (changesLetters(book, op)) withItsFonts(book, op, make, then?.start)
+    else make()
   }
 
   /** Ends typing in an answer with its words, or `null` where they were not changed; without a value it only lays out what new letters left loose. */
@@ -490,15 +494,18 @@ export function Editor({ clip: givenClip, onClip, diary: givenDiary, assets, sca
     const w = typed.current?.elId === elId ? typed.current : null, loose = !!w?.loose
     if (w) w.loose = false
     const textIn = (b: Book) => b.pages.flatMap((p) => p.elements).find((e) => e.id === elId && e.type === 'text')
+    let laid: Book | undefined
     applyTo(elId, (b) => {
       const at = findElement(b, elId), now = textIn(b), was = w && textIn(w.start)
       if (!at) return b
       // A drawer stores the words as they are typed; typed and taken back, they are as they were.
       const asItWas = value == null || (now?.type === 'text' && was?.type === 'text' && value === now.text && value === was.text)
       let out = value === undefined ? b : finishAnswer(at.pageId, elId, asItWas ? null : value, writingMeasure(b))(b)
-      if (w && loose && asItWas) out = relayWriting(w.start, writingMeasure(out))(out)
+      if (w && loose && asItWas) out = relayWriting(w.laid ?? w.start, writingMeasure(out))(out)
+      laid = out
       return w && asItWas && out !== w.start && (loose || value != null) && sameBook(out, w.start) ? w.start : out // no undo step
     }, opts ?? (w ? { mergeKey: w.key, gesture: true } : undefined))
+    if (w) w.laid = laid
   }
 
   function photoChosen(photoId: string) {

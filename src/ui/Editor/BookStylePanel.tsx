@@ -141,14 +141,16 @@ export function BookStylePanel({ onClose, returnFocusTo, items, at = null, inVie
   // A style or cover change keeps the book as a version first, throttled (in the provider, so closing the panel does
   // not restart it). Choosing what is already in use changes nothing worth keeping.
   const restyle = (op: Op, opts?: ApplyOptions) => {
-    const next = op(book)
-    if (next === book) return
-    void keepVersion('before-style', undefined, { throttleMs: STYLE_VERSION_MS })
-    apply((b) => (b === book ? next : op(b)), opts)
+    // On the book as it is by then: a style may have waited for its font.
+    apply((b) => {
+      const next = op(b)
+      if (next !== b) void keepVersion('before-style', undefined, { throttleMs: STYLE_VERSION_MS })
+      return next
+    }, opts)
   }
   // Another style's letters take more room or less, so writing is laid out anew with them.
   const [tooMany, setTooMany] = useState(false)
-  const chooseStyle = (id: StyleId) => { setTooMany(false); withItsFonts(applyStyle(id)(book), () => restyle(relaid(applyStyle(id), () => setTooMany(true)))) }
+  const chooseStyle = (id: StyleId) => { setTooMany(false); withItsFonts(book, applyStyle(id), () => restyle(relaid(applyStyle(id), () => setTooMany(true)))) }
   useEffect(() => loadFontsToChoose(), [])
   const [clearOf, keepClearOf] = useClearOf(inView)
   // Beside the page, wherever it is: in a book with an odd number of pages the back is a right-hand page.
@@ -333,7 +335,7 @@ function useLooks(items: MediaItem[]) {
     if ('message' in c) { setMessage(c.message); return }
     // Not awaited: the provider has already taken the current book, and a slow store must not hold this up.
     const look = applyLook(c.look, { pageSize: false, items })
-    withItsFonts(look(book), () => {
+    withItsFonts(book, look, () => {
       void keepVersion('before-look')
       let tooMany = false
       apply(relaid(look, () => { tooMany = true }))

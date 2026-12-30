@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 // Writing laid out again after a change that is not made on the page: typed in a phone's drawer, or set in other letters.
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react'
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { newBook, type Book, type Element, type Page } from '../../src/core/model'
-import { addWriting, findElement, writingPagesOf, writtenAnswers } from '../../src/core/prompts'
+import { addWriting, findElement, relayWriting, writingPagesOf, writtenAnswers } from '../../src/core/prompts'
 import { pageSide } from '../../src/core/layout/spreads'
 import { safeBox } from '../../src/core/units'
 import { guess } from '../../src/core/writingFit'
@@ -11,6 +11,7 @@ import { ArrangementContext, type Arrangement } from '../../src/ui/arrangement'
 import type { AssetSource } from '../../src/ui/assets'
 import { Editor } from '../../src/ui/Editor/Editor'
 import { BookProvider, useBook } from '../../src/ui/useBook'
+import { updateElement } from '../../src/core/ops'
 
 afterEach(cleanup)
 type TextEl = Extract<Element, { type: 'text' }>
@@ -47,7 +48,7 @@ function setup(book: Book, at: Arrangement, pick?: (e: TextEl) => boolean) {
       </BookProvider>
     </ArrangementContext.Provider>,
   )
-  return { book: () => api.book, undo: () => act(() => api.undo()), canUndo: () => api.canUndo }
+  return { book: () => api.book, undo: () => act(() => api.undo()), redo: () => act(() => api.redo()), apply: (op: Parameters<typeof api.apply>[0]) => act(() => api.apply(op)), canUndo: () => api.canUndo, canRedo: () => api.canRedo }
 }
 
 describe('typing in the Edit text drawer of a phone', () => {
@@ -226,6 +227,24 @@ describe('other letters while the words are being typed', () => {
     expect(s.book()).toBe(b)
   })
 
+  it('in the panel, letters changed back after Ctrl + Enter are laid out too', () => {
+    const start = LONG(), el = answers(start)[0], page = writingPagesOf(start, 1)[0]
+    const b = relayWriting(start)(updateElement(page.id, el.id, { bold: true })(start)), was = answers(b)[0]
+    const s = setup(b, LAPTOP, (e) => e.id === el.id)
+    const field = inspector().getByRole('textbox', { name: 'Text' })
+    act(() => field.focus())
+    bold(field)
+    fireEvent.change(field, { target: { value: `${was.text} ${say(500)}` } })
+    fireEvent.keyDown(field, { key: 'Enter', ctrlKey: true })
+    bold(field)
+    act(() => field.blur())
+    expect(answers(s.book())[0].bold).toBe(true)
+    wellLaid(s.book())
+    s.undo()
+    expect(s.canUndo()).toBe(false)
+    expect(s.book()).toBe(b)
+  })
+
   it('in the panel, Ctrl + Enter lays out and the field goes on with the words of this page', () => {
     const b = LONG(), el = answers(b)[0], s = setup(b, LAPTOP, (e) => e.id === el.id)
     const field = inspector().getByRole('textbox', { name: 'Text' })
@@ -307,4 +326,115 @@ describe('a book with no room for more pages', () => {
     expect(panel.getByText(SAID).getAttribute('role')).toBe('status')
     expect(s.canUndo()).toBe(false)
   }, 60_000)
+})
+
+describe('while a font is still on its way', () => {
+  let come!: () => void
+  /** The fonts `late` names are asked for, and there once `come` was called. */
+  function fonts(late: (css: string) => boolean) {
+    let there = false
+    const wait = new Promise<void>((done) => { come = () => { there = true; done() } })
+    Object.defineProperty(document, 'fonts', { configurable: true, value: { check: (css: string) => there || !late(css), load: async (css: string) => { if (late(css)) await wait } } })
+  }
+  const arrive = () => act(async () => { come(); await new Promise((done) => setTimeout(done)) })
+  const BOLD = (css: string) => css.startsWith('700')
+  beforeEach(() => fonts(BOLD))
+  afterEach(() => { come(); delete (document as { fonts?: unknown }).fonts })
+
+  const inspector = () => within(screen.getByRole('complementary', { name: 'Inspector' }))
+  const press = (name: string) => fireEvent.click(inspector().getByRole('button', { name }))
+  const key = (on: HTMLElement | Window = window) => fireEvent.keyDown(on as HTMLElement, { key: 'b', code: 'KeyB', ctrlKey: true })
+  const find = (b: Book, id: string) => b.pages.flatMap((p) => p.elements).find((e): e is TextEl => e.id === id && e.type === 'text')!
+  const diary = () => addWriting([{ day: 1, line: 'Morning', text: 'Eggs.' }, { day: 1, line: '', text: 'We slept.' }])(empty())
+  const eggs = (e: TextEl) => e.text === 'Eggs.'
+  const idOf = (b: Book) => writingPagesOf(b, 1).flatMap(texts).find(eggs)!.id
+  const style = (...names: string[]) => {
+    fireEvent.click(screen.getByRole('button', { name: 'Book style' }))
+    for (const name of names) fireEvent.click(within(screen.getByRole('dialog', { name: 'Book style' })).getByRole('button', { name }))
+  }
+
+  it('what gives writing no other letters is done at once', () => {
+    fonts(() => true)
+    const b = diary(), id = idOf(b), plain = { ...find(b, id), id: 'plain' }
+    delete plain.role; delete plain.block
+    const both = { ...b, pages: b.pages.map((p) => (p.id === writingPagesOf(b, 1)[0].id ? { ...p, elements: [...p.elements, plain] } : p)) }
+    let s = setup(both, LAPTOP, (e) => e.id === 'plain')
+    press('Italic'); press('Bold')
+    fireEvent.change(inspector().getByRole('combobox', { name: 'Font' }), { target: { value: 'nunito' } })
+    expect(find(s.book(), 'plain')).toMatchObject({ italic: true, bold: true, font: 'nunito' })
+    cleanup()
+    s = setup(b, LAPTOP, eggs)
+    press('Italic')
+    expect(find(s.book(), id).italic).toBe(true)
+    cleanup()
+    s = setup(empty(), LAPTOP)
+    style('Vintage')
+    expect(s.book().theme).toBe('vintage')
+  })
+
+  it('the style pressed last is the one the book gets', async () => {
+    fonts((css) => css.includes('Special'))
+    const b = diary(), s = setup(b, LAPTOP)
+    style('Vintage', 'Diary')
+    expect(s.book()).toBe(b)
+    await arrive()
+    expect(s.book().theme).toBe('diary')
+  })
+
+  it.each([['by the button', () => press('Bold')], ['by its key', () => { key() }]])('Bold pressed twice %s is not bold', async (_, bold) => {
+    const b = diary(), s = setup(b, LAPTOP, eggs)
+    bold(); bold()
+    await arrive()
+    expect(find(s.book(), idOf(b)).bold).toBeUndefined()
+    bold()
+    expect(find(s.book(), idOf(b)).bold).toBe(true)
+  })
+
+  /** Types in the answer on its page, with Ctrl + B in the middle, and leaves it. */
+  function typeWithBold(id: string) {
+    const el = document.querySelector<HTMLElement>(`[data-id="${id}"]`)!
+    fireEvent.doubleClick(el)
+    const field = within(el).getByRole('textbox')
+    fireEvent.change(field, { target: { value: 'Eggs. ONE' } })
+    key(field)
+    fireEvent.change(field, { target: { value: 'Eggs. ONETWO' } })
+    fireEvent.blur(field)
+  }
+  it('words and the bold that comes after them are one undo step', async () => {
+    const b = diary(), id = idOf(b), s = setup(b, LAPTOP, eggs)
+    typeWithBold(id)
+    expect(find(s.book(), id)).toMatchObject({ text: 'Eggs. ONETWO' })
+    await arrive()
+    expect(find(s.book(), id)).toMatchObject({ text: 'Eggs. ONETWO', bold: true })
+    s.undo()
+    expect(s.book()).toBe(b)
+    expect(s.canUndo()).toBe(false)
+  })
+  it('Undo takes both back before the font has come, and Redo is there', async () => {
+    const b = diary(), id = idOf(b), s = setup(b, LAPTOP, eggs)
+    typeWithBold(id)
+    s.undo()
+    await arrive()
+    expect(s.book()).toBe(b)
+    expect(s.canRedo()).toBe(true)
+    s.redo()
+    expect(find(s.book(), id).text).toBe('Eggs. ONETWO')
+  })
+  it('Undo takes back what was done last: the Bold that waits, or an edit made since', async () => {
+    const b = diary(), id = idOf(b), s = setup(b, LAPTOP, eggs), page = findElement(b, id)!.pageId
+    const recolour = updateElement(page, id, { color: '#ff0000' })
+    s.apply(recolour)
+    const red = s.book()
+    press('Bold')
+    s.undo()
+    await arrive()
+    expect(s.book()).toBe(red)
+    fonts(BOLD)
+    press('Bold')
+    s.apply(updateElement(page, id, { color: '#00ff00' }))
+    s.undo()
+    expect(s.book()).toBe(red)
+    await arrive()
+    expect(find(s.book(), id)).toMatchObject({ color: '#ff0000', bold: true })
+  })
 })

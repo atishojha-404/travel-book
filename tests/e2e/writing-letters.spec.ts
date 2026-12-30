@@ -176,3 +176,78 @@ test('an answer that Bold moves to another page stays selected', async ({ page }
   await expect(inspector(page).getByRole('textbox', { name: 'Text' })).toHaveValue(/^river0 /)
   expect(moved(await save(page, info))).toEqual([false, true])
 })
+
+/** Holds the fonts back until the function it gives is called. */
+async function late(page: Page, font: string) {
+  let come!: () => void
+  const there = new Promise<void>((done) => { come = done })
+  await page.route(`**/${font}*`, async (route) => { await there; await route.continue() })
+  return come
+}
+
+test('words and a Bold whose font comes after them are one undo step', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const come = await late(page, 'Kalam-Bold')
+  await start(page, info, LONG)
+  const before = await save(page, info)
+  await written(page, 'river0 ').dblclick()
+  await page.keyboard.press('Control+End')
+  await page.keyboard.type(' ONE')
+  await page.keyboard.press('Control+b')
+  await page.keyboard.type('TWO')
+  await leave(page.locator('[data-testid=el] textarea'))
+  const bold = inspector(page).getByRole('button', { name: 'Bold' })
+  await expect(bold).toHaveAttribute('aria-pressed', 'false')
+  come()
+  await expect(bold).toHaveAttribute('aria-pressed', 'true')
+  expect(all(await save(page, info))).toContain('ONETWO')
+  await undo(page)
+  expect((await save(page, info)).pages).toEqual(before.pages)
+})
+
+test('Bold pressed twice before its font has come leaves the answer as it was', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const come = await late(page, 'Kalam-Bold')
+  await start(page, info, LONG)
+  const before = laid(await save(page, info))
+  await written(page, 'river0 ').click()
+  const bold = inspector(page).getByRole('button', { name: 'Bold' })
+  await bold.click()
+  await bold.click()
+  come()
+  await page.waitForFunction(() => document.fonts.check("700 20px 'Kalam'"))
+  await page.waitForTimeout(300)
+  await expect(bold).toHaveAttribute('aria-pressed', 'false')
+  expect(laid(await save(page, info)).flat().some((e) => e.bold)).toBe(false)
+  expect(laid(await save(page, info))[0][0]).toEqual(before[0][0])
+})
+
+test('a font that never comes holds up no plain text, and Bold for an answer only for a while', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await page.route('**/Kalam-*', () => {}) // no answer
+  await start(page, info, '5 Nov 2024: One\nEggs first.')
+  await written(page, 'Eggs first.').click()
+  const bold = inspector(page).getByRole('button', { name: 'Bold' }), italic = inspector(page).getByRole('button', { name: 'Italic' })
+  await italic.click()
+  await expect(italic).toHaveAttribute('aria-pressed', 'true', { timeout: 1000 })
+  await bold.click()
+  await expect(bold).toHaveAttribute('aria-pressed', 'true', { timeout: 8000 })
+  await page.getByRole('button', { name: 'Add text' }).click()
+  await expect(bold).toHaveAttribute('aria-pressed', 'false')
+  await bold.click()
+  await expect(bold).toHaveAttribute('aria-pressed', 'true', { timeout: 1000 })
+})
+
+test('the style pressed last is the one the book gets, however late the first one\'s font', async ({ page }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  const come = await late(page, 'SpecialElite')
+  await start(page, info, '5 Nov 2024: One\nEggs first.')
+  await page.getByRole('button', { name: 'Book style' }).click()
+  const panel = page.getByRole('dialog', { name: 'Book style' })
+  await panel.getByRole('button', { name: 'Vintage' }).click()
+  await panel.getByRole('button', { name: 'Diary' }).click()
+  come()
+  await page.waitForFunction(() => document.fonts.check("20px 'Special Elite'"))
+  await page.waitForTimeout(300)
+  await expect(panel.getByRole('button', { name: 'Diary' })).toHaveAttribute('aria-pressed', 'true')
+})

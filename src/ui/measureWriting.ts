@@ -4,7 +4,7 @@
 import { graphemes } from '../core/graphemes'
 import type { Book, Element, FontId } from '../core/model'
 import type { Op } from '../core/ops'
-import { relayWriting } from '../core/prompts'
+import { otherLetters, relayWriting } from '../core/prompts'
 import { LIMITS } from '../core/serialize'
 import { PT_TO_MM } from '../core/style'
 import { STYLES } from '../core/styles'
@@ -12,6 +12,7 @@ import { boldKind } from '../core/textLook'
 import { breakParts } from '../core/wordParts'
 import { guess, visible, type Measure } from '../core/writingFit'
 import { FONT_STACK, installFonts } from './render/fonts'
+import { addWaiting, anyWaiting, takeWaiting, withWaiting, type Waiting } from './waitingLetters'
 
 type Look = Pick<Extract<Element, { type: 'text' }>, 'font' | 'bold'>
 
@@ -53,19 +54,22 @@ function allThere(fonts: string[]): boolean {
   installFonts()
   try { return fonts.every((css) => document.fonts.check(css, 'a')) } catch { return true }
 }
-/** The last change that waits for its fonts. */
-let waiting: Promise<void> | null = null
+/** When the last change that waits has had its turn. */
+let turn: Promise<unknown> = Promise.resolve()
 /**
- * Makes a change that leads to the book `next`: at once when the fonts of its writing are there, else as soon as they are, or
- * have failed to load, so that no page is laid out by the guess for want of a moment. Changes keep their order.
+ * Calls `make`, which makes the change `op` to the book: at once when the fonts of its writing are there or the writing keeps its
+ * letters, else as soon as they are, have failed to load or have not come for a while, so that no page is laid out by the
+ * guess for want of a moment. Changes keep their order. `typingFrom`: the book as it was before the typing the change is made in.
  */
-export function withItsFonts(next: Book, change: () => void): void {
-  const fonts = fontsOf(next)
-  if (!waiting && allThere(fonts)) { change(); return }
-  const mine: Promise<void> = Promise.resolve(waiting).then(() => Promise.all(fonts.map(load))).then(change)
-    .finally(() => { if (waiting === mine) waiting = null })
-  waiting = mine
+export function withItsFonts(book: Book, op: Op, make: () => void, typingFrom?: Book): void {
+  const was = withWaiting(book), next = op(was)
+  if (!anyWaiting() && (!otherLetters(was, next) || allThere(fontsOf(next)))) { make(); return }
+  const mine: Waiting = { op, from: typingFrom ?? book, typing: !!typingFrom }
+  addWaiting(mine)
+  turn = Promise.all([turn.catch(() => {}), loadWritingFonts(next)]).then(() => { if (takeWaiting(mine)) make() })
 }
+/** Whether `op` gives the writing other letters, once what waits is done. */
+export const changesLetters = (book: Book, op: Op): boolean => { const was = withWaiting(book); return otherLetters(was, op(was)) }
 
 /** Loads the fonts that writing may be given, usual and bold: by a style, or with `all` by hand. */
 export function loadFontsToChoose(all = false): void {

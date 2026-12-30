@@ -449,6 +449,21 @@ function isStacked(b: Book, p: Page): boolean {
   }))
 }
 
+/** Tells whether a text has another font, size or weight than on the writing pages of `before`. */
+function lettersOf(before: Book): (e: Element) => boolean {
+  const old = new Map<string, TextEl>()
+  for (const p of before.pages) if (isWritingPage(p)) for (const e of p.elements) if (isBlockText(e)) old.set(e.id, e)
+  return (e) => {
+    const was = isBlockText(e) && old.get(e.id)
+    return !!was && (was.font !== e.font || was.sizePt !== e.sizePt || !!was.bold !== !!e.bold)
+  }
+}
+/** Whether the writing is in other letters in `after`: only then may its pages have to be laid out again. */
+export const otherLetters = (before: Book, after: Book): boolean => {
+  const other = lettersOf(before)
+  return before !== after && after.pages.some((p) => isWritingPage(p) && p.elements.some(other))
+}
+
 /**
  * After a change of the letters: lays out again the writing pages whose texts have another font, size or weight than in
  * `before`, so that they stay on the page. The sizes stay as they are; after a change of the whole book's style, a page that is
@@ -457,13 +472,7 @@ function isStacked(b: Book, p: Page): boolean {
  */
 export function relayWriting(before: Book, measure?: Measure): Op {
   return (b) => {
-    const old = new Map<string, TextEl>()
-    for (const p of before.pages) if (isWritingPage(p)) for (const e of p.elements) if (isBlockText(e)) old.set(e.id, e)
-    const other = (e: Element) => {
-      const was = isBlockText(e) && old.get(e.id)
-      return !!was && (was.font !== e.font || was.sizePt !== e.sizePt || !!was.bold !== !!e.bold)
-    }
-    const f = fitOf(b, measure)
+    const other = lettersOf(before), f = fitOf(b, measure)
     return b.pages.filter((p) => isWritingPage(p) && p.elements.some(other) && isStacked(b, p))
       .reduce((out, p) => restack(out, p.id, [], f, before.theme === b.theme ? 'kept' : 'fitting'), b)
   }

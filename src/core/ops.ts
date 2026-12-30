@@ -92,6 +92,12 @@ export const setTextLook = (pageId: string, elId: string, look: TextLookPatch): 
     return { ...p, elements }
   })
 
+/** Bold or italic on when it is off, and off when it is on, as the text is when the change is made. */
+export const toggleTextLook = (pageId: string, elId: string, look: 'bold' | 'italic'): Op => b => {
+  const el = b.pages.find(p => p.id === pageId)?.elements.find(e => e.id === elId)
+  return el?.type === 'text' ? setTextLook(pageId, elId, { [look]: !el[look] })(b) : b
+}
+
 /** Set one text field of a piece, or remove it when `value` is ''. A key the piece's kind does not have is ignored. */
 export const setPieceField = (pageId: string, elId: string, key: string, value: string): Op => b =>
   withPage(b, pageId, p => {
@@ -356,6 +362,8 @@ export class History {
   constructor(b: Book, now: () => number = Date.now) { this.cur = b; this.now = now }
 
   get current(): Book { return this.cur }
+  /** The book Undo goes back to. */
+  get before(): Book | undefined { return this.past.at(-1)?.book }
   /** Which book the current one was made from: 0 for the one that was opened, and a number of its own for each restored since. */
   get origin(): number { return this.from }
   get canUndo(): boolean { return this.past.length > 0 }

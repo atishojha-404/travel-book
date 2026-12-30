@@ -227,8 +227,11 @@ A new op `addWriting` in `src/core/prompts.ts` adds each part as a block, as a p
 - **Other letters while typing.** Nobody's words move while they are being written: bold then changes only the letters, and the page
   is laid out when the field is left, also when no word was typed. "Nothing typed" means as when the typing began. The words and
   the bold are one undo step, and none when all is as it was.
-- **Fonts.** The usual and the bold letters are fetched before they can be chosen. Where one is still on its way the change is made
-  when it has come, or has failed; changes keep their order.
+- **Fonts.** The usual and the bold letters are fetched before they can be chosen. Where one is still on its way a change to the
+  letters of the writing is made when it has come, has failed, or has not come for five seconds; changes keep their order, and each
+  goes by the book as it is by then, so that Bold pressed twice is off again. Every other change, and any to other texts, is made
+  at once. Bold chosen while typing stays one undo step with the words. Undo takes back a change that still waits when it was the
+  last thing done, or belongs to the typing that is undone.
 - **Too many pages.** Letters or a style that would take the book past the pages a saved book may have change nothing, and the status
   line says so.
 - **Measuring.** Today the height is a guess on the tall side, and the words stand in the middle of their box: a full page would

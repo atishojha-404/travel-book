@@ -8,7 +8,7 @@ import { isPanoramaHalf, makePanorama, unmakePanorama } from '../../core/layout/
 import { applyLayout } from '../../core/layout/pageLayouts'
 import { filtersForAll, framesForAll } from '../../core/bookLook'
 import { recolourDoodle, doodleColours } from '../../core/doodle'
-import { setCrop, setPhotoBrighten, setPhotoFilter, setPhotoFrame, setPieceField, setTextLook, updateElement, type ApplyOptions, type Op, type TextLookPatch } from '../../core/ops'
+import { setCrop, setPhotoBrighten, setPhotoFilter, setPhotoFrame, setPieceField, setTextLook, toggleTextLook, updateElement, type ApplyOptions, type Op, type TextLookPatch } from '../../core/ops'
 import { PIECE_LABEL } from '../../core/pieces'
 import { langOf } from '../../core/lang'
 import { finishAnswer } from '../../core/prompts'
@@ -146,6 +146,7 @@ function SelectedFields({ el, selection, onDelete, onReplacePhoto, onFinishAnswe
         : undefined}
       onRecolour={(name) => apply(recolourDoodle(selection.pageId, el.id, doodleColours(book.theme).find((c) => c.name === name)!.hex))}
       theme={book.theme} lang={langOf(book)} onTyping={isWriting && onTyping ? (key, on) => onTyping(el.id, key, on) : undefined}
+      onToggle={(look) => letters((pageId) => toggleTextLook(pageId, el.id, look))}
       onTextLook={(l) => letters((pageId) => setTextLook(pageId, el.id, l))}
       onPieceField={(key, value, opts) => apply(setPieceField(selection.pageId, el.id, key, value), opts)}
       onBackToOnePage={() => apply(unmakePanorama(selection.pageId, el.id))}
@@ -165,7 +166,7 @@ const label = (el: Element): string =>
     : el.type === 'piece' ? PIECE_LABEL[el.kind] : el.type === 'doodle' ? 'Doodle' : el.type === 'qr' ? 'QR code' : 'Stamp'
 
 interface FieldsProps {
-  el: Element; theme: StyleId; lang: string; onTextLook(l: TextLookPatch): void; onRecolour(name: string): void; patch(p: Partial<Element>, opts?: ApplyOptions): void; onPieceField(key: string, value: string, opts?: ApplyOptions): void; onDelete(): void; onBackToOnePage(): void; onReplacePhoto?(opener: HTMLElement): void; onCrop(crop: Box): void
+  el: Element; theme: StyleId; lang: string; onTextLook(l: TextLookPatch): void; onToggle(look: 'bold' | 'italic'): void; onRecolour(name: string): void; patch(p: Partial<Element>, opts?: ApplyOptions): void; onPieceField(key: string, value: string, opts?: ApplyOptions): void; onDelete(): void; onBackToOnePage(): void; onReplacePhoto?(opener: HTMLElement): void; onCrop(crop: Box): void
   look: Omit<PhotoLookProps, 'el'>
   /** Stores edited text in place of patch({ text }). */
   onText?(text: string, opts?: ApplyOptions): void
@@ -175,7 +176,7 @@ interface FieldsProps {
   takeFocus?: boolean
 }
 
-function Fields({ el, theme, lang, onTextLook, onRecolour, patch, onPieceField, onDelete, onBackToOnePage, onReplacePhoto, onCrop, look, onText, onTyping, arrange, part, takeFocus }: FieldsProps) {
+function Fields({ el, theme, lang, onTextLook, onToggle, onRecolour, patch, onPieceField, onDelete, onBackToOnePage, onReplacePhoto, onCrop, look, onText, onTyping, arrange, part, takeFocus }: FieldsProps) {
   const half = isPanoramaHalf(el)
   const [cropping, setCropping] = useState(part === 'crop')
   const text = !part || part === 'text', lookPart = !part || part === 'look'
@@ -193,7 +194,7 @@ function Fields({ el, theme, lang, onTextLook, onRecolour, patch, onPieceField, 
               <Field label="Size (pt)" type="number" min={4} max={200} step={1} value={String(el.sizePt)}
                 onCommit={(v) => { const n = num(v, 4, 200); if (n !== null) patch({ sizePt: n }) }} />
               <Field label="Colour" type="color" value={el.color} onCommit={(color) => patch({ color })} />
-              <TextStyle el={el} onLook={onTextLook} />
+              <TextStyle el={el} onToggle={onToggle} />
               <Select<NonNullable<TextLookPatch['align']>> label="Align" value={el.justify ? 'justify' : el.align} options={[['left', 'Left'], ['center', 'Centre'], ['right', 'Right'], ['justify', 'Even edges']]} onChange={(align) => onTextLook({ align })} />
             </>
           )}
@@ -239,7 +240,7 @@ function Fields({ el, theme, lang, onTextLook, onRecolour, patch, onPieceField, 
 }
 
 /** Bold and italic, of the whole box. */
-function TextStyle({ el, onLook }: { el: Extract<Element, { type: 'text' }>; onLook(l: TextLookPatch): void }) {
+function TextStyle({ el, onToggle }: { el: Extract<Element, { type: 'text' }>; onToggle(look: 'bold' | 'italic'): void }) {
   const id = useId(), why = useId()
   const always = el.font === 'amatic'
   return (
@@ -247,8 +248,8 @@ function TextStyle({ el, onLook }: { el: Extract<Element, { type: 'text' }>; onL
       <span id={id}>Style</span>
       <div role="group" aria-labelledby={id} className="tb-editor__style">
         <IconButton variant="secondary" label="Bold" title={always ? ALWAYS_BOLD : 'Bold (Ctrl/Cmd+B)'} icon={<Bold />} disabled={always} aria-describedby={always ? why : undefined}
-          aria-pressed={!always && !!el.bold} onClick={() => onLook({ bold: !el.bold })} />
-        <IconButton variant="secondary" label="Italic" title="Italic (Ctrl/Cmd+I)" icon={<Italic />} aria-pressed={!!el.italic} onClick={() => onLook({ italic: !el.italic })} />
+          aria-pressed={!always && !!el.bold} onClick={() => onToggle('bold')} />
+        <IconButton variant="secondary" label="Italic" title="Italic (Ctrl/Cmd+I)" icon={<Italic />} aria-pressed={!!el.italic} onClick={() => onToggle('italic')} />
         {always && <span id={why} className="tb-hint">{ALWAYS_BOLD}</span>}
       </div>
     </div>

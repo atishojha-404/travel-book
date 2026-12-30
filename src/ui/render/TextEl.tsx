@@ -21,6 +21,9 @@ export const textCss = (el: Look, scale: number) => ({
   lineHeight: LINE_HEIGHT,
   whiteSpace: 'pre-wrap' as const,
   overflowWrap: 'anywhere' as const,
+  // Letters as wide as in the PDF, so that lines break where it breaks them: some browsers, such as Chrome on Linux,
+  // round each to whole pixels. A plain text is left as it is, so that books made before look as they did.
+  ...(el.bold || el.italic || el.justify ? { textRendering: 'geometricPrecision' as const } : {}),
   ...boldCss(el),
   // No font here has an italic: the browser slants the letters, which theme.css turns off for the app.
   ...(el.italic ? { fontStyle: 'italic', fontSynthesis: 'style' } : {}),

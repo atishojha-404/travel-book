@@ -53,6 +53,8 @@ const agent = (ua: string) => vi.spyOn(navigator, 'userAgent', 'get').mockReturn
 
 describe('how it is drawn', () => {
   const PLAIN = ['fontFamily', 'fontSize', 'color', 'textAlign', 'lineHeight', 'whiteSpace', 'overflowWrap']
+  /** Letters as wide as in print, where a browser would round them to whole pixels. */
+  const EXACT = { textRendering: 'geometricPrecision' }
   it('a plain text has what it had', () => {
     expect(Object.keys(textCss(txt(), 2))).toEqual(PLAIN)
     expect(Object.keys(textCss({ font: 'caveat', sizePt: 1, color: '#000000', align: 'center' }, 2))).toEqual(PLAIN)
@@ -62,14 +64,14 @@ describe('how it is drawn', () => {
     ...(['patrick-hand', 'shadows', 'special-elite'] as FontId[]).map((f): [FontId, object] => [f, { fontWeight: 400, WebkitTextStroke: `${OUTLINE_EM}em #335577` }]),
     ['amatic', {}],
   ])('bold in %s', (font, more) => {
-    expect(textCss(txt({ font, bold: true }), 2)).toEqual({ ...textCss(txt({ font }), 2), ...more })
+    expect(textCss(txt({ font, bold: true }), 2)).toEqual({ ...textCss(txt({ font }), 2), ...EXACT, ...more })
   })
   it('italic is slanted by the browser, which the app has turned off elsewhere', () => {
-    expect(textCss(txt({ italic: true }), 2)).toEqual({ ...textCss(txt(), 2), fontStyle: 'italic', fontSynthesis: 'style' })
+    expect(textCss(txt({ italic: true }), 2)).toEqual({ ...textCss(txt(), 2), ...EXACT, fontStyle: 'italic', fontSynthesis: 'style' })
   })
   it('even edges, but not for letters each browser stretches in its own way', () => {
     expect(textCss(txt({ justify: true }), 2)).toMatchObject({ textAlign: 'justify', textJustify: 'inter-word' })
-    expect(textCss(txt({ justify: true, text: '旅 の 本' }), 2)).toEqual(textCss(txt(), 2))
+    expect(textCss(txt({ justify: true, text: '旅 の 本' }), 2)).toEqual({ ...textCss(txt(), 2), ...EXACT })
   })
   it('on the page', () => {
     render(<TextEl el={txt({ bold: true, italic: true, justify: true })} scale={2} />)

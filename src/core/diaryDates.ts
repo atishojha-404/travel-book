@@ -95,8 +95,10 @@ const OF = String.raw`(?: (?:of|de)(?= ))?`
 const SEP = String.raw`(?: ?[-–&/] ?| (?:to|and|et|y|bis|und|au|al|से|देखि|र) )`
 // A height is no year: "6 Nov 2000 m up".
 const YEAR = String.raw`(?:(?:, ?| )(?:del? )?((?:19|20)\d\d)(?!\d)(?! ?(?:k?m|ft|feet|met(?:re|er)s?)(?![\p{L}\p{M}])))?`
-// "5 Nov 24" at the end or before a sign, "5 Nov '24" anywhere; "5 Nov 24 people came" names none.
-const SHORT_YEAR = String.raw`,? (?:['’‘](\d\d)(?![\d\p{L}\p{M}])|(\d\d)(?= ?(?:$|[|·•)\]–*_]|[:.,-](?!\d))))`
+// "5 Nov 24" at the end or before a sign, "5 Nov '24" anywhere; "5 Nov 24 people came" and "7 Nov 24-hour ride" name none.
+const SHORT_YEAR = String.raw`,? (?:['’‘](\d\d)(?![\d\p{L}\p{M}])|(\d\d)(?= ?(?:$|[|·•)\]*_]|[:.,–-](?: |$))))`
+/** A number behind the sign after those two figures: "5 Nov 24, 25 or 26 people". */
+const COUNT_ON = String.raw` ?[:.,–-] (?=\d)`
 const re = (s: string): RegExp => new RegExp(s, 'uy')
 function match(r: RegExp, s: string, i: number): RegExpExecArray | null {
   r.lastIndex = i
@@ -107,6 +109,7 @@ const DAY_WORD = re(String.raw`(\d{1,2})${ORD}${OF} ?${W}([.॰]?)`)
 const WORD_DAY = re(String.raw`${W}([.॰]?) ?(\d{1,2})(?!\d)(?:st|nd|rd|th)?(?![\p{L}\p{M}])(?![:.]\d)`)
 const YEAR_AFTER = re(YEAR)
 const SHORT_YEAR_AFTER = re(SHORT_YEAR)
+const COUNT_ON_AFTER = re(COUNT_ON)
 /** "5-Nov-2024", as spreadsheets write it. */
 const DAY_HYPHEN_WORD = re(String.raw`(\d{1,2})-${W}(?:-(\d{4}|\d\d)(?!\d))?(?![\d\p{L}\p{M}-])`)
 const ISO = re(String.raw`(\d{4})([-/.])(\d{1,2})\2(\d{1,2})(?!\d)`)
@@ -129,6 +132,12 @@ export interface Span {
   range: boolean
 }
 
+/** Whether a sign and a number that is no time and no date follow at `i`: then the figures before it are a number too. */
+function countsOn(f: Folded, i: number): boolean {
+  const m = match(COUNT_ON_AFTER, f.s, i)
+  return m !== null && !readTime(f, i + m[0].length, '') && !readOne(f, i + m[0].length)
+}
+
 /** The year after a day and month, if one stands there. */
 function withYear(f: Folded, d: number, m: number, end: number, stop: boolean): Span | null {
   let t = match(YEAR_AFTER, f.s, end)!
@@ -136,7 +145,7 @@ function withYear(f: Folded, d: number, m: number, end: number, stop: boolean): 
   if (y === null) {
     const short = match(SHORT_YEAR_AFTER, f.s, end)
     const of = short && 2000 + +(short[1] ?? short[2])
-    if (short && of && f.years?.has(of)) { t = short; y = of }
+    if (short && of && f.years?.has(of) && (short[1] !== undefined || !countsOn(f, end + short[0].length))) { t = short; y = of }
   }
   if (!real(y, m, d)) return null
   return { date: { d, m, y }, end: y === null ? end : end + t[0].length, stop: stop && y === null, range: false }
@@ -280,7 +289,7 @@ export const isWeekday = (w: string): boolean => WEEKDAY.has(word(w))
 
 const HOUR = String.raw`(?:[01]?\d|2[0-3])`
 const PM = String.raw` ?[ap]\.? ?m(?:\.|(?![\p{L}\p{M}]))`
-const TIME = re(String.raw`(?:(?:at|a|um|a las?) |t(?=\d\d:))?(?:${HOUR}:[0-5]\d(?::[0-5]\d)?(?!\d)(?:${PM})?|${HOUR}\.[0-5]\d${PM}|${HOUR} ?h ?[0-5]\d(?!\d)|(?:1[0-2]|[1-9])${PM})`)
+const TIME = re(String.raw`(?:(?:at|a|um|a las?) |t(?=\d\d:))?(?:${HOUR}:[0-5]\d(?::[0-5]\d(?:[.,]\d{1,9})?)?(?!\d)(?:${PM})?|${HOUR}\.[0-5]\d${PM}|${HOUR} ?h ?[0-5]\d(?!\d)|(?:1[0-2]|[1-9])${PM})`)
 const ZONE = re(String.raw` ?(?:(?:gmt|utc)(?:[+-]\d{1,2}(?::?\d\d)?)?|[+-]\d\d:?\d\d|uhr|z)(?![\d\p{L}\p{M}])`)
 const LETTERS_ZONE = re(' ?([a-z]{2,5})(?![\\d\\p{L}\\p{M}])')
 const BRACKET_ZONE = re(' ?\\([a-z]{2,5}\\)')

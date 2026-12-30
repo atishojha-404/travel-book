@@ -406,13 +406,14 @@ describe('headings people really write', () => {
 
   test.each([
     ['📍 4 Nov – Lukla', '11-04|Lukla'], ['✈️ Day 2: Lukla', 'Day 2|Lukla'], ['🇳🇵 4 Nov: Lukla', '11-04|Lukla'], ['(4 Nov) Lukla', '11-04|Lukla'], ['— 4 Nov —', '11-04|'], ['— 4 Nov — Lukla —', '11-04|Lukla'],
-    ['Monday the 4th of November', '11-04|'], ['4-Nov-2024', '11-04|'], ['4-Nov-24: Lukla', '11-04|Lukla'], ['4-Nov', '11-04|'], ['2024/11/04', '11-04|'], ['2024.11.04 Lukla', '11-04|Lukla'], ['2024-11-04T21:03:00Z', '11-04|'],
+    ['Monday the 4th of November', '11-04|'], ['4-Nov-2024', '11-04|'], ['4-Nov-24: Lukla', '11-04|Lukla'], ['4-Nov', '11-04|'], ['2024/11/04', '11-04|'], ['2024.11.04 Lukla', '11-04|Lukla'], ['2024-11-04T21:03:00Z', '11-04|'], ['2024-11-04T08:00:12.123Z', '11-04|'],
     ['2. 4 Nov', '11-04|'], ['2) 4 Nov: Lukla', '11-04|Lukla'], ['Day2: Lukla', 'Day 2|Lukla'], ['दिन २ नाम्चे', 'Day 2|नाम्चे'], ['दिन 2 लुक्ला', 'Day 2|लुक्ला'],
     ['4 to 5 Nov', '11-04|4 to 5 Nov'], ['4 and 5 Nov: Rest', '11-04|4 and 5 Nov: Rest'], ['4 et 5 novembre', '11-04|4 et 5 novembre'], ['4 y 5 de noviembre', '11-04|4 y 5 de noviembre'],
     ['4. bis 5. November', '11-04|4. bis 5. November'], ['Nov 4 to 5', '11-04|Nov 4 to 5'], ['4 Nov to 6 Nov', '11-04|4 Nov to 6 Nov'], ['Day 2 and 3: Rest', 'Day 2|Day 2 and 3: Rest'], ['Day 1 – 4 to 5 Nov', '11-04 Day 1|4 to 5 Nov'],
     // The year in two figures.
     ['4 Nov 24', '11-04|'], ['Nov 4, 24', '11-04|'], ['lun. 4 nov. 24', '11-04|'], ['lun. 4 nov. 24 : Lukla', '11-04|Lukla'], ["4 Nov '24", '11-04|'], ['4 Nov ’24 Lukla', '11-04|Lukla'], ['4 Nov 24 – Lukla', '11-04|Lukla'],
     ['4 Nov 24 people on the bus', '11-04|24 people on the bus'], ['4 Nov 23', '11-04|23'], ['4 Nov 24:00 hours', '11-04|24:00 hours'],
+    ['4 Nov 24-hour bus ride', '11-04|24-hour bus ride'], ['4 Nov 24, 25 or 26 people came', '11-04|24, 25 or 26 people came'], ['4 Nov 24 – 26 people', '11-04|24 – 26 people'],
     // Signs, weekdays and times that are no part of a title.
     ['*4 Nov* – *Lukla*', '11-04|Lukla'], ['**4 Nov** – **Lukla**', '11-04|Lukla'], ['### **4 Nov** — *Kathmandu*', '11-04|Kathmandu'], ['4 Nov – **Lukla**', '11-04|Lukla'], ['**4 Nov – Lukla**', '11-04|Lukla'], ['**4 Nov – The *best* day**', '11-04|The *best* day'],
     ['**4 Nov** **Lukla** by air', '11-04|**Lukla** by air'], ['[4 Nov – Lukla [sic]]', '11-04|Lukla [sic]'], ['4 Nov (Mon) Lukla', '11-04|Lukla'], ['4. Nov. (Mo) Lukla', '11-04|Lukla'], ['Day 2 (Monday) Lukla', 'Day 2|Lukla'], ['4 Nov 7am', '11-04|'], ['4 Nov, 9 pm', '11-04|'], ['4 Nov 9 pm Flight', '11-04|9 pm Flight'],

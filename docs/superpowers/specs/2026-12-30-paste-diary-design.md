@@ -124,11 +124,12 @@ stands under the heading, it is the words: no part ever has empty words. Further
 - A range (`5–6 Nov`, `Nov 5-6`, `3 Nov – 10 Nov 2024`, `Day 3-4`, also with &, / or the words to, and, et, y, bis, und) counts as its first day, and stays whole in
   the title.
 - A time goes when it ends the line or in a chat line, else it stays in front of the title or words. Known: `21:03(:15)`, `9.30 pm`, `9 pm`,
-  `21h03`, `21:03 Uhr`, with at, à, um, a las before and a zone after (`GMT+5:45`, `+0545`, 2 to 5 capitals).
+  `21h03`, `21:03 Uhr`, with at, à, um, a las before parts of a second and a zone after (`GMT+5:45`, `+0545`, 2 to 5 capitals).
 
 **Dates:** `5 November (2024)`, `5th of November`, `Nov(ember) 5(th)(, 2024)`, `1er novembre`, `5. November 2024`, `5 de noviembre (de|del) 2024`,
 `1º de noviembre`, `2024-11-05`, `5/11(/2024)`, `5.11.(2024)`, `5-11-2024`, `5-Nov-2024`, `2024/11/05`. Two-figure years in dates of figures;
-after the name of a month only one of the trip's, at the end, before a sign or with an apostrophe (`5 Nov 24`, `5 Nov '24`). Month and weekday
+after the name of a month only one of the trip's, at the end, before a sign or with an apostrophe (`5 Nov 24`, `5 Nov '24`). The 24
+of `24-hour bus`, `24, 25 or 26 people` and `24 – 26 people` is a number. Month and weekday
 names, long and short, in the book's six languages whatever its own, capitals and full stops not needed, Latin accents and the
 nukta ignored, vowel signs kept; besides those in `lang/words.ts` the other usual Hindi and Nepali spellings (नवम्बर, सितम्बर,
 दिसम्बर, अक्तूबर, फरवरी; नोभेम्वर, सेप्टेम्वर, डिसेम्वर, अक्टुबर, अगष्ट; weekdays with वार or बार). Devanagari figures. Only real days. "Day 3", "Day

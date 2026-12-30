@@ -42,6 +42,15 @@ describe('one date', () => {
 
   test('two-figure years only in dates of figures', () => expect(taken('7 Nov 24 people')).toBe('7 Nov'))
 
+  test.each([
+    ['7 Nov 24-hour bus ride', '7 Nov'], ['7 Nov 24–hour bus ride', '7 Nov'], ['5 Nov 24, 25 or 26 people came', '5 Nov'], ['5 Nov 24 – 26 people', '5 Nov'], ['5 Nov 24 - 26 people', '5 Nov'], ['5 Nov 24: 12 of us', '5 Nov'],
+    ['5 Nov 24', '5 Nov 24'], ['5 Nov 24, Lukla', '5 Nov 24'], ['5 Nov 24 - Lukla', '5 Nov 24'], ['5 Nov 24 – Lukla', '5 Nov 24'], ['5 Nov 24, 21:03', '5 Nov 24'], ['5 Nov 24, 9 pm', '5 Nov 24'], ['5 Nov 24.', '5 Nov 24'], ['5 Nov 24)', '5 Nov 24'],
+    ['5 Nov 24 – 7 Nov 24', '5 Nov 24 – 7 Nov 24'], ['5 Nov 24 - 7 Nov 24: Lukla', '5 Nov 24 - 7 Nov 24'],
+  ])('24 as the trip\'s year, or as a number: %s', (s, want) => {
+    const f = fold(s, new Set([2024])), r = readSpan(f, 0)[0]
+    expect(s.slice(0, f.at[r.end])).toBe(want)
+  })
+
   test('every month name of the six languages', () => {
     for (const l of LANGS) for (const names of [WORDS[l].months, WORDS[l].shortMonths]) {
       names.forEach((n, m) => {
@@ -111,7 +120,7 @@ describe('"Day 3"', () => {
 describe('times and weekdays', () => {
   test.each([
     '21:03', '21:03:15', '9.30 pm', '21h03', '21 h 03', '21:03 Uhr', '9:03\u202fPM', '9:03 p.m.', 'at 21:03', 'à 21:03', 'um 21:03', 'a las 21:03',
-    '21:03 GMT+5:45', '21:03:00 +0545', '21:03 MEZ', '21:03 +05:45', '9:03:12 PM GMT+5:45', '21:03 UTC',
+    '21:03 GMT+5:45', '21:03:00 +0545', '21:03 MEZ', '21:03 +05:45', '9:03:12 PM GMT+5:45', '21:03 UTC', 'T08:00:12.123Z', '08:00:12.123456+05:45', '21:03:15,250',
   ])('%s', (s) => {
     const f = fold(s), t = readTime(f, 0, s)
     expect(t && f.at[t.end]).toBe(s.length)

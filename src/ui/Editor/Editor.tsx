@@ -5,7 +5,7 @@
 // (Shift 5 mm; a burst of nudges is one undo step), Ctrl/Cmd+B and I make the selected text bold and italic (also while its words are typed). Handled here against the selection, not
 // element focus, so they work right after adding from the tray or toolbar.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { PIECE_KINDS, uid, type Element, type Page } from '../../core/model'
+import { PIECE_KINDS, uid, type Book, type Element, type Page } from '../../core/model'
 import type { MediaItem } from '../../core/media'
 import { moveElements } from '../../core/arrange'
 import type { Clip } from '../../core/clipboard'
@@ -51,6 +51,7 @@ import { ALWAYS_BOLD, Inspector, PagePanel } from './Inspector'
 import { lineUpOn, setLineUpOn } from './lineUp'
 import { stepPage, type Show } from './paging'
 import { photoPatch } from './PagePaper'
+import { NEW_DIARY, PasteDiary, addedLine } from './PasteDiary'
 import { PhotoPicker } from './PhotoPicker'
 import { PromptDialog } from './PromptDialog'
 import { QrForm } from './QrForm'
@@ -131,11 +132,14 @@ export function Editor({ clip: givenClip, onClip, assets, scale: fixedScale, sti
   const [bookStyle, setBookStyle] = useState<{ at: CoverSide | null; inView: CoverSide } | null>(null)
   const bookStyleOpener = useRef<HTMLElement | null>(null)
   const [qrForm, setQrForm] = useState(false)
-  // What opened the QR code form, the list of prompts or the view of all pages.
+  // What opened the QR code form, the list of prompts, the window for a diary or the view of all pages.
   const formOpener = useRef<HTMLElement | null>(null)
   // The view of all pages, and the page it was opened from.
   const [allPages, setAllPages] = useState<{ from: string | null } | null>(null)
   const [promptsOpen, setPromptsOpen] = useState(false)
+  // Pasting in a diary: the window, and what was pasted and chosen in it, kept while the editor is open.
+  const [pasting, setPasting] = useState(false)
+  const diary = useRef(NEW_DIARY)
   // The answer whose inline editor should open (set when a prompt is chosen; cleared by its ElementBox).
   const [autoEdit, setAutoEdit] = useState<string | null>(null)
   const [confirmDelete, setConfirmDelete] = useState<{ id: string; number: number } | null>(null)
@@ -428,6 +432,15 @@ export function Editor({ clip: givenClip, onClip, assets, scale: fixedScale, sti
     setAutoEdit(ids.answer)
   }
 
+  /** Adds a pasted diary (the book worked out in its window) and shows the first page that got words. */
+  function diaryAdded(next: Book, first: string, parts: number) {
+    setPasting(false)
+    apply(() => next)
+    go(spreadOf(next.pages.findIndex((p) => p.id === first)), next.pages.length)
+    setActivePage(first)
+    say(addedLine(parts))
+  }
+
   /** Ends typing in an answer (inline or in the Inspector). While the answer is still the selection, the selection
    * follows it to the page it is on now, or goes when the answer does. The commit comes on blur, after a press
    * elsewhere may already have selected something else (or nothing), and that choice is kept. */
@@ -467,8 +480,11 @@ export function Editor({ clip: givenClip, onClip, assets, scale: fixedScale, sti
   // dayPrompts reads only the book's pages, photos, camera offsets, picks and style.
   const prompts = useMemo(() => (day === undefined ? { shown: [], all: [] } : dayPrompts(book, day, items)),
     [book.pages, book.photos, book.cameraOffsetsMin, book.picks, book.theme, day, items]) // eslint-disable-line react-hooks/exhaustive-deps
-  const writeItems = useMemo(() => [...prompts.shown.map((p) => ({ key: p, label: p })),
-    { key: 'more', label: 'More prompts…', disabled: prompts.all.length ? null : 'Every prompt is used for this day' }], [prompts])
+  const noDays = !book.pages.some((p) => p.day !== undefined)
+  const writeItems = useMemo(() => [
+    ...(day === undefined ? [] : [...prompts.shown.map((p) => ({ key: p, label: p })),
+      { key: 'more', label: 'More prompts…', disabled: prompts.all.length ? null : 'Every prompt is used for this day' }]),
+    { key: 'paste', label: 'Paste in a diary…', disabled: noDays ? 'This book has no days yet' : null }], [prompts, day, noDays])
   const pieceItems = useMemo(() => PIECE_KINDS.map((kind) => ({ key: kind, label: PIECE_LABEL[kind] })), [])
 
   const actions: EditorActions = {
@@ -495,7 +511,7 @@ export function Editor({ clip: givenClip, onClip, assets, scale: fixedScale, sti
     addPiece: (kind) => addCentred((x, y, _w, page) => newPiece(kind, book, page, { x, y }, items)),
     addPhoto: (opener) => { stopDrawing(); openPicker('add', opener) },
     addQr: (opener) => { stopDrawing(); formOpener.current = opener; setQrForm(true) },
-    write: (key, opener) => { if (key === 'more') { formOpener.current = opener; setPromptsOpen(true) } else if (day !== undefined) writePrompt(day, key) },
+    write: (key, opener) => { if (key === 'paste') { stopDrawing(); endTyping(); formOpener.current = opener; setPasting(true) } else if (key === 'more') { formOpener.current = opener; setPromptsOpen(true) } else if (day !== undefined) writePrompt(day, key) },
     toggleDraw: toggleDrawing,
     stopDrawing,
     addPage,
@@ -513,7 +529,7 @@ export function Editor({ clip: givenClip, onClip, assets, scale: fixedScale, sti
   const view: EditorView = {
     label: show === 'one' ? `Page ${targetNo} of ${book.pages.length}` : `Pages ${label}`, place: show === 'one' ? null : [cur + 1, count],
     canGoBack: canTurn(-1), canGoOn: canTurn(1),
-    target, targetNo, fixed, day, drawing, guides: showGuides, lineUp, printPreview, show, saveState, writeItems, pieceItems, specialItems,
+    target, targetNo, fixed, day, drawing, guides: showGuides, lineUp, printPreview, show, saveState, writeItems, noPrompts: day === undefined && !noDays ? "Go to a day's pages to write about it" : null, pieceItems, specialItems,
   }
   const selectedEl = selected && book.pages.find((p) => p.id === selected.pageId)?.elements.find((e) => e.id === selected.elId)
 
@@ -662,6 +678,7 @@ export function Editor({ clip: givenClip, onClip, assets, scale: fixedScale, sti
           onAdd={(url, caption) => { setQrForm(false); addCentred((cx, cy) => newQrEl(url, caption, { x: cx, y: cy }, langOf(book))) }} />}
         {promptsOpen && day !== undefined && <PromptDialog prompts={prompts.all} returnFocusTo={formOpener} onCancel={() => setPromptsOpen(false)}
           onChoose={(p) => { setPromptsOpen(false); writePrompt(day, p) }} />}
+        {pasting && <PasteDiary book={book} items={items} draft={diary} returnFocusTo={formOpener} onClose={() => setPasting(false)} onAdd={diaryAdded} />}
         {bookStyle && <BookStylePanel items={items} at={bookStyle.at} inView={bookStyle.inView} onUseCover={showCover} onClose={() => setBookStyle(null)} returnFocusTo={bookStyleOpener} />}
         {allPages && <PagesView current={allPages.from} returnFocusTo={formOpener} onGo={(id) => { setAllPages(null); goToPage(id) }} onClose={() => { setAllPages(null); goToPage(allPages.from) }} />}
         {confirmDelete && (

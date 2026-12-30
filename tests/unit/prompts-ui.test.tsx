@@ -35,17 +35,19 @@ function setup(pages?: Page[], initialSelection: { pageId: string; elId: string 
 const choose = (name: string) => fireEvent.click(screen.getByRole('menuitem', { name }))
 
 describe('the Write menu', () => {
-  it('is disabled with the title on the cover spread', () => {
+  it('has no prompts on the cover spread, and says why', () => {
     const s = setup()
-    expect(s.write().disabled).toBe(true)
-    expect(s.write().title).toBe("Go to a day's pages to write about it")
+    expect(s.write().disabled).toBe(false)
+    fireEvent.click(s.write())
+    expect(s.menu()).toEqual(['Paste in a diary…'])
+    expect(screen.getByRole('menu').textContent).toContain("Go to a day's pages to write about it")
   })
-  it('lists the 6 prompts for the target day and More prompts…', () => {
+  it('lists the 6 prompts for the target day, More prompts… and Paste in a diary…', () => {
     const s = setup()
     s.next()
     expect(s.write().disabled).toBe(false)
     fireEvent.click(s.write())
-    expect(s.menu()).toEqual(['Getting there', 'Best thing we ate', 'What went wrong', 'The moment we laughed most', "Something we didn't expect", 'Overheard today', 'More prompts…'])
+    expect(s.menu()).toEqual(['Getting there', 'Best thing we ate', 'What went wrong', 'The moment we laughed most', "Something we didn't expect", 'Overheard today', 'More prompts…', 'Paste in a diary…'])
   })
   it('choosing a prompt adds the writing page and opens the answer for typing', () => {
     const s = setup()

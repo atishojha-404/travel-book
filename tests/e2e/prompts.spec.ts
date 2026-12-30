@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test'
 import { fileURLToPath } from 'node:url'
+import { openPrompts } from './writing'
 
 const TRIP = fileURLToPath(new URL('../fixtures/trip', import.meta.url))
 
@@ -16,11 +17,7 @@ test('write about a day from a prompt', async ({ page }) => {
   await page.getByRole('button', { name: 'Build book' }).click()
   await expect(page.getByTestId('editor')).toBeVisible()
 
-  // Go to a spread that shows a day's page (the Write button is enabled there).
-  const write = page.getByRole('button', { name: 'Write', exact: true })
-  for (let i = 0; i < 40 && (await write.isDisabled()); i++) await page.getByRole('button', { name: 'Next spread' }).click()
-  await expect(write).toBeEnabled()
-  await write.click()
+  await openPrompts(page)
   const best = page.getByRole('menuitem', { name: 'Best thing we ate' })
   const prompt = (await best.count()) ? 'Best thing we ate' : ((await page.getByRole('menuitem').first().textContent()) ?? '')
   await page.getByRole('menuitem', { name: prompt, exact: true }).click()

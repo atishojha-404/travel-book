@@ -16,7 +16,7 @@ export interface EditorActions {
   /** The openers get the focus back when what they open closes. */
   addPhoto(opener: HTMLElement): void
   addQr(opener: HTMLElement): void
-  /** A writing prompt by its words, or 'more' for the list of all of them. */
+  /** A writing prompt by its words, 'more' for the list of all of them, or 'paste' for pasting in a diary. */
   write(key: string, opener: HTMLElement | null): void
   toggleDraw(): void
   stopDrawing(): void
@@ -56,6 +56,8 @@ export interface EditorView {
   show: Show
   saveState: SaveState
   writeItems: MenuItem<string>[]
+  /** Why the Write menu has no prompts here; null where it has some, or where its item says it. */
+  noPrompts: string | null
   pieceItems: MenuItem<PieceKind>[]
   specialItems: MenuItem<SpecialKind>[]
 }

@@ -48,6 +48,13 @@ function byDate(days: { day: number; date: string }[], date: string): { day: num
   return { day: before.day, why: before.date === date ? null : 'before' }
 }
 
+/** The date a part is about: its own, or that of its "Day 3" when every day is counted; null when neither is known. */
+export function partDate(part: DiaryPart, split: Split, trip: TripDay[]): string | null {
+  if (part.date || part.dayN === null || part.asks) return part.date
+  const start = split.dayOne ?? trip.flatMap((d) => d.date ?? []).sort()[0]
+  return start ? plusDays(start, part.dayN - 1) : null
+}
+
 const noSpaces = (s: string): string => s.replace(/\s+/g, '')
 
 /** Whether words stand in one day's answers, read one after the other, from the start of an answer to the end of one. */

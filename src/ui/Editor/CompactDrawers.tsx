@@ -59,9 +59,8 @@ export function AddDrawer({ actions, view, onDone, opener, onPaste }: Props & { 
         {view.pieceItems.map((p) => <Tile key={p.key} icon={<Ticket />} label={p.label} onClick={then(() => { actions.preparePieces(); actions.addPiece(p.key) })} />)}
       </div>
       <h3 className="tb-editor__section"><NotebookPen className="tb-icon" aria-hidden="true" /> Write about this day</h3>
-      {view.day === undefined
-        ? <p className="tb-hint">Go to a day&apos;s pages to write about it</p>
-        : <Choices items={view.writeItems} onChoose={(key) => { onDone(); actions.write(key, opener) }} />}
+      {view.noPrompts && <p className="tb-hint">{view.noPrompts}</p>}
+      <Choices items={view.writeItems} onChoose={(key) => { onDone(); actions.write(key, opener) }} />
     </>
   )
 }

@@ -393,7 +393,7 @@ for (const dim of [[320, 568], [390, 844], [844, 390], [820, 1180], [1440, 900]]
     if (compact) await page.keyboard.press('Escape')
     await page.keyboard.press('Escape')
     await expect(selected(page)).toHaveCount(0)
-    if (compact) { await page.getByRole('toolbar').getByRole('button', { name: 'Add' }).tap(); await expect(page.locator('.tb-drawer').getByRole('button', { name: 'Paste' })).toBeVisible(); await held('add') }
+    if (compact) { await page.getByRole('toolbar').getByRole('button', { name: 'Add' }).tap(); await expect(page.locator('.tb-drawer').getByRole('button', { name: 'Paste', exact: true })).toBeVisible(); await held('add') }
     else await held('none')
     await page.context().close()
   })

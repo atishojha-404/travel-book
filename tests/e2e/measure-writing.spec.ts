@@ -8,6 +8,7 @@ import { layoutText, type TextFonts } from '../../src/core/pdf/text'
 import { STYLES } from '../../src/core/styles'
 import { LINE_HEIGHT, PT_TO_MM } from '../../src/core/style'
 import { FONT_STACK } from '../../src/ui/render/fonts'
+import { openPrompts } from './writing'
 
 const at = (path: string) => fileURLToPath(new URL(path, import.meta.url))
 const TRIP = at('../fixtures/trip')
@@ -119,9 +120,7 @@ test('what is typed fills its box as it does in print', async ({ page }) => {
   await expect(page.getByRole('button', { name: 'Build book' })).toBeEnabled({ timeout: 20_000 })
   await page.getByRole('button', { name: 'Build book' }).click()
   await expect(page.getByTestId('editor')).toBeVisible()
-  const write = page.getByRole('button', { name: 'Write', exact: true })
-  for (let i = 0; i < 40 && (await write.isDisabled()); i++) await page.getByRole('button', { name: 'Next spread' }).click()
-  await write.click()
+  await openPrompts(page)
   await page.getByRole('menuitem').first().click()
   await page.waitForFunction(() => document.fonts.status === 'loaded' && document.fonts.check("400 20px 'Kalam'"))
   await page.getByPlaceholder('Start writing…').fill(TEXTS.English.slice(0, 1200).trim())

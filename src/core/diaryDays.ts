@@ -91,20 +91,24 @@ export function placeParts(book: Book, split: Split, trip: TripDay[], countsAll?
   const byNumber = new Map(trip.map((d) => [d.day, d.date]))
 
   const first = dated[0]?.date
+  // Parts with both a date and "Day 3" say how the diary counts. One alone that begins on another day than the trip may be a
+  // slip, or a date the words speak of: it moves no other part before the person has said so.
+  const both = split.parts.filter((p) => p.date && p.dayN !== null && !p.unsure)
+  const begins = split.dayOne ?? countedFrom(trip)
+  const settled = split.dayOne !== null && (split.dayOne === countedFrom(trip) || new Set(both.map((p) => p.date)).size > 1)
   /** Day `n` when every day from the first is counted. */
-  const everyDay = (n: number): string => plusDays(countedFrom(trip)!, n - 1)
+  const everyDay = (n: number): string => plusDays(begins!, n - 1)
   /** Both ways of counting are the same on every day whose date is known. */
   const agree = trip.every((d) => d.date === null || d.date === everyDay(d.day))
   const has = inTheBook(book, trip)
   const already = new Set(split.parts.filter((p) => has(p.text)))
 
-  // Parts with both a date and "Day 3" that do not count every day: then their numbers are the book's, or say nothing about others.
-  const both = split.parts.filter((p) => p.date && p.dayN !== null)
+  // Those that do not count every day: then their numbers are the book's, or say nothing about others.
   const ownCount = both.length > 0 && !split.dayOne
   const asBook = ownCount && both.every((p) => byNumber.get(p.dayN!) === p.date)
 
   let askCount: AskCount | null = null
-  if (first && !split.dayOne && !ownCount && !agree) for (const p of split.parts) {
+  if (first && !settled && !ownCount && !agree) for (const p of split.parts) {
     if (p.dayN === null || p.date || p.asks || already.has(p)) continue
     const date = byNumber.get(p.dayN)
     if (date && date !== everyDay(p.dayN)) { askCount = { dayN: p.dayN, everyDay: everyDay(p.dayN), book: date }; break }
@@ -114,9 +118,10 @@ export function placeParts(book: Book, split: Split, trip: TripDay[], countsAll?
     const n = p.dayN
     const numbered = n !== null && byNumber.has(n) ? n : null
     if (!first) return { day: numbered, why: null }
+    if (p.date && p.unsure && p.date !== everyDay(n!) && p.date !== byNumber.get(n!)) return { day: null, why: null }
     if (p.date) return byDate(dated, p.date)
     if (n === null || p.asks) return { day: null, why: null }
-    if (split.dayOne) return byDate(dated, plusDays(split.dayOne, n - 1))
+    if (settled) return byDate(dated, everyDay(n))
     if (ownCount) return { day: asBook ? numbered : null, why: null }
     const date = numbered === null ? null : byNumber.get(numbered)
     if (date && date === everyDay(n)) return { day: n, why: null }

@@ -19,6 +19,8 @@ export interface DiaryPart {
   /** YYYY-MM-DD; null without a date, or while the order of day and month must be asked. */
   date: string | null
   dayN: number | null
+  /** "Day 2 - 8 Nov flight booked": the date may be one the words speak of, so where the two do not agree the part waits. */
+  unsure?: true
   /** The heading's date as it was written, while `Split.order` must be answered to know it. */
   asks?: string
   /** The first line that seems to start with a date or "Day 3" but was not taken for a heading, cut to 80 characters. */
@@ -35,7 +37,7 @@ export interface Split {
   joined: boolean
   /** The text does not say whether day or month is first; stays when `dayFirst` answers it. */
   order: { example: string; dayFirst: string; monthFirst: string } | null
-  /** The date of the diary's own Day 1, when all parts with both a date and "Day 3" agree on it. */
+  /** The date of the diary's own Day 1, when all parts with both a sure date and "Day 3" agree on it. */
   dayOne: string | null
 }
 
@@ -89,6 +91,8 @@ interface Head {
   dayN: number | null
   /** The date as written, for the question about its order. */
   shown: string
+  /** The date stands after "Day 3" and small letters go on with it. */
+  unsure: boolean
   /** Nothing but the date on the line, or a weekday and a time. */
   alone: boolean
   chat: boolean
@@ -115,6 +119,10 @@ const STARTS = /[\d\p{L}]/uy
 const FRONT = /^[#*\->•_[\s]*/u
 /** In front of a date, also pictures, a long dash and a round bracket, and the number of a list. */
 const FRONT_OF_DATE = /^(?:[#*\->•_[(–—\s]|\p{Extended_Pictographic}|[\ufe0f\u200d\u{1f3fb}-\u{1f3ff}\u{1f1e6}-\u{1f1ff}])*/u
+/** What is counted or measured, as `fold` writes it: "5/6 hours to Namche" names no date. */
+const UNIT = /(?: ?|-)(?:h|hours|hrs?|mins?|minutes?|days|nights|weeks|people|persons|km|kms|kilomet(?:er|re)s|m|met(?:er|re)s?|miles?|ft|feet|heures?|jours|nuits|semaines|personnes|std|stunden?|minuten|tagen?|nachte|wochen|leute|personen|kilometern?|horas?|minutos|dias|noches|semanas|personas|kilometros|metros|घंटे|घंटा|घंटों|घण्टे|घण्टा|घन्टा|मिनट|मिनेट|दिन|रात|लोग|जना|किमी|किलोमीटर|मीटर|मिटर)(?![\d\p{L}\p{M}])/uy
+/** Hindi and Nepali words that go on with a date or a number in a sentence: "on", "from", "until", "o'clock". */
+const GOES_ON = / ?(?:को|से|में|तक|के|मा|बाट|सम्म|देखि|लाई|बजे)(?![\p{L}\p{M}])/uy
 const NUMBERED = /\d{1,3}[.)] +(?=\S)/uy
 
 function skip(r: RegExp, s: string, i: number): number {
@@ -177,7 +185,7 @@ function headOf(p: Place, r: Reading, free: boolean, labelled: boolean): Head | 
   const rangeFrom = r.dayRange ? r.from : r.dateFrom
   const head: Head = {
     date: r.date?.date ?? null, dayN: r.dayN, shown: r.date ? between(r.dateFrom, r.date.end) : '',
-    alone: false, chat: false, bracket: false, title: range, words: '', range, rest: '',
+    unsure: false, alone: false, chat: false, bracket: false, title: range, words: '', range, rest: '',
   }
 
   const time = readTime(f, skip(/[ ,]*/uy, s, i), line.slice(base))
@@ -192,7 +200,7 @@ function headOf(p: Place, r: Reading, free: boolean, labelled: boolean): Head | 
     }
   }
 
-  const NOTHING = /^[ ,;:.|·•–-]*$/
+  const NOTHING = /^[ ,;:.|/·•–-]*$/
   const nothing = (k: number): boolean => k >= s.length || (own(k).length <= 40 && NOTHING.test(trimEndSigns(s.slice(skipClosers(s, k, r.closers)), r.closers)))
   const late = readTime(f, skip(/[ ,:|·•–-]*/uy, s, i), line.slice(base))
   if (nothing(i) || (late && nothing(late.end))) return { ...head, alone: true }
@@ -206,8 +214,10 @@ function headOf(p: Place, r: Reading, free: boolean, labelled: boolean): Head | 
   const short = line.length <= TITLE_MAX && !ends(line)
   // Right after "Day 3" a date is one whatever follows: the line is a heading by its "Day 3" already.
   const sure = r.dayN !== null && r.date !== null
+  // "on the 3rd", "for 3 hours".
+  if (!sure && (skip(GOES_ON, s, i) > i || (r.date === null && skip(UNIT, s, i) > i))) return null
   let from: number
-  const sign = skip(/ ?(?::(?!\d)|[–|·•]|[-.](?= ))/uy, s, i)
+  const sign = skip(/ ?(?::(?!\d)|[–|·•]|[-./](?= ))/uy, s, i)
   if (sign > i) from = sign
   else {
     const j = skip(/ ?,? */uy, s, i)
@@ -218,6 +228,7 @@ function headOf(p: Place, r: Reading, free: boolean, labelled: boolean): Head | 
     if (r.date?.stop && capital) from = j
     else if (sure) {
       from = skip(/[-–]?/uy, s, j)
+      head.unsure = r.date!.date.y === null && /^ ?$/.test(s.slice(i, j)) && /^[\p{Ll}\p{Lo}]/u.test(first)
       // "Day 3 - 5 Nov was cold." is a sentence, which keeps its date.
       if (/^ ?$/.test(s.slice(i, j)) && /^\p{Ll}/u.test(first) && ends(line)) return { ...head, title: '', words: own(r.dateFrom).trim(), rest: own(r.dateFrom).trim() }
     }
@@ -255,6 +266,13 @@ function startHeads(line: string, free: boolean, years: ReadonlySet<number>): Re
   const closers = closersOf(line.slice(0, base))
   const p: Place = { line, f, base, closers }
   const s = f.s
+  /** Whether a date is none for what follows it: "5/6 hours", and behind "Day 4" also "11/7 bus to the lake". */
+  const counts = (x: Span, afterDay: boolean): boolean => {
+    if (!('a' in x.date) || x.date.y !== null) return false
+    if (skip(UNIT, s, x.end) > x.end) return true
+    const next = skip(/ */uy, s, x.end)
+    return afterDay && !/^(?:$|(?!-\p{L})[^\p{Ll}\p{Lo}\p{N}+%°~\p{Sc}])/u.test(line.slice(base + f.at[next])) && weekdayEnd(f, next) === null && !readTime(f, next, line.slice(base))
+  }
   const out: Head[] = []
   let first: RawDate | null = null
 
@@ -268,10 +286,11 @@ function startHeads(line: string, free: boolean, years: ReadonlySet<number>): Re
 
   for (const d of readDay(f, start)) {
     // A date beats "Day 3" only right after it.
-    const open = skip(/[ ,:([–|·-]*/uy, s, d.end)
+    const open = skip(/[ ,:([–|/·-]*/uy, s, d.end)
     const w = readWeekday(f, open)
     const at = skip(ARTICLE, s, w ?? open)
     for (const x of open > d.end ? readSpan(f, at) : []) {
+      if (counts(x, true)) continue
       const c = `${closers}${s.slice(d.end, open).includes('(') ? ')' : ''}${s.slice(d.end, open).includes('[') ? ']' : ''}`
       const h = headOf(p, { date: x, dayN: d.n, dayRange: d.range, from: start, end: x.end, dateFrom: at, closers: c }, free, labelled)
       if (h) out.push(h.chat ? { ...h, chat: false } : h)
@@ -283,6 +302,7 @@ function startHeads(line: string, free: boolean, years: ReadonlySet<number>): Re
   }
   for (const x of out.length ? [] : readSpan(f, start)) {
     first = x.date
+    if (counts(x, false)) continue
     const h = headOf(p, { date: x, dayN: null, dayRange: false, from: start, end: x.end, dateFrom: start, closers }, free, labelled)
     if (h) out.push(h)
   }
@@ -316,7 +336,7 @@ function endHead(line: string, years: ReadonlySet<number>): Head | null {
       const title = line.slice(base, base + f.at[left.length]).replace(/[-–—,|([\s]+$/, '')
       if (!title) continue
       return {
-        date: x.date, dayN: null, shown: line.slice(base + f.at[j], base + f.at[x.end]), alone: false, chat: false, bracket: /[([]$/.test(left),
+        date: x.date, dayN: null, shown: line.slice(base + f.at[j], base + f.at[x.end]), unsure: false, alone: false, chat: false, bracket: /[([]$/.test(left),
         title: x.range ? trimEndSigns(line.slice(base), closersOf(line.slice(0, base))) : title, words: '', range: '', rest: '',
       }
     }
@@ -544,6 +564,7 @@ export function splitDiary(text: string, trip: TripDay[], opts: SplitOptions = {
     return {
       id: lineId(g.i), heading: g.heading, title, text: body.map((l) => l.s).join('\n'),
       date: waits ? null : dated(g.head), dayN: g.head?.dayN ?? null,
+      ...(g.head?.unsure ? { unsure: true } : {}),
       ...(waits ? { asks: g.head!.shown } : {}),
       ...(hint ? { hint: hint.s.slice(0, TITLE_MAX) } : {}),
       lineIds: body.filter((l) => l.s !== '').map((l) => lineId(l.i)),
@@ -657,11 +678,11 @@ function joinLines(content: Line[], width: number, join: boolean, listed: (i: nu
   return { lines: out, cut }
 }
 
-/** What day 1 of the diary is by the parts with both a date and "Day 3", when they all say the same. */
+/** What day 1 of the diary is by the parts with both a sure date and "Day 3", when they all say the same. */
 function dayOneOf(parts: DiaryPart[]): string | null {
   let one: string | null = null
   for (const p of parts) {
-    if (!p.date || p.dayN === null) continue
+    if (!p.date || p.dayN === null || p.unsure) continue
     const iso = new Date((dayNumber(p.date) - p.dayN + 1) * 86_400_000).toISOString().slice(0, 10)
     if (one !== null && iso !== one) return null
     one = iso

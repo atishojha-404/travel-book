@@ -144,8 +144,31 @@ describe('"Day 3" without a date', () => {
     expect(books.askCount).toEqual(open.askCount)
   })
   test('parts with both a date and "Day 3" settle it', () => {
-    const r = place(novBook(4, 5, 7, 8), diary('Day 1 – 3 Nov 2024', 'Day 2', 'Day 4', 'Day 5'))
+    const r = place(novBook(4, 5, 7, 8), diary('Day 1 – 3 Nov 2024', 'Day 2 – 4 Nov', 'Day 4', 'Day 5'))
     expect([r.days, r.whys, r.askCount]).toEqual([[null, 1, 2, 3], ['outside', null, 'before', null], null])
+  })
+  test('a single one that begins on another day than the trip moves nothing before the person says so', () => {
+    const b = novBook(4, 5, 7, 8), text = diary('Day 1 – 3 Nov 2024', 'Day 2', 'Day 4', 'Day 5')
+    const open = place(b, text)
+    expect([open.days, open.whys]).toEqual([[null, null, null, null], ['outside', 'count', 'count', 'count']])
+    expect(open.askCount).toEqual({ dayN: 2, everyDay: nov(4), book: nov(5) })
+    expect(place(b, text, true).days).toEqual([null, 1, 2, 3])
+    expect(place(b, text, false).days).toEqual([null, 2, 4, null])
+    // Said twice of one day, it is one all the same.
+    expect(place(b, diary('Day 1 – 3 Nov', 'Day 1 – 3 Nov: Later', 'Day 2')).days).toEqual([null, null, null])
+  })
+  test('a "Day 2" whose date small letters go on with waits when the two do not agree, and moves no other', () => {
+    const b = novBook(3, 4, 5, 6, 7, 8, 9, 10)
+    for (const line of ['Day 2 - 8 Nov flight booked', 'Day 2: 7 Nov is the summit day, so we trained']) {
+      const r = place(b, diary('Day 1', line, 'Day 3', 'Day 4'))
+      expect([r.days, r.askCount], line).toEqual([[1, null, 3, 4], null])
+    }
+    expect(place(b, diary('Day 1', 'Day 2 - 4 Nov by bus', 'Day 3')).days).toEqual([1, 2, 3])
+    expect(place(novBook(3, 5, 6), diary('Day 2 - 5 Nov by bus')).days).toEqual([2])
+  })
+  test('hours behind "Day 4" move nothing', () => {
+    const r = place(novBook(3, 4, 5, 6, 7, 8, 9, 10), diary('Day 1', 'Day 4: 10/11 hrs, 5000m', 'Day 5'))
+    expect([r.days, r.askCount]).toEqual([[1, 4, 5], null])
   })
   test('settled, an answer given before changes nothing', () => {
     expect(place(novBook(4, 5, 7), diary('Day 1 – 4 Nov', 'Day 4'), false).days).toEqual([1, 3])

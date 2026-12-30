@@ -470,3 +470,43 @@ describe('a heading whose own sentence was cut short', () => {
     expect(splitDiary(text, NOV).parts.map((p) => p.text)).toEqual([text.slice(6).replaceAll('\n', ' ')])
   })
 })
+
+describe('figures behind "Day 3"', () => {
+  const run = (first: string, n: number) => days(...Array.from({ length: n }, (_, i) => new Date(Date.parse(first) + i * 86_400_000).toISOString().slice(0, 10)))
+  const JUNE = run('2024-06-01', 10), JULY = days('2024-07-11', '2024-07-12', '2024-11-07')
+  test.each<[string, string, TripDay[]]>([
+    ['Day 4: 5/6 hours to Namche', 'Day 4|5/6 hours to Namche', JUNE], ['Day 4 - 5/6 hours to Namche', 'Day 4|5/6 hours to Namche', JUNE], ['Day 4 – 5/6-hour walk', 'Day 4|5/6-hour walk', JUNE],
+    ['Day 4: 10/11 hrs, 5000m', 'Day 4|10/11 hrs, 5000m', NOV], ['Day 2 - 6/7 hours walk', 'Day 2|6/7 hours walk', run('2024-07-01', 9)], ['Day 2: 5/6h', 'Day 2|5/6h', JUNE], ['Day 2: 5/6 km', 'Day 2|5/6 km', JUNE],
+    ['Jour 2 : 5/6 heures de marche', 'Day 2|5/6 heures de marche', JUNE], ['Tag 2: 5/6 Stunden Marsch', 'Day 2|5/6 Stunden Marsch', JUNE], ['Tag 2: 5/6 Std. Marsch', 'Day 2|5/6 Std. Marsch', JUNE], ['Tag 2: 5/6 Leute', 'Day 2|5/6 Leute', JUNE],
+    ['Día 2: 5/6 horas', 'Day 2|5/6 horas', JUNE], ['दिन 2: 5/6 घंटे', 'Day 2|5/6 घंटे', JUNE], ['दिन २: ५/६ घण्टा हिँड्यौं', 'Day 2|५/६ घण्टा हिँड्यौं', JUNE], ['Day 2: 5/6 People', 'Day 2|5/6 People', JUNE], ['Day 2: 5/6+ hours', 'Day 2|5/6+ hours', JUNE],
+    ['Day 1: 11/7 bus to the lake', 'Day 1|11/7 bus to the lake', JULY],
+    // Still dates.
+    ['Day 4: 5/6', '06-05 Day 4|', JUNE], ['Day 4 (5/6)', '06-05 Day 4|', JUNE], ['Day 4: 5/6 – Namche', '06-05 Day 4|Namche', JUNE], ['Day 4: 5/6 Namche', '06-05 Day 4|Namche', JUNE], ['Day 4: 5/6: by bus', '06-05 Day 4|by bus', JUNE],
+    ['Jour 4 : 5/6 mercredi', '06-05 Day 4|', JUNE], ['Day 4: 5/6 7:30 Flight', '06-05 Day 4|7:30 Flight', JUNE], ['Day 4: 5/6/2024 by bus', '06-05 Day 4|by bus', JUNE],
+  ])('%s', (line, want, trip) => {
+    const s = splitDiary(`${line}\nMore.`, trip)
+    expect(brief(s)).toEqual([`${want}|More.`])
+    expect(s.order).toBeNull()
+  })
+  test('figures before a unit are no date without "Day 3" either', () => {
+    expect(heads('5/6 Stunden Marsch', JUNE)).toBe(false)
+    expect(heads('5/6 Kathmandu', JUNE)).toBe(true)
+  })
+  test('a date that small letters go on with does not say when the diary began', () => {
+    for (const line of ['Day 2 - 8 Nov flight booked', 'Day 2: 7 Nov is the summit day, so we trained', 'दिन 2 – 8 नवंबर लुक्ला']) {
+      const s = splitDiary(`${line}\nA.\n\nDay 3\nB.`, NOV)
+      expect(s.dayOne, line).toBeNull()
+      expect(s.parts[0].unsure, line).toBe(true)
+    }
+    const sure = splitDiary('Day 3 - 5 Nov, by bus\nA.\n\nDay 4 – 6 Nov 2024 by bus\nB.', NOV)
+    expect(sure.parts.map((p) => p.unsure)).toEqual([undefined, undefined])
+    expect(sure.dayOne).toBe('2024-11-03')
+  })
+  test.each([
+    ['Day 1 / 3 Nov', '11-03 Day 1|'], ['Day 1 / 3 November / Kathmandu', '11-03 Day 1|Kathmandu'], ['Tag 1 / 3. November', '11-03 Day 1|'], ['Tag 3 / 5.11.', '11-05 Day 3|'], ['Tag 3 / 5.11. / Lukla', '11-05 Day 3|Lukla'],
+    ['Day 6 / 5 Nov', '11-05 Day 6|'], ['Day 6/5 Nov: Lukla', '11-05 Day 6|Lukla'], ['Day 3 / 5/11 / Lukla', '11-05 Day 3|Lukla'], ['Day 3 / Lukla', 'Day 3|Lukla'], ['5 Nov / Lukla', '11-05|Lukla'], ['Day 3/4: Rest', 'Day 3|Day 3/4: Rest'],
+  ])('between strokes: %s', (line, want) => expect(parts(`${line}\nMore.`)).toEqual([`${want}|More.`]))
+  test.each(['दिन 3 घंटे तक बारिश', 'दिन 2 बजे', 'दिन 3 को हम चले', 'दिन 3 से बारिश', 'दिन ३ घण्टा हिँड्यौं', 'दिन 3 किमी', 'Tag 3 Stunden Regen', '5 नवंबर 2024 को हम पहुँचे'])('hours and "on the 3rd" are no heading: %s', (line) => {
+    expect(heads(line)).toBe(false)
+  })
+})

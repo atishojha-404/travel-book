@@ -213,6 +213,7 @@ const DAY_NAMES = 'day|jour|dia|tag|दिन'
 const DAY_N = re(String.raw`(?:${DAY_NAMES}) (\d{1,3}|[\p{L}\p{M}]+)(?![\d\p{L}\p{M}])(?![:.]\d)`)
 const N_DAY = re(String.raw`(\d{1,3})(?:\. ?|(?:er|eme|e|re|nd|nde) )(?:tag|jour)(?![\p{L}\p{M}])`)
 const DAYS_N = re(String.raw`(?:${DAY_NAMES}|days|jours|dias|tage) (\d{1,3})${SEP}(\d{1,3})(?![\d\p{L}\p{M}])(?![:./]\d)`)
+const CLOSE = re(String.raw`[-–&/]\d`)
 
 export interface DaySpan { n: number; end: number; range: boolean }
 
@@ -220,7 +221,9 @@ export interface DaySpan { n: number; end: number; range: boolean }
 export function readDay(f: Folded, i: number): DaySpan[] {
   const out: DaySpan[] = []
   const r = match(DAYS_N, f.s, i)
-  if (r && +r[1] >= 1 && +r[1] < +r[2]) out.push({ n: +r[1], end: i + r[0].length, range: true })
+  // "Day 1 – 5–6 Nov" is day 1 and a date of its own: the figures that stand close belong together.
+  const apart = r !== null && /^\D+\d+ /.test(r[0]) && match(CLOSE, f.s, i + r[0].length) !== null
+  if (r && !apart && +r[1] >= 1 && +r[1] < +r[2]) out.push({ n: +r[1], end: i + r[0].length, range: true })
   const m = match(DAY_N, f.s, i) ?? match(N_DAY, f.s, i)
   const n = m ? NUMBER.get(m[1]) ?? +m[1] : 0
   if (m && n >= 1) out.push({ n, end: i + m[0].length, range: false })

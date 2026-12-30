@@ -19,6 +19,8 @@ export interface DiaryPart {
   /** YYYY-MM-DD; null without a date, or while the order of day and month must be asked. */
   date: string | null
   dayN: number | null
+  /** The heading's date as it was written, while `Split.order` must be answered to know it. */
+  asks?: string
   /** The first line that starts with a date but was not taken for a heading, cut to 80 characters. */
   hint?: string
   /** The ids of the lines of `text` that hold words, for `paragraphsOf`. */
@@ -471,6 +473,7 @@ export function splitDiary(text: string, trip: TripDay[], opts: SplitOptions = {
     return {
       id: lineId(g.i), heading: g.heading, title, text: body.map((l) => l.s).join('\n'),
       date: waits ? null : dated(g.head), dayN: g.head?.dayN ?? null,
+      ...(waits ? { asks: g.head!.shown } : {}),
       ...(hint ? { hint: hint.s.slice(0, TITLE_MAX) } : {}),
       lineIds: body.filter((l) => l.s !== '').map((l) => lineId(l.i)),
     }

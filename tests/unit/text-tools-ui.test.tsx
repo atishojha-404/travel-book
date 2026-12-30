@@ -60,7 +60,7 @@ describe('how it is drawn', () => {
     expect(Object.keys(textCss({ font: 'caveat', sizePt: 1, color: '#000000', align: 'center' }, 2))).toEqual(PLAIN)
   })
   it.each<[FontId, object]>([
-    ...(['caveat', 'nunito', 'playfair', 'kalam'] as FontId[]).map((f): [FontId, object] => [f, { fontWeight: 700 }]),
+    ...(['caveat', 'nunito', 'playfair', 'kalam'] as FontId[]).map((f): [FontId, object] => [f, { fontWeight: 700, fontSynthesis: 'weight' }]),
     ...(['patrick-hand', 'shadows', 'special-elite'] as FontId[]).map((f): [FontId, object] => [f, { fontWeight: 400, WebkitTextStroke: `${OUTLINE_EM}em #335577` }]),
     ['amatic', {}],
   ])('bold in %s', (font, more) => {
@@ -68,6 +68,10 @@ describe('how it is drawn', () => {
   })
   it('italic is slanted by the browser, which the app has turned off elsewhere', () => {
     expect(textCss(txt({ italic: true }), 2)).toEqual({ ...textCss(txt(), 2), ...EXACT, fontStyle: 'italic', fontSynthesis: 'style' })
+    // Letters only the device has, where it has no bold for them, are thickened in print by the canvas, so here too. Outlined ones are not.
+    expect(textCss(txt({ font: 'nunito', bold: true, italic: true }), 2)).toMatchObject({ fontWeight: 700, fontSynthesis: 'weight style' })
+    expect(textCss(txt({ font: 'nunito', bold: true }), 2)).toMatchObject({ fontSynthesis: 'weight' })
+    for (const font of ['shadows', 'amatic'] as const) expect(textCss(txt({ font, bold: true }), 2)).not.toHaveProperty('fontSynthesis')
   })
   it('even edges, but not for letters each browser stretches in its own way', () => {
     expect(textCss(txt({ justify: true }), 2)).toMatchObject({ textAlign: 'justify', textJustify: 'inter-word' })

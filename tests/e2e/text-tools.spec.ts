@@ -7,7 +7,7 @@ import { newBook, type Book, type Element, type FontId, type Page as BookPage } 
 import { layoutText, shapeToPath, type TextFonts } from '../../src/core/pdf/text'
 import { toJson } from '../../src/core/serialize'
 import { LINE_HEIGHT, PT_TO_MM } from '../../src/core/style'
-import { SLANT, boldKind, justifies } from '../../src/core/textLook'
+import { SLANT, boldKind, hasLook, justifies } from '../../src/core/textLook'
 import { writeChatTrip } from '../fixtures/chat-trip'
 
 type Text = Extract<Element, { type: 'text' }>
@@ -69,13 +69,15 @@ async function turnTo(page: Page, id: string) {
   }), id)
 }
 
+/** The parts of a text that are looked at: words, cut where a line may end inside one. */
+const PARTS = /[^ \u00a0\n—-]+-?|[—-]/g
 interface Word { text: string; from: number; to: number }
 /** The lines of a text on screen, each word with its place as shares of the box's width. */
-const screenLines = (page: Page, id: string): Promise<Word[][]> => page.locator(`[data-testid=el][data-id="${id}"] [data-testid=text]`).evaluate((div) => {
+const screenLines = (page: Page, id: string): Promise<Word[][]> => page.locator(`[data-testid=el][data-id="${id}"] [data-testid=text]`).evaluate((div, parts) => {
   const node = div.firstChild as globalThis.Text, box = div.getBoundingClientRect(), range = document.createRange()
   const lines: { text: string; from: number; to: number }[][] = []
   let bottom = -Infinity
-  for (const m of node.data.matchAll(/[^ \n]+/g)) {
+  for (const m of node.data.matchAll(new RegExp(parts, 'g'))) {
     range.setStart(node, m.index); range.setEnd(node, m.index + m[0].length)
     const rects = range.getClientRects(), first = rects[0], last = rects[rects.length - 1]
     if (first.top + first.height / 2 > bottom) lines.push([])
@@ -83,7 +85,7 @@ const screenLines = (page: Page, id: string): Promise<Word[][]> => page.locator(
     lines[lines.length - 1].push({ text: m[0], from: (first.left - box.left) / box.width, to: (last.right - box.left) / box.width })
   }
   return lines
-})
+}, PARTS.source)
 
 /** The same lines as the PDF is given them. The widths of the device's own letters are asked of the page, as the export does. */
 async function printLines(page: Page, el: Text): Promise<Word[][]> {
@@ -98,10 +100,10 @@ async function printLines(page: Page, el: Text): Promise<Word[][]> {
     }
     const w = el.box.w / PT_TO_MM
     const width = (t: string) => shapeToPath(t, fonts.primary, el.sizePt, fonts.fallback, fonts.device, fonts).width
-    const lines = layoutText(el.text, fonts, el.sizePt, w, justifies(el) ? 'justify' : el.align).lines.map((l) => {
-      const words = l.text.trim().split(/ +/), gap = words.length > 1 ? (l.width - width(l.text.trim())) / (words.length - 1) : 0
-      return words.map((text, i) => {
-        const before = l.x + width(words.slice(0, i).join(' ') + (i ? ' ' : '')) + Math.max(0, gap) * i
+    const lines = layoutText(el.text, fonts, el.sizePt, w, justifies(el) ? 'justify' : el.align, undefined, hasLook(el) ? 'screen' : true).lines.map((l) => {
+      const spaces = (t: string) => t.split(/[ \u00a0]/).length - 1, gap = (l.width - width(l.text)) / Math.max(1, spaces(l.text))
+      return [...l.text.matchAll(PARTS)].map(({ 0: text, index }) => {
+        const head = l.text.slice(0, index), before = l.x + width(head) + gap * spaces(head)
         return { text, from: before / w, to: (before + width(text)) / w }
       })
     })
@@ -119,8 +121,12 @@ const wordsOf = (lines: Word[][]) => lines.map((l) => l.map((w) => w.text).join(
 const furthest = (a: Word[][], b: Word[][]) => Math.max(...a.flatMap((l, i) => l.flatMap((w, j) => [Math.abs(w.from - b[i][j].from), Math.abs(w.to - b[i][j].to)])))
 
 const LONG = 'We walked up the valley for three days ★ and slept under the stars 🏕️ by the cold river. हामी भोलि बिहानै नदी किनारमा भेटौँला र सँगै चिया पिउनेछौँ।\nThen home.'
-/** One page for each font, with a text of each look. */
-const ALL = FONTS.map((font) => pg(font, 'content', LOOKS.map((look, i) => textEl(`${font}-${i}`, font, LONG, { x: 16 + (i % 2) * 90, y: 8 + Math.floor(i / 2) * 47, w: 80, h: 44 }, 12, look)), 1))
+/** Lines that may end inside a word, no-break spaces and a paragraph that starts with spaces. Plain texts break at spaces only, as they always did. */
+const INSIDE = 'By the well-known half-forgotten lake-side path—very early—we went. Il faisait beau\u00a0: quelle belle après-midi de 20\u00a0km\u00a0!\n   Then a three-day walk home by the well-lit road, again-slowly.'
+const looksPage = (id: string, font: FontId, text: string, looks: Look[]) =>
+  pg(id, 'content', looks.map((look, i) => textEl(`${id}-${i}`, font, text, { x: 16 + (i % 2) * 90, y: 8 + Math.floor(i / 2) * 47, w: 80, h: 44 }, 12, look)), 1)
+/** Two pages for each font, with a text of each look. */
+const ALL = FONTS.flatMap((font) => [looksPage(font, font, LONG, LOOKS), looksPage(`${font}-inside`, font, INSIDE, LOOKS.filter(hasLook))])
 
   
 /** A browser that rounds the widths of letters to whole pixels, as this one does and others on Linux, sets a text differently at each size. */
@@ -183,14 +189,24 @@ const PICTURES: Text[] = [
   textEl('device', 'shadows', '★ and ☂', { x: 14, y: 146, ...BIG }, 50, { bold: true, italic: true }),
   textEl('even', 'shadows', 'We slept under the stars by the cold river and woke early to walk', { x: 108, y: 146, ...BIG }, 26, { bold: true, justify: true }),
 ]
+/** Letters only the device has, in the fonts with a bold weight: it may have no bold for them, and the browser makes one. */
+const DEVICE_BOLD: Text[] = [
+  textEl('han', 'nunito', '東京', { x: 14, y: 8, ...BIG }, 64, { bold: true }),
+  textEl('thai', 'nunito', 'สวัสดี', { x: 108, y: 8, ...BIG }, 64, { bold: true }),
+  textEl('arabic', 'kalam', 'مرحبا', { x: 14, y: 54, ...BIG }, 64, { bold: true }),
+  textEl('signs', 'caveat', '★ ✓ ☂', { x: 108, y: 54, ...BIG }, 56, { bold: true }),
+  textEl('han-slant', 'playfair', '東京', { x: 14, y: 100, ...BIG }, 64, { bold: true, italic: true }),
+  textEl('nbsp', 'caveat', 'Il faisait beau\u00a0: tout magnifique ici', { x: 108, y: 100, ...BIG }, 34, { bold: true, justify: true }),
+]
 /** Where each line of a text is; one line fills its box. */
+// Caveat chooses among shapes of a letter by those before it, which on screen may be in the line above: only the first line of its text is compared.
 const linesOf = ({ id, box, text, sizePt }: Text): { id: string; box: Text['box'] }[] => {
-  const n = id === 'even' ? 3 : 1, h = sizePt * PT_TO_MM * LINE_HEIGHT
-  return n === 1 ? [{ id: `${id}: ${text}`, box }] : Array.from({ length: n }, (_, i) => ({ id: `${id}, line ${i + 1}`, box: { ...box, y: box.y + box.h / 2 + (i - n / 2) * h, h } }))
+  const n = id === 'even' ? 3 : id === 'nbsp' ? 2 : 1, h = sizePt * PT_TO_MM * LINE_HEIGHT
+  return n === 1 ? [{ id: `${id}: ${text}`, box }] : Array.from({ length: n }, (_, i) => ({ id: `${id}, line ${i + 1}`, box: { ...box, y: box.y + box.h / 2 + (i - n / 2) * h, h } })).slice(0, id === 'nbsp' ? 1 : n)
 }
-test('bold, outlined, slanted and evened words are the same pictures on screen and in the PDF', async ({ browser }, info) => {
+for (const [what, pictures] of [['bold, outlined, slanted and evened words', PICTURES], ['bold letters of the device, and no-break spaces', DEVICE_BOLD]] as const) test(`${what} are the same pictures on screen and in the PDF`, async ({ browser }, info) => {
   test.setTimeout(120_000)
-  const page = await openBook(browser, info.outputPath('trip'), [pg('b', 'content', [], 1), pg('a', 'content', PICTURES, 1), pg('c', 'content', [], 1)], { width: 1440, height: 900, density: 3 })
+  const page = await openBook(browser, info.outputPath('trip'), [pg('b', 'content', [], 1), pg('a', 'content', [...pictures], 1), pg('c', 'content', [], 1)], { width: 1440, height: 900, density: 3 })
   await turnTo(page, 'a')
   // The whole window, as the page need not start or end at a whole pixel.
   const at = (await page.locator('[data-page-id=a]').boundingBox())!, shot = await page.screenshot({ path: info.outputPath('screen.png') })
@@ -236,7 +252,7 @@ test('bold, outlined, slanted and evened words are the same pictures on screen a
       }
     }
     return { shares, drawn: b.canvas.toDataURL() }
-  }, { boxes: PICTURES.flatMap(linesOf), trim: newBook('', '').trim.w, at, density: 3 })
+  }, { boxes: pictures.flatMap(linesOf), trim: newBook('', '').trim.w, at, density: 3 })
   writeFileSync(info.outputPath('print.png'), Buffer.from(drawn.split(',')[1], 'base64'))
   for (const [id, { share, dx, ink }] of Object.entries(shares)) {
     expect(ink, id).toBeGreaterThan(1000)

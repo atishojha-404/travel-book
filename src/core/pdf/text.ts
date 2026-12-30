@@ -2,7 +2,7 @@
 // the glyph outlines become SVG path strings, drawn as vector paths. No font is embedded in the PDF.
 // Path units are pt, y down, origin at the left end of the baseline.
 import * as hb from 'harfbuzzjs'
-import { graphemes, isEastAsian, isEmoji } from '../graphemes'
+import { graphemes, isEastAsian, isEmoji, isRightToLeft } from '../graphemes'
 import { LINE_HEIGHT } from '../style'
 
 interface HbFont {
@@ -84,11 +84,9 @@ export function glyphRuns(text: string, primary: ArrayBuffer, fallback?: ArrayBu
 /** The fonts of a text: the chosen one, Kalam behind it, and the device's own for the letters both lack (their widths, in em). */
 export interface TextFonts { primary: ArrayBuffer; fallback?: ArrayBuffer; device?: { width(text: string): number } }
 
-/** Letters written right to left. */
-const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u
 /** Whether a text is only right-to-left words: turned round whole, as HarfBuzz does it, they are in order. */
 const ONLY_RTL = /^[\u0590-\u05ff\ufb1d-\ufb4f]([\u0590-\u05ff\ufb1d-\ufb4f ]*[\u0590-\u05ff\ufb1d-\ufb4f])?$/u
-export const isRightToLeft = (text: string): boolean => RTL.test(text)
+export { isRightToLeft }
 /** An emoji asked for as a picture rather than a letter: the device's, as on screen, also when a font has the letter. */
 const AS_EMOJI = /\p{Emoji}\ufe0f/u
 /** A tab or an odd space without a glyph: nothing to see, and no letter. */
@@ -120,7 +118,7 @@ const isDevices = (g: string, primary: ArrayBuffer, fallback: ArrayBuffer): bool
  * other words or signs, which only the device puts in order.
  */
 const isWhole = (line: string, primary: ArrayBuffer, fallback: ArrayBuffer): boolean =>
-  RTL.test(line) && !(ONLY_RTL.test(line) && !graphemes(line).some((g) => lacks(g, primary, fallback)))
+  isRightToLeft(line) && !(ONLY_RTL.test(line) && !graphemes(line).some((g) => lacks(g, primary, fallback)))
 /** Whether the device draws some of `text`: only then is it asked. */
 export const needsDevice = (text: string, { primary, fallback = primary }: TextFonts): boolean =>
   !/^[\x20-\x7e\n]*$/.test(text)

@@ -11,6 +11,7 @@ import { BAND_FRACTION } from '../paper'
 import { isColourDesign } from '../coverColour'
 import { CLOTH_COLOURS, LINE_HEIGHT, PT_TO_MM } from '../style'
 import { FONT_SCALE, STYLES, coverPaper, patternOf, sizeFactor } from '../styles'
+import { widerBy } from '../textLook'
 import { near, safeBox, sameBox } from '../units'
 import { estimateTextHeightMm, polaroid, saidText, text } from './diary'
 
@@ -255,12 +256,12 @@ const MIN_PT = 4
 
 /** The share of its box a text of more lines than one may fill, so that the next line stands apart from it. */
 const LINES_SHARE = 0.9
-/** The diary pt at which `t` fits `box` with no word broken: as large as its lines allow, at most `max`. */
-function fitPt(t: string, box: Box, max: number): number {
-  const longest = longestWord(t)
+/** The diary pt at which `t`, its letters `wider` times as wide as usual, fits `box` with no word broken: as large as its lines allow, at most `max`. */
+function fitPt(t: string, box: Box, max: number, wider: number): number {
+  const longest = longestWord(t), em = EM * wider
   const fits = (pt: number) => {
-    const lines = estimateTextHeightMm(t, pt, box.w, EM) / estimateTextHeightMm('x', pt, box.w, EM)
-    return longest * EM * pt * PT_TO_MM <= box.w && lines * TALLEST * lineMm(pt) <= (lines > 1.5 ? LINES_SHARE : 1) * box.h + 1e-9
+    const lines = estimateTextHeightMm(t, pt, box.w, em) / estimateTextHeightMm('x', pt, box.w, em)
+    return longest * em * pt * PT_TO_MM <= box.w && lines * TALLEST * lineMm(pt) <= (lines > 1.5 ? LINES_SHARE : 1) * box.h + 1e-9
   }
   let pt = max
   while (pt > MIN_PT && !fits(pt)) pt = Math.max(MIN_PT, pt - 0.5)
@@ -301,12 +302,12 @@ function lineShape(words: readonly number[], width: number): { count: number; la
 
 /**
  * A new design's title box for `t` at diary `pt` in `style`: `box`, or a narrower one about the same middle when that spares the
- * title a short last line and gives it no line more than there is room for.
+ * title a short last line and gives it no line more than there is room for. `wider`: how many times as wide as usual its letters are.
  */
-function balancedBox(t: string, box: Box, pt: number, style: StyleId): Box {
+function balancedBox(t: string, box: Box, pt: number, style: StyleId, wider: number): Box {
   // Other scripts are drawn in another font, whose widths these are not.
   if (/(?!\p{Script=Latin})\p{L}/u.test(t)) return box
-  const em = pt * PT_TO_MM
+  const em = pt * PT_TO_MM * wider
   const most = Math.max(1, Math.floor((LINES_SHARE * box.h) / (TALLEST * lineMm(pt)) + 1e-9))
   const words = t.split(/\s+/).filter(Boolean).map((w) => wordEm(w, style))
   const shapes = (w: number) => DRAWN_SPREAD.map((x) => lineShape(words, w / (em * x)))
@@ -332,21 +333,21 @@ const fullPt = (box: Box, role: 'title' | 'dates', scale: number): number =>
 
 /**
  * The diary size the app gives a cover's title or dates saying `t`. The old designs with the title at the top never
- * shrink a long one, as they always were; everywhere else it fits its box, in the style's font or in `font`, the owner's.
+ * shrink a long one, as they always were; everywhere else it fits its box, in the style's font or in `font`, the owner's, and `bold` or not.
  */
-export function coverTextPt(book: Book, choice: CoverChoice, hasDates: boolean, role: 'title' | 'dates', t: string, font: FontId = STYLES[book.theme].headingFont): number {
+export function coverTextPt(book: Book, choice: CoverChoice, hasDates: boolean, role: 'title' | 'dates', t: string, font: FontId = STYLES[book.theme].headingFont, bold?: true): number {
   const box = coverSpots(book, choice, hasDates)[role]
   const full = fullPt(box, role, textScale(book, choice, hasDates))
   // A font of the owner's is drawn at the style's size, which makes it look bigger or smaller than the style's.
   const looks = sizeFactor(role, STYLES[book.theme].headingFont) / sizeFactor(role, font)
-  return !isColourDesign(choice.design) && titleAtOf(choice) === 'top' ? full : fitPt(t, box, full * looks) / looks
+  return !isColourDesign(choice.design) && titleAtOf(choice) === 'top' ? full : fitPt(t, box, full * looks, widerBy({ font, bold })) / looks
 }
 
 /** Where the title saying `t` goes when it has the size the app gives it (coverTextPt). */
-export function titleBox(book: Book, choice: CoverChoice, hasDates: boolean, t: string, font: FontId = STYLES[book.theme].headingFont): Box {
+export function titleBox(book: Book, choice: CoverChoice, hasDates: boolean, t: string, font: FontId = STYLES[book.theme].headingFont, bold?: true): Box {
   const { title } = coverSpots(book, choice, hasDates)
   // How wide words are is known for the styles' fonts only.
-  return isColourDesign(choice.design) && font === STYLES[book.theme].headingFont ? balancedBox(t, title, coverTextPt(book, choice, hasDates, 'title', t), book.theme) : title
+  return isColourDesign(choice.design) && font === STYLES[book.theme].headingFont ? balancedBox(t, title, coverTextPt(book, choice, hasDates, 'title', t, font, bold), book.theme, widerBy({ font, bold })) : title
 }
 
 /** Whether a cover keeps a place for the lines an export adds. The old designs with the title at the top never did. */

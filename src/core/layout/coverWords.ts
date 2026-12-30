@@ -17,10 +17,14 @@ const factorOf = (b: Book, role: CoverText['role']): number => sizeFactor(role, 
 const wordings = (b: Book, e: CoverText): [string, FontId][] =>
   [e.text, b.title, ''].flatMap((t) => [STYLES[b.theme].headingFont, e.font].map((font): [string, FontId] => [t, font]))
 
-/** Whether `e` has a size the app gave it on a cover as `choice`: for those, with the dates there or since deleted, or for wording since changed, which is noted. */
+/** Fitted plain and fitted bold. */
+const EITHER = [undefined, true] as const
+
+/** Whether `e` has a size the app gave it on a cover as `choice`: for those, plain or, when it is bold, for either, with the dates there or since deleted, or for wording since changed, which is noted. */
 function isAppSize(b: Book, e: CoverText, choice: CoverChoice): boolean {
   const on = onPage(b, choice.wordsOn), note = choice.fitted?.[e.role]
-  const pts = wordings(b, e).flatMap(([t, font]) => [true, false].map((dates) => coverTextPt(on, choice, dates, e.role, t, font)))
+  // One made plain since it was fitted bold is known by the note.
+  const pts = wordings(b, e).flatMap(([t, font]) => [true, false].flatMap((dates) => (e.bold ? EITHER : [undefined]).map((bold) => coverTextPt(on, choice, dates, e.role, t, font, bold))))
   return [...pts, ...(note === undefined ? [] : [note])].some((pt) => near(pt * factorOf(b, e.role), e.sizePt))
 }
 
@@ -29,15 +33,15 @@ function isAppPlace(b: Book, e: CoverText, choice: CoverChoice, hasDates: boolea
   const on = onPage(b, choice.wordsOn), spot = coverSpots(on, choice, hasDates)[e.role]
   if (sameBox(spot, e.box)) return true
   if (e.role !== 'title' || !isColourDesign(choice.design) || !isNarrowed(e.box, spot)) return false
-  return loose || wordings(b, e).some(([t, font]) => sameBox(titleBox(on, choice, hasDates, t, font), e.box))
+  return loose || wordings(b, e).some(([t, font]) => EITHER.some((bold) => sameBox(titleBox(on, choice, hasDates, t, font, bold), e.box)))
 }
 
 interface Fitted { box: Box; sizePt: number; fitted?: number }
 /** The place and size the app gives the words of `e`, and that size (pt, in Diary's fonts) when it is not the usual one. */
 function fit(b: Book, e: CoverText, choice: CoverChoice, hasDates: boolean): Fitted {
-  const pt = coverTextPt(b, choice, hasDates, e.role, e.text, e.font), sizePt = pt * factorOf(b, e.role)
+  const pt = coverTextPt(b, choice, hasDates, e.role, e.text, e.font, e.bold), sizePt = pt * factorOf(b, e.role)
   return {
-    box: e.role === 'title' ? titleBox(b, choice, hasDates, e.text, e.font) : coverSpots(b, choice, hasDates).dates,
+    box: e.role === 'title' ? titleBox(b, choice, hasDates, e.text, e.font, e.bold) : coverSpots(b, choice, hasDates).dates,
     sizePt: near(sizePt, e.sizePt) ? e.sizePt : sizePt,
     ...(near(pt, coverTextPt(b, choice, hasDates, e.role, '')) ? {} : { fitted: pt }),
   }

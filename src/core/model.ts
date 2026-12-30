@@ -43,7 +43,7 @@ export const PIECE_KINDS: readonly PieceKind[] = ['ticket', 'boarding', 'postcar
 export interface Stroke { color: string /* #rrggbb */; width: number; pts: number[] }
 export type Element =
   | { id: string; type: 'photo'; box: Box; rotation: number; photoId: string; crop: Box /* 0..1 fractions */; frame: FrameId; filter?: FilterId; brighten?: true; caption?: string; /** What the app wrote as the caption, so a language change can rewrite it. */ captionSaid?: Said; role?: PhotoRole; panorama?: { id: string; half: 'left' | 'right' }; /** On the cover photo: the id of the app's tape on it, once the order of things no longer tells. */ tapeId?: string }
-  | { id: string; type: 'text'; box: Box; rotation: number; text: string; font: FontId; sizePt: number; color: string; align: 'left' | 'center' | 'right'; role?: TextRole; /** Id of the crew member whose note this is; removed when the owner edits the text. */ noteBy?: string; /** Joins a writing prompt to its answer, so they move and are removed together. */ block?: string; /** What the app wrote, so a language change can rewrite it. */ said?: Said; /** Which part of the back cover this line is, once neither its record nor its words say so. */ part?: BackPart; /** On a paper label, on one line: only on a cover an export or a preview makes, never saved. */ label?: true }
+  | { id: string; type: 'text'; box: Box; rotation: number; text: string; font: FontId; sizePt: number; color: string; align: 'left' | 'center' | 'right'; /** The look of the whole box (see textLook.ts). `justify`, both edges even, only goes with `align: 'left'`: an older copy of the app drops a text whose `align` it does not know. */ bold?: true; italic?: true; justify?: true; role?: TextRole; /** Id of the crew member whose note this is; removed when the owner edits the text. */ noteBy?: string; /** Joins a writing prompt to its answer, so they move and are removed together. */ block?: string; /** What the app wrote, so a language change can rewrite it. */ said?: Said; /** Which part of the back cover this line is, once neither its record nor its words say so. */ part?: BackPart; /** On a paper label, on one line: only on a cover an export or a preview makes, never saved. */ label?: true }
   | { id: string; type: 'sticker'; box: Box; rotation: number; stickerId: string /* 'tw:1f3d4' or 'user:<id>' */ }
   | { id: string; type: 'tape'; box: Box; rotation: number; color: string }
   | { id: string; type: 'stamp'; box: Box; rotation: number; lines: string[]; color: string; /** What the app wrote (the lines joined by '\n'). */ said?: Said }
@@ -172,6 +172,8 @@ export interface Book {
   langReady?: true
   /** The maps keep the start and end of the trip near the first photo; absent leaves home off them. */
   keepHome?: true
+  /** Each page shows its number in its bottom outside corner. */
+  pageNumbers?: true
   choosing?: Choosing
   /** Whose photos are below which folder; absent when nobody is named. */
   folders?: PersonFolder[]

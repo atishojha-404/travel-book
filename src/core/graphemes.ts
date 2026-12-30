@@ -13,6 +13,10 @@ export function cutGraphemes(cs: readonly string[], n: number): string {
   return cs.slice(0, end).join('').trimEnd()
 }
 
+/** Letters written right to left. */
+const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc\u{10800}-\u{10fff}\u{1e800}-\u{1efff}]/u
+export const isRightToLeft = (text: string): boolean => RTL.test(text)
+
 /** Whether a visible character is shown as an emoji, a flag or a keycap. */
 export const isEmoji = (g: string): boolean => /[\p{Emoji_Presentation}\p{RI}\ufe0f\u20e3]|(?=[^\0-\u25ff])\p{Extended_Pictographic}/u.test(g)
 

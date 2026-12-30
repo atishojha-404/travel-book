@@ -97,7 +97,7 @@ each part, heading lines never among them. 4. Neighbours are made one.
   the date and at the end of the title, and so do signs round the whole title (`*Lukla*`) and a weekday in brackets after the date.
 - **With nothing else on the line** but a weekday or a time it is a heading. So it is with an author right behind it, no dash
   between: after a label of a blog (`Posted on 5 Nov by Asha`), where the name is left out, and after a date with a year
-  (`5 Nov 2024 by Asha Rai`) when one to three words with capitals end the line; under a title that name is left out, else it is the
+  (`5 Nov 2024 by Asha Rai`, `by Asha and Ben`) when one to three words with capitals, or two such names, end the line; under a title that name is left out, else it is the
   title. "3 Nov - by Jeep to Salleri" keeps its words. "Posted by Asha on" is a label too.
 - **A date in square brackets, and a figure date with a year followed by a time with minutes and a dash,** are chat lines: always a
   heading, and what follows is words, never a title. The time goes only as a program's stamp: in brackets with a year, or before a
@@ -108,7 +108,9 @@ each part, heading lines never among them. 4. Neighbours are made one.
   line or after a line that ends a sentence, or it is at most 80 characters long and ends no sentence. In scripts without
   capitals a comma counts as a sign, and a space only on such a line, after a date with a year or, where the line stands free, a "Day 3".
 - **Figures before what is counted are no date:** "5/6 Stunden". Nor is a "Day 3", or a caseless date, before a word that goes on with
-  the sentence or counts it: "दिन 3 को", "दिन 3 घंटे तक", "दिन 2 बजे".
+  the sentence or counts it: "दिन 3 को", "दिन 3 घंटे तक", "दिन 2 बजे". But a short line that stands free and starts with a date with its
+  year is a heading ("3 नवंबर 2024 को काठमांडू"), and a unit with a capital opens a title ("Day 4 Days of rest", "Tag 3 Stunden im Bus"),
+  save a German one after figures.
 - So "5 November was cold.", "Day 3 was hard." and "May 5 people came" are no headings; "5 Nov Kathmandu to Lukla" and
   "4 Nov We woke at five and walked all day." are.
 - **A date without a year more than a month outside the trip** is a heading only when it stands alone, and has no say in day or
@@ -126,18 +128,23 @@ stands under the heading, it is the words: no part ever has empty words. Further
 - **Plans.** Two or more dated lines in a row right under a line that ends in a colon ("The plan:") are words of that day, with the usual
   hint; also under a heading line with words, and over a blank line when they are a list. They are headings all the same when no heading
   stands before ("Our trip:"), when the only one is the range of a whole trip, when their first date is before that of the heading
-  (a letter that looks back), and when they end in a colon themselves.
+  (a letter that looks back), and when they end in a colon themselves. So they are under the name of the next stretch of the way
+  ("Khumbu:") when they go on from the last heading and none of their days comes again further down: under a line that stands after a
+  blank line or is marked (`#`, `**`) once two days stand before it, else only when every day so far is one line in the same form.
 - **Dates under the words** ("Posted by Asha on 3 November 2024" at the foot of each post): when every dated heading is a line with a label
-  and nothing more, words stand before the first and none after the last, each date belongs to the words above it, up to the date
-  before. Where that is not clear the text stays in one part and waits: when every such line has a title right above it, when nothing
-  stands between two of them, or when the same line follows each ("No comments:"). In a diary with "Day 3" headings the parts are
-  those, and the lines with labels are words.
+  and nothing more, words stand before the first, and each stands right under words that are no title, with a blank line behind it,
+  each date belongs to the words above it, up to the date before. Short lines with a colon or a number right under it ("Labels: Nepal",
+  "2 comments") stay with their post; what follows the last ("Older posts") is a part that waits. A line that stands over its words,
+  after a blank line, belongs to those, also when the last has no words yet. Where the lines may as well be read either way the text
+  stays in one part and waits. In a diary with "Day 3" headings the parts are those, and the lines with labels are words.
 - "Day 3: Lukla" followed directly by a line with only a date, or the other way round, is one heading.
 - A date beats "Day 3" only right after it: `Day 3 – Tue 5 Nov – Lukla`, `Day 3 (5 Nov)`, `Day 3 / 5 Nov / Lukla`. There it counts in
   front of small letters too (`Day 3 - 8 Nov, by bus`), and `3 - 8` is no range. Further along it is part of the title.
-  But `5/6` without a year counts there only when nothing, a sign, a bracket, a capital, a weekday or a time follows, so that
-  "Day 4: 5/6 hours to Namche" and "Day 1: 11/7 bus to the lake" keep their words. And a date without a year that small letters
-  go on with after a mere space ("Day 2 - 8 Nov flight booked") may be one the words speak of: it does not say when the diary began.
+  But `5/6` without a year counts there only when nothing, a sign, a bracket, a capital, a weekday or a time follows, or a weekday stands
+  in front, so that "Day 4: 5/6 hours to Namche" and "Day 1: 11/7 bus to the lake" keep their words. Unless a unit follows, such
+  figures *may* be a date when that lies in the trip or up to 7 days off it. And a date without a year that small letters go on with after
+  a mere space ("Day 2 - 8 Nov flight booked") may be one the words speak of: it is *not sure*, except in brackets. What both are
+  good for is said under "Which day a part goes to".
 - A range (`5–6 Nov`, `Nov 5-6`, `3 Nov – 10 Nov 2024`, `Day 3-4`, also with &, / or the words to, and, et, y, bis, und) counts as its first day, and stays whole in
   the title.
 - A time goes when it ends the line or before the words of a chat (brackets, or a name with a colon), else it stays in front of the title or words. Known: `21:03(:15)`, `9.30 pm`, `9 pm`,
@@ -146,7 +153,7 @@ stands under the heading, it is the words: no part ever has empty words. Further
 **Dates:** `5 November (2024)`, `5th of November`, `Nov(ember) 5(th)(, 2024)`, `1er novembre`, `5. November 2024`, `5 de noviembre (de|del) 2024`,
 `1º de noviembre`, `2024-11-05`, `5/11(/2024)`, `5.11.(2024)`, `5-11-2024`, `5-Nov-2024`, `2024/11/05`. Two-figure years in dates of figures;
 after the name of a month only one of the trip's, at the end, before a sign or with an apostrophe (`5 Nov 24`, `5 Nov '24`). The 24
-of `24-hour bus`, `24, 25 or 26 people` and `24 – 26 people` is a number. Month and weekday
+of `24-hour bus`, `24, 25 or 26 people` and `24 – 26 people` is a number; before a colon it is the year. Month and weekday
 names, long and short, in the book's six languages whatever its own, capitals and full stops not needed, Latin accents and the
 nukta ignored, vowel signs kept; besides those in `lang/words.ts` the other usual Hindi and Nepali spellings (नवम्बर, सितम्बर,
 दिसम्बर, अक्तूबर, फरवरी; नोभेम्वर, सेप्टेम्वर, डिसेम्वर, अक्टुबर, अगष्ट; weekdays with वार or बार). Devanagari figures. Only real days. "Day 3", "Day
@@ -185,8 +192,10 @@ Where other parts of the diary have both a date and "Day 3", and agree, those se
 only when its day 1 is the trip's own first day, else the question below is asked with its count. When they do not count every
 day, their numbers are the book's where every one of them says so; else the parts without a date wait. Otherwise the person is asked once for all of them: `Your diary counts days. Is its Day 3
 the 5 Nov (counting every day) or 7 Nov (the book's Day 3)?`, and they wait. In a book without dates it is the book's day.
-A part like "Day 2 - 8 Nov flight booked", whose date is not sure, waits when the date is neither the book's Day 2 nor the second
-day by the count.
+Dates that are not sure, or only may be dates, count for this where no sure one stands, or to bear those out: "Day 1 - 5 Nov fly to
+Lukla" and "Day 2 - 6 Nov walk to Namche" settle that day 1 is the 5th; one of them alone is asked about, unless it is the trip's own
+count. A part with such a date waits when the date is not the day its number says by that count (or, when not sure, by the trip's
+count or the book's).
 
 **Already in the book:** a part whose words, all spaces taken out, stand in the answers of one day of the book, read one after
 the other, from the start of an answer to the end of one. So is one that was added while the trip is open, as long as its answer

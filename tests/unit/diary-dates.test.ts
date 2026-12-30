@@ -43,7 +43,7 @@ describe('one date', () => {
   test('two-figure years only in dates of figures', () => expect(taken('7 Nov 24 people')).toBe('7 Nov'))
 
   test.each([
-    ['7 Nov 24-hour bus ride', '7 Nov'], ['7 Nov 24–hour bus ride', '7 Nov'], ['5 Nov 24, 25 or 26 people came', '5 Nov'], ['5 Nov 24 – 26 people', '5 Nov'], ['5 Nov 24 - 26 people', '5 Nov'], ['5 Nov 24: 12 of us', '5 Nov'],
+    ['7 Nov 24-hour bus ride', '7 Nov'], ['7 Nov 24–hour bus ride', '7 Nov'], ['5 Nov 24, 25 or 26 people came', '5 Nov'], ['5 Nov 24 – 26 people', '5 Nov'], ['5 Nov 24 - 26 people', '5 Nov'], ['5 Nov 24: 12 of us', '5 Nov 24'],
     ['5 Nov 24', '5 Nov 24'], ['5 Nov 24, Lukla', '5 Nov 24'], ['5 Nov 24 - Lukla', '5 Nov 24'], ['5 Nov 24 – Lukla', '5 Nov 24'], ['5 Nov 24, 21:03', '5 Nov 24'], ['5 Nov 24, 9 pm', '5 Nov 24'], ['5 Nov 24.', '5 Nov 24'], ['5 Nov 24)', '5 Nov 24'],
     ['5 Nov 24 – 7 Nov 24', '5 Nov 24 – 7 Nov 24'], ['5 Nov 24 - 7 Nov 24: Lukla', '5 Nov 24 - 7 Nov 24'],
   ])('24 as the trip\'s year, or as a number: %s', (s, want) => {

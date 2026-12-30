@@ -97,8 +97,8 @@ const SEP = String.raw`(?: ?[-–&/] ?| (?:to|and|et|y|bis|und|au|al|से|द�
 const YEAR = String.raw`(?:(?:, ?| )(?:del? )?((?:19|20)\d\d)(?!\d)(?! ?(?:k?m|ft|feet|met(?:re|er)s?)(?![\p{L}\p{M}])))?`
 // "5 Nov 24" at the end or before a sign, "5 Nov '24" anywhere; "5 Nov 24 people came" and "7 Nov 24-hour ride" name none.
 const SHORT_YEAR = String.raw`,? (?:['’‘](\d\d)(?![\d\p{L}\p{M}])|(\d\d)(?= ?(?:$|[|·•)\]*_]|[:.,–-](?: |$))))`
-/** A number behind the sign after those two figures: "5 Nov 24, 25 or 26 people". */
-const COUNT_ON = String.raw` ?[:.,–-] (?=\d)`
+/** A number behind the sign after those two figures: "5 Nov 24, 25 or 26 people". After a colon they are the year all the same. */
+const COUNT_ON = String.raw` ?[.,–-] (?=\d)`
 const re = (s: string): RegExp => new RegExp(s, 'uy')
 function match(r: RegExp, s: string, i: number): RegExpExecArray | null {
   r.lastIndex = i

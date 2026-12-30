@@ -407,7 +407,7 @@ describe('speed', () => {
   const shapes: Record<string, string> = {
     'one line': fill('word '), 'no space': fill('a'), spaces: fill(' '), 'spaces and an end': `${fill(' ').slice(1)}x`, digits: fill('7'), 'dates on lines': fill('5 Nov\n'), 'dates on a line': fill('5 Nov '),
     'dates behind': fill('Over – 5 Nov 2024\n\n'), 'dates that differ': Array.from({ length: 20000 }, (_, i) => `${1 + (i % 28)}/${1 + (i % 12)}: x`).join('\n'), 'signs in front': fill('#*_>[ '),
-    'one sign in front': fill('#'), 'full stops': fill('.'), quotes: fill('."'), 'one letter a line': fill('a\n'), 'one letter a paragraph': fill('5\n\n'), 'cut lines': fill(`${wrap(LONG, 72)}\n\n`), 'titles above': fill('Lukla\n\n5 Nov\n\nTea\n\n'), 'commas after days': fill('Day 3, '),
+    'one sign in front': fill('#'), 'full stops': fill('.'), quotes: fill('."'), 'one letter a line': fill('a\n'), 'one letter a paragraph': fill('5\n\n'), 'cut lines': fill(`${wrap(LONG, 72)}\n\n`), 'plans': fill('3 Nov: a\n\nThen:\n5 Nov: b\n6 Nov: c\n'), 'posts': fill('A.\nPosted by Asha on 3 Nov 2024\n2 comments\n\n'), 'titles above': fill('Lukla\n\n5 Nov\n\nTea\n\n'), 'commas after days': fill('Day 3, '),
     'brackets that close': `(5 Nov: x${fill(')')}`.slice(0, MAX_DIARY_CHARS), 'square ones': `[5 Nov: x${fill(']')}`.slice(0, MAX_DIARY_CHARS), 'stars that close': `*5 Nov: x${fill('*')}`.slice(0, MAX_DIARY_CHARS), 'stars apart': `*5 Nov: x${fill('_ * ')}`.slice(0, MAX_DIARY_CHARS), 'Hindi': fill('५ नवंबर को ठंड थी\n'),
   }
   test('3,000 chat lines over ten days are ten parts', () => {
@@ -441,7 +441,7 @@ describe('headings people really write', () => {
     // The year in two figures.
     ['4 Nov 24', '11-04|'], ['Nov 4, 24', '11-04|'], ['lun. 4 nov. 24', '11-04|'], ['lun. 4 nov. 24 : Lukla', '11-04|Lukla'], ["4 Nov '24", '11-04|'], ['4 Nov ’24 Lukla', '11-04|Lukla'], ['4 Nov 24 – Lukla', '11-04|Lukla'],
     ['4 Nov 24 people on the bus', '11-04|24 people on the bus'], ['4 Nov 23', '11-04|23'], ['4 Nov 24:00 hours', '11-04|24:00 hours'],
-    ['4 Nov 24-hour bus ride', '11-04|24-hour bus ride'], ['4 Nov 24, 25 or 26 people came', '11-04|24, 25 or 26 people came'], ['4 Nov 24 – 26 people', '11-04|24 – 26 people'],
+    ['4 Nov 24-hour bus ride', '11-04|24-hour bus ride'], ['4 Nov 24, 25 or 26 people came', '11-04|24, 25 or 26 people came'], ['4 Nov 24 – 26 people', '11-04|24 – 26 people'], ['4 Nov 24: 6 hours to Lukla', '11-04|6 hours to Lukla'],
     // Signs, weekdays and times that are no part of a title.
     ['*4 Nov* – *Lukla*', '11-04|Lukla'], ['**4 Nov** – **Lukla**', '11-04|Lukla'], ['### **4 Nov** — *Kathmandu*', '11-04|Kathmandu'], ['4 Nov – **Lukla**', '11-04|Lukla'], ['**4 Nov – Lukla**', '11-04|Lukla'], ['**4 Nov – The *best* day**', '11-04|The *best* day'],
     ['**4 Nov** **Lukla** by air', '11-04|**Lukla** by air'], ['[4 Nov – Lukla [sic]]', '11-04|Lukla [sic]'], ['4 Nov (Mon) Lukla', '11-04|Lukla'], ['4. Nov. (Mo) Lukla', '11-04|Lukla'], ['Day 2 (Monday) Lukla', 'Day 2|Lukla'], ['4 Nov 7am', '11-04|'], ['4 Nov, 9 pm', '11-04|'], ['4 Nov 9 pm Flight', '11-04|9 pm Flight'],
@@ -520,21 +520,37 @@ describe('figures behind "Day 3"', () => {
     expect(heads('5/6 Stunden Marsch', JUNE)).toBe(false)
     expect(heads('5/6 Kathmandu', JUNE)).toBe(true)
   })
-  test('a date that small letters go on with does not say when the diary began', () => {
+  test('a date that small letters go on with is not sure', () => {
     for (const line of ['Day 2 - 8 Nov flight booked', 'Day 2: 7 Nov is the summit day, so we trained', 'दिन 2 – 8 नवंबर लुक्ला']) {
       const s = splitDiary(`${line}\nA.\n\nDay 3\nB.`, NOV)
-      expect(s.dayOne, line).toBeNull()
       expect(s.parts[0].unsure, line).toBe(true)
     }
     const sure = splitDiary('Day 3 - 5 Nov, by bus\nA.\n\nDay 4 – 6 Nov 2024 by bus\nB.', NOV)
     expect(sure.parts.map((p) => p.unsure)).toEqual([undefined, undefined])
     expect(sure.dayOne).toBe('2024-11-03')
+    expect(splitDiary('Day 1 (2 Nov) fly to Kathmandu\nA.', NOV).parts[0].unsure).toBeUndefined()
+  })
+  test('figures without a year before small letters may be a date, and stay in the words', () => {
+    const one = (line: string, trip = NOV) => splitDiary(`${line}\nMore.`, trip).parts[0]
+    expect(one('Day 1 - 5/11 fly to Lukla')).toMatchObject({ date: null, dayN: 1, title: '5/11 fly to Lukla', maybe: '2024-11-05' })
+    expect(one('Day 1 - 11/5 fly to Lukla').maybe).toBe('2024-11-05')
+    expect(one('Day 1 - sun 3/11 arrive')).toMatchObject({ date: '2024-11-03', title: 'arrive' })
+    for (const line of ['Day 4: 5/11 hours up', 'Day 4: 5/11 Stunden', 'Day 4: 5/11% up', 'Day 4: 5/11+ up', 'Day 4: 1/2 of us', 'Day 4 (5/11)']) expect(one(line).maybe, line).toBeUndefined()
+  })
+  test.each([
+    ['Tag 1 Leute kennenlernen\nTag 2 Nächte im Zelt\nTag 3 Stunden im Bus', ['Day 1||Leute kennenlernen', 'Day 2||Nächte im Zelt', 'Day 3||Stunden im Bus']],
+    ['3/11 People everywhere\nA.\n\n4/11 Miles of dust\nB.', ['11-03|People everywhere|A.', '11-04|Miles of dust|B.']],
+    ['Day 4 Days of rest\nA.', ['Day 4|Days of rest|A.']],
+  ])('a unit with a capital opens a title: %j', (text, want) => expect(parts(text)).toEqual(want))
+  test('a line of its own that starts with a whole date is a heading, whatever word goes on', () => {
+    expect(parts('3 नवंबर 2024 को काठमांडू पहुँचे\nगर्मी।\n\n४ नोभेम्बर २०२४ मा लुक्ला\nडर।')).toEqual(['11-03|को काठमांडू पहुँचे|गर्मी।', '11-04|मा लुक्ला|डर।'])
+    expect(parts('हम थे\n5 नवंबर 2024 को वहाँ')).toHaveLength(1)
   })
   test.each([
     ['Day 1 / 3 Nov', '11-03 Day 1|'], ['Day 1 / 3 November / Kathmandu', '11-03 Day 1|Kathmandu'], ['Tag 1 / 3. November', '11-03 Day 1|'], ['Tag 3 / 5.11.', '11-05 Day 3|'], ['Tag 3 / 5.11. / Lukla', '11-05 Day 3|Lukla'],
     ['Day 6 / 5 Nov', '11-05 Day 6|'], ['Day 6/5 Nov: Lukla', '11-05 Day 6|Lukla'], ['Day 3 / 5/11 / Lukla', '11-05 Day 3|Lukla'], ['Day 3 / Lukla', 'Day 3|Lukla'], ['5 Nov / Lukla', '11-05|Lukla'], ['Day 3/4: Rest', 'Day 3|Day 3/4: Rest'],
   ])('between strokes: %s', (line, want) => expect(parts(`${line}\nMore.`)).toEqual([`${want}|More.`]))
-  test.each(['दिन 3 घंटे तक बारिश', 'दिन 2 बजे', 'दिन 3 को हम चले', 'दिन 3 से बारिश', 'दिन ३ घण्टा हिँड्यौं', 'दिन 3 किमी', 'Tag 3 Stunden Regen', '5 नवंबर 2024 को हम पहुँचे'])('hours and "on the 3rd" are no heading: %s', (line) => {
+  test.each(['दिन 3 घंटे तक बारिश', 'दिन 2 बजे', 'दिन 3 को हम चले', 'दिन 3 से बारिश', 'दिन ३ घण्टा हिँड्यौं', 'दिन 3 किमी', 'Day 3 hours of rain', '5 नवंबर को हम पहुँचे'])('hours and "on the 3rd" are no heading: %s', (line) => {
     expect(heads(line)).toBe(false)
   })
 })
@@ -548,10 +564,11 @@ describe('no word of a heading is lost', () => {
   })
   test('names go after a label, or after a year when they are only a name', () => {
     const under = (line: string) => parts(`Tea and cake\n${line}\nWe left.`)
-    for (const line of ['4 Nov 2024 by Asha', '4 Nov 2024, by Asha Rai', '4 Nov 2024 | by Asha Maria Rai', 'Posted on 4 Nov by Asha', 'Posted on 4 Nov 2024 by asha', 'Published on 4 Nov 2024 by Asha and Ben', 'Posted by Asha Rai on 4 Nov 2024']) {
+    for (const line of ['4 Nov 2024 by Asha', '4 Nov 2024, by Asha Rai', '4 Nov 2024 | by Asha Maria Rai', 'Posted on 4 Nov by Asha', 'Posted on 4 Nov 2024 by asha', 'Published on 4 Nov 2024 by Asha and Ben', '4 Nov 2024 by Asha and Ben', 'Posted by Asha Rai on 4 Nov 2024']) {
       expect(under(line), line).toEqual(['11-04|Tea and cake|We left.'])
     }
     // Words that go on, or no year: nothing is dropped.
+    expect(parts('3 November 2024 by Asha\nWe ate.\n\n4 November 2024 by Asha and Ben\nWe flew.')).toEqual(['11-03|by Asha|We ate.', '11-04|by Asha and Ben|We flew.'])
     for (const line of ['4 Nov 2024 by Jeep to Salleri', '4 Nov 2024 von Kathmandu nach Lukla', '4 Nov by Jeep', 'Posted on 4 Nov 2024 by Jeep to Salleri', 'Date: 4 Nov by Jeep to Salleri']) expect(under(line).join(), line).toContain(line)
   })
   test.each([
@@ -595,6 +612,18 @@ describe('plans inside a day', () => {
       expect(parts(`4 – 6 Nov 2024: Everest\nDay by day:\n${plans(sign)}`)).toEqual(['11-04|4 – 6 Nov 2024: Everest|Day by day:', ...three])
     }
   })
+  test.each<[string, string[]]>([
+    ['Kathmandu:\n3 Nov - Arrived\n4 Nov - Temples\n\nKhumbu:\n5 Nov - Flight\n6 Nov - Namche', ['||Kathmandu:', '11-03||Arrived', '11-04|Temples|Khumbu:', '11-05||Flight', '11-06||Namche']],
+    ['Kathmandu:\n3/11 - Arrived\n4/11 - Temples\n\nKhumbu:\n5/11 - Flight\n6/11 - Namche', ['||Kathmandu:', '11-03||Arrived', '11-04|Temples|Khumbu:', '11-05||Flight', '11-06||Namche']],
+    ['City:\nDay 1 - A\nDay 2 - B\n\nTrek:\nDay 3 - C\nDay 4 - D\n\nBack:\nDay 5 - E\nDay 6 - F', ['||City:', 'Day 1||A', 'Day 2|B|Trek:', 'Day 3||C', 'Day 4|D|Back:', 'Day 5||E', 'Day 6||F']],
+    ['- 3 Nov - A\n- 4 Nov - B\n\n## Trek:\n- 5 Nov - C\n- 6 Nov - D', ['11-03||A', '11-04|B|## Trek:', '11-05||C', '11-06||D']],
+    ['3 Nov - A\n4 Nov - B\n**Trek:**\n5 Nov - C\n6 Nov - D', ['11-03||A', '11-04|B|**Trek:**', '11-05||C', '11-06||D']],
+    ['3 Nov - A\n4 Nov - B\nTired.\n\nTrek:\n5 Nov - C\n6 Nov - D', ['11-03||A', '11-04|B|Tired.\n\nTrek:', '11-05||C', '11-06||D']],
+    ['3 Nov: arrived\n4 Nov: temples, then dinner with friends:\n5 Nov: flew\n6 Nov: walked', ['11-03||arrived', '11-04||temples, then dinner with friends:', '11-05||flew', '11-06||walked']],
+  ])('nor are the days of the next stretch: %j', (text, want) => expect(parts(text)).toEqual(want))
+  test('but days that come again further down are a plan there too', () => {
+    expect(parts('3 Nov: Landed\n4 Nov: Temples\n\nPlan:\n5 Nov: Fly\n6 Nov: Walk\n\n5 Nov: Flew\n6 Nov: Walked')).toEqual(['11-03||Landed', '11-04|Temples|Plan:\n5 Nov: Fly\n6 Nov: Walk', '11-05||Flew', '11-06||Walked'])
+  })
   test('nor are days before the date of the letter', () => {
     expect(parts('Date: 10 Nov 2024\n\nDear all, this was our trip:\n4 Nov: Lukla\n5 Nov: Namche')).toEqual(['11-10||Dear all, this was our trip:', '11-04||Lukla', '11-05||Namche'])
   })
@@ -626,9 +655,47 @@ describe('the date under the words of a blog', () => {
     expect(brief(s)).toEqual([`||${t}`])
     expect(s.parts[0].hint).toBe(by(3))
   })
-  test('waits when the same line follows every date, the last too', () => {
-    const t = `Landed.\n${by(3)}\nNo comments:\n\nFlew.\n${by(4)}\nNo comments:`
+  test('waits when titles stand above and the same line follows every date, the last too', () => {
+    const t = `Landing\n${by(3)}\nNo comments:\n\nHot.\n\nFlying\n${by(4)}\nNo comments:`
     expect(parts(t)).toEqual([`||${t}`])
+  })
+  test('with short lines under it, which stay with their post, and the foot of the page, which waits', () => {
+    for (const under of [['No comments:', 'No comments:'], ['2 comments', '1 comment'], ['Labels: Nepal, heat\n2 comments', 'Labels: Nepal\n3 comments']]) {
+      for (const foot of ['', 'Older posts', 'Older posts\nHome\nPowered by Blogger.']) {
+        expect(parts(`Landed.\n${by(3)}\n${under[0]}\n\nFlew.\n${by(4)}\n${under[1]}\n\n${foot}`)).toEqual([`11-03||Landed.\n${under[0]}`, `11-04||Flew.\n${under[1]}`, ...(foot ? [`||${foot}`] : [])])
+      }
+    }
+    expect(parts(`${POSTS.map((p, i) => `${p}\n${by(i + 3)}`).join('\n\n')}\n\nOlder posts`)).toEqual([...POSTS.map((p, i) => `11-0${i + 3}||${p}`), '||Older posts'])
+    // Without full stops too, as one paragraph alone between two dates is no title.
+    expect(parts(`Slept well\n${by(3)}\n\nWalked up\n${by(4)}\n\nRest day\n${by(5)}\n\nOlder posts`)).toEqual(['11-03||Slept well', '11-04||Walked up', '11-05||Rest day', '||Older posts'])
+    expect(parts(`Landed.\n${by(3)}\n\nOlder posts`)).toEqual(['11-03||Landed.', '||Older posts'])
+  })
+  test('waits when blank lines stand all round, and only the foot of a page speaks for either', () => {
+    const t = `Landed.\n\n${by(3)}\n\nFlew.\n\n${by(4)}\n\nOlder posts`
+    expect(parts(t)).toEqual([`||${t}`])
+  })
+  test('waits when only the last of posts that may be titles has words under it', () => {
+    const t = `Kathmandu\n${by(3)}\n\nLukla\n${by(4)}\n\nWe flew.`
+    expect(parts(t)).toEqual([`||${t}`])
+  })
+  test('a label right over its words belongs to them, also when the last has none yet', () => {
+    expect(parts('Our diary\n\nDate: 3 Nov 2024\nHot.\n\nDate: 4 Nov 2024\nWe flew.\n\nDate: 5 Nov 2024')).toEqual(['||Our diary', '11-03||Hot.', '11-04||We flew.', '11-05||Date: 5 Nov 2024'])
+    expect(parts('Welcome.\nDate: 3 Nov 2024\nLanded\n\nDate: 4 Nov 2024\nFlew')).toEqual(['||Welcome.', '11-03||Landed', '11-04||Flew'])
+    for (const t of ['Kathmandu\nDate: 3 Nov 2024\nHot.\n\nLukla at last.\nDate: 4 Nov 2024\nWe flew.\n\nNamche\nDate: 5 Nov 2024', 'Our diary\n\nDate: 3 Nov 2024\n\nHot.\n\nDate: 4 Nov 2024',
+      'Kathmandu\nPosted on 3 Nov 2024\n\nHot.\n\nLukla at last.\nPosted on 4 Nov 2024\n\nWe flew.\n\nNamche\nPosted on 5 Nov 2024']) expect(parts(t), t).toEqual([`||${t}`])
+  })
+  test('no word is lost or stands twice, wherever dates with labels stand', () => {
+    let seed = 5
+    const rnd = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n }
+    const shapes = ['@', '@ ended.', '@ ended.', '', '', '', by(3), by(4), 'Date: 5 Nov 2024', 'Labels: @', '2 @']
+    for (let round = 0; round < 3000; round++) {
+      const text = Array.from({ length: 2 + rnd(12) }, (_, i) => shapes[rnd(shapes.length)].replace('@', `W${i}w`)).join('\n')
+      const s = splitDiary(text, NOV), joined = splitDiary(text, NOV, { joinedParts: new Set(s.parts.slice(1).filter(() => rnd(2)).map((p) => p.id)) })
+      for (const x of [s, joined]) {
+        expect(x.parts.map((p) => `${p.title}\n${p.text}`).join('\n').match(/W\d+w/g)?.sort() ?? [], text).toEqual(text.match(/W\d+w/g)?.sort() ?? [])
+        expect(new Set(x.parts.map((p) => p.id)).size, text).toBe(x.parts.length)
+      }
+    }
   })
   test('never moves the words of a "Day 3"', () => {
     const t = `Day 1: Kathmandu\nLanded.\n${by(3)}\nDay 2: Lukla\nFlew.\n${by(4)}`

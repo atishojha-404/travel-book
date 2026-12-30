@@ -6,7 +6,7 @@ import { fold, isoOf, readDay, readSpan, readWeekday } from './diaryDates'
 import { dayMonth, langOf, say, shortDate } from './lang'
 import type { MediaItem } from './media'
 import type { Book } from './model'
-import type { DiaryPart, Split, TripDay } from './pasteDiary'
+import { countOf, saidDate, type DiaryPart, type Split, type TripDay } from './pasteDiary'
 import { realDayDate } from './pieces'
 import { writtenAnswers } from './prompts'
 
@@ -92,10 +92,10 @@ export function placeParts(book: Book, split: Split, trip: TripDay[], countsAll?
 
   const first = dated[0]?.date
   // Parts with both a date and "Day 3" say how the diary counts. One alone that begins on another day than the trip may be a
-  // slip, or a date the words speak of: it moves no other part before the person has said so.
-  const both = split.parts.filter((p) => p.date && p.dayN !== null && !p.unsure)
-  const begins = split.dayOne ?? countedFrom(trip)
-  const settled = split.dayOne !== null && (split.dayOne === countedFrom(trip) || new Set(both.map((p) => p.date)).size > 1)
+  // slip, or a date the words speak of: then the person is asked.
+  const { dayOne, by } = countOf(split.parts)
+  const counted = countedFrom(trip), begins = dayOne ?? counted
+  const settled = dayOne !== null && (dayOne === counted || new Set(by.map(saidDate)).size > 1)
   /** Day `n` when every day from the first is counted. */
   const everyDay = (n: number): string => plusDays(begins!, n - 1)
   /** Both ways of counting are the same on every day whose date is known. */
@@ -104,8 +104,8 @@ export function placeParts(book: Book, split: Split, trip: TripDay[], countsAll?
   const already = new Set(split.parts.filter((p) => has(p.text)))
 
   // Those that do not count every day: then their numbers are the book's, or say nothing about others.
-  const ownCount = both.length > 0 && !split.dayOne
-  const asBook = ownCount && both.every((p) => byNumber.get(p.dayN!) === p.date)
+  const ownCount = by.length > 0 && !dayOne
+  const asBook = ownCount && by.every((p) => byNumber.get(p.dayN!) === saidDate(p))
 
   let askCount: AskCount | null = null
   if (first && !settled && !ownCount && !agree) for (const p of split.parts) {
@@ -118,9 +118,12 @@ export function placeParts(book: Book, split: Split, trip: TripDay[], countsAll?
     const n = p.dayN
     const numbered = n !== null && byNumber.has(n) ? n : null
     if (!first) return { day: numbered, why: null }
-    if (p.date && p.unsure && p.date !== everyDay(n!) && p.date !== byNumber.get(n!)) return { day: null, why: null }
+    // A date that is not sure must be the "Day 3" beside it by some count; the diary's own when it is settled or answered.
+    if (p.date && p.unsure && p.date !== plusDays(counted!, n! - 1) && p.date !== byNumber.get(n!)
+      && !((settled || (askCount && countsAll)) && p.date === everyDay(n!))) return { day: null, why: null }
     if (p.date) return byDate(dated, p.date)
     if (n === null || p.asks) return { day: null, why: null }
+    if (p.maybe && (settled ? p.maybe !== everyDay(n) : ownCount && p.maybe !== byNumber.get(n))) return { day: null, why: null }
     if (settled) return byDate(dated, everyDay(n))
     if (ownCount) return { day: asBook ? numbered : null, why: null }
     const date = numbered === null ? null : byNumber.get(numbered)

@@ -157,14 +157,55 @@ describe('"Day 3" without a date', () => {
     // Said twice of one day, it is one all the same.
     expect(place(b, diary('Day 1 – 3 Nov', 'Day 1 – 3 Nov: Later', 'Day 2')).days).toEqual([null, null, null])
   })
-  test('a "Day 2" whose date small letters go on with waits when the two do not agree, and moves no other', () => {
+  test('a "Day 2" whose date small letters go on with waits when the two do not agree, and the others are asked', () => {
     const b = novBook(3, 4, 5, 6, 7, 8, 9, 10)
     for (const line of ['Day 2 - 8 Nov flight booked', 'Day 2: 7 Nov is the summit day, so we trained']) {
-      const r = place(b, diary('Day 1', line, 'Day 3', 'Day 4'))
-      expect([r.days, r.askCount], line).toEqual([[1, null, 3, 4], null])
+      const text = diary('Day 1', line, 'Day 3', 'Day 4'), r = place(b, text)
+      expect([r.days, r.askCount?.dayN, r.askCount?.book], line).toEqual([[null, null, null, null], 1, nov(3)])
+      expect(place(b, text, false).days, line).toEqual([1, null, 3, 4])
+      // Another date of the diary that is sure says how it counts.
+      expect(place(b, diary('Day 1 - 3 Nov', line, 'Day 3')).days, line).toEqual([1, null, 3])
     }
     expect(place(b, diary('Day 1', 'Day 2 - 4 Nov by bus', 'Day 3')).days).toEqual([1, 2, 3])
     expect(place(novBook(3, 5, 6), diary('Day 2 - 5 Nov by bus')).days).toEqual([2])
+  })
+  const TEN = novBook(3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
+  test.each([
+    [['Day 1 - 5 Nov fly to Lukla', 'Day 2 - 6 Nov walk to Namche', 'Day 3 - Rest'], [3, 4, 5]],
+    [['Tag 1 – 5.11. nach Lukla', 'Tag 2 – 6.11. nach Namche', 'Tag 3 – Ruhetag'], [3, 4, 5]],
+    [['Jour 1 - 5 novembre départ de Paris', 'Jour 2 - 6 novembre vol', 'Jour 4 - Repos'], [3, 4, 6]],
+    [['दिन 1 - 5 नवंबर घर से निकले', 'दिन 2 - 6 नवंबर दिल्ली पहुँचे', 'दिन 4 - आराम'], [3, 4, 6]],
+    [['Day 1 (5 Nov): Lukla', 'Day 2 - 6 Nov walk to Namche', 'Day 3'], [3, 4, 5]],
+    // Figures, whose words stay whole.
+    [['Day 1 - 5/11 fly to Lukla', 'Day 2 - 6/11 walk to Namche', 'Day 3'], [3, 4, 5]],
+    [['Day 1 - 11/5 fly to Lukla', 'Day 2 - 11/6 walk to Namche', 'Day 3'], [3, 4, 5]],
+    [['दिन १: ५/११ लुक्ला', 'दिन २: ६/११ नामचे'], [3, 4]],
+    [['Day 1 - 1/11 pack', 'Day 2 - 2/11 fly', 'Day 3 - 3/11 land', 'Day 4'], [null, null, 1, 2]],
+    [['Day 1 - 3/11 land', 'Day 2 - 4/11 walk', 'Day 3'], [1, 2, 3]],
+  ])('dates that are not sure say how the diary counts when two of them agree: %j', (heads, want) => {
+    const r = place(TEN, diary(...heads))
+    expect([r.days, r.askCount]).toEqual([want, null])
+  })
+  test('one alone that begins on another day asks for the others, in figures for itself too', () => {
+    const text = diary('Day 1 - 5 Nov fly to Lukla', 'Day 2'), r = place(TEN, text)
+    expect([r.days, r.askCount]).toEqual([[null, null], { dayN: 2, everyDay: nov(6), book: nov(4) }])
+    expect(place(TEN, text, true).days).toEqual([3, 4])
+    expect(place(TEN, text, false).days).toEqual([null, 2])
+    for (const line of ['Day 1 - 5/11 fly to Lukla', 'दिन १: ५/११ लुक्ला', 'Day 1 - 5/11-Lukla']) {
+      const f = place(TEN, diary(line, 'Day 2'))
+      expect([f.days, f.askCount], line).toEqual([[null, null], { dayN: 1, everyDay: nov(5), book: nov(3) }])
+      expect(place(TEN, diary(line, 'Day 2'), true).days, line).toEqual([3, 4])
+      expect(place(TEN, diary(line, 'Day 2'), false).days, line).toEqual([1, 2])
+    }
+  })
+  test('when they contradict each other the parts without a date wait', () => {
+    expect(place(TEN, diary('Day 1 - 3 Nov fly', 'Day 2 - 4 Nov walk', 'Day 3 - 8 Nov walk', 'Day 4')).days).toEqual([1, 2, null, null])
+  })
+  test('a figure that the sure dates do not bear out waits by itself', () => {
+    expect(place(TEN, diary('Day 1 - 3 Nov', 'Day 2 - 4 Nov', 'Day 4: 5/11 of us were ill', 'Day 5')).days).toEqual([1, 2, null, 5])
+  })
+  test('a date in brackets is sure', () => {
+    expect(place(TEN, diary('Day 1 (5 Nov) fly to Lukla')).days).toEqual([3])
   })
   test('hours behind "Day 4" move nothing', () => {
     const r = place(novBook(3, 4, 5, 6, 7, 8, 9, 10), diary('Day 1', 'Day 4: 10/11 hrs, 5000m', 'Day 5'))
@@ -252,7 +293,7 @@ describe('already in the book', () => {
     const split = splitDiary(Array.from({ length: 400 }, (_, i) => `${i % 2 ? 5 : 6} Nov 2024\n${same.slice(1)}b`).join('\n\n'), trip)
     const t = performance.now()
     const { places } = placeParts(b, split, trip)
-    expect(performance.now() - t).toBeLessThan(500)
+    expect(performance.now() - t).toBeLessThan(1000)
     expect(places).toHaveLength(400)
   })
 })

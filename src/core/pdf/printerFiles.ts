@@ -54,7 +54,7 @@ export function plannedPrinterFiles(book: Book, s: ExportSettings, chosen: Chose
     const vols = volumePages(book, printerPages(book, m), s.volumes ?? 1)
     return vols.flatMap((pages, i): PrinterFile[] => {
       // From the volume, before the printer's blanks go in.
-      const volume = vols.length > 1 ? i + 1 : null, marks = pageMarks(book, pages)
+      const volume = vols.length > 1 ? i + 1 : null, marks = () => pageMarks(book, pages)
       const file = (part: PrinterFile['part'], ps: Page[]): PrinterFile => {
         const suffix = `${dup}${volume === null ? '' : ` - Volume ${volume}`} - ${chosen.printer.name}${part === 'book' ? '' : ` ${part}`}`
         return { member: m, volume, part, pages: ps, marks, fileName: fileNameFor(book.title, m ? m.name : null, 'pdf', suffix) }

@@ -160,7 +160,7 @@ describe('in the PDFs', () => {
     // Drawn from given pages without marks, no number has a part in it.
     expect(await code(off)).toEqual(await code(bookOf(), { pages: off.pages }))
     expect(seen).toEqual([])
-    for (const f of [...plannedFiles(off, settings), ...plannedBooklets(off, home)]) expect(f.marks.size).toBe(0)
+    for (const f of [...plannedFiles(off, settings), ...plannedBooklets(off, home)]) expect(f.marks().size).toBe(0)
   })
   test('moved pages have the number of their new place', async () => {
     const b = bookOf(), [c, p1, p2, ...rest] = b.pages, moved = { ...b, pages: [c, p2, p1, ...rest] }
@@ -169,7 +169,7 @@ describe('in the PDFs', () => {
   })
   test('a print shop’s inside file: blank stand-ins for the covers have none, the cover sheet neither', async () => {
     const b = bookOf(), s: ExportSettings = { ...settings, coverMode: 'separate' }, events: Record<string, Record<number, string>> = {}
-    for (const f of plannedFiles(b, s)) events[f.part] = await written((d) => (f.part === 'inside' ? buildPdf(b, s, d, null, { pages: f.pages, marks: f.marks }) : Promise.resolve()))
+    for (const f of plannedFiles(b, s)) events[f.part] = await written((d) => (f.part === 'inside' ? buildPdf(b, s, d, null, { pages: f.pages, marks: f.marks() }) : Promise.resolve()))
     expect(events.inside).toEqual({ 1: '2', 2: '3', 3: '4', 4: '5', 5: '6', 6: '7' })
     const all: string[] = []
     await exportAll(b, s, depsOf((e) => { if (e.type === 'text') all.push(e.text!) }), null, () => {}, { download: () => {} })
@@ -179,7 +179,7 @@ describe('in the PDFs', () => {
     const b = bookOf(24), files = plannedFiles(b, { ...settings, volumes: 2 })
     expect(files).toHaveLength(2)
     for (const f of files) {
-      const texts = f.pages.map((p) => f.marks.get(p.id)?.text ?? null)
+      const texts = f.pages.map((p) => f.marks().get(p.id)?.text ?? null)
       expect(texts).toEqual(f.pages.map((_, i) => (i === 0 || i === f.pages.length - 1 ? null : String(i + 1))))
     }
     const all: string[] = []
@@ -187,14 +187,33 @@ describe('in the PDFs', () => {
     expect(all.filter((t) => t === '2')).toHaveLength(2)
     expect(all).not.toContain('1')
   })
+  test('in volumes of a book without a back cover, which end with its last page once more, each page has the number of its place', () => {
+    for (const n of [12, 16, 20, 24]) {
+      const b = bookOf(n)
+      b.pages[n - 1] = page(n - 1, 'content')
+      for (const coverMode of ['same-pdf', 'separate'] as const) for (const f of plannedFiles(b, { ...settings, coverMode, volumes: 2 })) {
+        if (f.part === 'cover') continue
+        const marks = f.marks(), blank = (i: number) => i === 0 || (f.part === 'inside' && i === f.pages.length - 1)
+        expect(f.pages.map((p) => marks.get(p.id)?.text ?? null), `${n} ${f.fileName}`).toEqual(f.pages.map((_, i) => (blank(i) ? null : String(i + 1))))
+      }
+    }
+  })
+  test('planning the files, which the Export screen does at every step of an export, works out no numbers', () => {
+    let asked = 0
+    const own = setPrinter('prodigi')({ ...bookOf(24), crew: [{ id: 'a', name: 'Sita' }] }), b = Object.defineProperty({ ...own }, 'pageNumbers', { get: () => { asked++; return true } })
+    const s = { ...settings, perPerson: true }, files = [...plannedFiles(b, s), ...plannedPrinterFiles(b, s, printerOf(b)!), ...plannedBooklets(b, { ...home, perPerson: true })]
+    expect(files).toHaveLength(6)
+    expect(asked).toBe(0)
+    for (const f of files) expect(f.marks().size).toBeGreaterThan(20)
+  })
   test('a friend’s copy goes by what is on that copy’s pages', () => {
     const b: Book = { ...bookOf(), crew: [{ id: 'a', name: 'Sita' }] }
     b.pages[1] = { ...page(1, 'dedication') }
     const [sita, plain] = plannedFiles(b, { ...settings, perPerson: true })
     expect(sita.member?.name).toBe('Sita')
-    for (const f of [sita, plain]) for (const i of [2, 3, 6]) expect(f.marks.get(`p${i}`)?.text).toBe(String(i + 1))
-    expect(sita.marks).toEqual(pageMarks(b, sita.pages))
-    expect(plain.marks).toEqual(pageMarks(b, plain.pages))
+    for (const f of [sita, plain]) for (const i of [2, 3, 6]) expect(f.marks().get(`p${i}`)?.text).toBe(String(i + 1))
+    expect(sita.marks()).toEqual(pageMarks(b, sita.pages))
+    expect(plain.marks()).toEqual(pageMarks(b, plain.pages))
   })
   test('the booklet: on the sheet, each page keeps its number and side', async () => {
     const b = bookOf()
@@ -205,7 +224,7 @@ describe('in the PDFs', () => {
     for (const p of await readPdf(await buildBookletPdf(b, home, depsOf(), file))) for (const f of p.fills.filter((x) => x.color === INK)) {
       expect(Math.abs((f.x0 + f.x1) / 2 - p.w / 2)).toBeGreaterThan(p.w / 5)
     }
-    for (const f of plannedBooklets(bookOf(48), { ...home, booklets: 2 })) expect(f.marks.get(f.pages[1].id)?.text).toBe('2')
+    for (const f of plannedBooklets(bookOf(48), { ...home, booklets: 2 })) expect(f.marks().get(f.pages[1].id)?.text).toBe('2')
     // The test sheet has figures of its own.
     const test: string[] = []
     await exportBookletTest(b, home, depsOf((e) => { if (/^\d+$/.test(e.text ?? '')) test.push(e.text!) }), null, () => {}, { download: () => {} })
@@ -236,14 +255,14 @@ describe('a printer’s files', () => {
     const moved = { ...b, pages: b.pages.map((p, i) => (i === 5 ? z : i === 6 ? a : p)) }
     const files = plannedPrinterFiles(moved, { ...settings, volumes: 2 }, chosen)
     expect(files).toHaveLength(2)
-    expect(files[0].marks.get('p6')).toMatchObject({ text: '6', align: 'left' })
-    expect(files[0].marks.get('p5')).toMatchObject({ text: '7', align: 'right' })
+    expect(files[0].marks().get('p6')).toMatchObject({ text: '6', align: 'left' })
+    expect(files[0].marks().get('p5')).toMatchObject({ text: '7', align: 'right' })
     // The second volume: the first page after its cover is 2, on the left.
-    const first = files[1].pages.find((p) => files[1].marks.has(p.id))!
-    expect(files[1].marks.get(first.id)).toMatchObject({ text: '2', align: 'left' })
+    const first = files[1].pages.find((p) => files[1].marks().has(p.id))!
+    expect(files[1].marks().get(first.id)).toMatchObject({ text: '2', align: 'left' })
     const all: string[] = []
     await exportForPrinter(moved, { ...settings, volumes: 2 }, depsOf((e) => { if (/^\d+$/.test(e.text ?? '')) all.push(e.text!) }), null, () => {}, { download: () => {} })
-    expect(all).toEqual(files.flatMap((f) => f.pages.flatMap((p) => f.marks.get(p.id)?.text ?? [])))
+    expect(all).toEqual(files.flatMap((f) => f.pages.flatMap((p) => f.marks().get(p.id)?.text ?? [])))
   })
 })
 

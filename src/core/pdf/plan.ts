@@ -125,10 +125,11 @@ export function insidePages(pages: Page[]): Page[] {
 
 /**
  * One file of an export. A 'cover' file's `pages` are the volume's [front, back] cover pages, drawn side by side on
- * one sheet; it always comes right after its 'inside' file, whose page count sets the spine. `marks`: the page numbers of
- * the volume the file is made of, by page id.
+ * one sheet; it always comes right after its 'inside' file, whose page count sets the spine. `marks`: gives the page
+ * numbers of the volume the file is made of, by page id; worked out when the file is made, as the Export screen plans again
+ * and again only to show names and counts.
  */
-export interface PlannedFile { member: CrewMember | null; volume: number | null; part: 'book' | 'inside' | 'cover'; fileName: string; pages: Page[]; marks: ReadonlyMap<string, PageMark> }
+export interface PlannedFile { member: CrewMember | null; volume: number | null; part: 'book' | 'inside' | 'cover'; fileName: string; pages: Page[]; marks(): ReadonlyMap<string, PageMark> }
 
 /** Every file an export makes: per copy, per volume, the whole book or an inside file and its cover. */
 export function plannedFiles(book: Book, s: ExportSettings): PlannedFile[] {
@@ -136,7 +137,7 @@ export function plannedFiles(book: Book, s: ExportSettings): PlannedFile[] {
   return withSuffixes(copyMembers(book, s), (m, dup) => {
     const vols = volumesOf(m)
     return vols.flatMap((pages, i): PlannedFile[] => {
-      const volume = vols.length > 1 ? i + 1 : null, marks = pageMarks(book, pages)
+      const volume = vols.length > 1 ? i + 1 : null, marks = () => pageMarks(book, pages)
       const file = (part: PlannedFile['part'], pages: Page[]): PlannedFile => {
         const suffix = `${dup}${volume === null ? '' : ` - Volume ${volume}`}${part === 'book' ? '' : ` - ${part}`}`
         return { member: m, volume, part, pages, marks, fileName: fileNameFor(book.title, m ? m.name : null, 'pdf', suffix) }

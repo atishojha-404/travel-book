@@ -75,7 +75,7 @@ export async function exportAll(
       fileName: c.fileName, steps: c.pages.length, pages: c.part === 'cover' ? 1 : c.pages.length,
       build: (runDeps, run) => (c.part === 'cover'
         ? buildCoverPdf(book, s, runDeps, c.pages[0], c.pages[1], inside, c.volume, c.member, run)
-        : buildPdf(book, s, runDeps, c.member, { ...run, pages: c.pages, marks: c.marks })),
+        : buildPdf(book, s, runDeps, c.member, { ...run, pages: c.pages, marks: c.marks() })),
     }
   })
   return runJobs(book, jobs, fileNameFor(book.title, null, 'zip'), deps, folder, onProgress, opts)

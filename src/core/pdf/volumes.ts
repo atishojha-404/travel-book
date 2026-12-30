@@ -9,7 +9,7 @@ import { padToMultipleOf4 } from '../layout/spreads'
 import { LINE_HEIGHT, PT_TO_MM } from '../style'
 import { coverChoice, roleDefault, stylePaper } from '../styles'
 import { onPage } from '../units'
-import type { Book, Box, Element, Page } from '../model'
+import { uid, type Book, type Box, type Element, type Page } from '../model'
 
 /** How far from the ideal point a day start may be and still win over a nearer point mid-day. */
 const DAY_REACH = 4
@@ -136,6 +136,8 @@ export function volumePages(book: Book, copyPages: Page[], count: number): Page[
     const body = copyPages.slice(from, bounds[k + 1])
     const label = volumeLabel(k + 1, body, langOf(book))
     const front = k === 0 ? copyPages.slice(1, start) : []
-    return padToMultipleOf4([coverWithVolume(book, cover, label, k + 1), ...front, ...body, back], notes)
+    // Without a back cover the last volume has the last page twice, in its place and as its end: as two pages, for each has a number.
+    const last = body.includes(back) ? { ...back, id: uid() } : back
+    return padToMultipleOf4([coverWithVolume(book, cover, label, k + 1), ...front, ...body, last], notes)
   })
 }

@@ -34,7 +34,7 @@ export async function buildBookletPdf(
   const { bleed: b, trim } = book, at = placePage(trim, s.paper)
   const under = Math.min(b, UNDER_MM / at.scale)
   const cache = run.cache ?? newAssetCache()
-  const embedded = new Map()
+  const embedded = new Map(), marks = file.marks()
 
   /** Draws page `index` and gives it as a form, cut at the trim, the left one `under` further at the fold. */
   const drawn = async (index: number, half: 'left' | 'right') => {
@@ -45,7 +45,7 @@ export async function buildBookletPdf(
     const ctx = { doc, page, pageIndex: index, book, deps, dpi: EXPORT_DPI[s.quality] * at.scale, quality: JPEG_QUALITY[s.quality], cache, embedded }
     await drawBackground(ctx, file.pages[index])
     for (const el of file.pages[index].elements) await drawElement(ctx, el)
-    const mark = file.marks.get(file.pages[index].id)
+    const mark = marks.get(file.pages[index].id)
     if (mark) await drawPageMark(ctx, mark)
     const w = trim.w + (half === 'left' ? under : 0)
     const form = await doc.embedPage(page, { left: mmToPt(b), right: mmToPt(b + w), bottom: mmToPt(b), top: mmToPt(b + trim.h) })

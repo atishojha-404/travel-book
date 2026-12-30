@@ -108,10 +108,10 @@ export interface BookletSettings extends Pick<ExportSettings, 'quality' | 'perPe
   booklets: number
 }
 /** One file: the sides it holds of a booklet with these `pages`, numbered by `marks`, on so many `sheets`. */
-export interface BookletFile { member: CrewMember | null; fileName: string; pages: Page[]; marks: ReadonlyMap<string, PageMark>; sides: SheetSide[]; sheets: number; /** Fronts, whose backs come next. */ withNext?: true }
+export interface BookletFile { member: CrewMember | null; fileName: string; pages: Page[]; /** Worked out when the file is made. */ marks(): ReadonlyMap<string, PageMark>; sides: SheetSide[]; sheets: number; /** Fronts, whose backs come next. */ withNext?: true }
 
 const PARTS = ['1 fronts', '2 backs']
-export const bookletFiles = (pages: Page[], s: Pick<BookletSettings, 'turn' | 'stackAsItLies'>, member: CrewMember | null, name: (part: string) => string, marks: BookletFile['marks'] = new Map()): BookletFile[] =>
+export const bookletFiles = (pages: Page[], s: Pick<BookletSettings, 'turn' | 'stackAsItLies'>, member: CrewMember | null, name: (part: string) => string, marks: BookletFile['marks'] = () => new Map()): BookletFile[] =>
   bookletSides(pages.length, s.turn, s.stackAsItLies).map((sides, i, all) => ({ member, fileName: name(all.length > 1 ? ` ${PARTS[i]}` : ''), pages, marks, sides, sheets: pages.length / 4, ...(i < all.length - 1 ? { withNext: true as const } : {}) }))
 
 /** Every file the booklets are made of: per copy, per volume, one, or the fronts and the backs. */
@@ -119,5 +119,5 @@ export const plannedBooklets = (book: Book, s: BookletSettings): BookletFile[] =
   withSuffixes(copyMembers(book, s), (m, dup) => {
     const all = bookletPages(book, m, s.booklets)
     return all.flatMap((pages, i) =>
-      bookletFiles(pages, s, m, (part) => fileNameFor(book.title, m ? m.name : null, 'pdf', `${dup}${all.length > 1 ? ` - Volume ${i + 1}` : ''} - booklet${part}`), pageMarks(book, pages)))
+      bookletFiles(pages, s, m, (part) => fileNameFor(book.title, m ? m.name : null, 'pdf', `${dup}${all.length > 1 ? ` - Volume ${i + 1}` : ''} - booklet${part}`), () => pageMarks(book, pages)))
   }, (f) => f.fileName).flat()

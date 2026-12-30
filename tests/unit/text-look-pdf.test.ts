@@ -101,7 +101,7 @@ describe('italic', () => {
 
 describe('even edges', () => {
   const f = { primary: fonts.caveat, fallback: fonts.kalam }
-  const both = (t: string, w = 150, more: object = {}) => ({ left: layoutText(t, { ...f, ...more }, 20, w, 'left').lines, even: layoutText(t, { ...f, ...more }, 20, w, 'justify').lines })
+  const both = (t: string, w = 150, more: object = {}) => ({ left: layoutText(t, { ...f, ...more }, 20, w, 'left', undefined, 'screen').lines, even: layoutText(t, { ...f, ...more }, 20, w, 'justify').lines })
   test('every line but the last of a paragraph ends at the edge, the room shared equally among its spaces', () => {
     const { left, even } = both(`${LONG}\n${LONG}`)
     expect(even.map((l) => l.text)).toEqual(left.map((l) => l.text))
@@ -130,12 +130,14 @@ describe('even edges', () => {
     const end = both(`one two${' '.repeat(40)}`, 60)
     expect(end.even).toEqual(end.left)
   })
-  test('a no-break space keeps its width', () => {
+  test('a no-break space takes its share, as on screen, and no line ends at it', () => {
     const { left, even } = both('a\u00a0b cc dddddddddddd', 60)
     const a = points(left[0].d), b = points(even[0].d)
     expect(left[0].text).toBe('a\u00a0b cc')
     const moved = new Set(b.map((p, i) => Math.round((p.x - a[i].x) * 100) / 100))
-    expect(moved.size).toBe(2)
+    expect(moved.size).toBe(3)
+    expect(pen(even[0])).toBeCloseTo(60, 6)
+    expect(both('Il faisait beau\u00a0: tout magnifique', 95).even.map((l) => l.text)).toEqual(['Il faisait', 'beau\u00a0: tout', 'magnifique'])
   })
   test('the device\'s letters stand in their place in the line', () => {
     const device = { width: (t: string) => graphemes(t).length }
@@ -150,6 +152,39 @@ describe('even edges', () => {
     const plain = await code(depsOf(), textEl(LONG))
     expect(await code(depsOf(), textEl(LONG, { justify: true }))).not.toBe(plain)
     for (const t of [`${LONG} שרה`, `${LONG} 東京`, `${LONG}\tx`]) expect(await code(depsOf(), textEl(t, { justify: true })), t).toBe(await code(depsOf(), textEl(t)))
+  })
+})
+
+describe('lines break where the screen breaks them', () => {
+  const f = { primary: fonts['patrick-hand'], fallback: fonts.kalam }, w = (62 * 72) / 25.4
+  const lines = (t: string, width = w, align: 'left' | 'right' = 'left') => layoutText(t, f, 12, width, align, undefined, 'screen').lines
+  const HYPHENS = 'It was a three-day walk over the well-known half-forgotten mountain-side path to the lake-side tea-house and back again-slowly we went on.'
+  test('after a hyphen and beside a long dash', () => {
+    // As Chromium shows it.
+    expect(lines(HYPHENS).map((l) => l.text)).toEqual([
+      'It was a three-day walk over the well-', 'known half-forgotten mountain-side', 'path to the lake-side tea-house and back', 'again-slowly we went on.',
+    ])
+    expect(lines('early—very early', 45).map((l) => l.text)).toEqual(['early—', 'very early'])
+  })
+  test('the spaces a paragraph starts with stay, those a line ends with hang', () => {
+    const [plain] = lines('We went'), [indented, next] = lines('   We went\n  home')
+    expect(indented.text).toBe('   We went')
+    expect(Math.min(...points(indented.d).map((p) => p.x))).toBeGreaterThan(Math.min(...points(plain.d).map((p) => p.x)) + 5)
+    expect(next.text).toBe('  home')
+    expect(lines(`home${' '.repeat(200)}`)).toHaveLength(1)
+    expect(lines(`one${' '.repeat(200)}two`, w, 'right').map((l) => l.text)).toEqual(['one', 'two'])
+  })
+  test('a soft hyphen shows only where a line ends at it', () => {
+    const [a, b] = lines('extra\u00adordinary', 50)
+    expect([a.text, b.text]).toEqual([expect.stringMatching(/^extra\u00ad[-\u2010]$/), 'ordinary'])
+    expect(lines('extra\u00adordinary').map((l) => l.text)).toEqual(['extra\u00adordinary'])
+  })
+  test('in the PDF for each look, while a plain text prints as it always did', async () => {
+    const box = { x: 20, y: 40, w: 62, h: 60 }, at = (text: string, more: Partial<Text> = {}) => code(depsOf(), textEl(text, { font: 'patrick-hand', sizePt: 12, box, ...more }))
+    const broken = lines(HYPHENS).map((l) => l.text).join('\n')
+    for (const more of [{ bold: true }, { italic: true }] as const) expect(await at(HYPHENS, more)).toBe(await at(broken, more))
+    expect(await at(HYPHENS)).toBe(await at('It was a three-day walk over the\nwell-known half-forgotten\nmountain-side path to the lake-side\ntea-house and back again-slowly we went\non.'))
+    expect(await at('   We went')).toBe(await at('We went'))
   })
 })
 

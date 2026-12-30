@@ -4,6 +4,7 @@
 import * as hb from 'harfbuzzjs'
 import { graphemes, isEastAsian, isEmoji, isRightToLeft } from '../graphemes'
 import { LINE_HEIGHT } from '../style'
+import { mayBreak } from './lineBreaks'
 
 interface HbFont {
   font: hb.Font
@@ -173,6 +174,24 @@ function breakParts(word: string): string[] {
   return parts
 }
 
+/** The parts of a line's text it may be broken between on screen, each with the spaces after it. */
+function screenParts(para: string): string[] {
+  const parts: string[] = []
+  for (const [word] of para.matchAll(/[^ ]+| +/g)) {
+    if (word[0] === ' ') { parts.push((parts.pop() ?? '') + word); continue }
+    // Only the browser knows the words of some languages; within them a line ends nowhere else.
+    const units = NO_SPACES.test(word) ? breakParts(word).flatMap((p) => (NO_SPACES.test(p) ? [p] : graphemes(p))) : graphemes(word)
+    let part = ''
+    units.forEach((u, i) => {
+      const a = units[i - 1]
+      if (i && (NO_SPACES.test(a) || NO_SPACES.test(u) ? !NOT_FIRST.test(u) && !NOT_LAST.test(a) : mayBreak(units[i - 2] ?? '', a, u))) { parts.push(part); part = '' }
+      part += u
+    })
+    parts.push(part)
+  }
+  return parts
+}
+
 const num = (v: number) => {
   const r = Math.round(v * 1000) / 1000
   return Object.is(r, -0) ? '0' : String(r)
@@ -184,7 +203,8 @@ export interface ShapedText { d: string; width: number; /** Only when the device
 
 /**
  * Shaped glyph outlines of one line of text as an SVG path (pt, y down, baseline at y = 0). With `device`, the letters
- * neither font has are left out of it and listed in `pics`; without, they are boxes. Each space is `space` (pt) wider.
+ * neither font has are left out of it and listed in `pics`; without, they are boxes. Each space, no-break ones too, is `space`
+ * (pt) wider.
  */
 export function shapeToPath(
   text: string, font: ArrayBuffer, sizePt: number, fallback?: ArrayBuffer, device?: TextFonts['device'], shape: LetterShape = {}, space = 0,
@@ -207,6 +227,9 @@ export function shapeToPath(
   return { d, width: pen, pics }
 }
 
+/** The spaces that even edges make wider, as browsers do: no line ends at a no-break one, but it takes its share. */
+const SPACES = /[ \u00a0]/
+
 /** The outlines with the pen starting at `pen`; `width` is where it ends. */
 function outline(text: string, font: ArrayBuffer, sizePt: number, fallback: ArrayBuffer | undefined, pen: number, { weight, slant = 0 }: LetterShape, space: number): ShapedText {
   const parts: string[] = []
@@ -228,7 +251,7 @@ function outline(text: string, font: ArrayBuffer, sizePt: number, fallback: Arra
       }
       pen += g.xAdvance * s
       // Once for a space, also when a mark on it is a glyph of its own.
-      if (space && run.text[g.cluster] === ' ' && run.glyphs[k + 1]?.cluster !== g.cluster) pen += space
+      if (space && SPACES.test(run.text[g.cluster]) && run.glyphs[k + 1]?.cluster !== g.cluster) pen += space
     }
   }
   return { d: parts.join(''), width: pen }
@@ -248,10 +271,13 @@ export interface TextLayout {
  * anywhere): explicit newlines break, words wrap at spaces, a word longer than the line is split. Text the device draws
  * some of also breaks where its script does without spaces. `justify` breaks as `left` does; then the spaces of each line
  * but a paragraph's last share the room left over. Which texts may have that is for `justifies` (textLook.ts) to say.
+ * `wrap` 'screen', which `justify` always has, breaks where the browser does, so also after a hyphen or beside a long dash,
+ * and keeps the spaces a paragraph starts with. It is for the texts with a look of their own: a plain one breaks at spaces
+ * only, as it always did, or books made before would print differently.
  */
 export function layoutText(
   text: string, fonts: TextFonts, sizePt: number, widthPt: number,
-  align: 'left' | 'center' | 'right' | 'justify', lineHeight = LINE_HEIGHT, wrap = true,
+  align: 'left' | 'center' | 'right' | 'justify', lineHeight = LINE_HEIGHT, wrap: boolean | 'screen' = align === 'justify' ? 'screen' : true,
 ): TextLayout {
   const measure = new Map<string, ShapedText>()
   const shape = (t: string) => {
@@ -260,14 +286,30 @@ export function layoutText(
     return r
   }
   const fits = (t: string) => shape(t).width <= widthPt + 1e-6
+  /** A line that is broken off, as it is seen: without its last spaces, and with a hyphen where a soft one, as in pasted text, takes effect. */
+  const ending = (t: string) => t.replace(/ +$/, '').replace(/\u00ad$/, hbFont(fonts.primary).font.nominalGlyph(0x2010) === undefined ? '$&-' : '$&\u2010')
   const byScript = fonts.device && needsDevice(text, fonts)
   const out: string[] = []
-  /** The lines that end a paragraph; spaces alone after one are no line of their own on screen. */
+  /** The lines that end a paragraph. */
   const ends = new Set<number>()
   for (const para of text.split('\n')) {
-    const first = out.length
     if (!wrap) { out.push(para); continue }
     let line = ''
+    if (wrap === 'screen') {
+      // The spaces a line ends with hang past its edge, and never make another line.
+      const holds = (t: string) => fits(ending(t))
+      for (const part of screenParts(para)) {
+        if (holds(line + part)) { line += part; continue }
+        if (line) out.push(ending(line))
+        line = ''
+        if (holds(part)) { line = part; continue }
+        for (const g of graphemes(part)) {
+          if (line && !holds(line + g)) { out.push(ending(line)); line = g } else line += g
+        }
+      }
+      ends.add(out.push(line) - 1)
+      continue
+    }
     for (const word of para.split(' ')) for (const [i, part] of (byScript ? breakParts(word) : [word]).entries()) {
       const cand = line ? `${line}${i ? '' : ' '}${part}` : part
       if (fits(cand)) { line = cand; continue }
@@ -280,9 +322,6 @@ export function layoutText(
       }
     }
     out.push(line)
-    let end = out.length - 1
-    while (end > first && !out[end].trim()) end--
-    for (; end < out.length; end++) ends.add(end)
   }
   const lh = sizePt * lineHeight
   const m = fontMetrics(fonts.primary, fonts.weight)
@@ -293,9 +332,8 @@ export function layoutText(
     lines: out.map((t, i) => {
       let { d, width, pics } = shape(t)
       if (align === 'justify' && !ends.has(i)) {
-        // The spaces a line breaks at are past its end.
-        const words = t.replace(/ +$/, ''), n = words.split(' ').length - 1, room = widthPt - shape(words).width
-        if (n && room > 0) ({ d, width, pics } = shapeToPath(words, fonts.primary, sizePt, fonts.fallback, fonts.device, fonts, room / n))
+        const n = [...t].filter((ch) => SPACES.test(ch)).length, room = widthPt - width
+        if (n && room > 0) ({ d, width, pics } = shapeToPath(t, fonts.primary, sizePt, fonts.fallback, fonts.device, fonts, room / n))
       }
       const x = align === 'left' || align === 'justify' ? 0 : align === 'right' ? widthPt - width : (widthPt - width) / 2
       return { text: t, d, width, x, ...(pics ? { pics } : {}) }

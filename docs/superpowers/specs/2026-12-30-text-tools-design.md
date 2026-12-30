@@ -29,7 +29,9 @@ outside corner. Left off the covers, and where something lies there."
 
 ## Goals and limits
 
-- The PDF breaks lines where the screen does, in every combination of font, bold, italic and even edges.
+- The PDF breaks lines where the screen does, in every combination of font, bold, italic and even edges. That includes
+  a line that ends after a hyphen or beside a long dash, and a paragraph that starts with spaces. A text with none of
+  the three looks still breaks at spaces only, and loses those first spaces, as books made before must print as they did.
 - No new downloads: only the font files already in the app.
 - Books saved before this open, look and print exactly as they did.
 - A book saved with this still opens in an older copy of the app, which leaves the new looks out. If the older copy then
@@ -74,7 +76,9 @@ the page numbers.
 - **Amatic SC:** no change. A box switched to it keeps `bold`, which shows again in another font.
 - For the outlined fonts the weight stays 400, so the browser never adds its own thickening, and letters borrowed from
   Kalam are outlined like the rest. For the others, borrowed letters use Kalam Bold.
-- Letters the device draws use the same weight or outline through the canvas. Emoji are never outlined.
+- Letters the device draws use the same weight or outline through the canvas. Emoji are never outlined. Where the device
+  has no bold for them the canvas thickens them, and can't be told not to, so for the fonts with a weight of their own
+  the screen lets the browser do the same. It is one browser on both sides, so they match.
 
 Measured in Chromium: real bold runs from 2% narrower to 8% wider than regular, and the outline changes no widths. Where
 the app estimates whether words fit, bold counts as 8% wider. Pressing B moves or resizes nothing else, as with a change
@@ -97,16 +101,18 @@ simple rule. So is a text with a tab.
 
 Chromium also widens the room beside emoji and signs such as ★ and †. `text-justify: inter-word`, on the page and in the
 typing box, stops that. In a browser that does not know it, words in a line with such a sign may sit slightly elsewhere on
-screen than in the PDF; the lines still break in the same places. A no-break space is not stretched.
+screen than in the PDF; the lines still break in the same places. A no-break space is stretched like any other, as
+browsers do, but no line ends at it.
 
 ### Page numbers
 
 - **Where:** the bottom outside corner, inside the safe area: left on left-hand pages, right on right-hand pages.
 - **Look:** 9 pt times the font's usual factor, in the style's body font, in the ink the style uses for body text.
 - **Which number:** the one the editor and the print check call the page by, the front cover being 1. Every volume of a
-  split book starts again at 1, as each is a book of its own. The number and the side are settled for each page of a copy
-  or volume before a printer's file is put together, and go with the page. They are never taken from its place in the
-  file: some printers' files have a blank after the cover, which would make every number one too high and put it at the
+  split book starts again at 1, as each is a book of its own. In a book without a back cover each volume ends with the
+  book's last page, so the last volume has it twice, each time with the number of its place. The number and the side
+  are settled for each page of a copy or volume before a printer's file is put together, and go with the page. They are
+  never taken from its place in the file: some printers' files have a blank after the cover, which would make every number one too high and put it at the
   fold.
 - **Left off:** the front and back cover; the blank pages a printer's file has in their place or adds to reach the
   printer's least number of pages; a page whose paper is a photo; and a page where any element's box, turned as it
@@ -119,7 +125,7 @@ screen than in the PDF; the lines still break in the same places. A no-break spa
 - All pages redraws a small page only when something it shows has changed, so its number counts as that while page numbers
   are on.
 - It keeps to the book's own safe margin. When that is smaller than the chosen printer asks for, the printer check says
-  that the page numbers are nearer the edge than the printer wants.
+  that the page numbers are nearer the edge than the printer wants, if any page has one.
 
 ### Spelling
 

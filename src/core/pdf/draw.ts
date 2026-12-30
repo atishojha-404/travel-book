@@ -24,7 +24,7 @@ import {
 import { captionLook, STYLES } from '../styles'
 import { qrMatrix, qrRuns } from '../qr'
 import { QR_INK, cleanQrCaption, qrLayout } from '../qrCode'
-import { OUTLINE_EM, SLANT, boldKind, justifies } from '../textLook'
+import { OUTLINE_EM, SLANT, boldKind, hasLook, justifies } from '../textLook'
 import { bleedBox, mmToPt, pxForMm } from '../units'
 import { multiply, normalizeColor, parseSvg, type Matrix, type SvgDrawing } from './svg'
 import { DeviceFailed, askDevice, deviceWidth, makeLetters, withLook, type DeviceLetters, type LetterCache, type LetterLook } from './letters'
@@ -355,7 +355,7 @@ function drawTextEl(ctx: DrawContext, el: Extract<Element, { type: 'text' }>, w:
   if (el.label || el.role === 'copy-name') return withFonts(ctx, el.font, el.text, (fonts) => drawAddedLine(ctx, el, fonts, w, h))
   const look = lookOf(ctx, el)
   return withFonts(ctx, el.font, el.text, (fonts) => {
-    const layout = layoutText(el.text, fonts, el.sizePt, w, justifies(el) ? 'justify' : el.align)
+    const layout = layoutText(el.text, fonts, el.sizePt, w, justifies(el) ? 'justify' : el.align, LINE_HEIGHT, hasLook(el) ? 'screen' : true)
     // Vertically centred in the box, overflowing equally both ways, like the editor's flex column.
     const blockH = layout.lines.length * layout.lineHeight
     return drawLines(ctx, layout, 0, h - (h - blockH) / 2, { font: el.font, sizePt: el.sizePt, color: el.color, look })

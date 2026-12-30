@@ -239,7 +239,8 @@ function rejoin(f: Fit, a: string, b: string, el: TextEl): string {
   let from = a.length
   while (from > 0 && !/\s/.test(a[from - 1])) from--
   const word = a.slice(from) + /^\S+/.exec(b)![0]
-  if (f.m.cut(word, el, el.sizePt, f.w, 1) < word.length) return a + b
+  // A row of emoji and the letters after it are no such word.
+  if (isEmoji(last) === isEmoji(first) && f.m.cut(word, el, el.sizePt, f.w, 1) < word.length) return a + b
   // Someone may have taken the space away at the end of the page: a sentence that goes on is no new paragraph.
   if (/^\p{Ll}/u.test(first) && !/[.!?…।]["'”’»)]*$/u.test(a.slice(-10))) return `${a} ${b}`
   const has = (s: string) => a.includes(s) || b.includes(s)

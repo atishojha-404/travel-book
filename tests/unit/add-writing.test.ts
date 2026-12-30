@@ -404,6 +404,16 @@ describe('a row of emoji parted by the foot of a page', () => {
     }
     expect(parted).toBeGreaterThan(0)
   })
+  test('a row longer than a line stays apart from the paragraph after it', () => {
+    let at = 0
+    for (let n = page - 400; n < page; n += 2) {
+      const row = '😀'.repeat(60), b = pasted(`${say(n)}\n\n${row}\n\nNext day. ${say(3000)}`), [a, z] = firstTwo(b)
+      if (!a.endsWith('😀') || !z.startsWith('Next')) continue
+      at++
+      expect(writtenAnswers(more(b), 1).join('')).toContain('😀\n\nNext')
+    }
+    expect(at).toBeGreaterThan(0)
+  })
   test('paragraphs that end or begin with one stay apart', () => {
     for (const [end, start] of [['🎉', 'Next'], ['Bye.', '🌧 Rain'], ['🎉', '🌧 Rain']]) {
       let at = 0

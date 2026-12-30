@@ -247,12 +247,12 @@ test('a text file goes under what is in the box, and a file that is not text is 
   await expect(page.getByRole('alert')).toHaveText("This file isn't plain text. Open it, copy the words and paste them here.")
   await expect(box).toHaveValue('Written at home')
   // As an old Windows program writes it.
-  await choose('diary.txt', Buffer.from('2 Nov: Caf\u00e9 by the lake\r\nCr\u00eapes for breakfast.', 'latin1'))
-  await expect(box).toHaveValue('Written at home\n\n2 Nov: Café by the lake\nCrêpes for breakfast.')
+  await choose('diary.txt', Buffer.from('2 Nov: Caf\u00e9 by the lake\r\nCr\u00eapes for breakfast \x96 \x805.', 'latin1'))
+  await expect(box).toHaveValue('Written at home\n\n2 Nov: Café by the lake\nCrêpes for breakfast – €5.')
   await expect(page.getByText('Added the words of diary.txt.')).toBeVisible()
   await press(page, false, 'Next')
   await expect(theWindow(page).getByRole('group')).toHaveCount(2)
-  await expect(page.getByRole('group', { name: '2 Nov: Café by the lake' })).toContainText('Crêpes for breakfast.')
+  await expect(page.getByRole('group', { name: '2 Nov: Café by the lake' })).toContainText('Crêpes for breakfast – €5.')
 })
 
 /** The words stand in the middle of their box, so a line that ends elsewhere on screen than in print, which a hair's width decides, moves them by half a line. */

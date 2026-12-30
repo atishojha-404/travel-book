@@ -23,6 +23,17 @@ test('someone new meets the landing page once, and is in the app with one press'
   await page.reload(); await expect(start(page)).toBeVisible()
 })
 
+test('an app that does not come is said so without moving the page, and a press tries again', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 })
+  let lost = true; await page.route('**/AppPart-*.js', (r) => (lost ? r.abort() : r.continue()))
+  await page.goto('./'); await page.waitForLoadState('networkidle'); await expect(page.getByRole('alert')).toHaveCount(0)
+  const book = () => page.locator('.tb-land__stage').boundingBox(), before = await book()
+  await page.getByRole('button', { name: 'Make your book' }).first().click()
+  await expect(page.getByRole('alert')).toContainText('The app could not be loaded'); expect(await book()).toEqual(before)
+  expect(await sticksOut(page)).toBe(0)
+  lost = false; await page.getByRole('button', { name: 'Try again' }).click(); await expect(start(page)).toBeVisible()
+})
+
 test('a shared link has words and a picture', async ({ page, request }) => {
   await page.goto('./')
   const said = (name: string) => page.locator(`meta[property="${name}"], meta[name="${name}"]`).getAttribute('content')

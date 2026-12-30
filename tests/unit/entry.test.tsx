@@ -50,9 +50,48 @@ describe('Entry', () => {
     const reload = vi.fn()
     render(<Entry first={() => first} load={async () => { throw new Error('Failed to fetch') }} reload={reload} />); await settle(10)
     if (first === 'landing') { expect(screen.queryByRole('alert')).toBeNull(); fireEvent.click(make()) }
+    await settle()
     expect(screen.getByRole('alert').textContent).toContain('The app could not be loaded. Check your internet connection, then try again.')
     fireEvent.click(screen.getByRole('button', { name: 'Try again' }))
     expect(reload).toHaveBeenCalledTimes(1)
+  })
+})
+
+describe('Entry, when the app does not come at once', () => {
+  it('asks again at the press when the quiet try before it failed', async () => {
+    let tries = 0
+    render(<Entry first={() => 'landing'} load={async () => { if (!tries++) throw new Error('Failed to fetch'); return App }} />); await settle(10)
+    expect([tries, screen.queryByRole('alert')]).toEqual([1, null])
+    fireEvent.click(make()); expect(screen.queryByRole('alert')).toBeNull(); await settle()
+    expect([tries, !!app()]).toEqual([2, true])
+  })
+  it('keeps its buttons alive after a failure', async () => {
+    let on = false
+    render(<Entry first={() => 'landing'} load={async () => { if (!on) throw new Error('Failed to fetch'); return App }} />); await settle(10)
+    fireEvent.click(make()); await settle(); expect(screen.getByRole('alert')).toBeTruthy()
+    on = true; fireEvent.click(make()); await settle()
+    expect(app()).toBeTruthy()
+  })
+  it('without internet tries again in place: a reload would lose the page', async () => {
+    const reload = vi.fn(), online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(false); let on = false
+    render(<Entry first={() => 'landing'} load={async () => { if (!on) throw new Error('Failed to fetch'); return App }} reload={reload} />); await settle(10)
+    fireEvent.click(make()); await settle()
+    on = true; fireEvent.click(screen.getByRole('button', { name: 'Try again' })); await settle()
+    expect([reload.mock.calls.length, !!app()]).toEqual([0, true]); online.mockRestore()
+  })
+  it('says that it is opening when that takes a while, but not at once', async () => {
+    vi.useFakeTimers()
+    try {
+      render(<Entry first={() => 'start'} load={() => new Promise(() => {})} />)
+      expect(screen.queryByRole('status')?.textContent ?? '').toBe('')
+      await act(async () => { await vi.advanceTimersByTimeAsync(1000) })
+      expect(screen.getByRole('status').textContent).toBe('Opening…')
+    } finally { vi.useRealTimers() }
+  })
+  it('goes to the app when #start is added to the address of an open page', async () => {
+    render(<Entry first={() => 'landing'} load={async () => App} />); await settle(10); expect(landing()).toBeTruthy()
+    location.hash = '#start'; act(() => { window.dispatchEvent(new Event('hashchange')) }); await settle()
+    expect([!!app(), location.hash]).toEqual([true, ''])
   })
 })
 

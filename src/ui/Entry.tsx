@@ -11,9 +11,18 @@ interface Props { first?: () => First | Promise<First>; load?: () => Promise<Par
 
 const loadApp = () => loadPart(import('./AppPart'), 'the app').then((m) => m.AppPart)
 const FAILED = 'The app could not be loaded. Check your internet connection, then try again.'
-/** A script that did not come is not always asked for again by the browser, but a page loaded anew asks. */
+/** Some browsers do not ask again for a script that did not come; a page loaded anew does. */
 const reloadAtStart = () => { history.replaceState(null, '', START); location.reload() }
 const idle = (f: () => void) => { if ('requestIdleCallback' in window) requestIdleCallback(f, { timeout: 2000 }); else setTimeout(f, 300) }
+
+const takeStart = () => { if (location.hash === START) history.replaceState(null, '', location.pathname + location.search) }
+
+/** Said only when it takes a while: mostly the app is there before anyone could read it. */
+function Opening() {
+  const [long, setLong] = useState(false)
+  useEffect(() => { const t = setTimeout(() => setLong(true), 1000); return () => clearTimeout(t) }, [])
+  return <p role="status">{long && 'Opening…'}</p>
+}
 
 export function Entry({ first = firstScreen, load = loadApp, reload = reloadAtStart }: Props) {
   const [asked] = useState(first)
@@ -25,14 +34,29 @@ export function Entry({ first = firstScreen, load = loadApp, reload = reloadAtSt
   const went = useRef(false)
 
   const part = useRef<Promise<void> | null>(null)
-  const get = useCallback(() => { part.current ??= load().then((A) => setApp(() => A), () => setFailed(true)) }, [load])
+  // One that failed is not kept, so that the next press asks anew.
+  const get = useCallback(() => {
+    setFailed(false)
+    part.current ??= load().then((A) => setApp(() => A), () => { part.current = null; setFailed(true) })
+  }, [load])
   useEffect(() => { if (typeof asked !== 'string') void asked.then(setView) }, [asked])
   useEffect(() => {
-    if (view === 'start') { if (location.hash === START) history.replaceState(null, '', location.pathname + location.search); get() }
+    if (view === 'start') { takeStart(); get() }
     else if (view === 'landing') idle(get)
   }, [view, get])
 
-  const go = (to: First) => { went.current = true; if (to === 'start') noteStarted(); setView(to) }
+  const go = useCallback((to: First) => {
+    went.current = true
+    if (to === 'start') { noteStarted(); get() }
+    setView(to)
+  }, [get])
+  useEffect(() => {
+    const changed = () => { if (location.hash === START) { takeStart(); go('start') } }
+    window.addEventListener('hashchange', changed)
+    return () => window.removeEventListener('hashchange', changed)
+  }, [go])
+  // Without internet a page loaded anew would be the browser's own error.
+  const retry = () => { if (navigator.onLine === false) get(); else reload() }
   const shown = view === 'start' && App ? 'start' : 'landing'
   useEffect(() => {
     if (!went.current) return
@@ -45,6 +69,6 @@ export function Entry({ first = firstScreen, load = loadApp, reload = reloadAtSt
   if (view === 'start' && App) return <div ref={root} style={{ display: 'contents' }}><App onAbout={() => go('landing')} /></div>
   const problem = view === 'start' && failed ? FAILED : null
   // Someone who has used the app before does not get the landing page in between.
-  if (view === 'start' && !went.current) return problem && <div className="tb-land-wait"><Callout tone="error" role="alert"><p>{problem}</p><Button size="sm" onClick={reload}>Try again</Button></Callout></div>
-  return <div ref={root} style={{ display: 'contents' }}><Landing onStart={() => go('start')} starting={view === 'start' && !problem} failed={problem} onRetry={reload} /></div>
+  if (view === 'start' && !went.current) return <div className="tb-land-wait">{problem ? <Callout tone="error" role="alert"><p>{problem}</p><Button size="sm" onClick={retry}>Try again</Button></Callout> : <Opening />}</div>
+  return <div ref={root} style={{ display: 'contents' }}><Landing onStart={() => go('start')} starting={view === 'start' && !problem} failed={problem} onRetry={retry} /></div>
 }

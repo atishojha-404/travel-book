@@ -59,7 +59,7 @@ in that browser, or has it installed, gets the start screen at once; so does eve
   Tap to select, drag to move, swipe to turn the page, and zoom in with two fingers. Choose photos from
   the phone's gallery and give the trip a name: copies are kept in the browser, where you find the book again.
 
-- **Opens without internet.** After one visit the whole app is kept in your browser, so it opens on a plane or in the
+- **Opens without internet.** Once you have opened the app, all of it is kept in your browser, so it opens on a plane or in the
   hills, with everything working; see [Without internet](#without-internet).
 
 Works in Chrome and Edge (best), Firefox and Safari; see [Browser support](#browser-support).

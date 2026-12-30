@@ -74,7 +74,8 @@ and lets people visit the owner's own website.
 | 5 | **Ready to print.** PDFs made for print shops, checked before you pay. | A two-page panorama |
 
 - **End:** the book closes with its back cover up. **Make your book** once more, then three short facts: "Free",
-  "No account", "Works without internet after the first visit" *(Call)*.
+  "No account", "Works without internet once it is on your device" *(Call; a visit to this page alone keeps nothing, so "after the
+  first visit" was not true)*.
 - **Foot:** "Designed and developed by Atish Ojha", linked to the website, and Credits & licences.
 
 ### Pictures

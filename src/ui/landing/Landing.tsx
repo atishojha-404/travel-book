@@ -70,7 +70,7 @@ export function Landing({ onStart, starting, failed, onRetry, author = AUTHOR }:
           {part(STEPS.length + 1, <>
             <h2>Your next book starts with one trip</h2>
             {make('lg')}
-            <ul className="tb-land__facts"><li>Free</li><li>No account</li><li>Works without internet after the first visit</li></ul>
+            <ul className="tb-land__facts"><li>Free</li><li>No account</li><li>Works without internet once it is on your device</li></ul>
           </>, ' tb-land__part--end')}
         </div>
       </main>

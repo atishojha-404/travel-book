@@ -107,7 +107,8 @@ browsers do, but no line ends at it.
 ### Page numbers
 
 - **Where:** the bottom outside corner, inside the safe area: left on left-hand pages, right on right-hand pages.
-- **Look:** 9 pt times the font's usual factor, in the style's body font, in the ink the style uses for body text.
+- **Look:** 9 pt times the font's usual factor, in the style's body font, in the ink the style uses for body text. On
+  a paper too dark for that ink, such as kraft or cloth, it takes the readable ink a cover's words take there.
 - **Which number:** the one the editor and the print check call the page by, the front cover being 1. Every volume of a
   split book starts again at 1, as each is a book of its own. In a book without a back cover each volume ends with the
   book's last page, so the last volume has it twice, each time with the number of its place. The number and the side

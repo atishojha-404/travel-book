@@ -1,7 +1,9 @@
 // The page numbers: what stands in a page's bottom outside corner, worked out when it is drawn, the same for the screen and
 // the PDF. They are no elements: nothing of them is saved but that the book has them.
 import { meets } from '../arrange'
+import { inkOn, inkOnCloth } from '../coverColour'
 import type { Book, Box, FontId, Page } from '../model'
+import { paperBase } from '../paper'
 import { LINE_HEIGHT, PT_TO_MM } from '../style'
 import { STYLES, sizeFactor } from '../styles'
 import { safeBox } from '../units'
@@ -30,7 +32,9 @@ const FIGURES: Record<FontId, readonly number[]> = {
  */
 export function pageMark(book: Book, page: Page, index: number): PageMark | null {
   if (!book.pageNumbers || page.kind === 'cover' || page.kind === 'back' || (page.background === 'photo' && page.bgPhotoId)) return null
-  const { bodyFont: font, ink: color } = STYLES[book.theme]
+  const { bodyFont: font, ink } = STYLES[book.theme]
+  // The style's ink where it reads; on a dark paper, such as kraft or cloth, the light or dark one a cover's words would take.
+  const color = (page.background === 'cloth' ? inkOnCloth : inkOn)(paperBase(page.background, page.paperColor), ink)
   const text = String(index + 1), sizePt = SIZE_PT * sizeFactor('body', font), side = pageSide(index), s = safeBox(book, side)
   const w = ([...text].reduce((n, d) => n + FIGURES[font][+d], 0) / 1000) * sizePt * PT_TO_MM, h = sizePt * PT_TO_MM * LINE_HEIGHT
   const box = { x: side === 'left' ? s.x : s.x + s.w - w, y: s.y + s.h - h, w, h }

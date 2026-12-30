@@ -16,6 +16,7 @@ import { plannedPrinterFiles } from '../../src/core/pdf/printerFiles'
 import { buildPrinterPdf, exportForPrinter } from '../../src/core/pdf/printerPdf'
 import { shapeToPath } from '../../src/core/pdf/text'
 import { printerOf, setPrinter } from '../../src/core/printerChoice'
+import { CLOTH_COLOURS } from '../../src/core/style'
 import { STYLES, stylePaper } from '../../src/core/styles'
 import { mmToPt, safeBox } from '../../src/core/units'
 import { makeShare } from '../../src/platform/share'
@@ -66,6 +67,20 @@ describe('pageMark', () => {
         const p = stylePaper(id, kind)
         expect(contrast(paperBase(p.background!, p.paperColor), m.color), `${id} ${kind}`).toBeGreaterThan(4.5)
       }
+    }
+  })
+  test('on a paper too dark for the style’s ink, a number that still reads', () => {
+    for (const id of Object.keys(STYLES) as StyleId[]) {
+      const on = (background: 'kraft' | 'cloth' | 'plain', paperColor?: string) => {
+        const b = bookOf(8, id)
+        return pageMark(b, { ...b.pages[2], background, paperColor }, 2)!.color
+      }
+      expect(contrast(paperBase('kraft'), on('kraft')), `${id} kraft`).toBeGreaterThanOrEqual(4.5)
+      for (const cloth of [undefined, ...Object.values(CLOTH_COLOURS)]) {
+        expect(contrast(paperBase('cloth', cloth), on('cloth', cloth)), `${id} cloth ${cloth}`).toBeGreaterThanOrEqual(4.5)
+      }
+      for (const c of ['#000000', '#2c3e5c', '#777777', '#ffffff']) expect(contrast(c, on('plain', c)), `${id} ${c}`).toBeGreaterThanOrEqual(4.5)
+      expect(on('plain', '#ffffff')).toBe(STYLES[id].ink)
     }
   })
   test('the box is as wide as the figures are drawn', () => {

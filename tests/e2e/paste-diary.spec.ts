@@ -293,7 +293,8 @@ for (const theme of Object.keys(STYLES) as StyleId[]) {
     for (const { top, index } of drawn) expect(top, `printed top of page ${index + 1}`).toBeLessThan(s.y + 4)
 
     // The letters of another style take other room: the same words, still on their pages.
-    const other: StyleId = theme === 'vintage' ? 'diary' : 'vintage'
+    // Only one changes to Vintage: its rough letters make by far the largest files, and four at once starve the tests beside them.
+    const other: StyleId = theme === 'diary' ? 'vintage' : theme === 'minimal' ? 'scrapbook' : theme === 'scrapbook' ? 'minimal' : 'diary'
     await page.getByRole('button', { name: 'Edit', exact: true }).click()
     await page.getByRole('button', { name: 'Book style' }).click()
     await page.getByRole('dialog', { name: 'Book style' }).getByRole('button', { name: STYLES[other].label, exact: true }).click()
